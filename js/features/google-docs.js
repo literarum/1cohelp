@@ -1803,7 +1803,7 @@ export function initGoogleDocSections() {
         );
         mainContentArea = document.createElement('main');
         mainContentArea.dataset.appMain = 'true';
-        mainContentArea.className = 'flex-grow p-4 overflow-y-auto custom-scrollbar';
+        mainContentArea.className = 'flex-grow p-4';
         const staticHeaderWrapper = appContent.querySelector('#staticHeaderWrapper');
         if (staticHeaderWrapper) {
             appContent.insertBefore(mainContentArea, staticHeaderWrapper.nextSibling);

@@ -29,6 +29,11 @@ import {
     thesaurusMaxPhraseLen,
 } from './domain-thesaurus.js';
 import { stemWord, normalizeTextForIndex } from './search-normalize.js';
+import {
+    phoneDigitVariants,
+    normalizePhoneQuery,
+    transliterateLatinQuery,
+} from './search-query-rewrite.js';
 
 const K1 = 1.2;
 const B = 0.55;
@@ -127,6 +132,10 @@ export class SemanticIndex {
         for (let di = 0; di < docs.length; di++) {
             const d = docs[di];
             const fields = (d.fields || []).map(normField);
+            // Телефоны в любом виде («+7 (912) 345-67-89») — ещё и сплошными цифрами.
+            const digits = [];
+            for (const f of fields) for (const v of phoneDigitVariants(f.text)) digits.push(v);
+            if (digits.length) fields.push({ text: [...new Set(digits)].join(' '), weight: 1 });
             const prepFields = [];
             const tf = new Map();
             let len = 0;
@@ -434,6 +443,8 @@ export class SemanticIndex {
      */
     search(query, opts = {}) {
         const limit = opts.limit || 100;
+        const phone = normalizePhoneQuery(query);
+        if (phone) query = phone;
         const parsed = parseQuery(query);
         const res = this._searchParsed(parsed, opts, '');
         let hits = res.hits;
@@ -446,6 +457,15 @@ export class SemanticIndex {
                 const r2 = this._searchParsed(p2, opts, 'layout');
                 if (r2.hits.length > hits.length || (r2.hits[0] && (!hits[0] || r2.hits[0].score > hits[0].score))) {
                     hits = r2.hits;
+                    suggestion = null;
+                }
+            }
+            // транслит: «kriptopro» → «криптопро», «rutoken» → «рутокен»
+            const tr = transliterateLatinQuery(String(query || ''));
+            if (tr && (!hits.length || res.weak)) {
+                const r3 = this._searchParsed(parseQuery(tr), opts, 'translit');
+                if (r3.hits.length && (!hits.length || r3.hits[0].score > hits[0].score)) {
+                    hits = r3.hits;
                     suggestion = null;
                 }
             }

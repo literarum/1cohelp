@@ -5,6 +5,8 @@
  * Вынесено из script.js
  */
 
+import { smartFilterItems } from './smart-search.js';
+
 // ============================================================================
 // ЗАВИСИМОСТИ
 // ============================================================================
@@ -70,13 +72,20 @@ export async function filterExtLinks() {
         }
 
         if (searchValue) {
-            linksToDisplay = linksToDisplay.filter((link) => {
-                const titleMatch = link.title && link.title.toLowerCase().includes(searchValue);
-                const descMatch =
-                    link.description && link.description.toLowerCase().includes(searchValue);
-                const urlMatch = link.url && link.url.toLowerCase().includes(searchValue);
-                return titleMatch || descMatch || urlMatch;
-            });
+            linksToDisplay = smartFilterItems(
+                linksToDisplay,
+                searchValue,
+                (link) => [
+                    { text: String(link.title || ''), weight: 3 },
+                    { text: String(link.description || ''), weight: 1.5 },
+                    String(link.url || ''),
+                    {
+                        text: String(categoryInfoMap?.[link.category]?.name || ''),
+                        weight: 0.8,
+                    },
+                ],
+                { cacheKey: 'extLinks' },
+            ).items;
         }
 
         if (typeof renderExtLinks === 'function') {

@@ -77,5 +77,6 @@
 @import url('./components/quality-pass.css');
 /* Окна вместо модалок и внутренние ссылки. */
 @import url('./components/modal-windows.css');
+@import url('./components/scroll-hygiene.css');
 /* Shared scrollbar policy overrides per-component legacy styling. */
 @import url('./components/scrollbar.css');

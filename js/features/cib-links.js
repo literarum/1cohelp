@@ -6,6 +6,7 @@
  */
 
 import { escapeHtml, linkify } from '../utils/html.js';
+import { smartFilterItems } from './smart-search.js';
 import { State } from '../app/state.js';
 import { SEED_FLAG, setSeedFlag, shouldSeedDefaults } from '../db/seed-flags.js';
 import {
@@ -373,16 +374,17 @@ export async function filterLinks() {
         const allLinks = await getAllCibLinks();
         let linksToDisplay = allLinks || [];
         if (searchValue) {
-            linksToDisplay = linksToDisplay.filter((link) => {
-                const titleMatch =
-                    link.title && String(link.title).toLowerCase().includes(searchValue);
-                const linkMatch =
-                    link.link && String(link.link).toLowerCase().includes(searchValue);
-                const descMatch =
-                    link.description &&
-                    String(link.description).toLowerCase().includes(searchValue);
-                return titleMatch || linkMatch || descMatch;
-            });
+            // Умный поиск: словоформы, синонимы, опечатки, раскладка, транслит + подстрока.
+            linksToDisplay = smartFilterItems(
+                linksToDisplay,
+                searchValue,
+                (link) => [
+                    { text: String(link.title || ''), weight: 3 },
+                    { text: String(link.description || ''), weight: 1.5 },
+                    String(link.link || ''),
+                ],
+                { cacheKey: 'cibLinks' },
+            ).items;
         }
         await renderCibLinks(linksToDisplay);
     } catch (error) {

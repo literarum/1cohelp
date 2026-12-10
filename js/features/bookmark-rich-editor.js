@@ -119,6 +119,8 @@ function createHistory(editable, { serialize, restore, limit = 200 }) {
 }
 
 /** One editor per bookmark form. Hidden fields preserve the existing save/search/dirty contracts. */
+let moreRowSeq = 0;
+
 export function mountBookmarkRichEditor(form) {
     if (form._bookmarkEditor) return form._bookmarkEditor;
     const plain = form.elements.bookmarkDescription;
@@ -141,10 +143,16 @@ export function mountBookmarkRichEditor(form) {
     editable.dataset.placeholder = 'Описание закладки или текст заметки';
     const panel = make('div', 'bookmark-format-panel');
     panel.hidden = true;
+    // Инструменты, которым не хватило места в строке панели, — во втором ряду «Ещё».
+    const moreRow = make('div', 'bookmark-format-more');
+    moreRow.id = `bookmarkFormatMore${++moreRowSeq}`;
+    moreRow.hidden = true;
+    moreRow.setAttribute('role', 'group');
+    moreRow.setAttribute('aria-label', 'Остальные инструменты форматирования');
     const status = make('div', 'bookmark-editor-status', DEFAULT_STATUS);
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    host.append(toolbar, panel, editable, status);
+    host.append(toolbar, moreRow, panel, editable, status);
     plain.after(rich, host);
     plain.hidden = true;
     form.querySelector('label[for="bookmarkDescription"]')?.setAttribute('for', editable.id);
@@ -232,7 +240,12 @@ export function mountBookmarkRichEditor(form) {
             } catch {}
             button.setAttribute('aria-pressed', String(pressed));
         }
-        for (const button of tableButtons) button.disabled = !selectedCell();
+        const inTable = !!selectedCell();
+        for (const button of tableButtons) button.disabled = !inTable;
+        if (tables && tables.hidden === inTable) {
+            tables.hidden = !inTable;
+            layoutToolbar?.(true);
+        }
         const current = selectedElement();
         if (current && editable.contains(current)) {
             const update = (control, value) => {
@@ -314,11 +327,14 @@ export function mountBookmarkRichEditor(form) {
         }
         return el;
     };
-    const group = (label) => {
+    /** Группы панели в каноническом порядке; priority — чем меньше, тем раньше уходит в «Ещё». */
+    const groups = [];
+    const group = (label, priority = 5) => {
         const g = make('div', 'bookmark-format-group');
         g.setAttribute('role', 'group');
         g.setAttribute('aria-label', label);
         toolbar.append(g);
+        groups.push({ el: g, priority, order: groups.length });
         return g;
     };
     const select = (label, items, fn, g) => {
@@ -434,7 +450,21 @@ export function mountBookmarkRichEditor(form) {
         );
         owner.setAttribute('aria-expanded', 'false');
     };
-    const typography = group('Стиль и размер текста');
+    // Порядок групп на панели (слева направо) и их важность при нехватке места.
+    const historyGroup = group('Отмена и повтор', 9);
+    const blockGroup = group('Стиль абзаца', 8);
+    const sizeGroup = group('Размер текста', 5);
+    const fontGroup = group('Шрифт', 3);
+    const inline = group('Оформление символов', 10);
+    const inlineExtra = group('Дополнительное оформление символов', 4);
+    const colors = group('Цвета', 7);
+    const listsGroup = group('Списки и отступы', 6);
+    const alignGroup = group('Выравнивание', 2);
+    const insert = group('Вставка', 8);
+    const insertExtra = group('Дополнительная вставка', 3);
+    const tables = group('Изменение таблицы', 8);
+    tables.hidden = true; // видна только когда курсор в таблице
+    const cleanGroup = group('Очистка оформления', 6);
     paragraphControl = select(
         'Стиль абзаца',
         [
@@ -446,23 +476,22 @@ export function mountBookmarkRichEditor(form) {
             ['pre', 'Блок кода'],
         ],
         (v) => command('formatBlock', v),
-        typography,
+        blockGroup,
     );
     fontControl = select(
         'Шрифт',
         BOOKMARK_FONTS.map((v) => [v, v === 'system-ui' ? 'Шрифт приложения' : v]),
         (v) => command('fontName', v),
-        typography,
+        fontGroup,
     );
     sizeControl = select(
         'Размер текста',
         Object.entries(BOOKMARK_SIZES).map(([value, size]) => [value, String(size)]),
         (v) => command('fontSize', v),
-        typography,
+        sizeGroup,
     );
     sizeControl.value = '3';
     sizeControl.querySelector('option[value="3"]').defaultSelected = true;
-    const inline = group('Оформление символов');
     for (const [label, icon, name] of [
         ['Жирный (Ctrl+B)', 'fa-bold', 'bold'],
         ['Курсив (Ctrl+I)', 'fa-italic', 'italic'],
@@ -478,13 +507,11 @@ export function mountBookmarkRichEditor(form) {
                 closePanel();
                 command(name);
             },
-            inline,
+            name === 'bold' || name === 'italic' || name === 'underline' ? inline : inlineExtra,
             name,
         );
-    const colors = group('Цвета');
     colorPanel('Цвет текста', 'fa-font', 'foreColor', colors);
     colorPanel('Цвет выделения', 'fa-highlighter', 'hiliteColor', colors);
-    const paragraphs = group('Выравнивание и списки');
     for (const [label, icon, name] of [
         ['По левому краю', 'fa-align-left', 'justifyLeft'],
         ['По центру', 'fa-align-center', 'justifyCenter'],
@@ -502,9 +529,8 @@ export function mountBookmarkRichEditor(form) {
                 closePanel();
                 command(name);
             },
-            paragraphs,
+            name.startsWith('justify') ? alignGroup : listsGroup,
         );
-    const insert = group('Вставка');
     button(
         'Вставить изображение в позицию курсора (также Ctrl+V или перетаскивание)',
         'fa-image',
@@ -614,7 +640,7 @@ export function mountBookmarkRichEditor(form) {
             closePanel();
             command('unlink');
         },
-        insert,
+        insertExtra,
     );
     button(
         'Код в строке',
@@ -624,7 +650,7 @@ export function mountBookmarkRichEditor(form) {
             const code = make('code', '', range?.toString() || 'код');
             command('insertHTML', code.outerHTML);
         },
-        insert,
+        insertExtra,
     );
     button(
         'Горизонтальный разделитель',
@@ -633,7 +659,7 @@ export function mountBookmarkRichEditor(form) {
             closePanel();
             command('insertHorizontalRule');
         },
-        insert,
+        insertExtra,
     );
     let tableButton;
     tableButton = button(
@@ -682,10 +708,9 @@ export function mountBookmarkRichEditor(form) {
                 });
                 rows.focus();
             }),
-        insert,
+        insertExtra,
     );
     tableButton.setAttribute('aria-expanded', 'false');
-    const tables = group('Изменение таблицы');
     const tableAction = (action) => {
         const cell = selectedCell();
         if (!cell) return;
@@ -750,7 +775,6 @@ export function mountBookmarkRichEditor(form) {
         ['Удалить таблицу', 'fa-table-cells', 'delete'],
     ])
         tableButtons.push(button(label, icon, () => tableAction(action), tables));
-    const historyGroup = group('История и очистка');
     button(
         'Отменить (Ctrl+Z)',
         'fa-undo',
@@ -769,44 +793,119 @@ export function mountBookmarkRichEditor(form) {
         },
         historyGroup,
     );
+    /**
+     * Весь текст — обычными абзацами: без шрифтов, размеров, цветов, заголовков, списков,
+     * таблиц и ссылок. Изображения остаются на своих местах. Отменяется Ctrl+Z.
+     */
+    const resetAllToPlain = () => {
+        closePanel();
+        restore();
+        const t = document.createElement('template');
+        t.innerHTML = sanitizeBookmarkHtml(editable.innerHTML);
+        const parts = [];
+        let buffer = '';
+        const flush = () => {
+            const text = bookmarkHtmlToText(buffer);
+            if (text) parts.push(bookmarkDescriptionHtml({ description: text }));
+            buffer = '';
+        };
+        for (const node of Array.from(t.content.childNodes)) {
+            if (node.nodeName === 'FIGURE') {
+                flush();
+                parts.push(node.outerHTML);
+            } else buffer += node.nodeType === Node.ELEMENT_NODE ? node.outerHTML : node.textContent;
+        }
+        flush();
+        images.deselect();
+        editable.innerHTML = parts.join('') || '<p><br></p>';
+        images.decorateAll();
+        sync();
+        images.refreshGallery();
+        refresh();
+        status.textContent = 'Всё форматирование сброшено — обычный текст. Ctrl+Z — вернуть.';
+    };
     button(
-        'Очистить оформление',
+        'Очистить оформление выделенного (без выделения — всего текста)',
         'fa-remove-format',
         () => {
             closePanel();
             restore();
             if (document.getSelection()?.isCollapsed) {
-                // Текст становится простым, изображения остаются на своих местах.
-                const t = document.createElement('template');
-                t.innerHTML = sanitizeBookmarkHtml(editable.innerHTML);
-                const parts = [];
-                let buffer = '';
-                const flush = () => {
-                    const text = bookmarkHtmlToText(buffer);
-                    if (text) parts.push(bookmarkDescriptionHtml({ description: text }));
-                    buffer = '';
-                };
-                for (const node of Array.from(t.content.childNodes)) {
-                    if (node.nodeName === 'FIGURE') {
-                        flush();
-                        parts.push(node.outerHTML);
-                    } else buffer += node.nodeType === Node.ELEMENT_NODE ? node.outerHTML : node.textContent;
-                }
-                flush();
-                images.deselect();
-                editable.innerHTML = parts.join('') || '<p><br></p>';
-                images.decorateAll();
-                sync();
-                images.refreshGallery();
-                refresh();
-                status.textContent = 'Оформление очищено. Ctrl+Z — вернуть.';
+                resetAllToPlain();
             } else {
                 command('removeFormat');
                 command('unlink');
             }
         },
-        historyGroup,
+        cleanGroup,
     );
+    const resetAllButton = button(
+        'Сбросить всё форматирование до обычного текста (Ctrl+\\)',
+        'fa-eraser',
+        resetAllToPlain,
+        cleanGroup,
+    );
+    resetAllButton.classList.add('bookmark-format-button--reset-all');
+    const resetAllLabel = make('span', 'bookmark-format-button__text', 'Обычный текст');
+    resetAllLabel.setAttribute('aria-hidden', 'true');
+    resetAllButton.append(resetAllLabel);
+
+    // «Ещё»: всегда последней, раскрывает второй ряд со спрятанными группами.
+    const moreGroup = make('div', 'bookmark-format-group bookmark-format-group--more');
+    toolbar.append(moreGroup);
+    const moreButton = button(
+        'Ещё инструменты',
+        'fa-ellipsis',
+        () => {
+            const open = moreRow.hidden;
+            moreRow.hidden = !open;
+            moreButton.setAttribute('aria-expanded', String(open));
+        },
+        moreGroup,
+    );
+    moreButton.setAttribute('aria-expanded', 'false');
+    moreButton.setAttribute('aria-controls', moreRow.id);
+    moreGroup.hidden = true;
+    let lastLayoutWidth = -1;
+    /**
+     * Раскладка панели в одну строку: группы в исходном порядке, а если не помещаются —
+     * наименее важные уходят в ряд «Ещё» целиком (кнопки не разрываются по строкам).
+     */
+    const layoutToolbar = (force = false) => {
+        const width = toolbar.clientWidth;
+        if (!width || (!force && width === lastLayoutWidth)) return;
+        lastLayoutWidth = width;
+        for (const g of groups) toolbar.insertBefore(g.el, moreGroup);
+        moreGroup.hidden = true;
+        const fits = () => toolbar.scrollWidth <= toolbar.clientWidth + 1;
+        toolbar.classList.remove('is-collapsed');
+        if (!fits()) {
+            moreGroup.hidden = false;
+            toolbar.classList.add('is-collapsed');
+            const byPriority = groups
+                .filter((g) => !g.el.hidden)
+                .sort((a, b) => a.priority - b.priority || b.order - a.order);
+            const moved = [];
+            for (const g of byPriority) {
+                if (fits()) break;
+                moved.push(g);
+                moreRow.append(g.el);
+            }
+            moved.sort((a, b) => a.order - b.order).forEach((g) => moreRow.append(g.el));
+        }
+        const hiddenCount = moreRow.querySelectorAll('.bookmark-format-group:not([hidden])').length;
+        if (!hiddenCount) {
+            moreGroup.hidden = true;
+            moreRow.hidden = true;
+            moreButton.setAttribute('aria-expanded', 'false');
+        }
+        moreButton.dataset.count = String(hiddenCount);
+    };
+    const toolbarObserver =
+        typeof ResizeObserver === 'function'
+            ? new ResizeObserver(() => layoutToolbar())
+            : null;
+    toolbarObserver?.observe(toolbar);
     images = attachBookmarkInlineImages({
         form,
         host,
@@ -882,6 +981,11 @@ export function mountBookmarkRichEditor(form) {
             redo();
             return;
         }
+        if (event.code === 'Backslash') {
+            event.preventDefault();
+            resetAllToPlain();
+            return;
+        }
         const commands = { b: 'bold', i: 'italic', u: 'underline' };
         if (commands[key]) {
             event.preventDefault();
@@ -941,7 +1045,10 @@ export function mountBookmarkRichEditor(form) {
         },
         undo,
         redo,
+        resetAllToPlain,
+        layoutToolbar: () => layoutToolbar(true),
         destroy() {
+            toolbarObserver?.disconnect();
             document.removeEventListener('selectionchange', onSelectionChange);
             form.removeEventListener('reset', onReset);
             images.destroy();

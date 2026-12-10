@@ -156,6 +156,50 @@ export function rankItems(items, query, getFields, opts = {}) {
 }
 
 /**
+ * Умный фильтр для поиска внутри раздела: ранжирование «по смыслу» (rankItems) плюс
+ * гарантия, что всё, что раньше находилось простым вхождением подстроки (ИНН, часть кода,
+ * кусок URL), по-прежнему находится. Порядок — по релевантности; подстрочные совпадения,
+ * которых нет в ранжировании, — в конце.
+ * @template T
+ * @param {T[]} items
+ * @param {string} query
+ * @param {(item:T)=>Array<string|{text:string,weight?:number}>} getFields
+ * @param {{ cacheKey?: string, keepOrder?: boolean }} [opts]
+ * @returns {{ items: T[], semanticItems: Set<T>, suggestion: string|null }}
+ */
+export function smartFilterItems(items, query, getFields, opts = {}) {
+    const list = Array.isArray(items) ? items : [];
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return { items: list, semanticItems: new Set(), suggestion: null };
+    const ranked = rankItems(list, q, getFields, { cacheKey: opts.cacheKey });
+    const seen = new Set(ranked.items);
+    const qDigits = q.replace(/\D/g, '');
+    const plain = (it) =>
+        getFields(it)
+            .map((f) => (typeof f === 'string' ? f : f && f.text) || '')
+            .join(' \n ')
+            .toLowerCase();
+    const extra = [];
+    for (const it of list) {
+        if (seen.has(it)) continue;
+        const text = plain(it);
+        if (
+            text.includes(q) ||
+            (qDigits.length >= 3 && qDigits.length === q.replace(/[\s()+\-.]/g, '').length &&
+                text.replace(/\D/g, '').includes(qDigits))
+        ) {
+            extra.push(it);
+        }
+    }
+    let out = [...ranked.items, ...extra];
+    if (opts.keepOrder) {
+        const keep = new Set(out);
+        out = list.filter((it) => keep.has(it));
+    }
+    return { items: out, semanticItems: ranked.semanticItems, suggestion: ranked.suggestion };
+}
+
+/**
  * Дополнительные токены-стеммы для расширения запроса глобального поиска
  * (синонимы по тезаурусу + стеммы запроса в исправленной раскладке).
  * @param {string[]} stems стеммы запроса

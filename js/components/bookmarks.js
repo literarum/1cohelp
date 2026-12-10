@@ -4,6 +4,7 @@ import { rankItems } from '../features/smart-search.js';
 import { renderSearchHint } from '../features/search-hint.js';
 import { escapeHtml as escapeHtmlText, linkify, truncateText } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
+import { extractRichMediaText } from '../features/search-query-rewrite.js';
 import { bookmarkDescriptionHtml, bookmarkDescriptionState } from '../features/bookmark-rich-text.js';
 
 import {
@@ -159,10 +160,23 @@ const bmSearchBlobCache = new WeakMap();
 function bookmarkSearchFields(bm) {
     let f = bmSearchBlobCache.get(bm);
     if (!f) {
+        const html = typeof bm.descriptionHtml === 'string' ? bm.descriptionHtml : '';
+        const plainFromHtml = html
+            ? html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+            : '';
+        const desc = bm.description ? String(bm.description) : plainFromHtml;
         f = {
             title: bm.title ? String(bm.title).toLowerCase() : '',
-            desc: bm.description ? String(bm.description).toLowerCase() : '',
+            desc: stripAppLinkTokens(desc).toLowerCase(),
             url: bm.url ? String(bm.url).toLowerCase() : '',
+            // подписи к картинкам, alt, теги — всё, что видно в закладке, ищется
+            extra: [
+                extractRichMediaText(html),
+                Array.isArray(bm.tags) ? bm.tags.join(' ') : '',
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase(),
         };
         bmSearchBlobCache.set(bm, f);
     }
@@ -1484,7 +1498,15 @@ export async function filterBookmarks(arg) {
                     searchValue,
                     (bm) => {
                         const f = bookmarkSearchFields(bm);
-                        return [{ text: f.title, weight: 3 }, { text: f.desc, weight: 1.5 }, f.url];
+                        const folderName =
+                            bm.folder != null ? folderMap?.[bm.folder]?.name || '' : '';
+                        return [
+                            { text: f.title, weight: 3 },
+                            { text: f.desc, weight: 1.5 },
+                            f.url,
+                            { text: f.extra, weight: 1.2 },
+                            { text: String(folderName).toLowerCase(), weight: 0.8 },
+                        ];
                     },
                     { cacheKey: 'bookmarks' },
                 );

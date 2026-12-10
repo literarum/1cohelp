@@ -10,6 +10,7 @@ import { isReducedMotion } from '../utils/motion-pref.js';
 import { State } from '../app/state.js';
 import { localFileTimestamp } from '../utils/datetime.js';
 import { wrapMatchesEscaped } from '../utils/html.js';
+import { smartFilterItems } from './smart-search.js';
 
 /** Нижний регистр + ё→е (поиск без учёта ё/е) */
 const foldText = (v) => String(v ?? '').toLowerCase().replace(/ё/g, 'е');
@@ -283,7 +284,7 @@ export function sortAndRenderBlacklist() {
     if (query) {
         const q = foldText(query);
         const qDigits = q.replace(/\D/g, '');
-        entriesToRender = entriesToRender.filter((entry) => {
+        const substringMatch = (entry) => {
             const orgNameMatch = foldText(entry.organizationName || entry.organizationNameLc).includes(q);
             const innMatch = entry.inn && String(entry.inn).includes(q);
             const phoneMatch =
@@ -292,7 +293,23 @@ export function sortAndRenderBlacklist() {
                     (qDigits.length >= 3 && String(entry.phone).replace(/\D/g, '').includes(qDigits)));
             const notesMatch = entry.notes && foldText(entry.notes).includes(q);
             return orgNameMatch || innMatch || phoneMatch || notesMatch;
-        });
+        };
+        // Умный поиск (словоформы, опечатки, раскладка, синонимы) + прежнее вхождение подстроки;
+        // порядок — пользовательская сортировка ниже.
+        const smart = new Set(
+            smartFilterItems(
+                entriesToRender,
+                query,
+                (entry) => [
+                    { text: String(entry.organizationName || ''), weight: 3 },
+                    String(entry.inn || ''),
+                    String(entry.phone || ''),
+                    { text: String(entry.notes || ''), weight: 1.2 },
+                ],
+                { cacheKey: 'blacklist' },
+            ).items,
+        );
+        entriesToRender = entriesToRender.filter((entry) => smart.has(entry) || substringMatch(entry));
     }
 
     entriesToRender.sort((a, b) => {
