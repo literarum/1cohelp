@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261210-1740"></script>
+        <script src="js/search-startup.js?v=20261210-1801"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -30,6 +30,149 @@
                 } catch (_) {
                     document.documentElement.setAttribute('data-motion', 'full');
                 }
+            })();
+        </script>
+        <!--
+            Страховка запуска. Если модули приложения не загрузились (например, браузер смешал
+            файлы старой и новой версии из кэша) или запуск завис, вместо вечного экрана загрузки
+            показываем причину и кнопку «Обновить файлы приложения». Ошибку загрузки модуля
+            лечим автоматически один раз: снимаем Service Worker и кэш файлов и перезапускаем.
+            Данные пользователя (IndexedDB, localStorage) не затрагиваются.
+        -->
+        <script>
+            (function copilotBootGuard() {
+                var BOOT_TIMEOUT_MS = 30000;
+                var HEAL_KEY = 'copilotBootAutoHealAt';
+                var PANEL_ID = 'copilot-boot-failure';
+                var errors = [];
+                var shown = false;
+                function booted() {
+                    return !!window.__COPILOT_BOOT_DONE__;
+                }
+                function resetAppFiles() {
+                    var tasks = [];
+                    try {
+                        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                            tasks.push(
+                                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                                    return Promise.all(
+                                        regs.map(function (r) {
+                                            return r.unregister();
+                                        }),
+                                    );
+                                }),
+                            );
+                        }
+                        if (window.caches && caches.keys) {
+                            tasks.push(
+                                caches.keys().then(function (keys) {
+                                    return Promise.all(
+                                        keys.map(function (k) {
+                                            return caches.delete(k);
+                                        }),
+                                    );
+                                }),
+                            );
+                        }
+                    } catch (_) {}
+                    return Promise.all(tasks).catch(function () {});
+                }
+                function restart() {
+                    resetAppFiles().then(function () {
+                        location.reload();
+                    });
+                }
+                function showPanel(reason) {
+                    if (shown || booted() || !document.body) return;
+                    shown = true;
+                    var box = document.createElement('div');
+                    box.id = PANEL_ID;
+                    box.setAttribute('role', 'alertdialog');
+                    box.setAttribute('aria-labelledby', PANEL_ID + '-title');
+                    box.style.cssText =
+                        'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,8,25,.72);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f3f4f6';
+                    box.innerHTML =
+                        '<div style="max-width:560px;width:100%;background:#1e1b2e;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.5)">' +
+                        '<div id="' + PANEL_ID + '-title" style="font-size:18px;font-weight:700;margin-bottom:6px">Приложение не запустилось</div>' +
+                        '<div style="opacity:.85;margin-bottom:10px">Скорее всего, браузер взял из кэша часть файлов старой версии. Кнопка ниже загрузит файлы приложения заново. Ваши данные (алгоритмы, закладки, заметки) не затрагиваются.</div>' +
+                        '<pre style="white-space:pre-wrap;max-height:160px;overflow:auto;background:rgba(0,0,0,.35);border-radius:8px;padding:8px 10px;font:12px/1.4 ui-monospace,Consolas,monospace;margin:0 0 14px"></pre>' +
+                        '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">' +
+                        '<button type="button" data-act="wait" style="padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:inherit;cursor:pointer">Подождать</button>' +
+                        '<button type="button" data-act="reload" style="padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:transparent;color:inherit;font:inherit;cursor:pointer">Перезагрузить</button>' +
+                        '<button type="button" data-act="reset" style="padding:8px 14px;border-radius:8px;border:none;background:#7c3aed;color:#fff;font:inherit;font-weight:600;cursor:pointer">Обновить файлы приложения</button>' +
+                        '</div></div>';
+                    box.querySelector('pre').textContent = reason;
+                    box.addEventListener('click', function (e) {
+                        var act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
+                        if (act === 'reset') restart();
+                        else if (act === 'reload') location.reload();
+                        else if (act === 'wait') {
+                            box.remove();
+                            shown = false;
+                            setTimeout(check, BOOT_TIMEOUT_MS);
+                        }
+                    });
+                    document.body.appendChild(box);
+                    try {
+                        box.querySelector('[data-act="reset"]').focus();
+                    } catch (_) {}
+                }
+                function fail(reason, canAutoHeal) {
+                    if (booted()) return;
+                    var last = 0;
+                    try {
+                        last = Number(sessionStorage.getItem(HEAL_KEY)) || 0;
+                    } catch (_) {}
+                    if (canAutoHeal && Date.now() - last > 120000) {
+                        try {
+                            sessionStorage.setItem(HEAL_KEY, String(Date.now()));
+                        } catch (_) {}
+                        restart();
+                        return;
+                    }
+                    showPanel(reason);
+                }
+                function check() {
+                    if (!booted())
+                        fail(
+                            (errors.length ? errors.join('\n') + '\n' : '') +
+                                'Запуск не завершился за ' + BOOT_TIMEOUT_MS / 1000 + ' с.',
+                            false,
+                        );
+                }
+                var MODULE_FAILURE =
+                    /does not provide an export named|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|import.*not found|SyntaxError/i;
+                window.addEventListener(
+                    'error',
+                    function (e) {
+                        if (booted()) return;
+                        var t = e.target;
+                        if (t && t !== window && t.tagName === 'SCRIPT') {
+                            var m = 'Не загрузился скрипт: ' + (t.src || 'встроенный модуль');
+                            errors.push(m);
+                            if (t.type === 'module') fail(errors.join('\n'), true);
+                            return;
+                        }
+                        if (t && t !== window) return; // картинки, стили — не критично
+                        var msg =
+                            (e.message || 'Ошибка') +
+                            (e.filename ? ' (' + String(e.filename).split('/').pop() + ':' + e.lineno + ')' : '');
+                        errors.push(msg);
+                        if (MODULE_FAILURE.test(e.message || '')) fail(errors.join('\n'), true);
+                    },
+                    true,
+                );
+                window.addEventListener('unhandledrejection', function (e) {
+                    if (booted()) return;
+                    var r = e.reason;
+                    errors.push('Promise: ' + ((r && (r.message || r)) || 'без описания'));
+                });
+                window.__copilotBootGuardDone = function () {
+                    window.__COPILOT_BOOT_DONE__ = true;
+                    var p = document.getElementById(PANEL_ID);
+                    if (p) p.remove();
+                };
+                setTimeout(check, BOOT_TIMEOUT_MS);
             })();
         </script>
         <!-- Ранняя регистрация SW: критерий installable (controller до конца загрузки) для Chromium/Yandex. -->
@@ -169,8 +312,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261210-1740"></script>
-        <script src="js/vendor-loader.js?v=20261210-1740"></script>
+        <script src="js/vendor-config.js?v=20261210-1801"></script>
+        <script src="js/vendor-loader.js?v=20261210-1801"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -236,12 +379,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261210-1740"
+            href="css/tailwind.generated.css?v=20261210-1801"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261210-1740" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261210-1740" />
+        <link rel="stylesheet" href="css/main.css?v=20261210-1801" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261210-1801" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -805,8 +948,14 @@
             import { createOverlayRenderer } from './js/features/loading-overlay/renderer-factory.js';
             const canvas = document.getElementById('loadingCanvas');
             if (canvas && !window._earlySphereAnimation) {
-                window._earlySphereAnimation = createOverlayRenderer(canvas);
-                window._earlySphereAnimation.start();
+                try {
+                    window._earlySphereAnimation = createOverlayRenderer(canvas);
+                    window._earlySphereAnimation.start();
+                } catch (err) {
+                    // Анимация необязательна: запуск приложения не должен от неё зависеть.
+                    window._earlySphereAnimation = undefined;
+                    console.error('[overlay] ранний отрисовщик не запустился', err);
+                }
             }
         </script>
         <div class="container mx-auto px-4 py-6 max-w-7xl hidden" id="appContent">
@@ -6099,7 +6248,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261210-1740"></script>
-        <script type="module" src="./js/entry.js?v=20261210-1740"></script>
+        <script type="module" src="./script.js?v=20261210-1801"></script>
+        <script type="module" src="./js/entry.js?v=20261210-1801"></script>
     </body>
 </html>

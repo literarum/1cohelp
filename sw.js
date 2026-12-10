@@ -7,10 +7,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261210-1740';
+const ASSET_QUERY_VERSION = '20261210-1801';
 /** Совпадает с query у main.css в index.html (иначе precache не совпадает с документом). */
-const MAIN_CSS_QUERY_VERSION = '20261210-1740';
-const VERSION = `20261210-1740`;
+const MAIN_CSS_QUERY_VERSION = '20261210-1801';
+const VERSION = `20261210-1801`;
 const CACHE_APP = `copilot-app-${VERSION}`;
 
 /**
@@ -194,15 +194,18 @@ let revalidateTimer = 0;
 let revalidateRun = null;
 let revalidateDone = null;
 
+/** Тот же запрос с условной проверкой у сервера; для навигации RequestInit недопустим — по URL. */
+function freshRequest(request) {
+    return request.mode === 'navigate'
+        ? new Request(request.url, { credentials: 'same-origin', cache: 'no-cache' })
+        : new Request(request, { cache: 'no-cache' });
+}
+
 async function revalidateOne(cache, request) {
     try {
         // no-cache: условная проверка у сервера (304 дёшев), а не эвристический HTTP-кэш.
         // Для навигационного запроса RequestInit недопустим — строим запрос по URL.
-        const fresh =
-            request.mode === 'navigate'
-                ? new Request(request.url, { credentials: 'same-origin', cache: 'no-cache' })
-                : new Request(request, { cache: 'no-cache' });
-        const response = await fetch(fresh);
+        const response = await fetch(freshRequest(request));
         if (response && response.ok && response.type === 'basic') {
             await cache.put(request, response.clone()).catch((err) =>
                 console.warn('[sw] cache.put failed', request.url, err),
@@ -253,7 +256,10 @@ async function staleWhileRevalidate(event, request, cacheName) {
         event.waitUntil(scheduleRevalidate(request, cacheName));
         return cached;
     }
-    const networkResponse = await fetch(request)
+    // Промах кэша: файл берём с условной проверкой у сервера (cache: 'no-cache'), а не из
+    // HTTP-кэша браузера. Модули импортируются без ?v=, и GitHub Pages отдаёт их с max-age=600:
+    // без проверки свежий script.js мог получить устаревший модуль (ошибка импорта → запуск висит).
+    const networkResponse = await fetch(freshRequest(request))
         .then((response) => {
             if (response && response.ok && response.type === 'basic') {
                 // Ошибка записи в кэш (квота) не должна терять успешный сетевой ответ.
