@@ -143,8 +143,9 @@ export function mountBookmarkRichEditor(form) {
     editable.dataset.placeholder = 'Описание закладки или текст заметки';
     const panel = make('div', 'bookmark-format-panel');
     panel.hidden = true;
-    // Инструменты, которым не хватило места в строке панели, — во втором ряду «Ещё».
-    const moreRow = make('div', 'bookmark-format-more');
+    // Как меню переполнения панели в macOS/iPadOS: то, что не поместилось в строку,
+    // открывается всплывающей панелью «»» у правого края, сгруппированное по смыслу.
+    const moreRow = make('div', 'bookmark-format-popover');
     moreRow.id = `bookmarkFormatMore${++moreRowSeq}`;
     moreRow.hidden = true;
     moreRow.setAttribute('role', 'group');
@@ -464,6 +465,8 @@ export function mountBookmarkRichEditor(form) {
     const insertExtra = group('Дополнительная вставка', 3);
     const tables = group('Изменение таблицы', 8);
     tables.hidden = true; // видна только когда курсор в таблице
+    // Тесно связанные переключатели — одной «капсулой», как B/I/U в Pages и Notes.
+    for (const g of [inline, alignGroup]) g.classList.add('bookmark-format-group--capsule');
     const cleanGroup = group('Очистка оформления', 6);
     paragraphControl = select(
         'Стиль абзаца',
@@ -850,19 +853,53 @@ export function mountBookmarkRichEditor(form) {
     resetAllLabel.setAttribute('aria-hidden', 'true');
     resetAllButton.append(resetAllLabel);
 
-    // «Ещё»: всегда последней, раскрывает второй ряд со спрятанными группами.
+    // «»»: всегда у правого края, открывает всплывающую панель со спрятанными группами.
     const moreGroup = make('div', 'bookmark-format-group bookmark-format-group--more');
     toolbar.append(moreGroup);
+    const closeMore = () => {
+        if (moreRow.hidden) return;
+        moreRow.hidden = true;
+        moreButton.setAttribute('aria-expanded', 'false');
+    };
+    const openMore = () => {
+        closePanel();
+        moreRow.hidden = false;
+        moreButton.setAttribute('aria-expanded', 'true');
+        // Стрелка панели — точно под кнопкой.
+        const hostRect = host.getBoundingClientRect();
+        const btnRect = moreButton.getBoundingClientRect();
+        moreRow.style.top = `${Math.round(btnRect.bottom - hostRect.top + 8)}px`;
+        moreRow.style.setProperty(
+            '--bf-arrow-right',
+            `${Math.max(10, Math.round(hostRect.right - btnRect.right + btnRect.width / 2 - 7 - 8))}px`,
+        );
+    };
     const moreButton = button(
         'Ещё инструменты',
-        'fa-ellipsis',
-        () => {
-            const open = moreRow.hidden;
-            moreRow.hidden = !open;
-            moreButton.setAttribute('aria-expanded', String(open));
-        },
+        'fa-angles-right',
+        () => (moreRow.hidden ? openMore() : closeMore()),
         moreGroup,
     );
+    // Закрытие как у системного поповера: щелчок вне панели, Esc,
+    // а также кнопка, открывающая собственную панель настроек (цвет, ссылка, таблица).
+    const onOutside = (event) => {
+        if (moreRow.hidden) return;
+        if (moreRow.contains(event.target) || moreGroup.contains(event.target)) return;
+        closeMore();
+    };
+    document.addEventListener('pointerdown', onOutside, true);
+    moreRow.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeMore();
+            moreButton.focus();
+        }
+    });
+    moreRow.addEventListener('click', (event) => {
+        const b = event.target.closest('button');
+        if (b && b.hasAttribute('aria-expanded')) closeMore();
+    });
     moreButton.setAttribute('aria-expanded', 'false');
     moreButton.setAttribute('aria-controls', moreRow.id);
     moreGroup.hidden = true;
@@ -890,16 +927,20 @@ export function mountBookmarkRichEditor(form) {
                 if (fits()) break;
                 moved.push(g);
                 moreRow.append(g.el);
+                g.el.style.setProperty(
+                    '--bf-cols',
+                    String(Math.max(1, g.el.querySelectorAll(':scope > .bookmark-format-button').length)),
+                );
             }
             moved.sort((a, b) => a.order - b.order).forEach((g) => moreRow.append(g.el));
         }
         const hiddenCount = moreRow.querySelectorAll('.bookmark-format-group:not([hidden])').length;
         if (!hiddenCount) {
             moreGroup.hidden = true;
-            moreRow.hidden = true;
-            moreButton.setAttribute('aria-expanded', 'false');
+            closeMore();
+        } else if (!moreRow.hidden) {
+            openMore(); // пересчитать положение после изменения ширины
         }
-        moreButton.dataset.count = String(hiddenCount);
     };
     const toolbarObserver =
         typeof ResizeObserver === 'function'
@@ -1049,6 +1090,7 @@ export function mountBookmarkRichEditor(form) {
         layoutToolbar: () => layoutToolbar(true),
         destroy() {
             toolbarObserver?.disconnect();
+            document.removeEventListener('pointerdown', onOutside, true);
             document.removeEventListener('selectionchange', onSelectionChange);
             form.removeEventListener('reset', onReset);
             images.destroy();
