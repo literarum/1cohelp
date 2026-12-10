@@ -360,7 +360,7 @@ import { initGoogleDocSections } from './js/features/google-docs.js';
 import {
     setBackgroundHealthTestsDependencies,
     initBackgroundHealthTestsSystem,
-} from './js/features/background-health-tests.js?v=20260408health';
+} from './js/features/background-health-tests-lazy.js';
 
 // Algorithms PDF Export (PR11)
 import {
@@ -375,7 +375,7 @@ import {
 } from './js/features/bookmarks-pdf-export.js';
 
 // XMLизатор
-import { initXmlAnalyzer } from './js/features/xml-analyzer.js';
+// XML-анализатор (~380 КБ с зависимостями) загружается при первом открытии вкладки — см. onTabShown ниже.
 
 // Onboarding Tour
 import {
@@ -659,13 +659,16 @@ import {
 
 import {
     initTrainingSystem,
+    loadTrainingModule,
     renderTrainingPage as renderTrainingPageModule,
     setTrainingDependencies,
-} from './js/features/training.js';
+} from './js/features/training-lazy.js';
+import { warmupAfterBoot } from './js/utils/idle-warmup.js';
 
 import {
     setClientAnalyticsDependencies,
     initClientAnalyticsSystem,
+    loadClientAnalyticsDashboard,
     renderClientAnalyticsPage as renderClientAnalyticsPageModule,
     buildClientAnalyticsAppealsHtmlForBlacklistEntry,
     showClientAnalyticsInnHistoryModal,
@@ -1848,9 +1851,16 @@ setOnloadHandlerDependencies({
         () => {
             const onTabShown = (e) => {
                 if (e?.detail?.tabId === 'xmlAnalyzer') {
-                    const root = document.getElementById('xmlAnalyzerContent');
-                    if (root && typeof initXmlAnalyzer === 'function') initXmlAnalyzer(root);
                     document.removeEventListener('copilot1co:tabShown', onTabShown);
+                    const root = document.getElementById('xmlAnalyzerContent');
+                    if (!root) return;
+                    import('./js/features/xml-analyzer.js')
+                        .then(({ initXmlAnalyzer }) => initXmlAnalyzer(root))
+                        .catch((err) => {
+                            console.error('[script.js] XML-анализатор не загрузился:', err);
+                            // Повторить при следующем открытии вкладки.
+                            document.addEventListener('copilot1co:tabShown', onTabShown);
+                        });
                 }
             };
             document.addEventListener('copilot1co:tabShown', onTabShown);
@@ -4531,6 +4541,14 @@ setBackgroundHealthTestsDependencies({
         algorithms?.main && Array.isArray(algorithms.main.steps) ? algorithms.main.steps : null,
 });
 console.log('[script.js] Зависимости фоновых health-тестов установлены');
+
+// Лениво загружаемые разделы прогреваются в простое после старта: первое открытие мгновенное,
+// файлы попадают в кэш Service Worker и доступны офлайн.
+warmupAfterBoot(loadingOverlayManager, [
+    () => import('./js/features/xml-analyzer.js'),
+    () => loadTrainingModule(),
+    () => loadClientAnalyticsDashboard(),
+]);
 
 // Hotkeys Handler Dependencies
 setHotkeysDependencies({
