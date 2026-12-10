@@ -5,8 +5,10 @@
  *   duration: 'full' (не меньше 7 с при запуске) | 'quick' (без удержания)
  *   finale:   'explosion' | 'fade'
  *   palette:  'cosmic' (синий → маджента) | 'accent' (оттенки акцентного цвета пользователя)
- *   style:    'calm' (по умолчанию: в языке интерфейса) | 'cosmic' («Рождение звезды»)
- * duration/finale/palette относятся к стилю «cosmic»; calm показывается ровно столько, сколько идёт загрузка.
+ *   style:    'nova' (по умолчанию: «Сверхновая») | 'cosmic' («Рождение звезды») | 'calm' (в языке интерфейса)
+ * duration/finale/palette относятся к стилям «nova» и «cosmic»; calm показывается ровно столько, сколько идёт загрузка.
+ * Выбор стиля хранится с меткой версии v:2: сохранённый ранее style (до появления «Сверхновой»)
+ * не учитывается — иначе прежний вынужденный 'calm' навсегда скрыл бы новый экран.
  */
 
 export const OVERLAY_SETTINGS_KEY = 'copilot.loadingOverlay.v1';
@@ -14,8 +16,10 @@ export const OVERLAY_DEFAULTS = Object.freeze({
     duration: 'full',
     finale: 'explosion',
     palette: 'cosmic',
-    style: 'calm',
+    style: 'nova',
 });
+export const OVERLAY_STYLES = Object.freeze(['nova', 'cosmic', 'calm']);
+const STYLE_VERSION = 2;
 const SNAPSHOT_KEY = 'copilot.loading-overlay.snapshot';
 
 export function sanitizeOverlaySettings(raw) {
@@ -24,13 +28,15 @@ export function sanitizeOverlaySettings(raw) {
         duration: r.duration === 'quick' ? 'quick' : 'full',
         finale: r.finale === 'fade' ? 'fade' : 'explosion',
         palette: r.palette === 'accent' ? 'accent' : 'cosmic',
-        style: r.style === 'cosmic' ? 'cosmic' : 'calm',
+        style: OVERLAY_STYLES.includes(r.style) ? r.style : 'nova',
     };
 }
 
 export function readOverlaySettings() {
     try {
-        return sanitizeOverlaySettings(JSON.parse(localStorage.getItem(OVERLAY_SETTINGS_KEY) || 'null'));
+        const raw = JSON.parse(localStorage.getItem(OVERLAY_SETTINGS_KEY) || 'null');
+        if (raw && typeof raw === 'object' && raw.v !== STYLE_VERSION) delete raw.style;
+        return sanitizeOverlaySettings(raw);
     } catch {
         return { ...OVERLAY_DEFAULTS };
     }
@@ -39,7 +45,7 @@ export function readOverlaySettings() {
 export function writeOverlaySettings(patch) {
     const next = sanitizeOverlaySettings({ ...readOverlaySettings(), ...patch });
     try {
-        localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify(next));
+        localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify({ ...next, v: STYLE_VERSION }));
     } catch {
         /* ignore */
     }

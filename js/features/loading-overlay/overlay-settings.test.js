@@ -4,9 +4,19 @@ import { sanitizeOverlaySettings, readOverlaySettings, writeOverlaySettings, acc
 describe('overlay-settings', () => {
     beforeEach(() => localStorage.clear());
     it('значения по умолчанию и очистка мусора', () => {
-        expect(readOverlaySettings()).toEqual({ duration: 'full', finale: 'explosion', palette: 'cosmic', style: 'calm' });
-        expect(sanitizeOverlaySettings({ duration: 'x', finale: 'fade', palette: 1, style: 'neon' })).toEqual({ duration: 'full', finale: 'fade', palette: 'cosmic', style: 'calm' });
+        expect(readOverlaySettings()).toEqual({ duration: 'full', finale: 'explosion', palette: 'cosmic', style: 'nova' });
+        expect(sanitizeOverlaySettings({ duration: 'x', finale: 'fade', palette: 1, style: 'neon' })).toEqual({ duration: 'full', finale: 'fade', palette: 'cosmic', style: 'nova' });
         expect(sanitizeOverlaySettings({ style: 'cosmic' }).style).toBe('cosmic');
+        expect(sanitizeOverlaySettings({ style: 'calm' }).style).toBe('calm');
+    });
+    it('стиль, сохранённый до «Сверхновой» (без v:2), не учитывается; новый выбор — учитывается', () => {
+        localStorage.setItem('copilot.loadingOverlay.v1', JSON.stringify({ duration: 'quick', finale: 'fade', palette: 'cosmic', style: 'calm' }));
+        expect(readOverlaySettings()).toEqual({ duration: 'quick', finale: 'fade', palette: 'cosmic', style: 'nova' });
+        writeOverlaySettings({ style: 'calm' });
+        expect(readOverlaySettings().style).toBe('calm');
+        expect(JSON.parse(localStorage.getItem('copilot.loadingOverlay.v1')).v).toBe(2);
+        writeOverlaySettings({ duration: 'full' });
+        expect(readOverlaySettings().style).toBe('calm');
     });
     it('запись частичная', () => {
         writeOverlaySettings({ duration: 'quick' });

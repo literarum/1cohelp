@@ -235,6 +235,58 @@ await check('оверлей загрузки: кадры по стадиям (н
     assert(d.end.coverage < 0.05, `после финала на холсте остались частицы (${d.end.coverage.toFixed(2)})`);
 });
 
+await check('оверлей «Сверхновая»: кадры по стадиям (свет, вспышка, ударные волны, затухание)', async () => {
+    const page = await context.newPage();
+    await page.goto(base.replace('index.html', 'sw.js'));
+    const origin = base.replace('/index.html', '');
+    const s = await page.evaluate(async (origin) => {
+        document.documentElement.dataset.motion = 'full';
+        document.body.innerHTML = '<canvas id="c" style="width:960px;height:600px;display:block"></canvas>';
+        document.body.style.margin = '0';
+        const { createNovaRenderer } = await import(`${origin}/js/features/loading-overlay/nova-renderer.js`);
+        const canvas = document.getElementById('c');
+        const r = createNovaRenderer(canvas);
+        r.start();
+        r.stop();
+        r.setProgress(60);
+        const ctx = canvas.getContext('2d');
+        const measure = (t, e) => {
+            const t0 = performance.now();
+            r.renderAt(t, e);
+            const ms = performance.now() - t0;
+            const { width: w, height: h } = canvas;
+            const data = ctx.getImageData(0, 0, w, h).data;
+            let lit = 0;
+            let sum = 0;
+            let bright = 0;
+            for (let i = 0; i < data.length; i += 16) {
+                const A = data[i + 3] / 255;
+                const l = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) * A;
+                sum += l;
+                if (A > 0.05) lit += 1;
+                if (l > 200) bright += 1;
+            }
+            const n = data.length / 16;
+            const c = ctx.getImageData(Math.round(w / 2) - 2, Math.round(h * 0.44) - 2, 4, 4).data;
+            return { ms, coverage: lit / n, mean: sum / n, bright: bright / n, center: (c[0] + c[1] + c[2]) / 3 };
+        };
+        return {
+            steady: measure(5, null),
+            flash: measure(6, 0.3),
+            burst: measure(6, 0.6),
+            end: measure(6, 1),
+        };
+    }, origin);
+    await page.close();
+    assert(s.steady.coverage > 0.5, `кадр почти пустой (${s.steady.coverage.toFixed(2)})`);
+    assert(s.steady.center > 200, `ядро не светится (${s.steady.center})`);
+    assert(s.steady.bright > 0.01, `мало света (${s.steady.bright.toFixed(3)})`);
+    for (const [k, v] of Object.entries(s)) assert(v.ms < 120, `${k}: кадр ${v.ms.toFixed(0)} мс`);
+    assert(s.flash.mean > s.steady.mean * 2, `вспышка не ярче покоя (${s.flash.mean.toFixed(1)} / ${s.steady.mean.toFixed(1)})`);
+    assert(s.end.mean < s.burst.mean, 'к концу финала кадр не гаснет');
+    assert(s.end.coverage < 0.05, `после финала на холсте остались частицы (${s.end.coverage.toFixed(2)})`);
+});
+
 await check('закладка: изображение между строками — вставка, кадр, сохранение, просмотр, удаление', async () => {
     const { page: p, errors } = await openApp();
     await p.evaluate(() => window.setActiveTab('bookmarks'));

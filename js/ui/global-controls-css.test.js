@@ -29,39 +29,45 @@ function hasDeclaration(rule, prop, value) {
 }
 
 describe('shared input and scrollbar styling contract', () => {
-    it('gives anonymous nested regions, editors, menus and dialogs both thin axes', () => {
+    it('nested regions keep a thin 8px gutter, but the thumb shows only on hover or focus (macOS-like)', () => {
         document.body.innerHTML = '<div><section><textarea></textarea><dialog><div></div></dialog>' +
             '<ul class="cs-list"></ul><nav class="ac-nav"></nav></section></div>';
-        const regions = [document.documentElement, document.body, ...document.body.querySelectorAll('*')];
-        for (const theme of ['', 'dark']) {
-            document.documentElement.className = theme;
-            for (const region of regions) {
-                const rules = matchingRules(scrollbar, region, '::-webkit-scrollbar');
-                expect(rules.some((rule) => hasDeclaration(rule, 'width', '8px') &&
-                    hasDeclaration(rule, 'height', '8px') && hasDeclaration(rule, 'display', 'block'))).toBe(true);
-            }
+        const regions = [document.body, ...document.body.querySelectorAll('*')];
+        for (const region of regions) {
+            const bars = matchingRules(scrollbar, region, '::-webkit-scrollbar');
+            expect(bars.some((rule) => hasDeclaration(rule, 'width', '8px') &&
+                hasDeclaration(rule, 'height', '8px') && hasDeclaration(rule, 'display', 'block'))).toBe(true);
+            const thumbs = matchingRules(scrollbar, region, '::-webkit-scrollbar-thumb');
+            expect(thumbs.some((rule) => hasDeclaration(rule, 'background', 'transparent'))).toBe(true);
+            const buttons = matchingRules(scrollbar, region, '::-webkit-scrollbar-button');
+            expect(buttons.some((rule) => hasDeclaration(rule, 'display', 'none'))).toBe(true);
         }
-        document.documentElement.className = '';
+        const layer = scrollbar.nodes.find((node) => node.type === 'atrule' && node.name === 'layer');
+        const shown = [];
+        layer.walkRules((rule) => {
+            if (rule.selector.includes(':hover::-webkit-scrollbar-thumb') &&
+                rule.selector.includes(':focus-within::-webkit-scrollbar-thumb')) shown.push(rule);
+        });
+        expect(shown.some((rule) => hasDeclaration(rule, 'background-color', 'var(--app-scrollbar-thumb)'))).toBe(true);
     });
 
-    it('keeps arrow styling active against component important rules and Chromium standards overrides', () => {
+    it('hides the native window scrollbar (an overlay thumb replaces it) in Chromium and Firefox', () => {
         const layer = scrollbar.nodes.find((node) => node.type === 'atrule' && node.name === 'layer');
         expect(layer).toBeTruthy();
+        const rootBars = matchingRules(layer, document.documentElement, '::-webkit-scrollbar');
+        expect(rootBars.some((rule) => rule.selector === 'html::-webkit-scrollbar' &&
+            hasDeclaration(rule, 'display', 'none') && hasDeclaration(rule, 'width', '0'))).toBe(true);
+        const rootRules = layer.nodes.filter((node) => node.type === 'rule' && node.selector === 'html');
+        expect(rootRules.some((rule) => hasDeclaration(rule, 'scrollbar-width', 'none'))).toBe(true);
         const chromium = layer.nodes.find((node) => node.type === 'atrule' && node.name === 'supports');
         expect(chromium?.params).toBe('selector(::-webkit-scrollbar)');
         const standardResets = matchingRules(chromium, document.body);
         expect(standardResets.some((rule) => hasDeclaration(rule, 'scrollbar-width', 'auto') &&
             hasDeclaration(rule, 'scrollbar-color', 'auto'))).toBe(true);
-        for (const axis of ['vertical', 'horizontal']) {
-            for (const direction of ['decrement', 'increment']) {
-                const selector = `::-webkit-scrollbar-button:single-button:${axis}:${direction}`;
-                const arrows = matchingRules(layer, document.body, selector);
-                expect(arrows.some((rule) => rule.nodes.some((decl) => decl.prop === 'background-image' &&
-                    decl.value.includes('var(--color-text-secondary)') && decl.important))).toBe(true);
-            }
-        }
-        const firefox = layer.nodes.filter((node) => node.type === 'rule');
-        expect(firefox.some((rule) => hasDeclaration(rule, 'scrollbar-width', 'thin'))).toBe(true);
+        // корневое правило скрытия идёт после общего сброса, иначе сброс вернул бы системную полосу
+        const order = layer.nodes.indexOf(rootRules.at(-1)) > layer.nodes.indexOf(chromium);
+        expect(order).toBe(true);
+        expect(readCss('components/scrollbar.css')).toContain('.app-overlay-scrollbar__thumb');
     });
 
     it('keeps base text-field and validation styling, with the final quiet-focus layer covering commands', () => {
@@ -87,23 +93,6 @@ describe('shared input and scrollbar styling contract', () => {
             control.focus();
             expect(matchingRules(layout, control).some((rule) =>
                 hasDeclaration(rule, 'border-color', 'var(--color-border)'))).toBe(false);
-        }
-    });
-
-    it('points each conic arrow tip toward the direction in which its button scrolls', () => {
-        // A 90-degree wedge has its tip at the gradient origin. The two arms
-        // extend into the box, so the top arrow needs its tip at the top edge.
-        const geometry = [
-            ['vertical', 'decrement', 'from 135deg at 50% 0%'],
-            ['vertical', 'increment', 'from -45deg at 50% 100%'],
-            ['horizontal', 'decrement', 'from 45deg at 0% 50%'],
-            ['horizontal', 'increment', 'from 225deg at 100% 50%'],
-        ];
-        for (const [axis, direction, tip] of geometry) {
-            const rules = matchingRules(scrollbar, document.body,
-                `::-webkit-scrollbar-button:single-button:${axis}:${direction}`);
-            expect(rules.some(rule => rule.nodes.some(decl => decl.prop === 'background-image' &&
-                decl.value.startsWith(`conic-gradient(${tip},`)))).toBe(true);
         }
     });
 

@@ -1,104 +1,141 @@
-/* One scrollbar policy for the page and every nested scrolling surface.
-   Important declarations in this layer also beat old unlayered component
-   overrides (including hidden menu bars and the 12px analytics file list). */
+/* Единая политика полос прокрутки — как в macOS/iPadOS: полоса не «висит» постоянно.
+ *
+ *  - Окно (корневая прокрутка): системная полоса скрыта; вместо неё — тонкий бегунок
+ *    поверх контента (js/ui/overlay-scrollbar.js), который появляется при прокрутке,
+ *    при подведении мыши к правому краю и при перетаскивании, и плавно гаснет.
+ *    Прокрутка колёсиком, клавишами, тачпадом и касанием работает как обычно.
+ *  - Вложенные области (окна, списки, редакторы): место под полосу сохраняется (без
+ *    «прыжков» вёрстки), но дорожка прозрачна, стрелок нет, а бегунок виден только при
+ *    наведении на область или фокусе внутри неё.
+ *
+ * Важные объявления в слое перекрывают старые компонентные !important без слоя.
+ */
 @layer app-scrollbars {
     html {
-        --app-scrollbar-track: var(--override-scrollbar-track-light, var(--color-surface-2));
-        --app-scrollbar-thumb: var(--override-scrollbar-thumb-light, var(--color-border-interactive));
-        --app-scrollbar-thumb-hover: var(--color-text-secondary);
+        --app-scrollbar-thumb: color-mix(in srgb, var(--color-text-secondary, #6b7280) 55%, transparent);
+        --app-scrollbar-thumb-hover: color-mix(in srgb, var(--color-text-secondary, #6b7280) 80%, transparent);
         color-scheme: light;
     }
     html.dark {
-        --app-scrollbar-track: var(--override-scrollbar-track-dark, var(--color-surface-2));
-        --app-scrollbar-thumb: var(--override-scrollbar-thumb-dark, var(--color-border-interactive));
+        --app-scrollbar-thumb: color-mix(in srgb, var(--color-text-secondary, #9ca3af) 50%, transparent);
+        --app-scrollbar-thumb-hover: color-mix(in srgb, var(--color-text-secondary, #9ca3af) 80%, transparent);
         color-scheme: dark;
     }
 
-    html,
+    /* Firefox: тонкая полоса, бегунок прозрачен, пока область не под курсором. */
     html * {
-        /* Firefox uses the themed native thin fallback. */
         scrollbar-width: thin !important;
-        scrollbar-color: var(--app-scrollbar-thumb) var(--app-scrollbar-track) !important;
+        scrollbar-color: transparent transparent !important;
+    }
+    html *:hover,
+    html *:focus-within {
+        scrollbar-color: var(--app-scrollbar-thumb) transparent !important;
     }
 
     @supports selector(::-webkit-scrollbar) {
-        html,
         html * {
-            /* In Chromium either non-auto standard property suppresses the
-               custom pseudo-elements, including their arrow buttons. */
+            /* В Chromium не-auto стандартные свойства отключают псевдоэлементы ниже. */
             scrollbar-width: auto !important;
+            scrollbar-color: auto !important;
+        }
+        html *:hover,
+        html *:focus-within {
             scrollbar-color: auto !important;
         }
     }
 
-    html::-webkit-scrollbar,
     html *::-webkit-scrollbar {
         display: block !important;
         width: 8px !important;
         height: 8px !important;
+        background: transparent !important;
     }
-    html::-webkit-scrollbar-track,
     html *::-webkit-scrollbar-track,
-    html::-webkit-scrollbar-corner,
     html *::-webkit-scrollbar-corner {
-        background: var(--app-scrollbar-track) !important;
-        border-radius: 999px !important;
+        background: transparent !important;
     }
-    html::-webkit-scrollbar-thumb,
     html *::-webkit-scrollbar-thumb {
-        background: var(--app-scrollbar-thumb) !important;
-        border: 1px solid var(--app-scrollbar-track) !important;
+        background: transparent !important;
+        border: 2px solid transparent !important;
         border-radius: 999px !important;
         background-clip: padding-box !important;
-        min-height: 24px !important;
-        min-width: 24px !important;
+        min-height: 28px !important;
+        min-width: 28px !important;
     }
-    html::-webkit-scrollbar-thumb:hover,
-    html *::-webkit-scrollbar-thumb:hover {
+    html *:hover::-webkit-scrollbar-thumb,
+    html *:focus-within::-webkit-scrollbar-thumb {
+        background-color: var(--app-scrollbar-thumb) !important;
+    }
+    html *::-webkit-scrollbar-thumb:hover,
+    html *::-webkit-scrollbar-thumb:active {
         background-color: var(--app-scrollbar-thumb-hover) !important;
     }
-
-    html::-webkit-scrollbar-button,
     html *::-webkit-scrollbar-button {
         display: none !important;
+        width: 0 !important;
+        height: 0 !important;
     }
-    html::-webkit-scrollbar-button:single-button,
-    html *::-webkit-scrollbar-button:single-button {
-        display: block !important;
-        width: 8px !important;
-        height: 12px !important;
-        border: 0 !important;
-        background-color: var(--app-scrollbar-track) !important;
-        border-radius: 999px !important;
-        background-repeat: no-repeat !important;
-        background-position: center !important;
-        background-size: 6px 4px !important;
+
+    /* Окно: системная полоса не показывается — её заменяет бегунок поверх контента. */
+    html {
+        scrollbar-width: none !important;
     }
-    html::-webkit-scrollbar-button:single-button:hover,
-    html *::-webkit-scrollbar-button:single-button:hover {
-        background-color: var(--color-hover-subtle) !important;
+    html::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
     }
-    html::-webkit-scrollbar-button:single-button:vertical:decrement,
-    html *::-webkit-scrollbar-button:single-button:vertical:decrement {
-        background-image: conic-gradient(from 135deg at 50% 0%, var(--color-text-secondary) 0deg 90deg, transparent 90deg) !important;
+}
+
+/* Бегунок окна поверх контента (создаётся js/ui/overlay-scrollbar.js). */
+.app-overlay-scrollbar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 14px;
+    z-index: 2147483000;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+.app-overlay-scrollbar[data-visible='true'] {
+    opacity: 1;
+    pointer-events: auto;
+}
+.app-overlay-scrollbar[data-scrollable='false'] {
+    display: none;
+}
+.app-overlay-scrollbar__thumb {
+    position: absolute;
+    right: 3px;
+    width: 6px;
+    min-height: 32px;
+    border-radius: 999px;
+    background: var(--app-scrollbar-thumb, rgba(107, 114, 128, 0.55));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-surface-1, #fff) 35%, transparent);
+    transition:
+        width 0.15s ease,
+        right 0.15s ease,
+        background-color 0.15s ease;
+    cursor: default;
+    touch-action: none;
+}
+.app-overlay-scrollbar:hover .app-overlay-scrollbar__thumb,
+.app-overlay-scrollbar[data-dragging='true'] .app-overlay-scrollbar__thumb {
+    width: 9px;
+    right: 2px;
+    background: var(--app-scrollbar-thumb-hover, rgba(107, 114, 128, 0.8));
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-overlay-scrollbar,
+    .app-overlay-scrollbar__thumb {
+        transition: none;
     }
-    html::-webkit-scrollbar-button:single-button:vertical:increment,
-    html *::-webkit-scrollbar-button:single-button:vertical:increment {
-        background-image: conic-gradient(from -45deg at 50% 100%, var(--color-text-secondary) 0deg 90deg, transparent 90deg) !important;
-    }
-    html::-webkit-scrollbar-button:single-button:horizontal,
-    html *::-webkit-scrollbar-button:single-button:horizontal {
-        width: 12px !important;
-        height: 8px !important;
-        background-size: 4px 6px !important;
-    }
-    html::-webkit-scrollbar-button:single-button:horizontal:decrement,
-    html *::-webkit-scrollbar-button:single-button:horizontal:decrement {
-        background-image: conic-gradient(from 45deg at 0% 50%, var(--color-text-secondary) 0deg 90deg, transparent 90deg) !important;
-    }
-    html::-webkit-scrollbar-button:single-button:horizontal:increment,
-    html *::-webkit-scrollbar-button:single-button:horizontal:increment {
-        background-image: conic-gradient(from 225deg at 100% 50%, var(--color-text-secondary) 0deg 90deg, transparent 90deg) !important;
+}
+@media print {
+    .app-overlay-scrollbar {
+        display: none !important;
     }
 }
 

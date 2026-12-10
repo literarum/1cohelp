@@ -9,6 +9,7 @@ import { initAppearanceProfile } from './js/ui/appearance-profile.js';
 import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
 import { initModalWindows } from './js/ui/modal-windows.js';
+import { initOverlayScrollbar } from './js/ui/overlay-scrollbar.js';
 import { initFormModalAutoEnhance } from './js/ui/form-modal-autoenhance.js';
 import { initA11yKeyboard } from './js/ui/a11y-keyboard.js';
 import { initThemeColorMeta } from './js/ui/theme-color-meta.js';
@@ -103,6 +104,18 @@ try {
             initModalChoreographer();
         } catch (e) {
             console.warn('[modal-choreographer] init failed', e);
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+})();
+// Полоса прокрутки окна не «висит» постоянно: тонкий бегунок поверх контента, как в macOS.
+(function bootOverlayScrollbar() {
+    const run = () => {
+        try {
+            initOverlayScrollbar();
+        } catch (e) {
+            console.warn('[overlay-scrollbar] init failed', e);
         }
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
