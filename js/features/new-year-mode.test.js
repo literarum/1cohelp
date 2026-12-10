@@ -10,6 +10,9 @@ import {
     swagCountForWidth,
     NEW_YEAR_LAYER_ID,
     NEW_YEAR_SNOW_ID,
+    computeTopSpace,
+    fitBaubleLength,
+    NY_TOP_SPACE_VAR,
 } from './new-year-mode.js';
 import { sanitizeUserPreferences } from '../app/user-preferences-sanitize.js';
 
@@ -120,5 +123,33 @@ describe('регрессия: стили декора не попадают на
         expect(html.position).not.toBe('fixed');
         applyNewYearModeToDocument(false);
         style.remove();
+    });
+});
+
+describe('место под гирлянду сверху', () => {
+    it('отступ покрывает лампочки и самый длинный дождик, без декора — 0', () => {
+        expect(computeTopSpace({ garland: true, tinsel: true })).toBeGreaterThanOrEqual(75 + 10);
+        expect(computeTopSpace({ garland: true, tinsel: false })).toBeGreaterThan(56);
+        expect(computeTopSpace({ garland: true, tinsel: true })).toBeGreaterThan(
+            computeTopSpace({ garland: true, tinsel: false }),
+        );
+        expect(computeTopSpace({ garland: false, tinsel: false, baubles: true })).toBe(0);
+    });
+
+    it('шар над содержимым подтягивается выше панели, шар в поле — не трогается', () => {
+        const box = { width: 1280, contentLeft: 147, contentRight: 1133, topSpace: 89 };
+        const inGutter = { side: 'left', x: 22, len: 70, size: 30 };
+        expect(fitBaubleLength(inGutter, box)).toBe(70);
+        const narrow = { ...box, contentLeft: 16, contentRight: 1264 };
+        const len = fitBaubleLength({ side: 'right', x: 106, len: 120, size: 26 }, narrow);
+        expect(len + 26).toBeLessThanOrEqual(89 - 10 + 1e-9);
+    });
+
+    it('включение задаёт переменную на <html>, выключение — убирает', () => {
+        applyNewYearModeToDocument(true, { garland: true, tinsel: true, snow: false, baubles: true });
+        const v = document.documentElement.style.getPropertyValue(NY_TOP_SPACE_VAR);
+        expect(parseFloat(v)).toBe(computeTopSpace({ garland: true, tinsel: true }));
+        applyNewYearModeToDocument(false);
+        expect(document.documentElement.style.getPropertyValue(NY_TOP_SPACE_VAR)).toBe('');
     });
 });

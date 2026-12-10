@@ -380,6 +380,9 @@ export function createVirtualGrid(opts) {
             let lastW = container.clientWidth;
             ro = new ResizeObserver(() => {
                 const w = container.clientWidth;
+                // Скрытая вкладка (ширина 0) — не перестраиваем: при показе ширина вернётся
+                // прежней, и карточки не пересоздаются (иначе вход в раздел «мигает» дважды).
+                if (w === 0) return;
                 if (w !== lastW) {
                     lastW = w;
                     relayout();
@@ -419,6 +422,11 @@ export function createVirtualGrid(opts) {
         const newCols = newMode === 'list' ? 1 : readColumns(newMode);
         if (newMode === viewMode && newCols === cols && rows.length) {
             scheduleRender();
+            return;
+        }
+        // Все элементы уже в DOM и вид тот же: колонки раскладывает CSS-сетка — узлы не трогаем.
+        if (!virtual && newMode === viewMode && items.length <= eagerThreshold && nodes.size) {
+            cols = newCols;
             return;
         }
         viewMode = newMode;

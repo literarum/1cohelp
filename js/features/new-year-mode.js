@@ -37,6 +37,41 @@ const PATTERN_PERIOD_MS = 14000;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/** Нижняя граница верхнего декора от края страницы, px: лампочки с ореолом и самый длинный «дождик». */
+const GARLAND_BOTTOM_PX = 56;
+const TINSEL_BOTTOM_PX = 2 + 28 + 41 + 4; // top + мин. длина + макс. добавка + раскачивание
+/** Зазор между декором и верхней панелью. */
+const TOP_GAP_PX = 14;
+/** Переменная на <html>: сколько места сверху оставить содержимому (вместе с панелью). */
+export const NY_TOP_SPACE_VAR = '--ny-top-space';
+
+/**
+ * Сколько места сверху занимает декор, чтобы гирлянда и дождик не перекрывали верхнюю панель.
+ * Шары висят по бокам и сюда не входят: те, что попадают на содержимое, укорачиваются.
+ * @param {{garland?: boolean, tinsel?: boolean}} effects
+ * @returns {number} px (0 — декора сверху нет)
+ */
+export function computeTopSpace(effects) {
+    const e = effects || {};
+    const bottom = Math.max(e.garland ? GARLAND_BOTTOM_PX : 0, e.tinsel ? TINSEL_BOTTOM_PX : 0);
+    return bottom ? bottom + TOP_GAP_PX : 0;
+}
+
+/**
+ * Длина нити шара: если шар по горизонтали попадает на содержимое, он подтягивается вверх
+ * и висит среди гирлянды, не заходя на панель.
+ * @param {{x:number, len:number, size:number, side:'left'|'right'}} b
+ * @param {{width:number, contentLeft:number, contentRight:number, topSpace:number}} box
+ */
+export function fitBaubleLength(b, box) {
+    const left = b.side === 'left' ? b.x : box.width - b.x - b.size;
+    const right = left + b.size;
+    const overlaps = right > box.contentLeft && left < box.contentRight;
+    if (!overlaps) return b.len;
+    const room = (box.topSpace || 64) - b.size - 10;
+    return Math.max(6, Math.min(b.len, room));
+}
+
 /**
  * @param {unknown} raw
  * @returns {{snow:boolean, garland:boolean, tinsel:boolean, baubles:boolean}}
@@ -304,25 +339,61 @@ export function layoutGarland(layer = document.getElementById(NEW_YEAR_LAYER_ID)
         });
         tinsel.replaceChildren(frag);
     }
+    reserveTopSpace(layer, width);
 }
 
-function buildBaubles() {
-    const wrap = el('div', 'ny-baubles');
-    const spec = [
+/**
+ * Опускает содержимое приложения вместе с верхней панелью под гирлянду (плавно — CSS-переход
+ * padding-top) и подтягивает шары, которые попали бы на содержимое.
+ */
+export function reserveTopSpace(layer = document.getElementById(NEW_YEAR_LAYER_ID), width) {
+    const root = document.documentElement;
+    const effects = sanitizeNewYearEffects(safeParse(root.dataset.nyEffects));
+    const topSpace = computeTopSpace(effects);
+    if (topSpace) root.style.setProperty(NY_TOP_SPACE_VAR, `${topSpace}px`);
+    else root.style.removeProperty(NY_TOP_SPACE_VAR);
+    if (!layer) return topSpace;
+    const app = document.getElementById('appContent');
+    const w = width || layer.clientWidth || window.innerWidth || 1024;
+    // Пока приложение скрыто (экран загрузки) — по разметке контейнера: max-w-7xl, px-4.
+    const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+    const boxW = Math.min(w, 80 * rem);
+    let contentLeft = (w - boxW) / 2 + rem;
+    let contentRight = (w + boxW) / 2 - rem;
+    if (app && app.getClientRects().length) {
+        const r = app.getBoundingClientRect();
+        const cs = getComputedStyle(app);
+        contentLeft = r.left + (parseFloat(cs.paddingLeft) || 0);
+        contentRight = r.right - (parseFloat(cs.paddingRight) || 0);
+    }
+    layer.querySelectorAll('.ny-bauble').forEach((node) => {
+        const b = BAUBLES[Number(node.dataset.idx)];
+        if (!b) return;
+        const len = fitBaubleLength(b, { width: w, contentLeft, contentRight, topSpace: topSpace || 64 });
+        node.style.setProperty('--ny-len', `${len}px`);
+    });
+    return topSpace;
+}
+
+const BAUBLES = [
         { side: 'left', x: 22, len: 70, color: '#e23b3b', size: 30 },
         { side: 'left', x: 64, len: 112, color: '#2f6fe0', size: 24 },
         { side: 'left', x: 104, len: 54, color: '#d4a017', size: 20 },
         { side: 'right', x: 24, len: 92, color: '#d4a017', size: 28 },
         { side: 'right', x: 66, len: 58, color: '#1f9d55', size: 22 },
         { side: 'right', x: 106, len: 120, color: '#c0399b', size: 26 },
-    ];
-    spec.forEach((b, i) => {
+];
+
+function buildBaubles() {
+    const wrap = el('div', 'ny-baubles');
+    BAUBLES.forEach((b, i) => {
         const node = el('span', `ny-bauble ny-bauble--${b.side}`);
         node.style.setProperty('--ny-x', `${b.x}px`);
         node.style.setProperty('--ny-len', `${b.len}px`);
         node.style.setProperty('--ny-ball', b.color);
         node.style.setProperty('--ny-size', `${b.size}px`);
         node.style.setProperty('--ny-swing-delay', `${(i * 0.6).toFixed(1)}s`);
+        node.dataset.idx = String(i);
         node.innerHTML = '<span class="ny-bauble__string"></span><span class="ny-bauble__cap"></span><span class="ny-bauble__ball"></span>';
         wrap.appendChild(node);
     });
@@ -416,6 +487,7 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
         delete root.dataset.nyEffects;
         root.classList.remove('new-year-mode--reduced');
         ['snow', 'garland', 'tinsel', 'baubles'].forEach((k) => root.classList.remove(`ny-fx-${k}`));
+        root.style.removeProperty(NY_TOP_SPACE_VAR);
         snow?.stop();
         snow?.detach();
         snow = null;
