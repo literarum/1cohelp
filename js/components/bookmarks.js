@@ -3,6 +3,7 @@
 import { rankItems } from '../features/smart-search.js';
 import { renderSearchHint } from '../features/search-hint.js';
 import { escapeHtml as escapeHtmlText, linkify, truncateText } from '../utils/html.js';
+import { stripAppLinkTokens } from '../features/app-links.js';
 import { bookmarkDescriptionHtml, bookmarkDescriptionState } from '../features/bookmark-rich-text.js';
 
 import {
@@ -432,7 +433,7 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
             : `<span class="mr-3 flex-shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/80 text-amber-700 shadow-sm dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-400" aria-hidden="true" title="Текстовая заметка"><i class="fas fa-sticky-note text-xs"></i></span>`;
 
         const listDescContent = safeDescription
-            ? linkify(truncateText(bookmark.description || '', 70))
+            ? linkify(truncateText(stripAppLinkTokens(bookmark.description || ''), 70))
             : bookmark.url
               ? (() => {
                     const u = String(bookmark.url).trim();

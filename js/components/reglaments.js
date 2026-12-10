@@ -5,7 +5,8 @@
  * Модуль для работы с регламентами: CRUD операции, отображение, модальные окна.
  */
 
-import { escapeHtml } from '../utils/html.js';
+import { escapeHtml, linkify } from '../utils/html.js';
+import { stripAppLinkTokens } from '../features/app-links.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { formatTagsForInput, parseTagsFromUserString } from '../features/global-tags.js';
@@ -341,7 +342,7 @@ export async function showReglamentsForCategory(categoryId) {
                 'reglament',
                 'reglaments',
                 reglament.title,
-                reglament.content?.substring(0, 100) + '...',
+                stripAppLinkTokens(reglament.content || '').substring(0, 100) + '...',
                 isFav,
             );
 
@@ -712,7 +713,7 @@ export async function showReglamentDetail(reglamentId) {
                 'reglament',
                 'reglaments',
                 reglament.title,
-                reglament.content?.substring(0, 100) + '...',
+                stripAppLinkTokens(reglament.content || '').substring(0, 100) + '...',
                 isFav,
             );
             favoriteButtonContainer.innerHTML = favButtonHTML;
@@ -725,7 +726,9 @@ export async function showReglamentDetail(reglamentId) {
                 const preElement = document.createElement('pre');
                 preElement.className = 'whitespace-pre-wrap break-words text-sm font-sans';
                 preElement.style.fontSize = '102%';
-                preElement.textContent = reglament.content || 'Содержимое отсутствует.';
+                // Ссылки (https://…, почта и внутренние ссылки приложения) — кликабельные.
+                if (reglament.content) preElement.innerHTML = linkify(reglament.content);
+                else preElement.textContent = 'Содержимое отсутствует.';
                 contentElement.innerHTML = '';
                 contentElement.appendChild(preElement);
             } catch (error) {

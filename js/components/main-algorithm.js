@@ -1,6 +1,6 @@
 'use strict';
 
-import { escapeHtml } from '../utils/html.js';
+import { escapeHtml, linkify } from '../utils/html.js';
 import { getStepContentAsText } from '../utils/helpers.js';
 import {
     MAIN_ALGO_COLLAPSE_KEY,
@@ -401,7 +401,7 @@ export async function renderMainAlgorithm() {
 
         const addInfo = resolveAdditionalInfo(step);
         if (addInfo.top.text) {
-            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', typeof window.linkify === 'function' ? window.linkify : undefined));
+            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', linkify));
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
@@ -419,9 +419,7 @@ export async function renderMainAlgorithm() {
             descDiv.className = 'text-gray-700 dark:text-gray-300 mb-2';
             if (typeof step.description === 'string') {
                 descDiv.innerHTML =
-                    typeof window.linkify === 'function'
-                        ? window.linkify(step.description)
-                        : escapeHtml(step.description);
+                    linkify(step.description);
             } else if (typeof step.description === 'object' && step.description.type === 'list') {
                 let listHTML = '';
                 if (step.description.intro)
@@ -462,7 +460,7 @@ export async function renderMainAlgorithm() {
             collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
         if (addInfo.bottom.text) {
-            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', typeof window.linkify === 'function' ? window.linkify : undefined));
+            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify));
         }
         stepDiv.appendChild(collapsibleBody);
         titleH3.addEventListener('click', async () => {
@@ -533,7 +531,7 @@ export async function renderMainAlgorithm() {
         });
         const addInfo = resolveAdditionalInfo(step);
         if (addInfo.top.text) {
-            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', typeof window.linkify === 'function' ? window.linkify : undefined));
+            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', linkify));
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
@@ -551,9 +549,7 @@ export async function renderMainAlgorithm() {
             descDiv.className = 'text-gray-700 dark:text-gray-300 mb-2';
             if (typeof step.description === 'string') {
                 descDiv.innerHTML =
-                    typeof window.linkify === 'function'
-                        ? window.linkify(step.description)
-                        : escapeHtml(step.description);
+                    linkify(step.description);
             } else if (typeof step.description === 'object' && step.description.type === 'list') {
                 let listHTML = '';
                 if (step.description.intro)
@@ -595,7 +591,7 @@ export async function renderMainAlgorithm() {
             collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
         if (addInfo.bottom.text) {
-            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', typeof window.linkify === 'function' ? window.linkify : undefined));
+            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify));
         }
         stepDiv.appendChild(collapsibleBody);
         if (isCollapsible) {

@@ -1,0 +1,723 @@
+/* =====================================================================
+   Окна вместо модалок (js/ui/modal-windows.js)
+   Плавающее окно, ручки изменения размера, панель над окном, док свёрнутых окон.
+   ===================================================================== */
+
+/* ---------- Плавающее окно: затемнения нет, страница под окном доступна ---------- */
+/* !important: у многих окон есть правила по id (:is(#algorithmModal, …):not(.hidden)) с большей
+   специфичностью, возвращающие затемнению фон и pointer-events. */
+div.mw-floating[role='dialog']:not(#mw-none) {
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+}
+/* Слой, на котором затемнение плавно растворяется при переходе окна в плавающий режим */
+.mw-backdrop-fade {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel {
+    position: fixed;
+    left: var(--mw-x, 10vw);
+    top: var(--mw-y, 10vh);
+    width: var(--mw-w, 640px);
+    height: var(--mw-h, 480px);
+    max-width: none !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    pointer-events: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    border-radius: 14px !important;
+    box-shadow:
+        0 22px 48px -18px rgba(15, 23, 42, 0.38),
+        0 8px 18px -10px rgba(15, 23, 42, 0.22),
+        0 0 0 1px rgba(15, 23, 42, 0.08) !important;
+    transition: box-shadow 200ms ease;
+}
+html.dark div.mw-floating[role='dialog']:not(#mw-none) .mw-panel {
+    box-shadow:
+        0 24px 56px -16px rgba(0, 0, 0, 0.7),
+        0 0 0 1px rgba(255, 255, 255, 0.09) !important;
+}
+/* Неактивное окно — тень мягче, как у неактивных окон в macOS */
+div.mw-floating[role='dialog']:not(#mw-none):not(.mw-front) .mw-panel {
+    box-shadow:
+        0 12px 28px -16px rgba(15, 23, 42, 0.3),
+        0 0 0 1px rgba(15, 23, 42, 0.07) !important;
+}
+html.dark div.mw-floating[role='dialog']:not(#mw-none):not(.mw-front) .mw-panel {
+    box-shadow:
+        0 12px 30px -14px rgba(0, 0, 0, 0.6),
+        0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+}
+
+/* Растягиваем главную прокручиваемую область на высоту окна */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel > * {
+    flex-shrink: 0;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain > * {
+    flex-shrink: 0;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-scroll,
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain > .mw-scroll {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow-y: auto !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel.mw-selfscroll {
+    overflow-y: auto !important;
+    display: block !important;
+}
+
+/* ---------- Рамка: ручки размера и панель над окном ---------- */
+mw-frame.mw-frame {
+    position: fixed;
+    display: block;
+    pointer-events: none;
+    z-index: 1;
+}
+div[role='dialog'].hidden > mw-frame,
+div[role='dialog'].is-fullscreen > mw-frame {
+    display: none;
+}
+.mw-h {
+    position: absolute;
+    pointer-events: auto;
+    touch-action: none;
+}
+.mw-h-n,
+.mw-h-s {
+    left: 12px;
+    right: 12px;
+    height: 8px;
+    cursor: ns-resize;
+}
+.mw-h-n {
+    top: -6px;
+}
+.mw-h-s {
+    bottom: -6px;
+}
+.mw-h-e,
+.mw-h-w {
+    top: 12px;
+    bottom: 12px;
+    width: 8px;
+    cursor: ew-resize;
+}
+.mw-h-e {
+    right: -6px;
+}
+.mw-h-w {
+    left: -6px;
+}
+.mw-h-ne,
+.mw-h-nw,
+.mw-h-se,
+.mw-h-sw {
+    width: 16px;
+    height: 16px;
+}
+.mw-h-ne {
+    top: -7px;
+    right: -7px;
+    cursor: nesw-resize;
+}
+.mw-h-sw {
+    bottom: -7px;
+    left: -7px;
+    cursor: nesw-resize;
+}
+.mw-h-nw {
+    top: -7px;
+    left: -7px;
+    cursor: nwse-resize;
+}
+.mw-h-se {
+    bottom: -7px;
+    right: -7px;
+    cursor: nwse-resize;
+}
+/* Уголок «потяни» в правом нижнем углу — подсказка, что окно меняет размер */
+.mw-h-se::after {
+    content: '';
+    position: absolute;
+    right: 9px;
+    bottom: 9px;
+    width: 9px;
+    height: 9px;
+    border-right: 2px solid rgba(100, 116, 139, 0.45);
+    border-bottom: 2px solid rgba(100, 116, 139, 0.45);
+    border-bottom-right-radius: 3px;
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+div[role='dialog']:hover > mw-frame .mw-h-se::after,
+.mw-floating > mw-frame .mw-h-se::after {
+    opacity: 1;
+}
+
+/* Панель управления окном — над верхним краем по центру (как «•••» у окон iPadOS) */
+.mw-bar {
+    position: absolute;
+    left: 50%;
+    top: -34px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    padding: 0 4px;
+    border-radius: 999px;
+    pointer-events: auto;
+    background: rgba(255, 255, 255, 0.86);
+    color: #334155;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.35);
+    backdrop-filter: saturate(160%) blur(14px);
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
+    opacity: 0.78;
+    transition:
+        opacity 160ms ease,
+        transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html.dark .mw-bar {
+    background: rgba(30, 41, 59, 0.86);
+    color: #e2e8f0;
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.7);
+}
+div[role='dialog']:hover > mw-frame .mw-bar,
+.mw-bar:focus-within,
+.mw-front > mw-frame .mw-bar {
+    opacity: 1;
+}
+/* Окно у самого верха экрана — панель внутри окна, у верхнего края */
+mw-frame.mw-bar-inside .mw-bar {
+    top: 6px;
+}
+.mw-grip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 22px;
+    min-width: 34px;
+    padding: 0 8px;
+    border-radius: 999px;
+    cursor: grab;
+    touch-action: none;
+    background: transparent;
+    border: 0;
+}
+.mw-grip span {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.55;
+}
+.mw-grip:hover span,
+.mw-grip:focus-visible span {
+    opacity: 0.9;
+}
+html.mw-dragging,
+html.mw-dragging * {
+    cursor: grabbing !important;
+    user-select: none !important;
+}
+html.mw-resizing,
+html.mw-resizing * {
+    user-select: none !important;
+}
+.mw-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 22px;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    opacity: 0.8;
+    transition:
+        background-color 140ms ease,
+        opacity 140ms ease;
+}
+.mw-btn:hover,
+.mw-btn:focus-visible {
+    opacity: 1;
+    background: rgba(100, 116, 139, 0.16);
+}
+.mw-btn[hidden] {
+    display: none;
+}
+.mw-grip:focus-visible,
+.mw-btn:focus-visible,
+.mw-chip-main:focus-visible,
+.mw-chip-close:focus-visible {
+    outline: 2px solid var(--color-primary, #3b82f6);
+    outline-offset: 1px;
+}
+
+/* ---------- Копия окна ---------- */
+.mw-clone-badge {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    z-index: 2;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #475569;
+    background: rgba(241, 245, 249, 0.92);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    pointer-events: none;
+}
+html.dark .mw-clone-badge {
+    color: #cbd5e1;
+    background: rgba(30, 41, 59, 0.92);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+.mw-clone-panel {
+    position: relative;
+}
+
+/* ---------- Док свёрнутых окон ---------- */
+.mw-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100vw - 24px);
+    padding: 6px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow:
+        0 18px 40px -18px rgba(15, 23, 42, 0.45),
+        0 2px 6px rgba(15, 23, 42, 0.06);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+html.dark .mw-dock {
+    background: rgba(17, 24, 39, 0.72);
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.75);
+}
+.mw-dock[hidden] {
+    display: none;
+}
+.mw-dock-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.mw-dock-chips:empty {
+    display: none;
+}
+.mw-dock-tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 4px;
+    border-left: 1px solid rgba(100, 116, 139, 0.22);
+}
+.mw-dock--tools-only .mw-dock-tools {
+    padding-left: 0;
+    border-left: 0;
+}
+.mw-dock-tools[hidden] {
+    display: none;
+}
+.mw-dock .mw-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+    border-radius: 11px;
+    color: #334155;
+}
+html.dark .mw-dock .mw-btn {
+    color: #e2e8f0;
+}
+
+/* Чип — маленькое «окно»: строка заголовка с точками, иконка и название */
+.mw-chip {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    flex: 0 0 auto;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.25);
+    transition:
+        transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        box-shadow 180ms ease;
+}
+html.dark .mw-chip {
+    background: #1f2937;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+.mw-chip:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.4);
+}
+.mw-chip-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 220px;
+    padding: 5px 6px 5px 5px;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    color: #0f172a;
+    border-radius: 12px;
+}
+html.dark .mw-chip-main {
+    color: #f1f5f9;
+}
+.mw-chip-win {
+    position: relative;
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 34px;
+    height: 28px;
+    padding-bottom: 3px;
+    border-radius: 6px;
+    background: rgba(59, 130, 246, 0.1);
+    border: 1px solid rgba(59, 130, 246, 0.28);
+    color: var(--color-primary, #2563eb);
+    font-size: 11px;
+    overflow: hidden;
+}
+.mw-chip-dots {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 7px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 3px;
+    background: rgba(59, 130, 246, 0.18);
+}
+.mw-chip-dots i {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.7;
+}
+.mw-chip-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.15;
+}
+.mw-chip-kicker {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748b;
+}
+html.dark .mw-chip-kicker {
+    color: #94a3b8;
+}
+.mw-chip-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.mw-chip-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    margin: 4px 4px 4px 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #64748b;
+    font-size: 11px;
+}
+.mw-chip-close:hover {
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+}
+html.dark .mw-chip-close {
+    color: #94a3b8;
+}
+
+/* Когда открыты только плавающие окна (или окна свёрнуты), страница прокручивается */
+html:has(body.mw-free.modal-open),
+body.mw-free.modal-open,
+body.mw-free.overflow-hidden {
+    overflow: visible !important;
+}
+
+/* Телефоны и планшеты в узком режиме: окна остаются «шторками» */
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+    mw-frame.mw-frame {
+        display: none !important;
+    }
+    .mw-dock {
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
+    }
+}
+
+@media print {
+    mw-frame.mw-frame,
+    .mw-dock {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mw-bar,
+    .mw-chip,
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel {
+        transition: none;
+    }
+}
+
+/* =====================================================================
+   Внутренние ссылки приложения (js/features/app-links.js)
+   ===================================================================== */
+a.app-link,
+a[href^='#app/'] {
+    color: var(--color-primary, #2563eb);
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        text-decoration-color 140ms ease;
+}
+a.app-link::before,
+a[href^='#app/']::before {
+    content: '\f0c1';
+    font-family: 'Font Awesome 6 Free';
+    font-weight: 900;
+    font-size: 0.72em;
+    margin-right: 0.3em;
+    text-decoration: none;
+    display: inline-block;
+    opacity: 0.75;
+}
+a.app-link:hover,
+a[href^='#app/']:hover,
+a.app-link:focus-visible,
+a[href^='#app/']:focus-visible {
+    background-color: color-mix(in srgb, var(--color-primary, #2563eb) 12%, transparent);
+    text-decoration-style: solid;
+}
+html.dark a.app-link,
+html.dark a[href^='#app/'] {
+    color: #93c5fd;
+}
+
+/* Кнопка «Ссылка» у поля ввода */
+.al-fab {
+    position: fixed;
+    z-index: 330;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    background: rgba(255, 255, 255, 0.95);
+    color: #1e3a8a;
+    font-size: 11.5px;
+    font-weight: 600;
+    box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.35);
+    opacity: 0.88;
+    transition:
+        opacity 140ms ease,
+        transform 160ms ease;
+}
+.al-fab:hover,
+.al-fab:focus-visible {
+    opacity: 1;
+    transform: translateY(-1px);
+}
+.al-fab kbd {
+    font: inherit;
+    font-weight: 500;
+    font-size: 10.5px;
+    color: #475569;
+}
+html.dark .al-fab {
+    background: rgba(31, 41, 55, 0.96);
+    color: #bfdbfe;
+    border-color: rgba(255, 255, 255, 0.14);
+}
+html.dark .al-fab kbd {
+    color: #cbd5e1;
+}
+
+/* Выбор объекта для ссылки */
+.al-picker {
+    position: fixed;
+    z-index: 340;
+    width: min(460px, calc(100vw - 24px));
+    max-height: min(440px, calc(100vh - 24px));
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow:
+        0 24px 48px -16px rgba(15, 23, 42, 0.4),
+        0 2px 8px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+}
+html.dark .al-picker {
+    background: #1f2937;
+    color: #f1f5f9;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 24px 52px -14px rgba(0, 0, 0, 0.75);
+}
+.al-picker-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(100, 116, 139, 0.18);
+}
+.al-picker-head i {
+    color: #64748b;
+}
+.al-picker-input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 14px;
+    color: inherit;
+}
+.al-picker-input::placeholder {
+    color: #64748b;
+}
+html.dark .al-picker-input::placeholder {
+    color: #94a3b8;
+}
+.al-picker-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
+    margin: 0;
+    list-style: none;
+}
+.al-picker-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    cursor: pointer;
+}
+.al-picker-item[aria-selected='true'] {
+    background: color-mix(in srgb, var(--color-primary, #2563eb) 12%, transparent);
+}
+.al-picker-icon {
+    flex: 0 0 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: rgba(100, 116, 139, 0.12);
+    color: #334155;
+    font-size: 12px;
+}
+html.dark .al-picker-icon {
+    color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.16);
+}
+.al-picker-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.al-picker-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.al-picker-sub {
+    font-size: 12px;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+html.dark .al-picker-sub {
+    color: #94a3b8;
+}
+.al-picker-empty {
+    padding: 18px 14px;
+    font-size: 13px;
+    color: #64748b;
+    text-align: center;
+}
+html.dark .al-picker-empty {
+    color: #94a3b8;
+}
+.al-picker-foot {
+    padding: 7px 12px;
+    font-size: 11.5px;
+    color: #64748b;
+    border-top: 1px solid rgba(100, 116, 139, 0.18);
+}
+html.dark .al-picker-foot {
+    color: #94a3b8;
+}
+.al-picker-foot kbd {
+    font: inherit;
+    font-weight: 600;
+}

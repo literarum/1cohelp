@@ -570,6 +570,43 @@ export function mountBookmarkRichEditor(form) {
         insert,
     );
     linkButton.setAttribute('aria-expanded', 'false');
+    // Внутренняя ссылка: на закладку, алгоритм, регламент — на всё, что находит поиск.
+    let appLinkButton;
+    appLinkButton = button(
+        'Ссылка на объект приложения: закладку, алгоритм, регламент… (Ctrl+Shift+K)',
+        'fa-diagram-project',
+        () => {
+            closePanel();
+            remember();
+            const selectedText = range?.toString().trim() || '';
+            const anchorRect = appLinkButton.getBoundingClientRect();
+            import('./app-link-picker.js')
+                .then(({ openAppLinkPicker }) =>
+                    openAppLinkPicker({
+                        anchorRect,
+                        query: selectedText.slice(0, 60),
+                        onPick: ({ href, label }) => {
+                            if (selectedText) {
+                                command('createLink', href);
+                                return;
+                            }
+                            const a = make('a', '', label);
+                            a.setAttribute('href', href);
+                            command('insertHTML', sanitizeBookmarkHtml(a.outerHTML) + '&nbsp;');
+                        },
+                        onClose: (reason) => {
+                            if (reason !== 'picked') restore();
+                        },
+                    }),
+                )
+                .catch((error) => {
+                    status.textContent = 'Не удалось открыть выбор объекта для ссылки.';
+                    console.warn('[bookmark-rich-editor] app-link picker', error);
+                });
+        },
+        insert,
+    );
+    appLinkButton.classList.add('bookmark-format-button--app-link');
     button(
         'Убрать ссылку',
         'fa-unlink',
@@ -850,7 +887,12 @@ export function mountBookmarkRichEditor(form) {
             event.preventDefault();
             command(commands[key]);
         }
-        if (key === 'k') {
+        if (event.code === 'KeyK' && event.shiftKey) {
+            event.preventDefault();
+            appLinkButton.click();
+            return;
+        }
+        if (key === 'k' || event.code === 'KeyK') {
             event.preventDefault();
             linkButton.click();
         }

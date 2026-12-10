@@ -7,6 +7,7 @@
 
 import { expandStemsSemantically, fixKeyboardLayout } from './smart-search.js';
 import { attachSearchFilter } from './search-filter.js';
+import { stripAppLinkTokens } from './app-links.js';
 import { editDistance } from './search-text-utils.js';
 import { semanticGlobalSearch, invalidateGlobalSemanticCorpus } from './global-semantic.js';
 import {
@@ -224,7 +225,8 @@ export function tokenize(text) {
         return [];
     }
 
-    const normalizedText = text
+    // Адреса внутренних ссылок ([Текст](#app/…)) не индексируем: ищется только текст ссылки.
+    const normalizedText = stripAppLinkTokens(text)
         .toLowerCase()
         .replace(/ё/g, 'е')
         .replace(/[^a-zа-я0-9\s]/g, (c) => (c === '-' || c === '_' ? c : ' '))
@@ -4320,7 +4322,7 @@ function convertItemToSearchResult(ref, itemData, score) {
     }
 
     if (result.description) {
-        result.description = result.description
+        result.description = stripAppLinkTokens(String(result.description))
             .replace(/<[^>]*>/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
@@ -4607,10 +4609,15 @@ export function renderSearchResults(results, query) {
  * Обрабатывает клик по результату поиска
  */
 export async function handleSearchResultClick(result) {
-    try {
-        recordSearchQuery(result?.query || document.getElementById('searchInput')?.value || '');
-    } catch {
-        /* история — необязательная */
+    const fromAppLink = result?.fromAppLink === true;
+    if (!fromAppLink) {
+        try {
+            recordSearchQuery(
+                result?.query || document.getElementById('searchInput')?.value || '',
+            );
+        } catch {
+            /* история — необязательная */
+        }
     }
     console.log(
         '[handleSearchResultClick V11 - Google Docs] Clicked on result:',
@@ -4619,7 +4626,8 @@ export async function handleSearchResultClick(result) {
     const searchInput = document.getElementById('searchInput');
     const searchResultsContainer = document.getElementById('searchResults');
 
-    if (searchInput) searchInput.value = '';
+    // Переход по внутренней ссылке не должен стирать то, что пользователь ищет сейчас.
+    if (searchInput && !fromAppLink) searchInput.value = '';
     if (searchResultsContainer) searchResultsContainer.classList.add('hidden');
 
     async function tryScrollAndHighlight(tabId, itemSelector, highlightTerm) {
@@ -4901,6 +4909,103 @@ export async function handleSearchResultClick(result) {
             showNotification('Произошла ошибка при переходе к результату.', 'error');
         }
     }
+}
+
+/**
+ * Переход по внутренней ссылке приложения (см. features/app-links.js).
+ * Алгоритм, закладка и регламент открываются сразу в своём окне — без смены раздела под ним,
+ * чтобы не терять контекст. Остальные объекты — тем же путём, что и результат поиска.
+ * Если объекта уже нет, пользователь видит понятное сообщение, а не пустое окно.
+ *
+ * @param {{type:string, section?:string|null, id?:string|null, stepIndex?:number}} ref
+ * @param {{label?: string}} [opts]
+ * @returns {Promise<boolean>} true — переход выполнен
+ */
+export async function openAppLinkTarget(ref, opts = {}) {
+    if (!ref || typeof ref.type !== 'string') return false;
+    const notFound = () => {
+        showNotification?.(
+            'Объект по ссылке не найден: возможно, его удалили. Отредактируйте ссылку.',
+            'warning',
+        );
+        return false;
+    };
+    const algos = algorithms || (typeof window !== 'undefined' ? window.algorithms : null);
+    try {
+        if (ref.type === 'main' || ref.type === 'algorithm') {
+            const isMain = ref.type === 'main' || ref.id === 'main';
+            const step = Number.isInteger(ref.stepIndex) ? ref.stepIndex : null;
+            if (!(isMain && step !== null)) {
+                let section = isMain ? 'main' : ref.section;
+                let data = isMain
+                    ? algos?.main
+                    : algos?.[ref.section]?.find?.((a) => String(a?.id) === String(ref.id));
+                if (!data && !isMain && algos) {
+                    for (const [sec, list] of Object.entries(algos)) {
+                        if (!Array.isArray(list)) continue;
+                        const found = list.find((a) => String(a?.id) === String(ref.id));
+                        if (found) {
+                            data = found;
+                            section = sec;
+                            break;
+                        }
+                    }
+                }
+                if (!data) return notFound();
+                if (typeof showAlgorithmDetail === 'function') {
+                    await showAlgorithmDetail(data, section);
+                    if (step !== null) {
+                        setTimeout(() => {
+                            const stepEl = document.querySelector(
+                                `#algorithmSteps [data-step-index="${step}"]`,
+                            );
+                            if (stepEl) {
+                                stepEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                highlightElement?.(stepEl, opts.label || '');
+                            }
+                        }, 260);
+                    }
+                    return true;
+                }
+            }
+        } else if (ref.type === 'bookmark' || ref.type === 'bookmark_note') {
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB('bookmarks', id) : null;
+            if (!rec) return notFound();
+            if (typeof showBookmarkDetailModal === 'function') {
+                await showBookmarkDetailModal(id);
+                return true;
+            }
+        } else if (ref.type === 'reglament') {
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB('reglaments', id) : null;
+            if (!rec) return notFound();
+            if (typeof showReglamentDetail === 'function') {
+                await showReglamentDetail(id);
+                return true;
+            }
+        } else if (ref.type === 'bookmarkFolder' || ref.type === 'blacklistedClient') {
+            const store = ref.type === 'bookmarkFolder' ? 'bookmarkFolders' : 'blacklistedClients';
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB(store, id) : null;
+            if (!rec) return notFound();
+        } else if (ref.type === 'extLink' || ref.type === 'link') {
+            const store = ref.type === 'extLink' ? 'extLinks' : 'links';
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB(store, id) : null;
+            if (!rec) return notFound();
+        }
+    } catch (err) {
+        console.warn('[openAppLinkTarget] прямое открытие не удалось, переход как из поиска:', err);
+    }
+    await handleSearchResultClick({
+        ...ref,
+        id: ref.id ?? undefined,
+        title: opts.label || '',
+        highlightTerm: opts.label || '',
+        fromAppLink: true,
+    });
+    return true;
 }
 
 // ============================================================================

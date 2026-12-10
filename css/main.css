@@ -75,5 +75,7 @@
 @import url('./theme/refinement.css');
 /* Сквозной слой качества (доступность, печать). */
 @import url('./components/quality-pass.css');
+/* Окна вместо модалок и внутренние ссылки. */
+@import url('./components/modal-windows.css');
 /* Shared scrollbar policy overrides per-component legacy styling. */
 @import url('./components/scrollbar.css');
