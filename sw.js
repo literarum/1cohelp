@@ -7,10 +7,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261210-1609';
+const ASSET_QUERY_VERSION = '20261210-1631';
 /** Совпадает с query у main.css в index.html (иначе precache не совпадает с документом). */
-const MAIN_CSS_QUERY_VERSION = '20261210-1609';
-const VERSION = `20261210-1609`;
+const MAIN_CSS_QUERY_VERSION = '20261210-1631';
+const VERSION = `20261210-1631`;
 const CACHE_APP = `copilot-app-${VERSION}`;
 
 /**

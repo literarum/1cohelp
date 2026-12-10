@@ -1488,7 +1488,8 @@ function initScrollNavButtons() {
             engWorkspace &&
             !engWorkspace.classList.contains('hidden');
         const allowScrollNav = openModals.length === 0 || (openModals.length === 1 && engUnlocked);
-        const { el: scrollEl, isDocument } = getScrollContainer();
+        const found = getScrollContainer();
+        const { el: scrollEl, isDocument } = found;
         let scrollHeight, clientHeight, scrollTop;
         if (isDocument) {
             scrollHeight = document.documentElement.scrollHeight;
@@ -1510,6 +1511,7 @@ function initScrollNavButtons() {
 
         scrollUpBtn.disabled = !show || !canScrollUp;
         scrollDownBtn.disabled = !show || !canScrollDown;
+        return found;
     };
 
     const scrollToTop = () => {
@@ -1551,8 +1553,9 @@ function initScrollNavButtons() {
             m.addEventListener('scroll', onScroll, { passive: true });
         }
     };
-    const attachNestedScrollListeners = () => {
-        const { el, isDocument } = getScrollContainer();
+    /** @param {{ el: HTMLElement | null, isDocument: boolean }} [found] — уже найденный контейнер */
+    const attachNestedScrollListeners = (found) => {
+        const { el, isDocument } = found || getScrollContainer();
         if (!isDocument && el) {
             const main = document.getElementById('appContent')?.querySelector('main');
             if (el !== main && !el.dataset.scrollNavListener) {
@@ -1584,9 +1587,10 @@ function initScrollNavButtons() {
             requestAnimationFrame(() => {
                 scrollNavUpdateScheduled = false;
                 scrollNavLastRun = performance.now();
-                updateVisibility();
+                // Контейнер прокрутки ищется один раз за проход (поиск читает layout и стили).
+                const found = updateVisibility();
                 attachMainScrollListener();
-                attachNestedScrollListeners();
+                attachNestedScrollListeners(found);
             });
         }, wait);
     };
