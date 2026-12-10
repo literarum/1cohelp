@@ -150,6 +150,9 @@ export async function loadUserPreferences() {
         backupReminderEnabled: true,
         /** Праздничное оформление «день рождения» (эмодзи 🎉 вместо «1» в логотипе, конфетти, рамка, мягкое свечение кнопок) */
         birthdayModeEnabled: false,
+        /** Новогодний режим (гирлянда, дождик, снег, шары) — включается в настройках. */
+        newYearModeEnabled: true,
+        newYearEffects: { snow: true, garland: true, tinsel: true, baubles: true },
         clientNotesFontSize: 100,
         employeeExtension: '',
         textareaHeights: {},
@@ -347,6 +350,7 @@ export async function saveUserPreferences() {
             'onboardingTourAutoPromptConsumed',
             'backupReminderEnabled',
             'birthdayModeEnabled',
+            'newYearModeEnabled',
             'clientNotesFontSize',
             'employeeExtension',
             'textareaHeights',
@@ -360,6 +364,7 @@ export async function saveUserPreferences() {
             'onboardingTourCompleted',
             'onboardingTourAutoPromptConsumed',
             'birthdayModeEnabled',
+            'newYearModeEnabled',
         ]);
         const numericPreferenceDefaults = {
             fontSize: 80,

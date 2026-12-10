@@ -101,7 +101,7 @@ export async function initExternalLinksSystem() {
                     <option value="">Все категории</option>
                 </select>
             </div>
-            <div id="extLinksContainer" class="flex-grow min-h-0 overflow-y-auto custom-scrollbar -mr-content-sm pr-content-sm view-section" data-section-id="extLinksContainer" data-default-view="cards">
+            <div id="extLinksContainer" class="flex-grow min-h-0 view-section" data-section-id="extLinksContainer" data-default-view="cards">
             </div>
         </div>
     `;

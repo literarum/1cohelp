@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
     buildReviewQueue, scheduleReview, previewIntervals, forecastDue, summarizeDeck,
     findDuplicateCard, isNewCard, countIntroducedToday, normalizeNewPerDay, formatIntervalDays,
+    deckRetention, cardMaturity, reviewPriority,
 } from './training-srs-queue.js';
 
 const NOW = new Date(2026, 9, 2, 12, 0, 0).getTime();
@@ -45,6 +46,55 @@ describe('training-srs-queue', () => {
         expect(p.again).toBe('<10 мин');
         expect(typeof p.good).toBe('string');
     });
+    it('FSRS: новая карточка — Сложно 1 д, Хорошо 2 д, Легко 8 д; хранит S, D и состояние', () => {
+        const c = card({});
+        const p = previewIntervals(c, { desiredRetention: 0.9 }, NOW);
+        expect([p.again, p.hard, p.good]).toEqual(['<10 мин', '1 д', '2 д']);
+        // 8 д ± детерминированный разброс (диапазон py-fsrs для 8 дней: 6..10)
+        expect(['6 д', '7 д', '8 д', '9 д', '10 д']).toContain(p.easy);
+        const r = scheduleReview(c, 'good', { desiredRetention: 0.9 }, NOW);
+        expect(r.stability).toBeCloseTo(2.3065, 4);
+        expect(r.difficulty).toBeGreaterThan(1);
+        expect(r.fsrsState).toBe('review');
+        expect(r.scheduler).toBe('fsrs6');
+        expect(r.intervalDays).toBe(2);
+    });
+    it('FSRS: подсказка на кнопке совпадает с фактическим сроком; интервалы строго упорядочены', () => {
+        const c = card({ id: 9, repetitions: 4, stability: 25, difficulty: 6, lastReviewedAt: NOW - 25 * DAY, reviewCount: 5 });
+        for (const g of ['hard', 'good', 'easy']) {
+            const r = scheduleReview(c, g, { desiredRetention: 0.9 }, NOW);
+            expect(formatIntervalDays(r.intervalDays)).toBe(previewIntervals(c, { desiredRetention: 0.9 }, NOW)[g]);
+        }
+        const h = scheduleReview(c, 'hard', { desiredRetention: 0.9 }, NOW).intervalDays;
+        const g = scheduleReview(c, 'good', { desiredRetention: 0.9 }, NOW).intervalDays;
+        const e = scheduleReview(c, 'easy', { desiredRetention: 0.9 }, NOW).intervalDays;
+        expect(h).toBeLessThan(g);
+        expect(g).toBeLessThan(e);
+    });
+    it('FSRS: удерживаемость 95 % даёт более частые показы, чем 85 %', () => {
+        const c = card({ repetitions: 3, stability: 20, difficulty: 5, lastReviewedAt: NOW - 20 * DAY });
+        const hi = scheduleReview(c, 'good', { desiredRetention: 0.95 }, NOW).intervalDays;
+        const lo = scheduleReview(c, 'good', { desiredRetention: 0.85 }, NOW).intervalDays;
+        expect(hi).toBeLessThan(lo);
+    });
+    it('FSRS: старая SM-2 карточка переносится при первой оценке', () => {
+        const legacy = card({ repetitions: 5, intervalDays: 30, easeFactor: 2.2, lastReviewedAt: NOW - 30 * DAY });
+        const r = scheduleReview(legacy, 'good', 1, NOW);
+        expect(r.stability).toBeGreaterThan(30);
+        expect(r.intervalDays).toBeGreaterThan(30);
+        expect(r.repetitions).toBe(6);
+    });
+    it('FSRS: приоритет — у той, что вот-вот забудется; зрелость по стабильности', () => {
+        const fresh = card({ id: 1, repetitions: 2, stability: 10, difficulty: 5, lastReviewedAt: NOW - 10 * DAY });
+        const fading = card({ id: 2, repetitions: 2, stability: 3, difficulty: 5, lastReviewedAt: NOW - 12 * DAY });
+        expect(reviewPriority(fading, NOW)).toBeGreaterThan(reviewPriority(fresh, NOW));
+        expect(cardMaturity(card({ repetitions: 2, stability: 40, intervalDays: 3 }))).toBe('mature');
+        const dr = deckRetention([fresh, fading, card({ id: 3 })], NOW);
+        expect(dr.count).toBe(2);
+        expect(dr.retention).toBeGreaterThan(0.5);
+        expect(dr.retention).toBeLessThan(0.9);
+        expect(dr.atRisk).toBe(1);
+    });
     it('прогноз и сводка', () => {
         const cards = [card({ repetitions: 2, dueAt: NOW - 1 }), card({ id: 2, repetitions: 2, dueAt: NOW + DAY }), card({ id: 3 })];
         expect(forecastDue(cards, NOW, 3)[0]).toBe(1);
@@ -65,6 +115,8 @@ describe('training-srs-queue', () => {
         expect(normalizeNewPerDay('abc')).toBe(10);
         expect(normalizeNewPerDay(999)).toBe(200);
         expect(normalizeNewPerDay(-5)).toBe(0);
-        expect(formatIntervalDays(45)).toBe('2 мес');
+        expect(formatIntervalDays(45)).toBe('45 д');
+        expect(formatIntervalDays(91)).toBe('3 мес');
+        expect(formatIntervalDays(110)).toBe('3,6 мес');
     });
 });

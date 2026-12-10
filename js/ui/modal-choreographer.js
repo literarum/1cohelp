@@ -60,6 +60,29 @@ export function requestBackdropClose(modal, target) {
     return true;
 }
 
+/**
+ * Часть окон создаётся из кода без role="dialog" (детали и форма закладки, папки, категории…).
+ * Такие затемнения (fixed inset-0, id …Modal) помечаем как диалог: иначе у них нет ловушки фокуса,
+ * экранный диктор не знает, что это окно, а оконный режим (modal-windows.js) их не видит.
+ */
+export function normalizeDialogOverlay(el) {
+    if (
+        el instanceof HTMLElement &&
+        !el.hasAttribute('role') &&
+        /Modal$/.test(el.id || '') &&
+        el.classList.contains('fixed') &&
+        el.classList.contains('inset-0')
+    ) {
+        el.setAttribute('role', 'dialog');
+        if (!el.hasAttribute('aria-modal')) el.setAttribute('aria-modal', 'true');
+        if (!el.hasAttribute('aria-labelledby') && !el.hasAttribute('aria-label')) {
+            const h = el.querySelector('h1[id], h2[id], h3[id]');
+            if (h) el.setAttribute('aria-labelledby', h.id);
+        }
+    }
+    return el;
+}
+
 function isDialogOverlay(el) {
     return (
         el instanceof HTMLElement &&
@@ -250,15 +273,19 @@ export function initModalChoreographer() {
         else if (!prev && hidden) onHidden(el);
     };
 
+    document.querySelectorAll('.fixed.inset-0[id$="Modal"]:not([role])').forEach(normalizeDialogOverlay);
     document.querySelectorAll('div[role="dialog"]').forEach((el) => {
         if (isDialogOverlay(el)) wasHidden.set(el, el.classList.contains('hidden'));
     });
 
     const mo = new MutationObserver((records) => {
         for (const r of records) {
-            if (r.type === 'attributes' && isDialogOverlay(r.target)) check(r.target);
-            else if (r.type === 'childList') {
+            if (r.type === 'attributes') {
+                normalizeDialogOverlay(r.target);
+                if (isDialogOverlay(r.target)) check(r.target);
+            } else if (r.type === 'childList') {
                 r.addedNodes.forEach((n) => {
+                    normalizeDialogOverlay(n);
                     if (isDialogOverlay(n) && !wasHidden.has(n)) {
                         wasHidden.set(n, n.classList.contains('hidden'));
                         if (!n.classList.contains('hidden')) onShown(n);

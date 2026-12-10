@@ -21,9 +21,11 @@ import {
     table,
     bindVizTooltips,
     setChartWidths,
+    chartWidth,
     fmt,
 } from './client-analytics-charts.js';
 import { escapeHtml } from '../utils/html.js';
+import { animatePaneSwitch } from '../ui/motion.js';
 import { formatRussianPhoneForDisplay } from './client-analytics-parse.js';
 import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.js';
 import { regionByCode } from './client-analytics-registry.js';
@@ -31,18 +33,36 @@ import { buildFrogIndex, matchRecordToFrogs, FROG_VIA_LABELS, FROG_LEVEL_LABELS 
 
 const MODAL_ID = 'clientAnalyticsInsightsModal';
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+/** [id, подпись, уровень]: primary — всегда видны; more — в меню «Ещё» (в экспертном режиме — вкладками). */
 const TABS = [
-    ['overview', 'Обзор'],
-    ['time', 'Динамика'],
-    ['clients', 'Клиенты'],
-    ['frogs', 'Жабы'],
-    ['topics', 'Темы и смысл'],
-    ['text', 'Текст и язык'],
-    ['compare', 'Сравнение периодов'],
-    ['dups', 'Повторы'],
-    ['quality', 'Качество данных'],
-    ['method', 'Методика'],
+    ['overview', 'Сводка', 'primary'],
+    ['time', 'Динамика', 'primary'],
+    ['clients', 'Клиенты', 'primary'],
+    ['topics', 'Темы', 'primary'],
+    ['frogs', 'Жабы', 'primary'],
+    ['text', 'Текст и язык', 'more'],
+    ['compare', 'Сравнение периодов', 'more'],
+    ['dups', 'Повторы', 'more'],
+    ['quality', 'Качество данных', 'more'],
+    ['method', 'Методика', 'more'],
 ];
+const EXPERT_KEY = 'copilot.clientAnalytics.expert.v1';
+const PERIODS = [
+    ['7', '7 дней'],
+    ['30', '30 дней'],
+    ['90', '90 дней'],
+    ['365', 'Год'],
+    ['all', 'Всё время'],
+    ['custom', 'Свой'],
+];
+
+function readExpertPref() {
+    try {
+        return localStorage.getItem(EXPERT_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
 
 /** @type {{ loadRecords?: Function, loadFiles?: Function, loadBlacklistInns?: Function, openInnHistory?: Function, reprocess?: Function, notify?: Function }} */
 let api = {};
@@ -64,6 +84,7 @@ const st = {
     compare: null,
     compareRange: null,
     seq: 0,
+    expert: readExpertPref(),
 };
 
 export function setClientAnalyticsDashboardApi(a) {
@@ -272,34 +293,51 @@ function ensureModal() {
 <div class="ca-ins-shell ca-viz bg-white dark:bg-gray-800 rounded-xl shadow-2xl flex flex-col w-full min-h-0">
   <header class="ca-ins-head">
     <div class="min-w-0">
-      <h2 id="caInsTitle" class="text-lg sm:text-xl font-bold text-gray-900 dark:text-gray-100 m-0">Аналитика обращений</h2>
+      <h2 id="caInsTitle" class="ca-ins-title m-0">Аналитика обращений</h2>
       <p id="caInsMeta" class="ca-viz-muted text-xs m-0 mt-0.5">Расчёт…</p>
     </div>
     <div class="ca-ins-actions">
-      <button type="button" class="ca-ins-btn" data-ins-action="recompute" title="Перечитать базу и пересчитать"><i class="fas fa-rotate" aria-hidden="true"></i><span>Пересчитать</span></button>
-      <button type="button" class="ca-ins-btn" data-ins-action="export-json" title="Сводный отчёт в JSON"><i class="fas fa-file-code" aria-hidden="true"></i><span>Отчёт JSON</span></button>
-      <button type="button" class="ca-ins-btn" data-ins-action="export-csv" title="Признаки каждой записи в CSV (Excel)"><i class="fas fa-file-csv" aria-hidden="true"></i><span>Записи CSV</span></button>
+      <button type="button" class="ca-ins-btn ca-ins-expert-toggle" data-ins-action="toggle-expert" aria-pressed="false" title="Показать все статистические разделы, тесты и пояснения методики"><i class="fas fa-flask" aria-hidden="true"></i><span>Экспертный режим</span></button>
+      <details class="ca-ins-menu">
+        <summary class="ca-ins-btn ca-ins-btn-icon" aria-label="Действия: пересчёт и выгрузка" title="Пересчёт и выгрузка"><i class="fas fa-ellipsis" aria-hidden="true"></i></summary>
+        <div class="ca-ins-menu-pop" role="menu">
+          <button type="button" role="menuitem" data-ins-action="recompute"><i class="fas fa-rotate" aria-hidden="true"></i>Пересчитать</button>
+          <button type="button" role="menuitem" data-ins-action="export-csv"><i class="fas fa-file-csv" aria-hidden="true"></i>Записи в CSV (Excel)</button>
+          <button type="button" role="menuitem" data-ins-action="export-json"><i class="fas fa-file-code" aria-hidden="true"></i>Сводный отчёт JSON</button>
+        </div>
+      </details>
       <button type="button" class="ca-ins-btn ca-ins-btn-icon" data-ins-action="close" aria-label="Закрыть аналитику"><i class="fas fa-times" aria-hidden="true"></i></button>
     </div>
   </header>
   <form class="ca-ins-filters" id="caInsFilters" onsubmit="return false">
-    <label class="ca-ins-field"><span>Период</span>
-      <select name="period">
-        <option value="all">Всё время</option><option value="7">7 дней</option><option value="30">30 дней</option>
-        <option value="90">90 дней</option><option value="365">365 дней</option><option value="custom">Свой диапазон</option>
-      </select></label>
-    <label class="ca-ins-field" data-role="custom" hidden><span>с</span><input type="date" name="from"></label>
-    <label class="ca-ins-field" data-role="custom" hidden><span>по</span><input type="date" name="to"></label>
-    <label class="ca-ins-field ca-ins-grow"><span>Текст, ИНН, телефон</span><input type="search" name="query" placeholder="например: требование или 7707083893" autocomplete="off"></label>
-    <label class="ca-ins-field"><span>Жабы</span>
-      <select name="frog">
-        <option value="all">Все клиенты</option><option value="frogs">Только жабы</option><option value="nonfrogs">Без жаб</option>
-      </select></label>
-    <label class="ca-ins-check"><input type="checkbox" name="innOnly"> только с ИНН</label>
-    <button type="button" class="ca-ins-btn ca-ins-btn-primary" data-ins-action="apply">Применить</button>
+    <input type="hidden" name="period" value="all">
+    <div class="ca-ins-periods" role="radiogroup" aria-label="Период">
+      ${PERIODS.map(([v, l]) => `<button type="button" role="radio" class="ca-ins-period" data-ins-period="${v}" aria-checked="${v === 'all'}" tabindex="${v === 'all' ? 0 : -1}">${l}</button>`).join('')}
+    </div>
+    <label class="ca-ins-field ca-ins-date" data-role="custom" hidden><span class="sr-only">с</span><input type="date" name="from" aria-label="Начало периода"></label>
+    <label class="ca-ins-field ca-ins-date" data-role="custom" hidden><span class="sr-only">по</span><input type="date" name="to" aria-label="Конец периода"></label>
+    <label class="ca-ins-search ca-ins-grow"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span class="sr-only">Поиск по тексту, ИНН, телефону</span><input type="search" name="query" placeholder="Поиск: слово, ИНН или телефон" autocomplete="off"></label>
+    <details class="ca-ins-filter-more">
+      <summary class="ca-ins-btn"><i class="fas fa-sliders" aria-hidden="true"></i><span>Фильтры</span><span class="ca-ins-filter-count" data-role="filter-count" hidden></span></summary>
+      <div class="ca-ins-filter-pop">
+        <label class="ca-ins-field"><span>Клиенты из чёрного списка («жабы»)</span>
+          <select name="frog">
+            <option value="all">Все клиенты</option><option value="frogs">Только жабы</option><option value="nonfrogs">Без жаб</option>
+          </select></label>
+        <label class="ca-ins-check"><input type="checkbox" name="innOnly"> Только обращения с ИНН</label>
+      </div>
+    </details>
   </form>
-  <div class="ca-ins-tabs" role="tablist" aria-label="Разделы аналитики">
-    ${TABS.map(([id, label], i) => `<button type="button" role="tab" id="caInsTab-${id}" aria-controls="caInsBody" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-ins-tab="${id}">${escapeHtml(label)}</button>`).join('')}
+  <div class="ca-ins-tabs">
+    <div class="ca-ins-tablist" role="tablist" aria-label="Разделы аналитики">
+    ${TABS.map(([id, label, tier], i) => `<button type="button" role="tab" id="caInsTab-${id}" aria-controls="caInsBody" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-ins-tab="${id}" data-tier="${tier}">${escapeHtml(label)}</button>`).join('')}
+    </div>
+    <div class="ca-ins-more" data-role="more-wrap">
+      <button type="button" class="ca-ins-more-btn" id="caInsMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="caInsMoreMenu"><span data-role="more-label">Ещё</span> <i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+      <div class="ca-ins-more-menu" id="caInsMoreMenu" role="menu" hidden>
+        ${TABS.filter((t) => t[2] === 'more').map(([id, label]) => `<button type="button" role="menuitem" data-ins-more-tab="${id}">${escapeHtml(label)}</button>`).join('')}
+      </div>
+    </div>
   </div>
   <div class="ca-ins-main">
     <div id="caInsBody" class="ca-ins-body custom-scrollbar" role="tabpanel" tabindex="0"></div>
@@ -354,9 +392,27 @@ function bindModal(modal) {
         const t = e.target instanceof Element ? e.target : null;
         if (!t) return;
         if (t === modal) return closeClientAnalyticsInsights();
+        // всплывающие меню закрываются при клике мимо них
+        modal.querySelectorAll('details.ca-ins-menu[open], details.ca-ins-filter-more[open]').forEach((d) => {
+            if (!d.contains(t) || t.closest('[role="menuitem"]')) d.open = false;
+        });
+        const moreBtn = t.closest('#caInsMoreBtn');
+        if (moreBtn) return setMoreMenu(moreBtn.getAttribute('aria-expanded') !== 'true');
+        if (!t.closest('#caInsMoreMenu')) setMoreMenu(false);
+        const moreTab = t.closest('[data-ins-more-tab]');
+        if (moreTab) {
+            setMoreMenu(false);
+            selectTab(moreTab.getAttribute('data-ins-more-tab'));
+            document.getElementById('caInsMoreBtn')?.focus();
+            return;
+        }
+        const per = t.closest('[data-ins-period]');
+        if (per) return setPeriod(per.getAttribute('data-ins-period'));
         const act = t.closest('[data-ins-action]');
         if (act) {
             const a = act.getAttribute('data-ins-action');
+            if (a === 'toggle-expert') return setExpert(!st.expert);
+            if (a === 'goto-tab') return selectTab(act.getAttribute('data-tab'));
             if (a === 'close') return closeClientAnalyticsInsights();
             if (a === 'recompute') return reload();
             if (a === 'apply') return readFiltersAndRecompute();
@@ -422,6 +478,18 @@ function bindModal(modal) {
             if (document.querySelector('.cs-wrap.cs-open')) return;
             e.preventDefault();
             e.stopImmediatePropagation();
+            const menu = document.getElementById('caInsMoreMenu');
+            if (menu && !menu.hidden) {
+                setMoreMenu(false);
+                document.getElementById('caInsMoreBtn')?.focus();
+                return;
+            }
+            const openDetails = modal.querySelector('details.ca-ins-menu[open], details.ca-ins-filter-more[open]');
+            if (openDetails) {
+                openDetails.open = false;
+                openDetails.querySelector('summary')?.focus();
+                return;
+            }
             const drawer = document.getElementById('caInsDrawer');
             if (drawer && !drawer.hidden) closeDrawer();
             else closeClientAnalyticsInsights();
@@ -429,9 +497,33 @@ function bindModal(modal) {
         true,
     );
     modal.addEventListener('keydown', (e) => {
+        const perBtn = e.target instanceof Element ? e.target.closest('[data-ins-period]') : null;
+        if (perBtn && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+            const ids = PERIODS.map((x) => x[0]);
+            const i = ids.indexOf(perBtn.getAttribute('data-ins-period'));
+            const next = ids[(i + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length];
+            setPeriod(next);
+            modal.querySelector(`[data-ins-period="${next}"]`)?.focus();
+            e.preventDefault();
+            return;
+        }
+        const menuItem = e.target instanceof Element ? e.target.closest('#caInsMoreMenu [role="menuitem"]') : null;
+        if (menuItem && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            const items = [...modal.querySelectorAll('#caInsMoreMenu [role="menuitem"]')];
+            const i = items.indexOf(menuItem);
+            items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+            e.preventDefault();
+            return;
+        }
+        if (e.target instanceof Element && e.target.closest('#caInsMoreBtn') && e.key === 'ArrowDown') {
+            setMoreMenu(true);
+            modal.querySelector('#caInsMoreMenu [role="menuitem"]')?.focus();
+            e.preventDefault();
+            return;
+        }
         const tabBtn = e.target instanceof Element ? e.target.closest('[role="tab"]') : null;
         if (tabBtn && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-            const ids = TABS.map((x) => x[0]);
+            const ids = visibleTabIds();
             const i = ids.indexOf(tabBtn.getAttribute('data-ins-tab'));
             const next = ids[(i + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length];
             selectTab(next);
@@ -459,13 +551,106 @@ function bindModal(modal) {
         }, 250);
     });
     const form = modal.querySelector('#caInsFilters');
-    form.period.addEventListener('change', () => {
-        const custom = form.period.value === 'custom';
-        form.querySelectorAll('[data-role="custom"]').forEach((el) => (el.hidden = !custom));
-        if (!custom) readFiltersAndRecompute();
-    });
     form.innOnly.addEventListener('change', readFiltersAndRecompute);
     form.frog.addEventListener('change', readFiltersAndRecompute);
+    // свой диапазон применяется, как только заданы обе даты
+    const onDate = () => {
+        if (form.from.value && form.to.value) readFiltersAndRecompute();
+    };
+    form.from.addEventListener('change', onDate);
+    form.to.addEventListener('change', onDate);
+    // поиск — с паузой после ввода (Enter — сразу)
+    let queryTimer = 0;
+    form.query.addEventListener('input', () => {
+        clearTimeout(queryTimer);
+        queryTimer = setTimeout(() => {
+            if (form.query.value.trim() !== st.filter.query) readFiltersAndRecompute();
+        }, 450);
+    });
+    syncExpertUi();
+}
+
+function setMoreMenu(open) {
+    const btn = document.getElementById('caInsMoreBtn');
+    const menu = document.getElementById('caInsMoreMenu');
+    if (!btn || !menu) return;
+    btn.setAttribute('aria-expanded', String(open));
+    menu.hidden = !open;
+}
+
+function setPeriod(value) {
+    const form = document.getElementById('caInsFilters');
+    if (!form) return;
+    form.period.value = value;
+    form.querySelectorAll('[data-ins-period]').forEach((b) => {
+        const on = b.getAttribute('data-ins-period') === value;
+        b.setAttribute('aria-checked', String(on));
+        b.tabIndex = on ? 0 : -1;
+    });
+    const custom = value === 'custom';
+    form.querySelectorAll('[data-role="custom"]').forEach((el) => (el.hidden = !custom));
+    if (custom) {
+        // подставляем текущий диапазон выборки, чтобы не начинать с пустых полей
+        const o = st.insights && st.insights.overview;
+        if (o && !form.from.value && o.from) form.from.value = o.from;
+        if (o && !form.to.value && o.to) form.to.value = o.to;
+        form.from.focus();
+        if (form.from.value && form.to.value) readFiltersAndRecompute();
+        return;
+    }
+    readFiltersAndRecompute();
+}
+
+/** Видимые вкладки: в простом режиме — основные (+ выбранная из «Ещё» остаётся в меню). */
+function visibleTabIds() {
+    return TABS.filter(([id, , tier]) => tabVisible(id, tier)).map((t) => t[0]);
+}
+
+function tabVisible(id, tier) {
+    if (id === 'frogs' && !st.expert && !(st.frogEntries && st.frogEntries.length)) return false;
+    return st.expert || tier === 'primary';
+}
+
+function syncExpertUi() {
+    const modal = document.getElementById(MODAL_ID);
+    if (!modal) return;
+    modal.querySelector('.ca-ins-shell')?.classList.toggle('is-expert', st.expert);
+    const tgl = modal.querySelector('[data-ins-action="toggle-expert"]');
+    if (tgl) tgl.setAttribute('aria-pressed', String(st.expert));
+    modal.querySelectorAll('[data-ins-tab]').forEach((b) => {
+        b.hidden = !tabVisible(b.getAttribute('data-ins-tab'), b.getAttribute('data-tier'));
+    });
+    const wrap = modal.querySelector('[data-role="more-wrap"]');
+    if (wrap) wrap.hidden = st.expert;
+    modal.querySelectorAll('[data-ins-more-tab]').forEach((b) => b.setAttribute('aria-current', String(b.getAttribute('data-ins-more-tab') === st.tab)));
+    const moreTab = TABS.find((t) => t[0] === st.tab && t[2] === 'more');
+    const moreBtn = modal.querySelector('#caInsMoreBtn');
+    if (moreBtn) {
+        moreBtn.classList.toggle('is-on', !st.expert && !!moreTab);
+        const lbl = moreBtn.querySelector('[data-role="more-label"]');
+        if (lbl) lbl.textContent = !st.expert && moreTab ? moreTab[1] : 'Ещё';
+    }
+    // выбранная вкладка скрыта (жабы без чёрного списка) — возвращаемся к сводке
+    if (!st.expert && st.tab === 'frogs' && !tabVisible('frogs', 'primary')) st.tab = 'overview';
+}
+
+function setExpert(on) {
+    st.expert = !!on;
+    try {
+        localStorage.setItem(EXPERT_KEY, st.expert ? '1' : '0');
+    } catch {
+        /* приватный режим браузера — настройка живёт до закрытия */
+    }
+    syncExpertUi();
+    selectTab(st.tab);
+}
+
+function syncFilterCount() {
+    const el = document.querySelector(`#${MODAL_ID} [data-role="filter-count"]`);
+    if (!el) return;
+    const n = (st.filter.frog && st.filter.frog !== 'all' ? 1 : 0) + (st.filter.innOnly ? 1 : 0);
+    el.hidden = !n;
+    el.textContent = String(n);
 }
 
 function readFiltersAndRecompute() {
@@ -479,6 +664,7 @@ function readFiltersAndRecompute() {
         query: form.query.value.trim(),
         frog: form.frog.value,
     };
+    syncFilterCount();
     closeDrawer();
     recompute();
 }
@@ -490,8 +676,11 @@ function selectTab(id) {
         b.setAttribute('aria-selected', String(on));
         b.tabIndex = on ? 0 : -1;
     });
-    document.getElementById('caInsBody')?.setAttribute('aria-labelledby', `caInsTab-${id}`);
+    syncExpertUi();
+    const labelledBy = !st.expert && TABS.some((t) => t[0] === st.tab && t[2] === 'more') ? 'caInsMoreBtn' : `caInsTab-${st.tab}`;
+    document.getElementById('caInsBody')?.setAttribute('aria-labelledby', labelledBy);
     renderTab();
+    animatePaneSwitch(document.querySelector('#caInsBody > .ca-ins-grid'));
 }
 
 async function reload() {
@@ -510,6 +699,7 @@ async function reload() {
     }
     setCustomTopics(st.customTopics);
     st.byId = new Map(st.all.map((r) => [r.id, r]));
+    syncExpertUi();
     closeDrawer();
     await recompute();
 }
@@ -569,8 +759,8 @@ function renderTab() {
     const inner = Math.max(280, body.clientWidth - 32 - 34);
     const twoCols = body.clientWidth >= 1100;
     setChartWidths({ wide: inner, half: twoCols ? (inner - 14) / 2 : inner });
-    const map = { compare: renderCompare, overview: renderOverview, time: renderTime, clients: renderClients, frogs: renderFrogs, topics: renderTopics, text: renderText, dups: renderDups, quality: renderQuality, method: renderMethod };
-    body.innerHTML = `<div class="ca-ins-grid">${(map[st.tab] || renderOverview)(I)}</div>`;
+    const map = { compare: renderCompare, overview: st.expert ? renderOverviewExpert : renderSummary, time: renderTime, clients: renderClients, frogs: renderFrogs, topics: renderTopics, text: renderText, dups: renderDups, quality: renderQuality, method: renderMethod };
+    body.innerHTML = `<div class="ca-ins-grid">${(map[st.tab] || renderSummary)(I)}</div>`;
     body.scrollTop = 0;
     lastBodyWidth = body.clientWidth;
 }
@@ -633,6 +823,199 @@ function conclusions(I) {
 const LEVEL_ICON = { good: 'fa-circle-check', info: 'fa-circle-info', warning: 'fa-triangle-exclamation', serious: 'fa-circle-exclamation' };
 const LEVEL_TEXT = { good: 'хорошо', info: 'к сведению', warning: 'внимание', serious: 'важно' };
 
+// ---------------------------------------------------------------------------
+// Сводка (простой режим): одна главная цифра, четыре показателя, выводы обычным языком,
+// один график, главные темы и конкретные действия. Статистика — в экспертном режиме.
+// ---------------------------------------------------------------------------
+function shiftYmd(ymd, days) {
+    const x = new Date(`${ymd}T00:00:00Z`);
+    x.setUTCDate(x.getUTCDate() + days);
+    return x.toISOString().slice(0, 10);
+}
+
+function daysBetween(a, b) {
+    return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000) + 1;
+}
+
+/**
+ * Сравнение с предыдущим периодом той же длины (те же фильтры, кроме дат).
+ * «Всё время» — последние 30 дней выборки против 30 дней до них.
+ * @returns {{ cur: number, prev: number, days: number, label: string, curFrom: string, curTo: string } | null}
+ */
+export function periodDelta(allRecords, filter, overview, filterFn = applyFilter) {
+    if (!overview || !overview.to || !overview.from) return null;
+    let curFrom;
+    let curTo;
+    if (filter.period === 'all') {
+        curTo = overview.to;
+        curFrom = shiftYmd(curTo, -29);
+        if (curFrom <= overview.from) return null; // данных меньше чем на два окна
+    } else if (filter.period === 'custom') {
+        if (!filter.from || !filter.to || filter.from > filter.to) return null;
+        curFrom = filter.from;
+        curTo = filter.to;
+    } else {
+        curTo = overview.to;
+        curFrom = shiftYmd(curTo, -(Number(filter.period) || 30) + 1);
+    }
+    const days = daysBetween(curFrom, curTo);
+    const prevTo = shiftYmd(curFrom, -1);
+    const prevFrom = shiftYmd(prevTo, -days + 1);
+    const base = { ...filter, period: 'custom' };
+    const cur = filterFn(allRecords, { ...base, from: curFrom, to: curTo }).length;
+    const prev = filterFn(allRecords, { ...base, from: prevFrom, to: prevTo }).length;
+    if (!prev && !cur) return null;
+    const label = filter.period === 'all' ? `последние ${fmt.plural(days, ['день', 'дня', 'дней'])}` : `за ${fmt.plural(days, ['день', 'дня', 'дней'])}`;
+    return { cur, prev, days, label, curFrom, curTo, prevFrom, prevTo };
+}
+
+function deltaChip(d) {
+    if (!d) return '';
+    if (!d.prev) return `<span class="ca-sum-delta is-flat">раньше обращений не было</span>`;
+    const r = d.cur / d.prev - 1;
+    const pct = Math.round(Math.abs(r) * 100);
+    if (pct < 5) return `<span class="ca-sum-delta is-flat"><i class="fas fa-equals" aria-hidden="true"></i> как и в предыдущие ${fmt.int(d.days)} дн.</span>`;
+    const up = r > 0;
+    // больше обращений — больше нагрузки: подсвечиваем рост мягким предупреждением, спад — спокойным зелёным
+    return `<span class="ca-sum-delta ${up ? 'is-up' : 'is-down'}"><i class="fas fa-arrow-${up ? 'up' : 'down'}" aria-hidden="true"></i> на ${pct}% ${up ? 'больше' : 'меньше'}, чем в предыдущие ${fmt.int(d.days)} дн. (${fmt.int(d.prev)})</span>`;
+}
+
+function periodCaption(o) {
+    const f = st.filter;
+    const named = { 7: 'За последние 7 дней', 30: 'За последние 30 дней', 90: 'За последние 90 дней', 365: 'За последний год' }[f.period];
+    const range = o.from ? `${fmt.date(o.from)} — ${fmt.date(o.to)}` : '';
+    if (named) return `${named} · ${range}`;
+    if (f.period === 'custom') return `За период ${range}`;
+    return `За всё время · ${range}`;
+}
+
+/** Выводы обычным языком: без p-значений и названий тестов; каждый можно открыть. */
+export function plainInsights(I) {
+    const out = [];
+    const o = I.overview;
+    const T = I.time;
+    if (o.dateReliable < 0.5) {
+        out.push({ tone: 'warning', icon: 'fa-calendar-xmark', text: `У ${fmt.pct(1 - o.dateReliable, 0)} обращений нет даты в тексте — динамика по ним приблизительная.`, tab: 'quality' });
+    }
+    if (!T.insufficient && T.trend) {
+        if (T.trend.trend === 'рост') out.push({ tone: 'warning', icon: 'fa-arrow-trend-up', text: 'Обращений устойчиво становится больше — это не случайные колебания.', tab: 'time' });
+        else if (T.trend.trend === 'снижение') out.push({ tone: 'good', icon: 'fa-arrow-trend-down', text: 'Обращений устойчиво становится меньше.', tab: 'time' });
+        else out.push({ tone: 'info', icon: 'fa-wave-square', text: 'Нагрузка стабильна: заметного роста или спада нет.', tab: 'time' });
+    }
+    if (T.anomalies && T.anomalies.length) {
+        const a = [...T.anomalies].sort((x, y) => y.count - x.count)[0];
+        out.push({ tone: 'warning', icon: 'fa-bolt', text: `Пиковый день — ${fmt.date(a.date)}: ${fmt.plural(a.count, ['обращение', 'обращения', 'обращений'])}, намного больше обычного.`, drill: `day:${a.date}` });
+    }
+    const DE = T.deadlineEffect;
+    if (DE && !DE.insufficient && DE.significant && DE.farMean && DE.nearMean > DE.farMean) {
+        out.push({ tone: 'warning', icon: 'fa-calendar-day', text: `Перед сроками сдачи отчётности (около 25-го числа) обращений в ${fmt.num1(DE.nearMean / DE.farMean)} раза больше, чем в обычные рабочие дни.`, tab: 'time' });
+    }
+    if (I.fcr && !I.fcr.insufficient && I.fcr.topics.length) {
+        const w = I.fcr.topics[0];
+        out.push({ tone: 'info', icon: 'fa-rotate-left', text: `Чаще всего возвращаются с темой «${w.label}»: с первого раза решается ${fmt.pct(w.fcr, 0)} таких вопросов.`, drill: w.id && w.id !== '__none' ? `topic:${w.id}` : '' });
+    }
+    const rising = I.topics.list.filter((t) => t.significant && t.deltaPp > 0).sort((a, b) => b.deltaPp - a.deltaPp);
+    if (rising.length) out.push({ tone: 'warning', icon: 'fa-fire', text: `В последний месяц чаще спрашивают про ${rising.slice(0, 2).map((t) => `«${t.label}»`).join(' и ')}.`, drill: `topic:${rising[0].id}` });
+    if (I.time.dips && I.time.dips.length) out.push({ tone: 'warning', icon: 'fa-file-circle-question', text: `В ${fmt.plural(I.time.dips.length, ['рабочий день', 'рабочих дня', 'рабочих дней'])} обращений подозрительно мало — проверьте, все ли файлы загружены.`, tab: 'time' });
+    const qBad = I.quality.checks.filter((x) => x.level === 'serious' && x.count > 0);
+    if (qBad.length) out.push({ tone: 'serious', icon: 'fa-triangle-exclamation', text: `Есть ошибки в данных: ${qBad.map((x) => x.label.toLowerCase()).join(', ')}.`, tab: 'quality' });
+    const F = I.frogs;
+    if (F && !F.insufficient && F.summary.appeals) {
+        out.push({ tone: 'info', icon: 'fa-user-slash', text: `Клиенты из чёрного списка написали ${fmt.plural(F.summary.appeals, ['раз', 'раза', 'раз'])} (${fmt.pct(F.summary.appealsShare, 0)} всех обращений).`, tab: 'frogs' });
+    }
+    const order = { serious: 0, warning: 1, info: 2, good: 3 };
+    return out.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, 5);
+}
+
+/** Что можно сделать: 2–4 конкретных шага. */
+export function suggestedActions(I) {
+    const out = [];
+    const tpl = I.duplicates.templates[0];
+    if (tpl && tpl.count >= 5) {
+        const short = tpl.text.length > 90 ? `${tpl.text.slice(0, 88)}…` : tpl.text;
+        out.push({ icon: 'fa-file-lines', title: 'Подготовить шаблон ответа', text: `«${short}» — спросили ${fmt.plural(tpl.count, ['раз', 'раза', 'раз'])}.`, drill: 'template:0' });
+    }
+    if (I.fcr && !I.fcr.insufficient && I.fcr.topics.length && I.fcr.topics[0].fcr < 0.6) {
+        const w = I.fcr.topics[0];
+        out.push({ icon: 'fa-book-open', title: `Разобрать тему «${w.label}»`, text: `${fmt.plural(w.repeats, ['повторное обращение', 'повторных обращения', 'повторных обращений'])} — вероятно, ответ не помогает с первого раза.`, drill: w.id && w.id !== '__none' ? `topic:${w.id}` : '' });
+    }
+    const DE = I.time.deadlineEffect;
+    if (DE && !DE.insufficient && DE.significant && DE.farMean && DE.nearMean > DE.farMean) {
+        out.push({ icon: 'fa-users', title: 'Усилить смены перед сроками', text: 'За 0–2 рабочих дня до сдачи отчётности нагрузка заметно выше.', tab: 'time' });
+    }
+    const top = I.clients.top && I.clients.top[0];
+    if (top && top.count >= 5 && I.clients.total >= 5) {
+        out.push({ icon: 'fa-phone', title: 'Связаться с самым активным клиентом', text: `ИНН ${top.inn} — ${fmt.plural(top.count, ['обращение', 'обращения', 'обращений'])}${top.topics.length ? `, чаще всего: ${top.topics[0]}` : ''}.`, inn: top.inn });
+    }
+    return out.slice(0, 4);
+}
+
+function insightRow(x) {
+    const target = x.drill ? ` data-ca-drill="${escapeHtml(x.drill)}"` : x.tab ? ` data-ins-action="goto-tab" data-tab="${x.tab}"` : '';
+    const inner = `<span class="ca-sum-ico tone-${x.tone}"><i class="fas ${x.icon}" aria-hidden="true"></i></span><span class="ca-sum-text">${escapeHtml(x.text)}</span>${target ? '<i class="fas fa-chevron-right ca-sum-chev" aria-hidden="true"></i>' : ''}`;
+    return target ? `<li><button type="button" class="ca-sum-row"${target} aria-label="${escapeHtml(x.text)}">${inner}</button></li>` : `<li><div class="ca-sum-row">${inner}</div></li>`;
+}
+
+function actionCard(a) {
+    const target = a.drill ? ` data-ca-drill="${escapeHtml(a.drill)}"` : a.inn ? ` data-ins-action="open-inn" data-inn="${escapeHtml(a.inn)}"` : a.tab ? ` data-ins-action="goto-tab" data-tab="${a.tab}"` : '';
+    return `<button type="button" class="ca-sum-action"${target}><span class="ca-sum-action-ico"><i class="fas ${a.icon}" aria-hidden="true"></i></span><span class="ca-sum-action-title">${escapeHtml(a.title)}</span><span class="ca-sum-action-text">${escapeHtml(a.text)}</span></button>`;
+}
+
+function kpi(label, value, note, { tab = '', tip = '' } = {}) {
+    const attrs = tab ? ` data-ins-action="goto-tab" data-tab="${tab}"` : '';
+    const tag = tab ? 'button type="button"' : 'div';
+    const close = tab ? 'button' : 'div';
+    return `<${tag} class="ca-sum-kpi"${attrs}${tip ? ` data-tip="${escapeHtml(tip)}"` : ''}><span class="ca-sum-kpi-label">${escapeHtml(label)}</span><span class="ca-sum-kpi-value">${escapeHtml(value)}</span><span class="ca-sum-kpi-note">${escapeHtml(note)}</span></${close}>`;
+}
+
+function summaryHero(I) {
+    const o = I.overview;
+    const d = periodDelta(st.all, st.filter, o);
+    const deltaLine = d && st.filter.period === 'all' ? `<span class="ca-sum-hero-sub">За ${d.label}: ${fmt.int(d.cur)}</span>` : '';
+    return `<section class="ca-sum-hero is-wide" aria-label="Итог периода">
+  <p class="ca-sum-eyebrow">${escapeHtml(periodCaption(o))}</p>
+  <div class="ca-sum-hero-main"><span class="ca-sum-hero-num">${fmt.int(o.records)}</span><span class="ca-sum-hero-unit">${escapeHtml(fmt.plural(o.records, ['обращение', 'обращения', 'обращений']).replace(/^[\d\s ]+/, ''))} от ${escapeHtml(fmt.plural(o.clients, ['клиента', 'клиентов', 'клиентов']))}</span></div>
+  <div class="ca-sum-hero-meta">${deltaLine}${deltaChip(d)}</div>
+</section>`;
+}
+
+function renderSummary(I) {
+    const o = I.overview;
+    const fcrOk = I.fcr && !I.fcr.insufficient;
+    const kpis = [
+        kpi('Клиентов', fmt.int(o.clients), o.noInn ? `ещё ${fmt.int(o.noInn)} обращ. без ИНН` : 'у всех обращений есть ИНН', { tab: 'clients' }),
+        kpi('Обращаются повторно', fmt.pct(o.repeatRate, 0), `${fmt.plural(o.repeatClients, ['клиент', 'клиента', 'клиентов'])} писали 2+ раза`, { tab: 'clients' }),
+        kpi('Решено с первого раза', fcrOk ? fmt.pct(I.fcr.w7.fcr, 0) : '—', fcrOk ? 'не вернулись с тем же за неделю' : 'пока мало данных', { tip: 'Оценка: клиент не обратился снова по той же теме в течение 7 дней' }),
+        kpi('Обычно в день', o.perActiveDay ? fmt.num1(o.perActiveDay.median) : '—', o.perActiveDay ? `максимум — ${fmt.int(o.perActiveDay.max)}` : '', { tab: 'time' }),
+    ].join('');
+    const ins = plainInsights(I);
+    const acts = suggestedActions(I);
+    const weekly = I.time.weekly.map((w) => ({ x: w.week, y: w.count, muted: w.partial, tip: `неделя с ${fmt.date(w.week)}: ${fmt.int(w.count)}${w.partial ? ' (неполная)' : ''}`, drill: `week:${w.week}` }));
+    const total = o.records || 1;
+    const topTopics = I.topics.list.slice(0, 5);
+    const topicsHtml = topTopics.length
+        ? `<ol class="ca-sum-topics">${topTopics
+              .map(
+                  (t) =>
+                      `<li><button type="button" class="ca-sum-topic" data-ca-drill="topic:${escapeHtml(t.id)}" aria-label="${escapeHtml(`${t.label}: ${t.count}`)}"><span class="ca-sum-topic-name">${escapeHtml(t.label)}</span><span class="ca-sum-topic-val">${fmt.int(t.count)}<small> · ${fmt.pct(t.count / total, 0)}</small></span><span class="ca-sum-topic-bar" aria-hidden="true"><span style="width:${Math.max(2, Math.round((t.count / topTopics[0].count) * 100))}%"></span></span></button></li>`,
+              )
+              .join('')}</ol>`
+        : '<p class="ca-viz-empty">Темы не определены.</p>';
+    return [
+        summaryHero(I),
+        `<div class="ca-sum-kpis is-wide">${kpis}</div>`,
+        ins.length ? section('Главное', `<ul class="ca-sum-list">${ins.map(insightRow).join('')}</ul>`, { id: 'caSumInsights' }) : '',
+        acts.length ? section('Что можно сделать', `<div class="ca-sum-actions">${acts.map(actionCard).join('')}</div>`) : section('Что можно сделать', '<p class="ca-viz-empty">Явных узких мест не видно — так держать.</p>'),
+        section('Нагрузка по неделям', timeSeries(weekly, { height: 190, ariaLabel: 'Обращения по неделям', width: chartWidth('half') }), { id: 'caSumWeekly' }),
+        section('О чём спрашивают чаще всего', `${topicsHtml}<button type="button" class="ca-ins-link ca-sum-more" data-ins-action="goto-tab" data-tab="topics">Все темы</button>`),
+        `<p class="ca-sum-foot is-wide"><i class="fas fa-hand-pointer" aria-hidden="true"></i> Нажмите на строку, число или столбик — откроется список обращений. Тесты значимости, доверительные интервалы и редкие разделы — <button type="button" class="ca-ins-link" data-ins-action="toggle-expert">в экспертном режиме</button>.</p>`,
+    ].join('');
+}
+
+function renderOverviewExpert(I) {
+    return summaryHero(I) + renderOverview(I);
+}
+
 function renderOverview(I) {
     const o = I.overview;
     const tr = I.time.trend;
@@ -677,7 +1060,7 @@ function renderTime(I) {
         .join('');
     const anomalies = new Set((T.anomalies || []).map((a) => a.date));
     let pts;
-    if (st.grain === 'day') pts = T.daily.map((d) => ({ x: d.date, y: d.count, smooth: d.ma7, flag: anomalies.has(d.date), muted: d.dk === 'weekend' || d.dk === 'holiday', tip: `${fmt.date(d.date)} (${WEEKDAYS[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7]}${d.hol ? `, ${d.hol}` : d.dk === 'workingSaturday' ? ', рабочая суббота' : ''}): ${fmt.int(d.count)} · среднее за 7 дн. ${fmt.num1(d.ma7)}${anomalies.has(d.date) ? ` · всплеск, z = ${fmt.num1(d.z)}` : ''}`, drill: `day:${d.date}` }));
+    if (st.grain === 'day') pts = T.daily.map((d) => ({ x: d.date, y: d.count, smooth: d.ma7, flag: anomalies.has(d.date), muted: d.dk === 'weekend' || d.dk === 'holiday', tip: `${fmt.date(d.date)} (${WEEKDAYS[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7]}${d.hol ? `, ${d.hol}` : d.dk === 'workingSaturday' ? ', рабочая суббота' : ''}): ${fmt.int(d.count)} · среднее за 7 дн. ${fmt.num1(d.ma7)}${anomalies.has(d.date) ? ` · всплеск, z = ${fmt.num1(d.z)}${Number.isFinite(d.base) ? ` (обычно ≈ ${fmt.int(d.base)})` : ''}` : ''}`, drill: `day:${d.date}` }));
     else if (st.grain === 'week') pts = T.weekly.map((w) => ({ x: w.week, y: w.count, muted: w.partial, tip: `неделя с ${fmt.date(w.week)}: ${fmt.int(w.count)}${w.partial ? ' (неполная неделя)' : ''}`, drill: `week:${w.week}` }));
     else pts = T.monthly.map((m) => ({ x: m.month, y: m.count, tip: `${fmt.month(m.month)}: ${fmt.int(m.count)}`, drill: `month:${m.month}` }));
     const chart = timeSeries(pts, { height: 240, xFmt: st.grain === 'month' ? fmt.month : fmt.date, smoothLabel: 'скользящее среднее за 7 дней' });
@@ -685,11 +1068,11 @@ function renderTime(I) {
     const stats = table(
         ['Показатель', 'Значение', 'Как читать'],
         [
-            { cells: ['Тест Манна — Кендалла', T.insufficient ? '—' : `S = ${fmt.int(tr.s)}, z = ${fmt.num2(tr.z)}, ${pval(tr.p)}`, 'p < 0,05 — монотонный тренд статистически значим'] },
+            { cells: ['Тест Манна — Кендалла (Hamed — Rao)', T.insufficient ? '—' : `S = ${fmt.int(tr.s)}, z = ${fmt.num2(tr.z)}, ${pval(tr.p)}${tr.varianceInflation > 1.001 ? ` · поправка на автокорреляцию ×${fmt.num2(tr.varianceInflation)}` : ''}`, 'p < 0,05 — монотонный тренд значим с учётом того, что соседние периоды похожи'] },
             { cells: ['Наклон Тейла — Сена', T.insufficient ? '—' : `${tr.slope > 0 ? '+' : ''}${fmt.num2(tr.slope)} за ${tr.basis === 'дни' ? 'день' : 'неделю'}`, 'устойчивая к выбросам оценка скорости изменения'] },
             { cells: ['МНК-регрессия', T.insufficient ? '—' : `наклон ${fmt.num2(tr.olsSlope)}, R² = ${fmt.num2(tr.r2)}`, 'R² — доля изменчивости, объяснённая линейным трендом'] },
-            { cells: ['Точка смены уровня (CUSUM)', T.changePoint ? `${fmt.date(T.changePoint.at)}: ${fmt.num1(T.changePoint.before)} → ${fmt.num1(T.changePoint.after)} (эффект ${fmt.num2(T.changePoint.effect)} σ${T.changePoint.significant ? '' : ', незначимо'})` : '—', 'эффект ≥ 0,8 σ считается существенным'] },
-            { cells: ['Индекс дисперсии', fmt.num2(T.dispersion), '≈ 1 — случайный (пуассоновский) поток; > 1 — обращения приходят волнами'] },
+            { cells: ['Точка смены уровня (CUSUM + бутстреп)', T.changePoint ? `${fmt.date(T.changePoint.at)}: ${fmt.num1(T.changePoint.before)} → ${fmt.num1(T.changePoint.after)} (эффект ${fmt.num2(T.changePoint.effect)} σ, доверие ${fmt.pct(T.changePoint.confidence ?? 0, 0)}${T.changePoint.significant ? '' : ', незначимо'})` : '—', 'существенно: доверие ≥ 95 % по 500 перестановкам и скачок ≥ 0,5 σ'] },
+            { cells: ['Индекс дисперсии (рабочие дни)', fmt.num2(T.dispersion), '≈ 1 — случайный (пуассоновский) поток; > 1 — обращения приходят волнами'] },
             { cells: ['Автокорреляция, лаг 7 дн.', fmt.num2(T.acf7), '> 0,3 — выраженная недельная сезонность'] },
             { cells: ['Текущий уровень (EWMA, α = 0,25)', `${fmt.num1(T.level)} в день`, 'сглаженная оценка «сейчас»'] },
             { cells: ['Будни: χ² равномерности', `χ² = ${fmt.num1(T.weekdayTest.chi2)}, ${pval(T.weekdayTest.p)}`, 'p < 0,05 — нагрузка по будням неравномерна'] },
@@ -754,7 +1137,7 @@ function forecastHtml(F, I) {
         F.candidates.map((c) => ({ cells: [c.label, fmt.num2(c.mase), c.key === F.method ? 'выбрана' : ''] })),
         { numeric: [1] },
     );
-    return `${warn}<div class="ca-ins-tiles">${statTile('Следующие 7 дней', `≈ ${fmt.int(F.nextWeek.value)}`, `80%: ${fmt.int(F.nextWeek.lo80)}–${fmt.int(F.nextWeek.hi80)} (по ${F.nextWeek.samples} неделям бэктеста)`)}${statTile('Точность (MASE)', fmt.num2(F.mase), F.quality, { tip: 'MAE модели / MAE прогноза «как неделю назад». < 1 — модель полезнее наивного прогноза' })}${statTile('Калибровка 80%-интервала', Number.isFinite(F.coverage80) ? fmt.pct(F.coverage80, 0) : '—', 'доля факта внутри интервала на бэктесте (идеал ≈ 80%)')}</div>
+    return `${warn}<div class="ca-ins-tiles">${statTile('Следующие 7 дней', `≈ ${fmt.int(F.nextWeek.value)}`, `80%: ${fmt.int(F.nextWeek.lo80)}–${fmt.int(F.nextWeek.hi80)} (по ${F.nextWeek.samples} неделям бэктеста)`)}${statTile('Точность (MASE)', fmt.num2(F.mase), F.quality, { tip: 'MAE модели / MAE прогноза «как неделю назад». < 1 — модель полезнее наивного прогноза' })}${statTile('Калибровка 80%-интервала', Number.isFinite(F.coverage80) ? fmt.pct(F.coverage80, 0) : '—', 'доля факта внутри интервала, построенного без этой недели бэктеста (вне выборки; идеал ≈ 80%)')}</div>
 ${timeSeries(pts, { height: 200, ariaLabel: 'Прогноз обращений на 14 дней с 80% интервалом', band: true, smoothLabel: '' })}
 ${F.calendar ? `<p class="ca-ins-card-note">Учтён производственный календарь: праздники в истории заменены типичным уровнем, на праздники горизонта применён коэффициент ×${fmt.num2(F.calendar.holidayRatio ?? 1)} (${escapeHtml(F.calendar.holidayRatioSource)}).</p>` : ''}<h4 class="ca-ins-subtitle">Сравнение моделей на скользящем бэктесте (${F.origins} точек отсчёта, горизонт ${F.horizon} дн.)</h4>${cands}`;
 }

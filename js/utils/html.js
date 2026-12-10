@@ -1,6 +1,7 @@
 'use strict';
 
 import { escapeRegExp } from './helpers.js';
+import { splitAppLinkTokens, appLinkAnchorHtml } from '../features/app-links.js';
 
 // ============================================================================
 // УТИЛИТЫ ДЛЯ РАБОТЫ С HTML И ТЕКСТОМ
@@ -183,6 +184,21 @@ export function highlightTextInElement(element, searchTerm) {
  * Преобразует URL и email в кликабельные ссылки
  */
 export function linkify(text) {
+    if (!text) return '';
+    if (typeof text === 'string' && text.includes('](#app/')) {
+        // Внутренние ссылки приложения: [Текст](#app/…) — остальной текст как обычно.
+        return splitAppLinkTokens(text)
+            .map((part) =>
+                part.type === 'link'
+                    ? appLinkAnchorHtml(part.label, part.href)
+                    : linkifyPlain(part.text),
+            )
+            .join('');
+    }
+    return linkifyPlain(text);
+}
+
+function linkifyPlain(text) {
     if (!text) return '';
 
     const combinedPattern =

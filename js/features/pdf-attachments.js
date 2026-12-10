@@ -4,6 +4,18 @@ import { State } from '../app/state.js';
 import { NotificationService } from '../services/notification.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
 
+/** Имя PDF — в основном поисковом индексе: обновляем запись при добавлении, переименовании, удалении. */
+async function reindexPdf(id, record, op, oldRecord) {
+    try {
+        const { updateSearchIndex } = await import('./search.js');
+        if (typeof updateSearchIndex === 'function') {
+            await updateSearchIndex('pdfFiles', id, record, op, oldRecord);
+        }
+    } catch (err) {
+        console.warn('[pdf-attachments] не удалось обновить поисковый индекс:', err);
+    }
+}
+
 // ============================================================================
 // PDF ATTACHMENT SYSTEM
 // ============================================================================
@@ -301,6 +313,7 @@ export async function addPdfRecords(files, parentType, parentId) {
 
             const savedId = await saveToIndexedDB('pdfFiles', record);
             results.push({ ...record, id: savedId });
+            void reindexPdf(savedId, { ...record, id: savedId }, 'add');
             console.log(`[addPdfRecords] Saved PDF: ${file.name}, id=${savedId}`);
         } catch (err) {
             console.error('[addPdfRecords] Error saving PDF:', err);
@@ -822,6 +835,7 @@ async function refreshPdfList(section, parentType, parentId) {
                 if (!ok) return;
                 try {
                     await deleteFromIndexedDB('pdfFiles', pdf.id);
+                    void reindexPdf(pdf.id, null, 'delete', pdf);
                     await refreshPdfList(section, parentType, parentId);
                     showNotification('PDF удалён', 'success');
                 } catch (err) {
@@ -887,7 +901,12 @@ async function refreshPdfList(section, parentType, parentId) {
                 }
                 isSavingName = true;
                 try {
-                    await saveToIndexedDB('pdfFiles', { ...pdf, id: pdf.id, filename: normalized });
+                    await saveToIndexedDB('pdfFiles', {
+                        ...pdf,
+                        id: pdf.id,
+                        filename: normalized,
+                    });
+                    void reindexPdf(pdf.id, { ...pdf, filename: normalized }, 'update', pdf);
                     await refreshPdfList(section, parentType, parentId);
                     showNotification('Имя PDF обновлено', 'success');
                 } catch (err) {

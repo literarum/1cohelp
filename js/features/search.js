@@ -7,7 +7,18 @@
 
 import { expandStemsSemantically, fixKeyboardLayout } from './smart-search.js';
 import { attachSearchFilter } from './search-filter.js';
+import { stripAppLinkTokens } from './app-links.js';
 import { editDistance } from './search-text-utils.js';
+import {
+    transliterateLatinQuery,
+    normalizePhoneQuery,
+    joinAdjacentWordVariants,
+    fuseRankedLists,
+    extractRichMediaText,
+    phoneDigitVariants,
+} from './search-query-rewrite.js';
+
+export { extractRichMediaText, phoneDigitVariants };
 import { semanticGlobalSearch, invalidateGlobalSemanticCorpus } from './global-semantic.js';
 import {
     DB_VERSION,
@@ -84,6 +95,9 @@ import {
 } from './client-analytics.js';
 import { normalizeInnForBlacklistLookup } from './client-analytics-blacklist-crosscheck.js';
 import { NavigationSource } from './contextual-back-navigation.js';
+import { additionalInfoPlainParts } from '../components/step-additional-info.js';
+import { reminderSearchFields } from './context-reminders-core.js';
+import { applyRankingRules } from './search-ranking-rules.js';
 
 /** Навигация из поиска — сохраняем предыдущий экран для iOS-подобного «назад» */
 const NAV_FROM_SEARCH = { navigationSource: NavigationSource.PROGRAMMATIC };
@@ -223,7 +237,8 @@ export function tokenize(text) {
         return [];
     }
 
-    const normalizedText = text
+    // Адреса внутренних ссылок ([Текст](#app/…)) не индексируем: ищется только текст ссылки.
+    const normalizedText = stripAppLinkTokens(text)
         .toLowerCase()
         .replace(/ё/g, 'е')
         .replace(/[^a-zа-я0-9\s]/g, (c) => (c === '-' || c === '_' ? c : ' '))
@@ -503,8 +518,19 @@ export function getAlgorithmText(algoData) {
                 }
             }
 
-            if (step.additionalInfoText && typeof step.additionalInfoText === 'string') {
-                const cleanedAddInfo = cleanHtml(step.additionalInfoText);
+            if (Array.isArray(step.phoneNumbers)) {
+                const phones = step.phoneNumbers
+                    .filter((x) => typeof x === 'string' && x.trim())
+                    .map((x) => cleanHtml(x));
+                if (phones.length) stepsTextParts.push(phones.join(' '));
+            }
+            if (Array.isArray(step.headers)) {
+                const hs = step.headers.filter((x) => typeof x === 'string').map(cleanHtml);
+                if (hs.length) stepsTextParts.push(hs.join(' '));
+            }
+
+            for (const part of additionalInfoPlainParts(step)) {
+                const cleanedAddInfo = cleanHtml(part);
                 if (cleanedAddInfo) stepsTextParts.push(cleanedAddInfo);
             }
         });
@@ -517,6 +543,14 @@ export function getAlgorithmText(algoData) {
     if (Array.isArray(algoData.tags) && algoData.tags.length) {
         const t = coerceTagsArray(algoData.tags);
         if (t.length) texts.tags = t.join(' ');
+    }
+
+    if (Array.isArray(algoData.groups) && algoData.groups.length) {
+        const names = algoData.groups
+            .map((g) => (g && typeof g === 'object' ? g.title || g.name || '' : ''))
+            .filter((x) => typeof x === 'string' && x.trim())
+            .map(cleanHtml);
+        if (names.length) texts.groupNames = names.join(' ');
     }
 
     for (const key in algoData) {
@@ -704,6 +738,34 @@ export function getTextForItem(storeName, itemData) {
             if (itemData.name) textsByField.name = cleanHtml(itemData.name);
             if (itemData.color) textsByField.color = cleanHtml(String(itemData.color));
             break;
+
+        case 'reminders':
+            textsByField = reminderSearchFields(itemData);
+            break;
+
+        case 'pdfFiles': {
+            // Имя PDF ищется буквально (по токенам, префиксам и опечаткам), а не только по смыслу.
+            const fname = typeof itemData.filename === 'string' ? itemData.filename : '';
+            if (!fname) break;
+            const base = fname.replace(/\.pdf$/i, '');
+            const words = base
+                .replace(/([a-zа-яё])([A-ZА-ЯЁ])/g, '$1 $2')
+                .replace(/([A-Za-zА-Яа-яЁё])(\d)/g, '$1 $2')
+                .replace(/(\d)([A-Za-zА-Яа-яЁё])/g, '$1 $2')
+                .replace(/[_.\-()[\]{}+]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            textsByField = {
+                title: fname,
+                filenameWords: words,
+                pdfMeta: 'pdf вложение файл документ',
+            };
+            // «Prikaz_SFR» находится и по «приказ сфр»: латиница имени транслитерируется в кириллицу.
+            const ru = transliterateLatinQuery(words.toLowerCase());
+            if (ru) textsByField.filenameRu = ru;
+            if (itemData._ownerTitle) textsByField.ownerTitle = String(itemData._ownerTitle);
+            break;
+        }
 
         case 'blacklistedClients':
             if (itemData.organizationName)
@@ -906,7 +968,38 @@ export function getTextForItem(storeName, itemData) {
                 textsByField.content = cleanHtml(itemData.content);
             break;
     }
+    enrichIndexTextFields(textsByField, itemData);
     return textsByField;
+}
+
+const RICH_HTML_KEYS = ['descriptionHtml', 'contentHtml', 'content', 'description', 'html'];
+
+/**
+ * Дополняет поля индекса тем, что иначе не находится: подписи к картинкам и цифры телефонов.
+ * Мутирует textsByField.
+ */
+function enrichIndexTextFields(textsByField, itemData) {
+    try {
+        if (!textsByField || typeof textsByField !== 'object') return;
+        const media = [];
+        if (itemData && typeof itemData === 'object') {
+            for (const k of RICH_HTML_KEYS) {
+                const t = extractRichMediaText(itemData[k]);
+                if (t) media.push(t);
+            }
+        }
+        if (media.length && !textsByField.mediaText) {
+            textsByField.mediaText = [...new Set(media)].join(' ');
+        }
+        const digits = new Set();
+        for (const [k, v] of Object.entries(textsByField)) {
+            if (k === 'phoneDigits' || typeof v !== 'string') continue;
+            for (const d of phoneDigitVariants(v)) digits.add(d);
+        }
+        if (digits.size) textsByField.phoneDigits = [...digits].join(' ');
+    } catch {
+        /* обогащение необязательно */
+    }
 }
 
 // ============================================================================
@@ -1177,7 +1270,9 @@ export async function addManyToSearchIndex(entries) {
     await new Promise((resolve, reject) => {
         let tx;
         try {
-            tx = State.db.transaction(['searchIndex'], 'readwrite', { durability: 'relaxed' });
+            tx = State.db.transaction(['searchIndex'], 'readwrite', {
+                durability: 'relaxed',
+            });
         } catch {
             try {
                 tx = State.db.transaction(['searchIndex'], 'readwrite');
@@ -1315,6 +1410,8 @@ export const ENTRY_DIFF_STORES = new Set([
     'blacklistedClients',
     'bookmarkFolders',
     'extLinkCategories',
+    'reminders',
+    'pdfFiles',
 ]);
 
 /** Ключ ссылки индекса: слово + те же поля, по которым isSameSearchIndexRef считает ссылки равными. */
@@ -2182,6 +2279,12 @@ export async function ensureSearchIndexIsBuilt() {
 /**
  * Проверяет и при необходимости строит поисковый индекс
  */
+/**
+ * Версия состава полей индекса. Увеличивается, когда getTextForItem начинает индексировать
+ * новое (подписи к картинкам, телефоны цифрами, группы шагов) — индекс перестраивается один раз.
+ */
+const SEARCH_INDEX_SCHEMA = 3;
+
 export async function checkAndBuildIndex(
     forceRebuild = false,
     externalProgressCallback = null,
@@ -2203,6 +2306,7 @@ export async function checkAndBuildIndex(
             !indexStatus ||
             !indexStatus.built ||
             indexStatus.version !== DB_VERSION ||
+            (indexStatus.schema ?? 1) !== SEARCH_INDEX_SCHEMA ||
             indexStatus.error ||
             forceRebuild;
 
@@ -2372,6 +2476,8 @@ export async function buildInitialSearchIndex(progressCallback) {
             { name: 'clientData', type: 'clientData' },
             { name: 'blacklistedClients', type: 'blacklistedClients' },
             { name: 'clientAnalyticsRecords', type: 'clientAnalyticsRecords' },
+            { name: 'reminders', type: 'reminders' },
+            { name: 'pdfFiles', type: 'pdfFiles' },
             {
                 name: 'preferences',
                 type: 'preferences',
@@ -2580,7 +2686,9 @@ export async function buildInitialSearchIndex(progressCallback) {
                     if (progressCallback)
                         progressCallback(processedItems, totalItemsToEstimate, false);
                 };
-                await forEachBatchInStore(source.name, processBatch, { batchSize: 1500 });
+                await forEachBatchInStore(source.name, processBatch, {
+                    batchSize: 1500,
+                });
             }
         }
 
@@ -2647,6 +2755,7 @@ export async function buildInitialSearchIndex(progressCallback) {
                 id: 'searchIndexStatus',
                 built: true,
                 version: DB_VERSION,
+                schema: SEARCH_INDEX_SCHEMA,
                 timestamp: Date.now(),
                 error: null,
             });
@@ -2784,46 +2893,6 @@ async function searchByTagsOnly(tagFilters, originalQuery) {
 }
 
 /**
- * Семантическая добавка к результатам глобального поиска: записи, найденные «по смыслу»
- * (синонимы, опечатки, выученные связи), которых нет среди результатов индекса.
- * Любая ошибка здесь не должна ломать основной поиск.
- */
-async function appendSemanticResults(results, rawQuery, maxTotal) {
-    const out = { results, suggestion: null };
-    try {
-        const q = String(rawQuery || '').trim();
-        if (q.length < 2 || /^[#/]/.test(q)) return out;
-        const sem = await semanticGlobalSearch(
-            q,
-            {
-                getAll: (s) => getAllFromIndexedDB(s),
-                getOne: (s, k) => getFromIndexedDB(s, k),
-                getText: getTextForItem,
-            },
-            40,
-        );
-        out.suggestion = sem.suggestion;
-        const seen = new Set(results.map((r) => `${r.type}|${r.id}`));
-        const room = Math.max(0, maxTotal - results.length);
-        const cap = Math.min(room, results.length >= 10 ? 5 : 15);
-        const extra = [];
-        for (const h of sem.hits) {
-            if (extra.length >= cap) break;
-            const r = convertItemToSearchResult({ store: h.ref.store, id: h.ref.id }, h.ref.item, h.score);
-            if (!r) continue;
-            const key = `${r.type}|${r.id}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            extra.push({ ...r, semantic: true, why: h.why, highlightTerm: '', score: 0 });
-        }
-        out.results = extra.length ? [...results, ...extra] : results;
-    } catch (e) {
-        console.warn('[performSearch] semantic layer failed:', e);
-    }
-    return out;
-}
-
-/**
  * Выполняет поиск
  */
 let performSearchSeq = 0;
@@ -2886,138 +2955,24 @@ export async function performSearch(query) {
         return;
     }
 
-    // Запрос набран в английской раскладке («cthnbabrfn» вместо «сертификат»): если по нему ничего нет — ищем исправленный
-    const layoutFixed = fixKeyboardLayout(query);
-    if (layoutFixed) {
-        try {
-            const probe = await getGlobalSearchResults(query);
-            if (isStale()) return;
-            if (!probe.length) {
-                const fixedProbe = await getGlobalSearchResults(layoutFixed);
-                if (isStale()) return;
-                if (fixedProbe.length) query = layoutFixed;
-            }
-        } catch {
-            /* без исправления раскладки поиск продолжится как обычно */
-        }
-    }
-
     searchResultsContainer.innerHTML = loadingIndicatorHTML;
     searchResultsContainer.classList.remove('hidden');
-    console.log(`[performSearch] Начало поиска по запросу: "${query}"`);
 
     try {
         const MAX_SEARCH_RESULTS_DISPLAY = 50;
-        const { textQuery, tagFilters } = parseSearchQueryTagsAndText(query);
-        const textForContext = textQuery || query;
-        const searchContext = determineSearchContext(textForContext);
-        let queryTokens = indexQueryTokensFromUserQuery(textQuery);
-        const originalQueryTokens = queryTokens.slice();
-        /** Синонимы — только при одном поисковом слове: иначе AND по словам + OR по синонимам даёт шум */
-        if (queryTokens.length <= 1) {
-            queryTokens = expandQueryTokensWithSynonyms(queryTokens);
-        }
-        const sectionMatches = findSectionMatches(textForContext);
-
-        if (queryTokens.length === 0) {
-            const tagResults =
-                tagFilters.length > 0 ? await searchByTagsOnly(tagFilters, query) : [];
-            const appealOnly = await resolveAppealNotesDigitSuggestions(query);
-            if (isStale()) return;
-            const combinedZero = [...sectionMatches, ...tagResults, ...appealOnly];
-            const sortedZero = sortSearchResults(combinedZero);
-            const limitedZero = diversifyResults(sortedZero, MAX_SEARCH_RESULTS_DISPLAY);
-            if (limitedZero.length === 0) {
-                searchResultsContainer.innerHTML = noResultsHTML(query);
-            } else {
-                renderSearchResults(limitedZero, query);
-            }
-            return;
-        }
-
-        const conjunctiveSearch = originalQueryTokens.length > 1;
-        let candidateDocs = await searchCandidates(queryTokens, searchContext, {
-            conjunctive: conjunctiveSearch,
-        });
-        /** Резервный контур: при пустом AND (строгая пересечка) — OR по тем же токенам, чтобы не «молчать» */
-        if (conjunctiveSearch && candidateDocs.size === 0) {
-            candidateDocs = await searchCandidates(queryTokens, searchContext, {
-                conjunctive: false,
-            });
-        }
-        if (candidateDocs.size < FUZZY_CANDIDATES_THRESHOLD && queryTokens.length >= 1) {
-            const existingInIndex = await findTokensThatExistInIndex(
-                await fuzzyQueryVariants(queryTokens),
-            );
-            if (existingInIndex.length > 0) {
-                const fuzzyCandidates = await searchCandidates(existingInIndex, searchContext, {
-                    conjunctive: false,
-                });
-                mergeFuzzyCandidatesInto(candidateDocs, fuzzyCandidates);
-            }
-        }
-
-        const finalResults = await processSearchResults(
-            candidateDocs,
-            query,
-            query,
-            originalQueryTokens,
-            tagFilters,
-        );
-
-        const appealSuggestions = await resolveAppealNotesDigitSuggestions(query);
+        const core = await searchAll(query, { max: MAX_SEARCH_RESULTS_DISPLAY });
         if (isStale()) return;
-        let mergedFinalResults = finalResults;
-        if (appealSuggestions.length > 0) {
-            mergedFinalResults = finalResults.filter((r) => r.type !== 'clientNote');
-        }
-        const combinedResults = [...sectionMatches, ...mergedFinalResults, ...appealSuggestions];
-        const sortedResults = sortSearchResults(combinedResults);
-        let limitedResults = diversifyResults(sortedResults, MAX_SEARCH_RESULTS_DISPLAY);
-
-        // Fallback-аудит: если индекс не дал результата, делаем медленный скан по хранилищам,
-        // чтобы не терять навигацию для элементов, которые еще не попали в индекс.
-        const fallbackText = (textQuery || '').trim() || query.trim();
-        if (limitedResults.length === 0 && fallbackText.length >= 2) {
-            try {
-                const fallbackRegex = fallbackText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const fallbackResults = await searchWithRegex(`/${fallbackRegex}/`);
-                if (Array.isArray(fallbackResults) && fallbackResults.length > 0) {
-                    limitedResults = fallbackResults
-                        .map((item) => {
-                            const ref = {
-                                store: item.originalType || 'links',
-                                id: item.id != null ? String(item.id) : '',
-                            };
-                            const normalized = convertItemToSearchResult(ref, item, 0);
-                            if (!normalized) return null;
-                            return {
-                                ...normalized,
-                                highlightTerm: query,
-                                query,
-                            };
-                        })
-                        .filter(Boolean)
-                        .slice(0, MAX_SEARCH_RESULTS_DISPLAY);
-                }
-            } catch (fallbackError) {
-                console.warn('[performSearch] Fallback regex search failed:', fallbackError);
-            }
-        }
-        if (isStale()) return;
-        const semanticPass = await appendSemanticResults(
-            limitedResults,
-            textQuery || query,
-            MAX_SEARCH_RESULTS_DISPLAY,
-        );
-        if (isStale()) return;
-        limitedResults = semanticPass.results;
+        const searchContext = core.context;
+        let limitedResults = core.results;
+        // Подсветка — по той формулировке, которая реально нашла (раскладка, транслит, склейка).
+        if (core.effectiveQuery && core.effectiveQuery !== query) query = core.effectiveQuery;
         try {
             if (localStorage.getItem('copilotDebug') === '1') {
                 window.__copilotLastSearch = limitedResults.map((r) => ({
                     title: r.title,
                     type: r.type,
                     score: r.score,
+                    rawScore: r.rawScore,
                     exact: !!r.isExactTitleMatch,
                     phrase: !!r.isPhraseInContentMatch,
                     semantic: !!r.semantic,
@@ -3026,7 +2981,7 @@ export async function performSearch(query) {
         } catch {
             /* отладка недоступна */
         }
-        if (semanticPass.suggestion) limitedResults.suggestion = semanticPass.suggestion;
+        if (core.suggestion) limitedResults.suggestion = core.suggestion;
         const endTime = performance.now();
         const executionTime = endTime - startTime;
 
@@ -3094,19 +3049,16 @@ export function debouncedSearch(query, delay = 300) {
  * @returns {Promise<Array<object>>} массив результатов в формате { type, title, description, id, section, score, highlightTerm, ... }
  */
 export async function getGlobalSearchResults(query) {
-    const MIN_SEARCH_LENGTH = 1;
-    const MAX_RESULTS = 50;
+    const { results } = await searchAll(query, { max: 50 });
+    return results;
+}
 
-    if (typeof query !== 'string') return [];
-    const q = query.trim();
-    if (q.length < MIN_SEARCH_LENGTH) return [];
-
-    if (!State.db) {
-        const sections = findSectionMatches(q);
-        const appeal = buildAppealNotesDigitQuerySuggestions(q);
-        return sortSearchResults([...sections, ...appeal]).slice(0, MAX_RESULTS);
-    }
-
+/**
+ * Поиск по индексу токенов (одна формулировка запроса, без переписываний и смыслового слоя).
+ * @param {string} q
+ * @returns {Promise<{ results: object[], context: string, tagFilters: string[] }>}
+ */
+async function indexSearchResults(q) {
     const { textQuery, tagFilters } = parseSearchQueryTagsAndText(q);
     const textForContext = textQuery || q;
     const searchContext = determineSearchContext(textForContext);
@@ -3121,7 +3073,11 @@ export async function getGlobalSearchResults(query) {
         const tagResults = tagFilters.length > 0 ? await searchByTagsOnly(tagFilters, q) : [];
         const appealZero = await resolveAppealNotesDigitSuggestions(q);
         const combinedZero = [...sectionMatches, ...tagResults, ...appealZero];
-        return sortSearchResults(combinedZero).slice(0, MAX_RESULTS);
+        return {
+            results: sortSearchResults(combinedZero),
+            context: searchContext,
+            tagFilters,
+        };
     }
 
     let candidateDocs;
@@ -3147,8 +3103,8 @@ export async function getGlobalSearchResults(query) {
             }
         }
     } catch (err) {
-        console.warn('[getGlobalSearchResults] searchCandidates failed:', err);
-        return sectionMatches;
+        console.warn('[search] searchCandidates failed:', err);
+        return { results: sectionMatches, context: searchContext, tagFilters };
     }
 
     const finalResults = await processSearchResults(
@@ -3164,8 +3120,177 @@ export async function getGlobalSearchResults(query) {
         mergedFinal = finalResults.filter((r) => r.type !== 'clientNote');
     }
     const combined = [...sectionMatches, ...mergedFinal, ...appealSuggestions];
-    const sorted = sortSearchResults(combined);
-    return sorted.slice(0, MAX_RESULTS);
+    return {
+        results: sortSearchResults(combined),
+        context: searchContext,
+        tagFilters,
+    };
+}
+
+/** Медленный скан хранилищ регулярным выражением — когда индекс ничего не дал. */
+async function regexFallbackResults(text, highlight) {
+    const t = String(text || '').trim();
+    if (t.length < 2) return [];
+    try {
+        const fallbackRegex = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const found = await searchWithRegex(`/${fallbackRegex}/`);
+        if (!Array.isArray(found)) return [];
+        return found
+            .map((item) => {
+                const ref = {
+                    store: item.originalType || 'links',
+                    id: item.id != null ? String(item.id) : '',
+                };
+                const normalized = convertItemToSearchResult(ref, item, 0);
+                return normalized ? { ...normalized, highlightTerm: highlight, query: highlight } : null;
+            })
+            .filter(Boolean);
+    } catch (e) {
+        console.warn('[search] regex fallback failed:', e);
+        return [];
+    }
+}
+
+/** Смысловой слой: синонимы предметной области, опечатки, выученные связи, раскладка. */
+async function semanticLayerResults(text) {
+    const q = String(text || '').trim();
+    if (q.length < 2 || /^[#/]/.test(q)) return { results: [], suggestion: null };
+    try {
+        const sem = await semanticGlobalSearch(
+            q,
+            {
+                getAll: (st) => getAllFromIndexedDB(st),
+                getOne: (st, k) => getFromIndexedDB(st, k),
+                getText: getTextForItem,
+            },
+            40,
+        );
+        const results = [];
+        for (const h of sem.hits) {
+            const r = convertItemToSearchResult({ store: h.ref.store, id: h.ref.id }, h.ref.item, h.score);
+            if (r) results.push({ ...r, semantic: true, why: h.why, highlightTerm: '' });
+        }
+        return { results, suggestion: sem.suggestion || null };
+    } catch (e) {
+        console.warn('[search] semantic layer failed:', e);
+        return { results: [], suggestion: null };
+    }
+}
+
+const searchResultKey = (r) =>
+    r && r.type ? `${r.type}|${r.id}|${r.blockIndex ?? ''}|${r.section === 'shablony' ? r.title : ''}` : '';
+
+/**
+ * Единое ядро поиска по приложению (шапка, палитра команд, выбор внутренней ссылки).
+ *
+ * 1. Индекс токенов по исходному запросу (BM25, префиксы, опечатки, синонимы).
+ * 2. Если результат слабый — переписанные варианты: раскладка, транслит, склейка слов;
+ *    номер телефона в любой записи нормализуется до цифр.
+ * 3. Смысловой слой (тезаурус, выученные связи, опечатки) по всем записям.
+ * 4. Слияние списков Reciprocal Rank Fusion; точные совпадения заголовка/кода и разделы — сверху.
+ * 5. Если всё пусто — медленный скан хранилищ.
+ *
+ * @param {string} query
+ * @param {{ max?: number }} [opts]
+ * @returns {Promise<{ results: object[], suggestion: string|null, context: string, effectiveQuery: string }>}
+ */
+export async function searchAll(query, opts = {}) {
+    const MAX = opts.max ?? 50;
+    const q = typeof query === 'string' ? query.trim() : '';
+    const empty = {
+        results: [],
+        suggestion: null,
+        context: 'general',
+        effectiveQuery: q,
+    };
+    if (!q) return empty;
+
+    if (!State.db) {
+        const sections = findSectionMatches(q);
+        const appeal = buildAppealNotesDigitQuerySuggestions(q);
+        return {
+            ...empty,
+            results: diversifyResults(sortSearchResults([...sections, ...appeal]), MAX),
+        };
+    }
+
+    const phone = normalizePhoneQuery(q);
+    const baseQ = phone || q;
+    const primary = await indexSearchResults(baseQ);
+    const { textQuery } = parseSearchQueryTagsAndText(q);
+    const textQ = (textQuery || q).trim();
+    const hasTags = primary.tagFilters && primary.tagFilters.length > 0;
+
+    const lists = [{ items: primary.results, weight: 1 }];
+    let effectiveQuery = baseQ;
+    const meaningful = primary.results.filter((r) => r.type !== 'section_link');
+    const weak = meaningful.length < 3;
+
+    if (weak && !phone && !hasTags && !/^[#/]/.test(textQ)) {
+        const alts = new Set();
+        const lay = fixKeyboardLayout(textQ);
+        if (lay) alts.add(lay);
+        const tr = transliterateLatinQuery(textQ);
+        if (tr) alts.add(tr);
+        const words = normalizeTextForIndex(textQ).split(/\s+/).filter(Boolean);
+        if (words.length > 1) {
+            const vocab = new Set(await getIndexVocabulary());
+            for (const v of joinAdjacentWordVariants(words, (w) => vocab.has(w))) alts.add(v);
+        }
+        alts.delete(textQ);
+        for (const alt of alts) {
+            const r = await indexSearchResults(alt);
+            const useful = r.results.filter((x) => x.type !== 'section_link');
+            if (!useful.length) continue;
+            lists.push({ items: useful, weight: 0.85 });
+            if (!meaningful.length && effectiveQuery === baseQ) effectiveQuery = alt;
+        }
+    }
+
+    let suggestion = null;
+    if (!hasTags) {
+        const sem = await semanticLayerResults(phone ? '' : textQ);
+        suggestion = sem.suggestion;
+        if (sem.results.length) lists.push({ items: sem.results, weight: 0.9 });
+        if (weak && effectiveQuery !== baseQ && !phone) {
+            const sem2 = await semanticLayerResults(effectiveQuery);
+            if (sem2.results.length) lists.push({ items: sem2.results, weight: 0.7 });
+        }
+    }
+
+    if (lists.every((l) => !l.items.length)) {
+        const fb = await regexFallbackResults(textQ, q);
+        if (fb.length) lists.push({ items: fb, weight: 0.5 });
+    }
+
+    // Закреплённые сверху: разделы, точное совпадение заголовка, прямое попадание кода/ПВСО.
+    const pinned = primary.results.filter(
+        (r) => r.type === 'section_link' || r.isExactTitleMatch || r.isDirectPvsoOrCodeMatch,
+    );
+    const pinnedKeys = new Set(pinned.map(searchResultKey));
+    const fused = fuseRankedLists(lists, searchResultKey).filter((f) => !pinnedKeys.has(f.key));
+
+    const topRaw = Math.max(40, ...primary.results.map((r) => Number(r.score) || 0));
+    const topFused = fused.length ? fused[0].score : 1;
+    const semanticOnlyIdx = new Set(
+        lists.map((l, i) => (l.items[0]?.semantic ? i : -1)).filter((i) => i >= 0),
+    );
+    const rest = fused.map((f) => {
+        const r = f.item;
+        const fromSemanticOnly = f.sources.every((i) => semanticOnlyIdx.has(i));
+        const score = Math.max(1, Math.round((topRaw * f.score) / topFused));
+        return {
+            ...r,
+            rawScore: r.score,
+            score,
+            semantic: fromSemanticOnly,
+            highlightTerm: r.highlightTerm || (fromSemanticOnly ? '' : effectiveQuery),
+        };
+    });
+    // правила ранжирования (words → typo → proximity → attribute → exactness) поверх слияния
+    const ranked = applyRankingRules(rest, effectiveQuery);
+    const results = diversifyResults([...pinned, ...ranked], MAX);
+    return { results, suggestion, context: primary.context, effectiveQuery };
 }
 
 // ============================================================================
@@ -3364,9 +3489,12 @@ function accumulateIndexEntryIntoCandidateMap(
         if (ref.store === 'shablony' && (ref.blockIndex === undefined || ref.blockIndex === null)) {
             return;
         }
-        if (!isRelevantForContext(ref, searchContext)) {
-            return;
-        }
+        // Контекст запроса (СКЗИ, СЭДО, …) — мягкое усиление, а не фильтр: иначе запросы
+        // «налоговая декларация не уходит», «продление эцп» теряли все прочие записи.
+        const ctxBoost =
+            searchContext && searchContext !== 'general' && isRelevantForContext(ref, searchContext)
+                ? 1.25
+                : 1;
 
         const docKey = generateDocKey(ref);
         if (!candidateDocs.has(docKey)) {
@@ -3382,7 +3510,7 @@ function accumulateIndexEntryIntoCandidateMap(
         }
 
         const candidate = candidateDocs.get(docKey);
-        const rawScore = calculateTokenScore(actualToken, queryToken, ref);
+        const rawScore = calculateTokenScore(actualToken, queryToken, ref) * ctxBoost;
         candidate.termIdf.set(queryToken, idf);
         candidate.score += rawScore * idf;
         candidate.matchedTokens.add(queryToken);
@@ -3543,13 +3671,10 @@ function isRelevantForContext(ref, searchContext) {
             return false;
 
         case 'fns':
-            return false;
-
         case 'pfr':
             return false;
 
         default:
-            console.warn(`isRelevantForContext: Неизвестный searchContext "${searchContext}"`);
             return false;
     }
 }
@@ -3796,6 +3921,20 @@ async function loadFullDataForResults(docEntries) {
                             });
                         }
                     });
+                }
+            } else if (storeName === 'pdfFiles') {
+                for (const id of ids) {
+                    const rec = await getFromIndexedDB('pdfFiles', Number(id));
+                    if (!rec) continue;
+                    let ownerTitle = '';
+                    if (rec.parentType === 'bookmark' || rec.parentType === 'reglament') {
+                        const owner = await getFromIndexedDB(
+                            rec.parentType === 'bookmark' ? 'bookmarks' : 'reglaments',
+                            parseInt(rec.parentId, 10),
+                        ).catch(() => null);
+                        ownerTitle = owner?.title || '';
+                    }
+                    storeData.set(String(rec.id), { ...rec, blob: undefined, _ownerTitle: ownerTitle });
                 }
             } else if (storeName === 'clientData') {
                 const clientData = await getFromIndexedDB('clientData', 'current');
@@ -4180,6 +4319,17 @@ function convertItemToSearchResult(ref, itemData, score) {
     } else if (storeName === 'clientAnalyticsRecords') {
         finalSection = 'clientAnalytics';
         finalItemId = String(itemData.id || itemIdFromRef);
+    } else if (storeName === 'reminders') {
+        finalSection = 'reminders';
+        finalItemId = String(itemData.id ?? itemIdFromRef);
+    } else if (storeName === 'pdfFiles') {
+        finalSection =
+            itemData.parentType === 'bookmark'
+                ? 'bookmarks'
+                : itemData.parentType === 'reglament'
+                  ? 'reglaments'
+                  : 'main';
+        finalItemId = String(itemData.id ?? itemIdFromRef);
     } else {
         finalSection = storeName;
         finalItemId = String(itemData.id || itemIdFromRef);
@@ -4256,6 +4406,73 @@ function convertItemToSearchResult(ref, itemData, score) {
             result.title = itemData.organizationName || `Запись ЧС #${finalItemId}`;
             result.description = `ИНН: ${itemData.inn || '-'}, Тел: ${itemData.phone || '-'}`;
             break;
+        case 'pdfFiles': {
+            result.type = 'pdfAttachment';
+            result.title = itemData.filename || 'PDF';
+            result.parentType = itemData.parentType;
+            result.parentId = String(itemData.parentId ?? '');
+            const owner =
+                itemData.parentType === 'bookmark'
+                    ? 'закладке'
+                    : itemData.parentType === 'reglament'
+                      ? 'регламенте'
+                      : 'алгоритме';
+            let ownerTitle = itemData._ownerTitle || '';
+            if (!ownerTitle && itemData.parentType === 'algorithm') {
+                const algos =
+                    algorithms || (typeof window !== 'undefined' ? window.algorithms : null);
+                if (algos) {
+                    if (String(itemData.parentId) === 'main') ownerTitle = algos.main?.title || '';
+                    else
+                        for (const list of Object.values(algos)) {
+                            if (!Array.isArray(list)) continue;
+                            const a = list.find((x) => String(x?.id) === String(itemData.parentId));
+                            if (a) {
+                                ownerTitle = a.title || '';
+                                break;
+                            }
+                        }
+                }
+            }
+            const kb =
+                Number(itemData.size) > 0 ? Math.max(1, Math.round(itemData.size / 1024)) : 0;
+            result.description = [
+                `PDF в ${owner}${ownerTitle ? ` «${ownerTitle}»` : ''}`,
+                kb ? `${kb} КБ` : '',
+            ]
+                .filter(Boolean)
+                .join(' · ');
+            break;
+        }
+        case 'reminders': {
+            result.type = 'reminder';
+            result.title = itemData.title || 'Напоминание';
+            const due = new Date(itemData.dueAt);
+            const dueText = Number.isFinite(due.getTime())
+                ? due.toLocaleString('ru-RU', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                  })
+                : '';
+            const state =
+                itemData.status === 'done'
+                    ? 'выполнено'
+                    : itemData.status === 'dismissed'
+                      ? 'закрыто'
+                      : 'активно';
+            result.description = [
+                dueText ? `Срок: ${dueText}` : '',
+                state,
+                itemData.contextLabel || '',
+                itemData.note ? String(itemData.note).slice(0, 120) : '',
+            ]
+                .filter(Boolean)
+                .join(' · ');
+            break;
+        }
         case 'clientAnalyticsRecords':
             result.type = 'clientAnalyticsRecord';
             {
@@ -4319,7 +4536,7 @@ function convertItemToSearchResult(ref, itemData, score) {
     }
 
     if (result.description) {
-        result.description = result.description
+        result.description = stripAppLinkTokens(String(result.description))
             .replace(/<[^>]*>/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
@@ -4392,21 +4609,9 @@ export function renderSearchResults(results, query) {
 
     const ul = document.createElement('ul');
     ul.className = 'divide-y divide-gray-200 dark:divide-gray-600';
-    let semanticHeaderShown = false;
-
     results.forEach((result) => {
         if (!result || typeof result !== 'object') {
             return;
-        }
-
-        if (result.semantic && !semanticHeaderShown) {
-            semanticHeaderShown = true;
-            const hd = document.createElement('li');
-            hd.className =
-                'search-semantic-header px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800';
-            hd.setAttribute('role', 'presentation');
-            hd.textContent = 'Похожие по смыслу';
-            ul.appendChild(hd);
         }
 
         const li = document.createElement('li');
@@ -4487,6 +4692,14 @@ export function renderSearchResults(results, query) {
                 iconClass = 'fa-user-secret';
                 typeText = 'Чёрный список';
                 break;
+            case 'reminder':
+                iconClass = 'fa-bell';
+                typeText = 'Напоминание';
+                break;
+            case 'pdfAttachment':
+                iconClass = 'fa-file-pdf';
+                typeText = 'PDF';
+                break;
             case 'extLinkCategory':
                 iconClass = 'fa-folder';
                 typeText = 'Категория ресурсов';
@@ -4565,7 +4778,9 @@ export function renderSearchResults(results, query) {
         if (result.semantic && Array.isArray(result.why) && result.why.length) {
             const whySpan = document.createElement('p');
             whySpan.className = 'search-why text-xs text-gray-500 dark:text-gray-400 mt-0.5';
-            whySpan.textContent = result.why.join(' · ');
+            // Найдено «по смыслу» (синоним, опечатка, связь) — объясняем почему, прямо в строке:
+            // такие результаты теперь стоят в общем рейтинге, а не отдельным хвостом.
+            whySpan.textContent = `По смыслу: ${result.why.join(' · ')}`;
             li.appendChild(whySpan);
         }
 
@@ -4606,10 +4821,15 @@ export function renderSearchResults(results, query) {
  * Обрабатывает клик по результату поиска
  */
 export async function handleSearchResultClick(result) {
-    try {
-        recordSearchQuery(result?.query || document.getElementById('searchInput')?.value || '');
-    } catch {
-        /* история — необязательная */
+    const fromAppLink = result?.fromAppLink === true;
+    if (!fromAppLink) {
+        try {
+            recordSearchQuery(
+                result?.query || document.getElementById('searchInput')?.value || '',
+            );
+        } catch {
+            /* история — необязательная */
+        }
     }
     console.log(
         '[handleSearchResultClick V11 - Google Docs] Clicked on result:',
@@ -4618,7 +4838,8 @@ export async function handleSearchResultClick(result) {
     const searchInput = document.getElementById('searchInput');
     const searchResultsContainer = document.getElementById('searchResults');
 
-    if (searchInput) searchInput.value = '';
+    // Переход по внутренней ссылке не должен стирать то, что пользователь ищет сейчас.
+    if (searchInput && !fromAppLink) searchInput.value = '';
     if (searchResultsContainer) searchResultsContainer.classList.add('hidden');
 
     async function tryScrollAndHighlight(tabId, itemSelector, highlightTerm) {
@@ -4834,6 +5055,58 @@ export async function handleSearchResultClick(result) {
                     result.highlightTerm || result.title,
                 );
                 break;
+            case 'pdfAttachment': {
+                const pid = result.parentId;
+                const fname = result.title || '';
+                const flashPdfRow = () =>
+                    setTimeout(() => {
+                        const rows = document.querySelectorAll('.pdf-attachments-section li');
+                        for (const li of rows) {
+                            if ((li.textContent || '').includes(fname)) {
+                                li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                highlightElement?.(li, fname);
+                                break;
+                            }
+                        }
+                    }, 450);
+                if (result.parentType === 'bookmark') {
+                    const rec = await getFromIndexedDB('bookmarks', parseInt(pid, 10));
+                    if (!rec) {
+                        showNotification?.('Закладка с этим PDF не найдена.', 'warning');
+                        break;
+                    }
+                    if (typeof showBookmarkDetailModal === 'function')
+                        await showBookmarkDetailModal(parseInt(pid, 10));
+                    flashPdfRow();
+                } else if (result.parentType === 'reglament') {
+                    if (typeof showReglamentDetail === 'function')
+                        await showReglamentDetail(parseInt(pid, 10));
+                    flashPdfRow();
+                } else {
+                    const ok = await openAppLinkTarget(
+                        { type: pid === 'main' ? 'main' : 'algorithm', id: pid },
+                        { label: fname },
+                    );
+                    if (ok !== false) flashPdfRow();
+                }
+                break;
+            }
+            case 'reminder': {
+                if (setActiveTab) await setActiveTab('reminders', false, NAV_FROM_SEARCH);
+                try {
+                    const { focusReminder } = await import('./context-reminders.js');
+                    const ok = await focusReminder(result.id);
+                    if (!ok && showNotification) {
+                        showNotification(
+                            'Напоминание не найдено — возможно, оно удалено.',
+                            'warning',
+                        );
+                    }
+                } catch (e) {
+                    console.warn('[search] переход к напоминанию не удался:', e);
+                }
+                break;
+            }
             case 'clientAnalyticsRecord': {
                 if (setActiveTab) await setActiveTab('clientAnalytics', false, NAV_FROM_SEARCH);
                 const rid = parseInt(result.id, 10);
@@ -4900,6 +5173,103 @@ export async function handleSearchResultClick(result) {
             showNotification('Произошла ошибка при переходе к результату.', 'error');
         }
     }
+}
+
+/**
+ * Переход по внутренней ссылке приложения (см. features/app-links.js).
+ * Алгоритм, закладка и регламент открываются сразу в своём окне — без смены раздела под ним,
+ * чтобы не терять контекст. Остальные объекты — тем же путём, что и результат поиска.
+ * Если объекта уже нет, пользователь видит понятное сообщение, а не пустое окно.
+ *
+ * @param {{type:string, section?:string|null, id?:string|null, stepIndex?:number}} ref
+ * @param {{label?: string}} [opts]
+ * @returns {Promise<boolean>} true — переход выполнен
+ */
+export async function openAppLinkTarget(ref, opts = {}) {
+    if (!ref || typeof ref.type !== 'string') return false;
+    const notFound = () => {
+        showNotification?.(
+            'Объект по ссылке не найден: возможно, его удалили. Отредактируйте ссылку.',
+            'warning',
+        );
+        return false;
+    };
+    const algos = algorithms || (typeof window !== 'undefined' ? window.algorithms : null);
+    try {
+        if (ref.type === 'main' || ref.type === 'algorithm') {
+            const isMain = ref.type === 'main' || ref.id === 'main';
+            const step = Number.isInteger(ref.stepIndex) ? ref.stepIndex : null;
+            if (!(isMain && step !== null)) {
+                let section = isMain ? 'main' : ref.section;
+                let data = isMain
+                    ? algos?.main
+                    : algos?.[ref.section]?.find?.((a) => String(a?.id) === String(ref.id));
+                if (!data && !isMain && algos) {
+                    for (const [sec, list] of Object.entries(algos)) {
+                        if (!Array.isArray(list)) continue;
+                        const found = list.find((a) => String(a?.id) === String(ref.id));
+                        if (found) {
+                            data = found;
+                            section = sec;
+                            break;
+                        }
+                    }
+                }
+                if (!data) return notFound();
+                if (typeof showAlgorithmDetail === 'function') {
+                    await showAlgorithmDetail(data, section);
+                    if (step !== null) {
+                        setTimeout(() => {
+                            const stepEl = document.querySelector(
+                                `#algorithmSteps [data-step-index="${step}"]`,
+                            );
+                            if (stepEl) {
+                                stepEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                highlightElement?.(stepEl, opts.label || '');
+                            }
+                        }, 260);
+                    }
+                    return true;
+                }
+            }
+        } else if (ref.type === 'bookmark' || ref.type === 'bookmark_note') {
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB('bookmarks', id) : null;
+            if (!rec) return notFound();
+            if (typeof showBookmarkDetailModal === 'function') {
+                await showBookmarkDetailModal(id);
+                return true;
+            }
+        } else if (ref.type === 'reglament') {
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB('reglaments', id) : null;
+            if (!rec) return notFound();
+            if (typeof showReglamentDetail === 'function') {
+                await showReglamentDetail(id);
+                return true;
+            }
+        } else if (ref.type === 'bookmarkFolder' || ref.type === 'blacklistedClient') {
+            const store = ref.type === 'bookmarkFolder' ? 'bookmarkFolders' : 'blacklistedClients';
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB(store, id) : null;
+            if (!rec) return notFound();
+        } else if (ref.type === 'extLink' || ref.type === 'link') {
+            const store = ref.type === 'extLink' ? 'extLinks' : 'links';
+            const id = parseInt(ref.id, 10);
+            const rec = Number.isFinite(id) ? await getFromIndexedDB(store, id) : null;
+            if (!rec) return notFound();
+        }
+    } catch (err) {
+        console.warn('[openAppLinkTarget] прямое открытие не удалось, переход как из поиска:', err);
+    }
+    await handleSearchResultClick({
+        ...ref,
+        id: ref.id ?? undefined,
+        title: opts.label || '',
+        highlightTerm: opts.label || '',
+        fromAppLink: true,
+    });
+    return true;
 }
 
 // ============================================================================

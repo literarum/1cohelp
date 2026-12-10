@@ -17,6 +17,8 @@ export const SEARCH_GROUPS = Object.freeze([
         label: 'Клиенты',
         types: ['clientAnalyticsRecord', 'blacklistedClient', 'clientNote'],
     },
+    { id: 'reminders', label: 'Напоминания', types: ['reminder'] },
+    { id: 'files', label: 'PDF', types: ['pdfAttachment'] },
 ]);
 const OTHER = { id: 'other', label: 'Прочее' };
 export const MIN_RESULTS_FOR_FILTER = 5;

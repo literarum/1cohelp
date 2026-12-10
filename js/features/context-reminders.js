@@ -14,6 +14,8 @@ import {
     REMINDER_REPEAT_LABELS,
     normalizeRepeat,
     nextRepeatDue,
+    REMINDER_INTENT_LABELS,
+    REMINDER_CONTEXT_TYPE_LABELS,
 } from './context-reminders-core.js';
 
 /** @type {import('../services/notification.js').showNotification | null} */
@@ -24,21 +26,8 @@ let deps = {
     getClientData: null,
 };
 
-export const REMINDER_INTENT_LABELS = {
-    callback: 'Перезвонить клиенту',
-    followup: 'Уточнить / по задаче',
-    return_to: 'Вернуться к контексту',
-    task: 'Контрольная точка',
-    other: 'Другое',
-};
-
-const CONTEXT_TYPE_LABELS = {
-    bookmark: 'Закладка',
-    client: 'Клиент / обращение',
-    algorithm: 'Алгоритм',
-    reglament: 'Регламент',
-    free: 'Без привязки',
-};
+export { REMINDER_INTENT_LABELS };
+const CONTEXT_TYPE_LABELS = REMINDER_CONTEXT_TYPE_LABELS;
 
 /** @type {Set<string|number>} */
 const toastShownThisSession = new Set();
@@ -260,7 +249,7 @@ function renderReminderArchiveList(done) {
                 ? `${ctxType ? `${escapeHtml(ctxType)}: ` : ''}${escapeHtml(row.contextLabel)}`
                 : escapeHtml(ctxType);
             const state = row.status === 'dismissed' ? 'закрыто' : 'выполнено';
-            return `<article class="reminder-archive-item rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800/90 p-3" role="listitem">
+            return `<article data-reminder-id="${id}" class="reminder-archive-item rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800/90 p-3" role="listitem">
   <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
     <button type="button" class="reminder-archive-toggle min-w-0 flex-1 text-left" data-id="${id}" aria-expanded="false" title="Показать подробности">
       <span class="block font-medium text-gray-900 dark:text-gray-100 truncate">${escapeHtml(row.title || 'Без названия')}</span>
@@ -298,6 +287,39 @@ export async function openReminderArchive() {
     renderReminderArchiveList(await loadArchivedRows());
     m.classList.remove('hidden');
     document.body.classList.add('overflow-hidden', 'modal-open');
+}
+
+/**
+ * Показать конкретное напоминание (переход из поиска или по внутренней ссылке):
+ * активное — прокрутка к карточке и подсветка; выполненное — архив с раскрытыми подробностями.
+ * @param {number|string} id
+ * @returns {Promise<boolean>} найдено ли
+ */
+export async function focusReminder(id) {
+    const rows = await getAllRemindersFromDB();
+    const row = rows.find((r) => String(r.id) === String(id));
+    if (!row) return false;
+    const flash = (el) => {
+        if (!el) return false;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('reminder-card--focus');
+        setTimeout(() => el.classList.remove('reminder-card--focus'), 2400);
+        return true;
+    };
+    const sel = `[data-reminder-id="${CSS.escape(String(row.id))}"]`;
+    if (row.status === 'pending') {
+        await renderRemindersPage();
+        return flash(document.querySelector(`#remindersList ${sel}`));
+    }
+    await openReminderArchive();
+    const item = document.querySelector(`#reminderArchiveList ${sel}`);
+    const toggle = item?.querySelector('.reminder-archive-toggle');
+    const details = item?.querySelector('.reminder-archive-details');
+    if (toggle && details) {
+        details.classList.remove('hidden');
+        toggle.setAttribute('aria-expanded', 'true');
+    }
+    return flash(item);
 }
 
 export function closeReminderArchive() {
@@ -426,7 +448,7 @@ function renderReminderCard(row, archived = false) {
             <button type="button" class="reminder-delete-btn text-xs text-gray-500 hover:text-red-600" data-id="${id}">Удалить</button>
         </div>`;
 
-    return `<article class="${cardCls}" role="listitem">
+    return `<article class="${cardCls}" role="listitem" data-reminder-id="${escapeHtml(String(id))}">
         <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2 mb-1">

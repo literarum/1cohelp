@@ -121,3 +121,15 @@ describe('search-normalize suggestTokenVariants', () => {
         expect(suggestTokenVariants('оченьдлинноеслово', 2)).toEqual([]);
     });
 });
+
+describe('indexQueryTokensFromUserQuery — трёхбуквенные аббревиатуры', () => {
+    it('ФНС, КПП, ЭДО, PDF ищутся точным словом', () => {
+        expect(indexQueryTokensFromUserQuery('фнс')).toEqual(['фнс']);
+        expect(indexQueryTokensFromUserQuery('pdf')).toEqual(['pdf']);
+        expect(new Set(indexQueryTokensFromUserQuery('ошибка кпп'))).toContain('кпп');
+    });
+    it('служебные слова из трёх букв не становятся токенами', () => {
+        const got = indexQueryTokensFromUserQuery('как для что');
+        expect(got).toEqual([]);
+    });
+});

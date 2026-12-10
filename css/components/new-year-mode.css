@@ -1,0 +1,371 @@
+/* ===================================================================
+   Новогодний режим: гирлянда-фестоны, дождик, снег, шары, морозная виньетка.
+   Только transform/opacity в анимациях; всё декоративное — без указателя
+   и вне дерева доступности (aria-hidden). Слой ниже модальных окон.
+   =================================================================== */
+
+html.new-year-mode {
+    --ny-wire: #2c3b2f;
+    --ny-z: 44;
+}
+html.new-year-mode.dark {
+    --ny-wire: #5b6f5e;
+}
+
+/* Место под гирлянду сверху (как у режима ДР) */
+html.new-year-mode.ny-fx-garland div#appContent.container {
+    padding-top: calc(1.5rem + 46px);
+}
+
+/* Верхний декор (гирлянда, дождик, шары) — у края страницы, прокручивается вместе с ней */
+.ny-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 220px;
+    pointer-events: none;
+    z-index: var(--ny-z);
+    overflow: hidden;
+    contain: layout paint;
+}
+
+/* Закреплённый декор (иней по углам, сугроб) — на весь экран */
+.ny-layer-fixed {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: var(--ny-z);
+    overflow: hidden;
+    contain: layout paint;
+}
+
+/* ---------- Морозная виньетка ---------- */
+.ny-frost {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(120px 90px at 0 0, rgba(210, 232, 255, 0.22), transparent 70%),
+        radial-gradient(120px 90px at 100% 0, rgba(210, 232, 255, 0.22), transparent 70%),
+        radial-gradient(160px 110px at 0 100%, rgba(210, 232, 255, 0.16), transparent 70%),
+        radial-gradient(160px 110px at 100% 100%, rgba(210, 232, 255, 0.16), transparent 70%);
+}
+html:not(.dark) .ny-frost {
+    background:
+        radial-gradient(130px 95px at 0 0, rgba(147, 197, 253, 0.28), transparent 70%),
+        radial-gradient(130px 95px at 100% 0, rgba(147, 197, 253, 0.28), transparent 70%),
+        radial-gradient(170px 115px at 0 100%, rgba(147, 197, 253, 0.2), transparent 70%),
+        radial-gradient(170px 115px at 100% 100%, rgba(147, 197, 253, 0.2), transparent 70%);
+}
+
+/* ---------- Гирлянда ---------- */
+.ny-garland {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 64px;
+}
+html.new-year-mode:not(.ny-fx-garland) .ny-garland {
+    display: none;
+}
+.ny-garland__wire {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 64px;
+    overflow: visible;
+}
+.ny-garland__wire path {
+    fill: none;
+    stroke: var(--ny-wire);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+.ny-garland__bulbs {
+    position: absolute;
+    inset: 0;
+}
+.ny-bulb {
+    position: absolute;
+    width: 9px;
+    height: 14px;
+    margin-left: -4.5px;
+    margin-top: 1px;
+    transform-origin: 50% 0;
+    transform: rotate(var(--ny-rot, 0deg));
+}
+/* Цоколь */
+.ny-bulb::before {
+    content: '';
+    position: absolute;
+    left: 1.5px;
+    top: 0;
+    width: 6px;
+    height: 4px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, #3a4a3d, #6b7d6e, #3a4a3d);
+}
+/* Стекло + свечение: «ореол» — отдельный слой, анимируется только opacity */
+.ny-bulb::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 3px;
+    width: 9px;
+    height: 11px;
+    border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+    background:
+        radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0 18%, transparent 30%),
+        var(--ny-color, #ffd84d);
+    box-shadow:
+        0 0 6px 2px color-mix(in srgb, var(--ny-color, #ffd84d) 75%, transparent),
+        0 0 16px 5px color-mix(in srgb, var(--ny-color, #ffd84d) 40%, transparent);
+    opacity: 1;
+    will-change: opacity;
+}
+
+/* Режимы мигания (data-ny-pattern на <html> сменяется каждые 14 с) */
+@keyframes ny-twinkle {
+    0%, 100% { opacity: 1; }
+    45% { opacity: 0.35; }
+    55% { opacity: 0.4; }
+}
+@keyframes ny-chase {
+    0%, 100% { opacity: 0.25; }
+    12% { opacity: 1; }
+    30% { opacity: 0.35; }
+}
+@keyframes ny-alternate {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0.25; }
+}
+@keyframes ny-breathe {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
+}
+html[data-ny-pattern='twinkle'] .ny-bulb::after {
+    animation: ny-twinkle calc(1.6s + var(--ny-rand, 0.5) * 2.4s) ease-in-out infinite;
+    animation-delay: calc(var(--ny-rand, 0.5) * -3s);
+}
+html[data-ny-pattern='chase'] .ny-bulb::after {
+    animation: ny-chase 2.4s linear infinite;
+    animation-delay: calc(var(--ny-i, 0) * 0.08s);
+}
+html[data-ny-pattern='alternate'] .ny-bulb::after {
+    animation: ny-alternate 1.4s steps(1, end) infinite;
+}
+html[data-ny-pattern='alternate'] .ny-bulb[data-parity='odd']::after {
+    animation-delay: -0.7s;
+}
+html[data-ny-pattern='breathe'] .ny-bulb::after {
+    animation: ny-breathe 3.2s ease-in-out infinite;
+    animation-delay: calc(var(--ny-i, 0) * -0.12s);
+}
+
+/* ---------- «Дождик» (мишура) ---------- */
+.ny-tinsel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 140px;
+}
+html.new-year-mode:not(.ny-fx-tinsel) .ny-tinsel {
+    display: none;
+}
+.ny-tinsel__strand {
+    position: absolute;
+    top: 2px;
+    width: 1.5px;
+    border-radius: 1px;
+    transform-origin: 50% 0;
+    background: linear-gradient(
+        180deg,
+        rgba(226, 232, 240, 0.95) 0%,
+        rgba(148, 163, 184, 0.55) 30%,
+        rgba(255, 255, 255, 0.98) 50%,
+        rgba(148, 163, 184, 0.5) 70%,
+        rgba(226, 232, 240, 0.2) 100%
+    );
+    background-size: 100% 220%;
+    opacity: 0.85;
+    animation:
+        ny-sway 4.2s ease-in-out infinite alternate,
+        ny-shimmer 2.4s linear infinite;
+    animation-delay: var(--ny-sway-delay, 0s), var(--ny-shimmer-delay, 0s);
+}
+.ny-tinsel__strand[data-tone='gold'] {
+    background-image: linear-gradient(
+        180deg,
+        rgba(253, 230, 138, 0.95) 0%,
+        rgba(180, 130, 30, 0.55) 30%,
+        rgba(255, 248, 220, 1) 50%,
+        rgba(180, 130, 30, 0.5) 70%,
+        rgba(253, 230, 138, 0.2) 100%
+    );
+}
+html:not(.dark) .ny-bulb::after {
+    background:
+        radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.6) 0 14%, transparent 26%),
+        var(--ny-color, #ffd84d);
+    filter: saturate(1.6) brightness(0.85);
+    box-shadow:
+        0 0 0 0.6px rgba(15, 23, 42, 0.35),
+        0 0 6px 1px color-mix(in srgb, var(--ny-color, #ffd84d) 70%, transparent);
+}
+html:not(.dark) .ny-tinsel__strand {
+    opacity: 1;
+    filter: drop-shadow(0 0 0.5px rgba(30, 41, 59, 0.55));
+}
+@keyframes ny-sway {
+    from { transform: rotate(-3deg); }
+    to { transform: rotate(3deg); }
+}
+@keyframes ny-shimmer {
+    from { background-position: 0 0; }
+    to { background-position: 0 -220%; }
+}
+
+/* ---------- Ёлочные шары на нитях ---------- */
+html.new-year-mode:not(.ny-fx-baubles) .ny-baubles {
+    display: none;
+}
+.ny-bauble {
+    position: absolute;
+    top: 0;
+    width: var(--ny-size, 26px);
+    height: calc(var(--ny-len, 80px) + var(--ny-size, 26px) + 6px);
+    transform-origin: 50% 0;
+    animation: ny-swing 5.5s ease-in-out infinite alternate;
+    animation-delay: var(--ny-swing-delay, 0s);
+}
+.ny-bauble--left {
+    left: var(--ny-x, 20px);
+}
+.ny-bauble--right {
+    right: var(--ny-x, 20px);
+}
+.ny-bauble__string {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 1px;
+    height: var(--ny-len, 80px);
+    background: linear-gradient(180deg, rgba(212, 160, 23, 0.2), rgba(212, 160, 23, 0.9));
+}
+.ny-bauble__cap {
+    position: absolute;
+    left: 50%;
+    top: var(--ny-len, 80px);
+    width: 8px;
+    height: 6px;
+    margin-left: -4px;
+    border-radius: 2px 2px 1px 1px;
+    background: linear-gradient(90deg, #8a6d1a, #f3d36b, #8a6d1a);
+}
+.ny-bauble__ball {
+    position: absolute;
+    left: 0;
+    top: calc(var(--ny-len, 80px) + 5px);
+    width: var(--ny-size, 26px);
+    height: var(--ny-size, 26px);
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.9) 0 9%, rgba(255, 255, 255, 0.25) 16%, transparent 34%),
+        radial-gradient(circle at 70% 78%, rgba(0, 0, 0, 0.35), transparent 55%),
+        linear-gradient(180deg, transparent 44%, rgba(255, 240, 200, 0.55) 46% 52%, transparent 54%),
+        var(--ny-ball, #e23b3b);
+    box-shadow:
+        inset -3px -4px 8px rgba(0, 0, 0, 0.35),
+        0 4px 10px rgba(0, 0, 0, 0.25);
+}
+@keyframes ny-swing {
+    from { transform: rotate(-4deg); }
+    to { transform: rotate(4deg); }
+}
+
+/* ---------- Сугроб внизу: непрерывная волнистая кромка ---------- */
+.ny-drift {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 16px;
+    opacity: 0.9;
+    background: repeat-x bottom left / 240px 16px
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 16' preserveAspectRatio='none'%3E%3Cpath d='M0 16 V9 C20 3 40 4 60 8 C82 12 100 5 124 4 C150 3 168 11 190 10 C210 9 226 5 240 9 V16 Z' fill='%23f4f8ff'/%3E%3C/svg%3E");
+    filter: drop-shadow(0 -1px 2px rgba(148, 163, 184, 0.4));
+}
+html.dark .ny-drift {
+    opacity: 0.8;
+}
+html.new-year-mode:not(.ny-fx-snow) .ny-drift {
+    display: none;
+}
+
+/* ---------- Снег ---------- */
+.ny-snow {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 43;
+}
+html.new-year-mode:not(.ny-fx-snow) .ny-snow,
+html.new-year-mode--reduced .ny-snow {
+    display: none;
+}
+
+/* ---------- Шапочка на логотипе ---------- */
+html.new-year-mode #appBrandTitle {
+    position: relative;
+}
+html.new-year-mode #appBrandTitle::before {
+    content: '';
+    position: absolute;
+    left: -14px;
+    top: -15px;
+    width: 30px;
+    height: 26px;
+    transform: rotate(-16deg);
+    pointer-events: none;
+    background: no-repeat center / contain
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 26'%3E%3Cpath d='M3 20 C6 9 13 3 22 4 C26 5 27 9 26 12 C23 9 19 9 17 11 C21 13 24 16 25 20 Z' fill='%23dc2626'/%3E%3Cpath d='M17 11 C19 9 23 9 26 12' fill='none' stroke='%23991b1b' stroke-width='0.8'/%3E%3Crect x='1' y='18' width='26' height='6' rx='3' fill='%23f8fafc'/%3E%3Ccircle cx='26.5' cy='12.5' r='3.2' fill='%23f8fafc'/%3E%3C/svg%3E");
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+
+/* ---------- Доступность / снижение движения ---------- */
+html.new-year-mode--reduced .ny-bulb::after,
+html.new-year-mode--reduced .ny-tinsel__strand,
+html.new-year-mode--reduced .ny-bauble {
+    animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    .ny-bulb::after,
+    .ny-tinsel__strand,
+    .ny-bauble {
+        animation: none !important;
+    }
+}
+
+/* Печать: декорации не нужны */
+@media print {
+    .ny-layer,
+    .ny-layer-fixed,
+    .ny-snow {
+        display: none !important;
+    }
+}
+
+/* Узкие экраны: меньше шаров, короче дождик */
+@media (max-width: 640px) {
+    .ny-bauble:nth-child(3n) {
+        display: none;
+    }
+    .ny-tinsel {
+        height: 90px;
+    }
+}

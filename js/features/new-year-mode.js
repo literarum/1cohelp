@@ -1,0 +1,466 @@
+'use strict';
+
+/**
+ * Новогодний режим: светящаяся гирлянда-фестоны, «дождик» (мишура), падающий снег,
+ * ёлочные шары, морозная виньетка, шапочка на логотипе.
+ *
+ * Принципы:
+ *  - всё декоративное: pointer-events: none, aria-hidden, не перекрывает модальные окна;
+ *  - снег — один canvas (а не сотни DOM-узлов), пауза в фоне (Page Visibility API);
+ *  - prefers-reduced-motion / режим движения «reduce»: без падения снега и мигания,
+ *    гирлянда горит ровно, шары не качаются;
+ *  - включается/выключается в настройках (userPreferences.newYearModeEnabled),
+ *    составляющие — userPreferences.newYearEffects.
+ */
+
+import { isReducedMotion, onMotionChange } from '../utils/motion-pref.js';
+
+export const NEW_YEAR_ROOT_CLASS = 'new-year-mode';
+export const NEW_YEAR_LAYER_ID = 'newYearDecor';
+/** Закреплённая часть декора (иней по углам, сугроб): на весь экран, не прокручивается. */
+export const NEW_YEAR_FIXED_LAYER_ID = 'newYearDecorFixed';
+export const NEW_YEAR_SNOW_ID = 'newYearSnowCanvas';
+
+/** Составляющие режима по умолчанию. */
+export const NEW_YEAR_EFFECT_DEFAULTS = Object.freeze({
+    snow: true,
+    garland: true,
+    tinsel: true,
+    baubles: true,
+});
+
+/** Цвета ламп (тёплая классика). */
+export const GARLAND_COLORS = ['#ff4d4d', '#ffd84d', '#4dd2ff', '#7dff6b', '#ff7ad9', '#ffa84d'];
+/** Режимы мигания гирлянды — сменяются по кругу, как у настоящей. */
+export const GARLAND_PATTERNS = ['twinkle', 'chase', 'alternate', 'breathe'];
+const PATTERN_PERIOD_MS = 14000;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * @param {unknown} raw
+ * @returns {{snow:boolean, garland:boolean, tinsel:boolean, baubles:boolean}}
+ */
+export function sanitizeNewYearEffects(raw) {
+    const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const out = {};
+    for (const [k, v] of Object.entries(NEW_YEAR_EFFECT_DEFAULTS)) {
+        out[k] = typeof r[k] === 'boolean' ? r[k] : v;
+    }
+    return out;
+}
+
+/** @param {unknown} settings */
+export function getNewYearModeEnabled(settings) {
+    return !!(settings && typeof settings === 'object' && settings.newYearModeEnabled !== false);
+}
+
+/**
+ * Число фестонов по ширине окна: провисающий провод между точками крепления.
+ * @param {number} width
+ */
+export function swagCountForWidth(width) {
+    if (!(width > 0)) return 1;
+    return Math.max(2, Math.min(7, Math.round(width / 300)));
+}
+
+/**
+ * Геометрия гирлянды: фестоны (квадратичные кривые) и точки ламп на них.
+ * Чистая функция — покрыта тестами.
+ * @param {number} width
+ * @param {{ sag?: number, top?: number, bulbsPerSwag?: number }} [opts]
+ * @returns {{ path: string, bulbs: Array<{x:number,y:number,angle:number}>, anchors: number[] }}
+ */
+export function computeGarlandGeometry(width, opts = {}) {
+    const sag = opts.sag ?? 26;
+    const top = opts.top ?? 4;
+    const n = swagCountForWidth(width);
+    const per = opts.bulbsPerSwag ?? Math.max(5, Math.min(9, Math.round(width / n / 42)));
+    const seg = width / n;
+    const anchors = [];
+    const bulbs = [];
+    let path = '';
+    for (let i = 0; i < n; i++) {
+        const x0 = i * seg;
+        const x1 = x0 + seg;
+        const cx = x0 + seg / 2;
+        const cy = top + sag * 2; // контрольная точка: вершина кривой на глубине sag
+        anchors.push(x0);
+        path += `${i === 0 ? 'M' : 'L'} ${x0.toFixed(1)} ${top} Q ${cx.toFixed(1)} ${cy} ${x1.toFixed(1)} ${top} `;
+        for (let j = 1; j <= per; j++) {
+            const t = j / (per + 1);
+            const x = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t ** 2 * x1;
+            const y = (1 - t) ** 2 * top + 2 * (1 - t) * t * cy + t ** 2 * top;
+            // Касательная → лампа висит перпендикулярно проводу.
+            const dx = 2 * (1 - t) * (cx - x0) + 2 * t * (x1 - cx);
+            const dy = 2 * (1 - t) * (cy - top) + 2 * t * (top - cy);
+            const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+            bulbs.push({ x, y, angle });
+        }
+    }
+    anchors.push(width);
+    return { path: path.trim(), bulbs, anchors };
+}
+
+/**
+ * Количество снежинок по площади экрана (плотность ≈ 1 на 14 000 px², максимум 140).
+ * @param {number} w
+ * @param {number} h
+ */
+export function snowflakeCountFor(w, h) {
+    if (!(w > 0) || !(h > 0)) return 0;
+    return Math.max(24, Math.min(140, Math.round((w * h) / 14000)));
+}
+
+// ---------------------------------------------------------------------------
+// Снег (canvas)
+// ---------------------------------------------------------------------------
+
+function createSnow(canvas) {
+    const ctx = canvas.getContext?.('2d');
+    let flakes = [];
+    let raf = 0;
+    let running = false;
+    let last = 0;
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+    let windPhase = Math.random() * Math.PI * 2;
+
+    const spawn = (atTop) => {
+        const depth = Math.random(); // 0 — далеко, 1 — близко
+        return {
+            x: Math.random() * w,
+            y: atTop ? -10 - Math.random() * h * 0.2 : Math.random() * h,
+            r: 0.8 + depth * 2.6,
+            vy: 14 + depth * 46,
+            sway: 6 + Math.random() * 18,
+            phase: Math.random() * Math.PI * 2,
+            freq: 0.4 + Math.random() * 0.9,
+            alpha: 0.35 + depth * 0.55,
+        };
+    };
+
+    const resize = () => {
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const target = snowflakeCountFor(w, h);
+        if (flakes.length > target) flakes.length = target;
+        while (flakes.length < target) flakes.push(spawn(false));
+    };
+
+    const frame = (now) => {
+        if (!running) return;
+        const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+        last = now;
+        windPhase += dt * 0.15;
+        const wind = Math.sin(windPhase) * 12;
+        ctx.clearRect(0, 0, w, h);
+        const dark = document.documentElement.classList.contains('dark');
+        ctx.fillStyle = dark ? '#ffffff' : '#dbe7ff';
+        for (const f of flakes) {
+            f.phase += dt * f.freq;
+            f.y += f.vy * dt;
+            f.x += (wind * (f.r / 3) + Math.cos(f.phase) * f.sway * 0.6) * dt;
+            if (f.y > h + 8) Object.assign(f, spawn(true));
+            if (f.x > w + 8) f.x = -8;
+            else if (f.x < -8) f.x = w + 8;
+            ctx.globalAlpha = dark ? f.alpha : Math.min(1, f.alpha + 0.25);
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fill();
+            if (!dark) {
+                // На светлом фоне снежинке нужен лёгкий контур, иначе она не видна.
+                ctx.globalAlpha *= 0.35;
+                ctx.strokeStyle = '#7c93c3';
+                ctx.lineWidth = 0.6;
+                ctx.stroke();
+            }
+        }
+        ctx.globalAlpha = 1;
+        raf = requestAnimationFrame(frame);
+    };
+
+    const onVisibility = () => {
+        if (document.hidden) api.pause();
+        else if (api.wanted) api.start();
+    };
+    const onResize = () => {
+        clearTimeout(api._rt);
+        api._rt = setTimeout(resize, 120);
+    };
+
+    const api = {
+        wanted: false,
+        _rt: 0,
+        start() {
+            api.wanted = true;
+            if (!ctx || running || document.hidden) return;
+            if (!w) resize();
+            running = true;
+            last = 0;
+            raf = requestAnimationFrame(frame);
+        },
+        pause() {
+            running = false;
+            cancelAnimationFrame(raf);
+        },
+        stop() {
+            api.wanted = false;
+            api.pause();
+            ctx?.clearRect(0, 0, w, h);
+        },
+        attach() {
+            window.addEventListener('resize', onResize, { passive: true });
+            document.addEventListener('visibilitychange', onVisibility);
+            resize();
+        },
+        detach() {
+            window.removeEventListener('resize', onResize);
+            document.removeEventListener('visibilitychange', onVisibility);
+            clearTimeout(api._rt);
+        },
+        get isRunning() {
+            return running;
+        },
+        get count() {
+            return flakes.length;
+        },
+    };
+    return api;
+}
+
+// ---------------------------------------------------------------------------
+// DOM декораций
+// ---------------------------------------------------------------------------
+
+let snow = null;
+let patternTimer = 0;
+let resizeTimer = 0;
+let motionOff = null;
+let onWinResize = null;
+
+function el(tag, cls, attrs = {}) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+}
+
+/** Перерисовывает гирлянду и дождик по текущей ширине окна. */
+export function layoutGarland(layer = document.getElementById(NEW_YEAR_LAYER_ID)) {
+    if (!layer) return;
+    const garland = layer.querySelector('.ny-garland');
+    const tinsel = layer.querySelector('.ny-tinsel');
+    if (!garland) return;
+    const width = Math.max(320, layer.clientWidth || window.innerWidth || 1024);
+    const geo = computeGarlandGeometry(width);
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'ny-garland__wire');
+    svg.setAttribute('viewBox', `0 0 ${width} 64`);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const wire = document.createElementNS(SVG_NS, 'path');
+    wire.setAttribute('d', geo.path);
+    svg.appendChild(wire);
+
+    const bulbs = el('div', 'ny-garland__bulbs');
+    geo.bulbs.forEach((b, i) => {
+        const bulb = el('span', 'ny-bulb');
+        bulb.style.left = `${b.x.toFixed(1)}px`;
+        bulb.style.top = `${b.y.toFixed(1)}px`;
+        bulb.style.setProperty('--ny-rot', `${(b.angle * 0.35).toFixed(1)}deg`);
+        bulb.style.setProperty('--ny-color', GARLAND_COLORS[i % GARLAND_COLORS.length]);
+        bulb.style.setProperty('--ny-i', String(i));
+        bulb.style.setProperty('--ny-rand', (((i * 7919) % 100) / 100).toFixed(2));
+        bulb.dataset.parity = i % 2 ? 'odd' : 'even';
+        bulbs.appendChild(bulb);
+    });
+    garland.replaceChildren(svg, bulbs);
+
+    if (tinsel) {
+        // «Дождик» свисает пучками из точек крепления фестонов.
+        const frag = document.createDocumentFragment();
+        geo.anchors.forEach((x, ai) => {
+            const strands = 9;
+            for (let s = 0; s < strands; s++) {
+                const strand = el('span', 'ny-tinsel__strand');
+                const spread = (s - (strands - 1) / 2) * 2.2;
+                strand.style.left = `${Math.min(width - 2, Math.max(1, x + spread)).toFixed(1)}px`;
+                const len = 28 + ((ai * 31 + s * 17) % 42);
+                strand.style.height = `${len}px`;
+                strand.style.setProperty('--ny-sway-delay', `${((s * 0.37 + ai * 0.53) % 3).toFixed(2)}s`);
+                strand.style.setProperty('--ny-shimmer-delay', `${((s * 0.21 + ai * 0.4) % 2.4).toFixed(2)}s`);
+                strand.dataset.tone = (s + ai) % 3 === 0 ? 'gold' : 'silver';
+                frag.appendChild(strand);
+            }
+        });
+        tinsel.replaceChildren(frag);
+    }
+}
+
+function buildBaubles() {
+    const wrap = el('div', 'ny-baubles');
+    const spec = [
+        { side: 'left', x: 22, len: 70, color: '#e23b3b', size: 30 },
+        { side: 'left', x: 64, len: 112, color: '#2f6fe0', size: 24 },
+        { side: 'left', x: 104, len: 54, color: '#d4a017', size: 20 },
+        { side: 'right', x: 24, len: 92, color: '#d4a017', size: 28 },
+        { side: 'right', x: 66, len: 58, color: '#1f9d55', size: 22 },
+        { side: 'right', x: 106, len: 120, color: '#c0399b', size: 26 },
+    ];
+    spec.forEach((b, i) => {
+        const node = el('span', `ny-bauble ny-bauble--${b.side}`);
+        node.style.setProperty('--ny-x', `${b.x}px`);
+        node.style.setProperty('--ny-len', `${b.len}px`);
+        node.style.setProperty('--ny-ball', b.color);
+        node.style.setProperty('--ny-size', `${b.size}px`);
+        node.style.setProperty('--ny-swing-delay', `${(i * 0.6).toFixed(1)}s`);
+        node.innerHTML = '<span class="ny-bauble__string"></span><span class="ny-bauble__cap"></span><span class="ny-bauble__ball"></span>';
+        wrap.appendChild(node);
+    });
+    return wrap;
+}
+
+/** Создаёт слой декораций (идемпотентно). */
+export function ensureNewYearLayer() {
+    if (typeof document === 'undefined') return null;
+    let layer = document.getElementById(NEW_YEAR_LAYER_ID);
+    if (!layer) {
+        // гирлянда, дождик и шары висят у верхнего края СТРАНИЦЫ и уезжают при прокрутке,
+        // чтобы не перекрывать текст; иней и сугроб закреплены на экране
+        layer = el('div', 'ny-layer', { id: NEW_YEAR_LAYER_ID, 'aria-hidden': 'true' });
+        layer.append(el('div', 'ny-tinsel'), el('div', 'ny-garland'), buildBaubles());
+        document.body.appendChild(layer);
+    }
+    if (!document.getElementById(NEW_YEAR_FIXED_LAYER_ID)) {
+        const fixed = el('div', 'ny-layer-fixed', { id: NEW_YEAR_FIXED_LAYER_ID, 'aria-hidden': 'true' });
+        fixed.append(el('div', 'ny-frost'), el('div', 'ny-drift'));
+        document.body.appendChild(fixed);
+    }
+    let canvas = document.getElementById(NEW_YEAR_SNOW_ID);
+    if (!canvas) {
+        canvas = el('canvas', 'ny-snow', { id: NEW_YEAR_SNOW_ID, 'aria-hidden': 'true' });
+        document.body.appendChild(canvas);
+    }
+    return layer;
+}
+
+function setPattern(idx) {
+    const root = document.documentElement;
+    root.dataset.nyPattern = GARLAND_PATTERNS[idx % GARLAND_PATTERNS.length];
+}
+
+function startPatternCycle() {
+    clearInterval(patternTimer);
+    let i = 0;
+    setPattern(i);
+    patternTimer = setInterval(() => {
+        if (document.hidden) return;
+        i += 1;
+        setPattern(i);
+    }, PATTERN_PERIOD_MS);
+}
+
+function syncMotion() {
+    const root = document.documentElement;
+    if (!root.classList.contains(NEW_YEAR_ROOT_CLASS)) return;
+    const reduced = isReducedMotion();
+    root.classList.toggle('new-year-mode--reduced', reduced);
+    const effects = sanitizeNewYearEffects(safeParse(root.dataset.nyEffects));
+    if (snow) {
+        if (effects.snow && !reduced) snow.start();
+        else snow.stop();
+    }
+    if (reduced) {
+        clearInterval(patternTimer);
+        root.dataset.nyPattern = 'steady';
+    } else if (root.dataset.nyPattern === 'steady' || !root.dataset.nyPattern) {
+        startPatternCycle();
+    }
+}
+
+function safeParse(s) {
+    try {
+        return JSON.parse(s || 'null');
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Включает/выключает режим.
+ * @param {boolean} enabled
+ * @param {Partial<typeof NEW_YEAR_EFFECT_DEFAULTS>} [effectsRaw]
+ */
+export function applyNewYearModeToDocument(enabled, effectsRaw) {
+    if (typeof document === 'undefined' || !document.documentElement) {
+        return { applied: false, reason: 'no-document' };
+    }
+    const root = document.documentElement;
+    const effects = sanitizeNewYearEffects(effectsRaw);
+    root.classList.toggle(NEW_YEAR_ROOT_CLASS, !!enabled);
+    root.dataset.newYearMode = enabled ? 'on' : 'off';
+
+    if (!enabled) {
+        clearInterval(patternTimer);
+        patternTimer = 0;
+        delete root.dataset.nyPattern;
+        delete root.dataset.nyEffects;
+        root.classList.remove('new-year-mode--reduced');
+        ['snow', 'garland', 'tinsel', 'baubles'].forEach((k) => root.classList.remove(`ny-fx-${k}`));
+        snow?.stop();
+        snow?.detach();
+        snow = null;
+        if (onWinResize) window.removeEventListener('resize', onWinResize);
+        onWinResize = null;
+        motionOff?.();
+        motionOff = null;
+        document.getElementById(NEW_YEAR_LAYER_ID)?.remove();
+        document.getElementById(NEW_YEAR_FIXED_LAYER_ID)?.remove();
+        document.getElementById(NEW_YEAR_SNOW_ID)?.remove();
+        return { applied: true };
+    }
+
+    root.dataset.nyEffects = JSON.stringify(effects);
+    for (const [k, on] of Object.entries(effects)) root.classList.toggle(`ny-fx-${k}`, on);
+
+    const layer = ensureNewYearLayer();
+    layoutGarland(layer);
+    if (!onWinResize) {
+        onWinResize = () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => layoutGarland(), 150);
+        };
+        window.addEventListener('resize', onWinResize, { passive: true });
+    }
+    if (!snow) {
+        const canvas = document.getElementById(NEW_YEAR_SNOW_ID);
+        if (canvas && typeof canvas.getContext === 'function' && canvas.getContext('2d')) {
+            snow = createSnow(canvas);
+            snow.attach();
+        }
+    }
+    if (!motionOff) motionOff = onMotionChange(() => syncMotion());
+    if (!root.dataset.nyPattern) startPatternCycle();
+    syncMotion();
+    return { applied: true };
+}
+
+/** @param {unknown} settings */
+export function applyNewYearModeFromSettings(settings) {
+    const s = settings && typeof settings === 'object' ? settings : {};
+    return applyNewYearModeToDocument(getNewYearModeEnabled(s), s.newYearEffects);
+}
+
+/** Только для тестов. */
+export function __getSnowForTests() {
+    return snow;
+}

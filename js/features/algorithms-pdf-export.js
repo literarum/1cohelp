@@ -1,5 +1,6 @@
 'use strict';
 
+import { resolveAdditionalInfo } from '../components/step-additional-info.js';
 import { getFromIndexedDB, getAllFromIndex } from '../db/indexeddb.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { formatExampleForTextarea, getSectionName } from '../utils/helpers.js';
@@ -102,17 +103,21 @@ async function buildAlgorithmSectionExport(sectionKey) {
                 const parts = [];
                 if (descriptionText) parts.push(descriptionText);
                 if (exampleText) parts.push(exampleText);
+                const addInfo = resolveAdditionalInfo(step);
+                const addCaption = (text, level) => {
+                    const caption = document.createElement('div');
+                    caption.className = level === 'strong' ? 'pdf-caption pdf-caption--strong' : 'pdf-caption';
+                    caption.textContent = `${level === 'strong' ? '⚠ ' : ''}${stripHtmlForPdf(String(text))}`;
+                    if (level === 'strong') caption.style.fontWeight = '600';
+                    stepCard.appendChild(caption);
+                };
+                if (addInfo.top.text) addCaption(addInfo.top.text, addInfo.top.level);
                 if (parts.length > 0) {
                     const body = document.createElement('div');
                     body.textContent = parts.join('\n\n');
                     stepCard.appendChild(body);
                 }
-                if (step.additionalInfoText) {
-                    const caption = document.createElement('div');
-                    caption.className = 'pdf-caption';
-                    caption.textContent = stripHtmlForPdf(String(step.additionalInfoText));
-                    stepCard.appendChild(caption);
-                }
+                if (addInfo.bottom.text) addCaption(addInfo.bottom.text, addInfo.bottom.level);
                 let screenshots = [];
                 if (Array.isArray(step.screenshotIds) && step.screenshotIds.length > 0) {
                     try {

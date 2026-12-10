@@ -4,14 +4,28 @@
  * Планирование повторений и очередь SRS: чистые функции без DOM и БД (покрыты тестами).
  *
  * Принципы:
+ *  - планировщик — FSRS-6 (см. training-fsrs.js): у карточки хранятся стабильность и сложность,
+ *    срок показа выбирается так, чтобы вероятность вспомнить в этот момент равнялась
+ *    желаемой удерживаемости (пресет «Мягче / Сбалансировано / Интенсивнее» = 85 / 90 / 95 %);
+ *  - карточки, накопленные под SM-2, переводятся в FSRS при первой оценке без потери истории;
  *  - даты считаются по ЛОКАЛЬНОМУ календарю пользователя (переход на летнее время и смена пояса
  *    не сдвигают «день»); интервал в днях == «сколько календарных дней пропустить»;
- *  - в карточке хранится НЕмасштабированный SM-2 интервал; пользовательский масштаб применяется
- *    только к дате показа (иначе множитель копился бы от повторения к повторению);
- *  - «Заново» возвращает карточку в очередь через 10 минут, а не через сутки.
+ *  - «Заново» возвращает карточку в очередь через 10 минут, а не через сутки;
+ *  - интервалы слегка «разбрасываются» детерминированно (зерно — id и номер повторения),
+ *    чтобы выученные в один день карточки не скапливались в один день повторения.
  */
 
-import { gradeToQuality, sm2Schedule, scaleInterval } from './training-srs.js';
+import {
+    gradeToRating,
+    fsrsStep,
+    memoryOf,
+    nextIntervalDays,
+    fuzzInterval,
+    retrievabilityOf,
+    retentionFromScale,
+    toMs,
+    DEFAULT_RETENTION,
+} from './training-fsrs.js';
 
 export const MINUTE_MS = 60000;
 export const AGAIN_DELAY_MS = 10 * MINUTE_MS;
@@ -76,7 +90,7 @@ export function normalizeNewPerDay(v) {
  * @param {{ repetitions?: number, lastReviewedAt?: number|string|null }} card
  */
 export function isNewCard(card) {
-    return !card.lastReviewedAt && !(Number(card.repetitions) > 0);
+    return !card.lastReviewedAt && !(Number(card.repetitions) > 0) && !(Number(card.stability) > 0);
 }
 
 /**
@@ -86,40 +100,72 @@ export function isNewCard(card) {
 export function cardMaturity(card) {
     if (isNewCard(card)) return 'new';
     if (!(Number(card.repetitions) > 0)) return 'learning';
-    return Number(card.intervalDays) >= MATURE_INTERVAL_DAYS ? 'mature' : 'young';
+    const s = Number(card.stability);
+    const strength = Number.isFinite(s) && s > 0 ? s : Number(card.intervalDays);
+    return strength >= MATURE_INTERVAL_DAYS ? 'mature' : 'young';
 }
 
 /**
- * Следующее состояние карточки после оценки. Детерминировано при одинаковых входах.
+ * Желаемая удерживаемость из параметра планирования: число — старый множитель интервала
+ * (1 = 90 %), объект — { desiredRetention }.
+ * @param {number | { desiredRetention?: number } | undefined} opts
+ */
+export function resolveRetention(opts) {
+    if (opts && typeof opts === 'object') {
+        const r = Number(opts.desiredRetention);
+        if (Number.isFinite(r) && r >= 0.7 && r <= 0.99) return r;
+        return DEFAULT_RETENTION;
+    }
+    if (typeof opts === 'number') return retentionFromScale(opts);
+    return DEFAULT_RETENTION;
+}
+
+const ORDER = /** @type {const} */ (['again', 'hard', 'good', 'easy']);
+
+/**
+ * Состояние памяти и интервал по каждой оценке (для кнопок и для самой оценки — одно и то же).
+ * Интервалы строго упорядочены: Сложно ≤ Хорошо < Легко.
+ */
+function planAllGrades(card, opts, now) {
+    const retention = resolveRetention(opts);
+    const mem = memoryOf(card);
+    const last = toMs(card.lastReviewedAt);
+    const elapsed = mem && Number.isFinite(last) ? Math.max(0, (now - last) / 86400000) : mem ? 1 : 0;
+    const seedBase = `${card.id ?? card.front ?? ''}:${Number(card.reviewCount) || 0}`;
+    /** @type {Record<string, { stability: number, difficulty: number, interval: number }>} */
+    const plan = {};
+    for (const g of ORDER) {
+        const next = fsrsStep(mem, /** @type {any} */ (gradeToRating(g)), elapsed);
+        const raw = nextIntervalDays(next.stability, retention);
+        plan[g] = { ...next, interval: g === 'again' ? 0 : fuzzInterval(raw, `${seedBase}:${g}`) };
+    }
+    plan.hard.interval = Math.max(1, Math.min(plan.hard.interval, plan.good.interval));
+    plan.good.interval = Math.max(plan.good.interval, plan.hard.interval + (mem ? 1 : 0));
+    plan.easy.interval = Math.max(plan.easy.interval, plan.good.interval + 1);
+    return plan;
+}
+
+/**
+ * Следующее состояние карточки после оценки (FSRS-6). Детерминировано при одинаковых входах.
  * @param {object} card
  * @param {'again'|'hard'|'good'|'easy'} grade
- * @param {number} scale множитель интервала (0.5..2)
+ * @param {number | { desiredRetention?: number }} opts пресет удерживаемости (или старый множитель)
  * @param {number} now
- * @returns {{ repetitions: number, easeFactor: number, intervalDays: number, dueAt: number, lastReviewedAt: number, lapses: number, reviewCount: number }}
  */
-export function scheduleReview(card, grade, scale, now) {
+export function scheduleReview(card, grade, opts, now) {
+    const g = ORDER.includes(grade) ? grade : 'good';
+    const plan = planAllGrades(card, opts, now)[g];
     const wasKnown = Number(card.repetitions) > 0;
-    const next = sm2Schedule(
-        gradeToQuality(grade),
-        card.repetitions || 0,
-        card.easeFactor || 2.5,
-        card.intervalDays || 0,
-    );
-    let interval = next.intervalDays;
-    // Градации «Сложно»/«Легко» различаются по интервалу (в SM-2 они отличаются только ease)
-    if ((card.repetitions || 0) >= 2) {
-        if (grade === 'hard') interval = Math.max(1, Math.round(interval * 0.8));
-        else if (grade === 'easy') interval = Math.max(interval + 1, Math.round(interval * 1.3));
-    } else if (grade === 'easy' && (card.repetitions || 0) === 0) {
-        interval = 3;
-    }
-    const lapses = (Number(card.lapses) || 0) + (grade === 'again' && wasKnown ? 1 : 0);
-    const shown = grade === 'again' ? 1 : scaleInterval(interval, scale);
-    const dueAt = grade === 'again' ? now + AGAIN_DELAY_MS : addLocalDays(now, shown);
+    const lapses = (Number(card.lapses) || 0) + (g === 'again' && wasKnown ? 1 : 0);
+    const dueAt = g === 'again' ? now + AGAIN_DELAY_MS : addLocalDays(now, plan.interval);
     return {
-        repetitions: next.repetitions,
-        easeFactor: next.easeFactor,
-        intervalDays: interval,
+        repetitions: g === 'again' ? 0 : (Number(card.repetitions) || 0) + 1,
+        easeFactor: Number(card.easeFactor) || 2.5,
+        intervalDays: g === 'again' ? 0 : plan.interval,
+        stability: Math.round(plan.stability * 10000) / 10000,
+        difficulty: Math.round(plan.difficulty * 10000) / 10000,
+        fsrsState: g === 'again' ? (wasKnown ? 'relearning' : 'learning') : 'review',
+        scheduler: 'fsrs6',
         dueAt,
         lastReviewedAt: now,
         lapses,
@@ -135,10 +181,11 @@ export function formatIntervalDays(days) {
     const d = Math.max(0, Math.round(days));
     if (d <= 0) return '<10 мин';
     if (d === 1) return '1 д';
-    if (d < 30) return `${d} д`;
+    // До двух месяцев — в днях: соседние кнопки не сливаются в одинаковое «2 мес».
+    if (d < 60) return `${d} д`;
     if (d < 365) {
-        const m = Math.round(d / 30);
-        return `${m} мес`;
+        const m = Math.round((d / 30.44) * 10) / 10;
+        return `${String(m).replace('.', ',').replace(/,0$/, '')} мес`;
     }
     const y = Math.round((d / 365) * 10) / 10;
     return `${String(y).replace('.', ',')} г`;
@@ -151,33 +198,52 @@ export function formatIntervalDays(days) {
  * @param {number} now
  * @returns {Record<'again'|'hard'|'good'|'easy', string>}
  */
-export function previewIntervals(card, scale, now) {
+export function previewIntervals(card, opts, now) {
+    const plan = planAllGrades(card, opts, now);
     /** @type {any} */
     const out = {};
-    for (const g of /** @type {const} */ (['again', 'hard', 'good', 'easy'])) {
-        if (g === 'again') {
-            out[g] = '<10 мин';
-            continue;
-        }
-        const r = scheduleReview(card, g, scale, now);
-        const days = Math.round((startOfLocalDay(r.dueAt) - startOfLocalDay(now)) / 86400000);
-        out[g] = formatIntervalDays(days);
+    for (const g of ORDER) {
+        out[g] = g === 'again' ? '<10 мин' : formatIntervalDays(plan[g].interval);
     }
     return out;
 }
 
 /**
- * Приоритет повторения: просроченность, сбои, низкая лёгкость, карточки из «слабых мест».
+ * Средняя вероятность вспомнить уже изученные карточки прямо сейчас (0..1) и число таких карточек.
+ * @param {object[]} cards
+ * @param {number} now
+ * @returns {{ retention: number | null, count: number, atRisk: number }}
+ */
+export function deckRetention(cards, now) {
+    let sum = 0;
+    let count = 0;
+    let atRisk = 0;
+    for (const c of cards || []) {
+        if (!c || typeof c !== 'object' || isNewCard(c)) continue;
+        const r = retrievabilityOf(c, now);
+        if (r == null || !Number.isFinite(r)) continue;
+        sum += r;
+        count++;
+        if (r < 0.8) atRisk++;
+    }
+    return { retention: count ? sum / count : null, count, atRisk };
+}
+
+/**
+ * Приоритет повторения: прежде всего то, что вот-вот забудется (низкая извлекаемость R по FSRS),
+ * затем сбои, высокая сложность и карточки из «слабых мест».
  * @param {object} card
  * @param {number} now
  * @returns {number}
  */
 export function reviewPriority(card, now) {
-    const overdueDays = Math.max(0, Math.min(30, (now - (Number(card.dueAt) || now)) / 86400000));
+    const r = retrievabilityOf(card, now);
+    const forget = r == null ? 0 : (1 - r) * 40;
     const lapses = Math.min(10, Number(card.lapses) || 0);
-    const lowEase = Number(card.easeFactor) > 0 && Number(card.easeFactor) < 2 ? 2 : 0;
+    const mem = memoryOf(card);
+    const hard = mem && mem.difficulty >= 8 ? 2 : 0;
     const weak = card.sourceType === 'weak' ? 3 : 0;
-    return overdueDays + lapses * 2 + lowEase + weak;
+    return forget + lapses * 2 + hard + weak;
 }
 
 /**

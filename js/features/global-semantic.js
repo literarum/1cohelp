@@ -9,7 +9,8 @@
  */
 import { SemanticIndex, docsSignature } from './semantic-engine.js';
 
-const STORES = ['links', 'bookmarks', 'reglaments', 'extLinks'];
+// Всё, что индексируется токенами и открывается из поиска (кроме служебных настроек).
+const STORES = ['links', 'bookmarks', 'reglaments', 'extLinks', 'blacklistedClients', 'reminders'];
 const TTL_MS = 15000;
 const MAX_FIELD_CHARS = 6000;
 
@@ -18,8 +19,8 @@ let building = null;
 
 function toFields(textsByField) {
     const entries = Object.entries(textsByField || {}).filter(([, v]) => typeof v === 'string' && v);
-    const titleKeys = entries.filter(([k]) => /^(title|name|h\d)$/.test(k));
-    const rest = entries.filter(([k]) => !/^(title|name|h\d)$/.test(k));
+    const titleKeys = entries.filter(([k]) => /^(title|name|organizationName|h\d)$/.test(k));
+    const rest = entries.filter(([k]) => !/^(title|name|organizationName|h\d)$/.test(k));
     const fields = [];
     const title = titleKeys.map(([, v]) => v).join(' ');
     fields.push({ text: title, weight: 3 });
@@ -34,9 +35,26 @@ function toFields(textsByField) {
 async function loadDocs(deps) {
     const docs = [];
     const refs = new Map();
+    // Имена прикреплённых PDF ищутся вместе с записью-владельцем.
+    const pdfNames = new Map();
+    try {
+        const pdfs = (await deps.getAll('pdfFiles')) || [];
+        const storeOf = { bookmark: 'bookmarks', algorithm: 'algorithms', reglament: 'reglaments' };
+        for (const p of pdfs) {
+            const st = p && storeOf[p.parentType];
+            if (!st || typeof p.filename !== 'string') continue;
+            const k = `${st}:${p.parentId}`;
+            const name = p.filename.replace(/\.pdf$/i, '').replace(/[_.-]+/g, ' ');
+            pdfNames.set(k, `${pdfNames.get(k) || ''} ${name}`.trim());
+        }
+    } catch {
+        /* без вложений */
+    }
     const add = (store, id, item) => {
         const key = `${store}:${id}`;
-        const fields = toFields(deps.getText(store, item));
+        const texts = { ...deps.getText(store, item) };
+        if (pdfNames.has(key)) texts.attachments = pdfNames.get(key);
+        const fields = toFields(texts);
         if (!fields[0].text && !fields[1].text) return;
         docs.push({ id: key, fields });
         refs.set(key, { store, id: String(id), item });

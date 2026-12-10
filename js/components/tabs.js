@@ -3,7 +3,11 @@
 import { MAX_UPDATE_VISIBLE_TABS_RETRIES, SHABLONY_DOC_ID } from '../constants.js';
 import { State } from '../app/state.js';
 import { tabsConfig } from '../config.js';
-import { animateSectionEntrance, cancelSectionEntrance } from '../ui/motion.js';
+import {
+    animateSectionEntrance,
+    cancelSectionEntrance,
+    animateFreshItems,
+} from '../ui/motion.js';
 import {
     onBeforeProgrammaticSectionChange,
     applyReglamentsSnapshotIfNeeded,
@@ -733,6 +737,8 @@ async function setActiveTabCore(tabId, warningJustAccepted = false, navOptions =
 
     await entrance;
     if (generation !== navigationGeneration) return;
+    // Карточки, дорисованные асинхронно (закладки, избранное, напоминания), тоже проявляются.
+    if (targetContent) animateFreshItems(targetContent);
     if (targetContent) {
         document.dispatchEvent(new CustomEvent('copilot1co:tabShown', { detail: { tabId } }));
     }

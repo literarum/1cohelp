@@ -204,13 +204,15 @@ export function getTopmostModal(modals) {
  * @returns {boolean} true, если есть блокирующие модальные окна
  */
 export function hasBlockingModalsOpen() {
-    const modals = getVisibleModals();
+    // Свёрнутые в док окна (modal-windows.js) скрыты, но их формы живы — их тоже защищаем.
+    const docked = Array.from(document.querySelectorAll('[data-mw-docked="1"]'));
+    const modals = [...getVisibleModals(), ...docked];
     const SAVE_BUTTON_SELECTORS =
         'button[type="submit"], #saveAlgorithmBtn, #createAlgorithmBtn, #saveCibLinkBtn, #saveBookmarkBtn, #saveExtLinkBtn';
 
     return modals.some((modal) => {
         try {
-            if (modal.classList.contains('hidden')) return false;
+            if (modal.classList.contains('hidden') && modal.dataset.mwDocked !== '1') return false;
             const hasFormWithSubmit = !!modal.querySelector('form button[type="submit"]');
             const hasKnownSaveButton = !!modal.querySelector(SAVE_BUTTON_SELECTORS);
             const explicitlyProtected = modal.dataset.protectUnload === 'true';

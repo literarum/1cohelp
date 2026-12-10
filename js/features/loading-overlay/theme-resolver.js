@@ -115,6 +115,7 @@ export function applyLoadingOverlayThemeVars(theme, snapshot, opts = {}) {
     const root = document.documentElement;
     root.dataset.loadingOverlayTheme = tone;
     root.style.setProperty('--loading-overlay-bg', background);
+    root.style.setProperty('--loading-overlay-primary', primary);
     root.style.setProperty(
         '--loading-overlay-text-gradient',
         isDarkTone

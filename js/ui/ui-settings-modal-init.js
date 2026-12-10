@@ -1,5 +1,7 @@
 'use strict';
 
+import { syncNewYearEffectsGroupState } from './ui-settings-modal.js';
+
 import {
     buildGroupedHealthListHtml,
     buildHealthSubsystemSummaryHtml,
@@ -494,8 +496,16 @@ export function initUISettingsModalHandlers() {
 
         customizeUIModal.addEventListener('change', (e) => {
             if (
+                e.target.matches('input[name="newYearModeEnabled"]') ||
+                e.target.matches('input[name="newYearEffect"]')
+            ) {
+                syncNewYearEffectsGroupState(customizeUIModal);
+            }
+            if (
                 e.target.matches('input[name="staticHeader"]') ||
-                e.target.matches('input[name="backupReminderEnabled"]')
+                e.target.matches('input[name="backupReminderEnabled"]') ||
+                e.target.matches('input[name="newYearModeEnabled"]') ||
+                e.target.matches('input[name="newYearEffect"]')
             ) {
                 if (e.target.matches('input[name="backupReminderEnabled"]') && e.target.checked) {
                     try {

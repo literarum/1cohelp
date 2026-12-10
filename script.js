@@ -8,6 +8,7 @@ import { initFontSettings } from './js/ui/font-settings.js';
 import { initAppearanceProfile } from './js/ui/appearance-profile.js';
 import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
+import { initModalWindows } from './js/ui/modal-windows.js';
 import { initFormModalAutoEnhance } from './js/ui/form-modal-autoenhance.js';
 import { initA11yKeyboard } from './js/ui/a11y-keyboard.js';
 import { initThemeColorMeta } from './js/ui/theme-color-meta.js';
@@ -104,6 +105,27 @@ try {
             console.warn('[modal-choreographer] init failed', e);
         }
     };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+})();
+// Окна: перетаскивание, размер, док и до трёх окон рядом (после хореографа — он сообщает о показе окон).
+(function bootModalWindows() {
+    const run = () => {
+        try {
+            initModalWindows();
+        } catch (e) {
+            console.warn('[modal-windows] init failed', e);
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+})();
+// Внутренние ссылки на объекты приложения ([Текст](#app/…)).
+(function bootAppLinks() {
+    const run = () =>
+        import('./js/features/app-link-picker.js')
+            .then((m) => m.initAppLinks())
+            .catch((e) => console.warn('[app-links] init failed', e));
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
     else run();
 })();

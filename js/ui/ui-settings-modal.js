@@ -1,5 +1,7 @@
 'use strict';
 
+import { sanitizeNewYearEffects } from '../features/new-year-mode.js';
+
 import {
     clampBorderRadiusPx,
     BORDER_RADIUS_SLIDER_MAX,
@@ -174,6 +176,16 @@ export function populateModalControls(settings) {
         backupReminderToggle.checked = settings.backupReminderEnabled !== false;
     }
 
+    const newYearToggle = modal.querySelector('#toggleNewYearMode');
+    if (newYearToggle) {
+        newYearToggle.checked = settings.newYearModeEnabled !== false;
+        const effects = sanitizeNewYearEffects(settings.newYearEffects);
+        modal.querySelectorAll('input[name="newYearEffect"]').forEach((input) => {
+            input.checked = effects[input.value] !== false;
+        });
+        syncNewYearEffectsGroupState(modal);
+    }
+
     const fontSizeLabel = modal.querySelector('#fontSizeLabel');
     if (fontSizeLabel) fontSizeLabel.textContent = (settings.fontSize ?? 100) + '%';
 
@@ -241,6 +253,11 @@ export function getSettingsFromModal() {
     );
     const staticHeaderToggle = modal.querySelector('#toggleStaticHeader');
     const backupReminderToggle = modal.querySelector('#toggleBackupReminder');
+    const newYearToggle = modal.querySelector('#toggleNewYearMode');
+    const newYearEffects = {};
+    modal.querySelectorAll('input[name="newYearEffect"]').forEach((input) => {
+        newYearEffects[input.value] = input.checked;
+    });
 
     const primaryColor =
         State.currentPreviewSettings.primaryColor || DEFAULT_UI_SETTINGS.primaryColor;
@@ -295,6 +312,12 @@ export function getSettingsFromModal() {
         staticHeader: staticHeaderToggle ? staticHeaderToggle.checked : false,
         backupReminderEnabled: backupReminderToggle ? backupReminderToggle.checked : true,
         birthdayModeEnabled: false,
+        newYearModeEnabled: newYearToggle
+            ? newYearToggle.checked
+            : State.currentPreviewSettings?.newYearModeEnabled !== false,
+        newYearEffects: sanitizeNewYearEffects(
+            newYearToggle ? newYearEffects : State.currentPreviewSettings?.newYearEffects,
+        ),
         motionMode:
             customizationModal?.querySelector('input[name="motionMode"]:checked')?.value ||
             State.currentPreviewSettings?.motionMode ||
@@ -397,4 +420,19 @@ export async function resetUISettingsInModal() {
         }
         return false;
     }
+}
+
+/**
+ * Под-опции новогоднего режима активны только при включённом режиме.
+ * @param {ParentNode} modal
+ */
+export function syncNewYearEffectsGroupState(modal) {
+    const toggle = modal?.querySelector?.('#toggleNewYearMode');
+    const group = modal?.querySelector?.('#newYearEffectsGroup');
+    if (!toggle || !group) return;
+    const on = toggle.checked;
+    group.classList.toggle('opacity-50', !on);
+    group.querySelectorAll('input').forEach((i) => {
+        i.disabled = !on;
+    });
 }

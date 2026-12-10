@@ -84,6 +84,8 @@ export const SEARCH_DIVERSITY_LIMITS = {
     clientNote: 4,
     bookmarkFolder: 4,
     blacklistedClient: 4,
+    reminder: 6,
+    pdfAttachment: 6,
     sedoInfoItem: 8,
     sedoInfo: 4,
     shablony_block: 6,

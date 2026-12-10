@@ -112,12 +112,32 @@ describe('bookmark visual editor integration', () => {
             'Цвет выделения',
             'Вставить таблицу',
             'Добавить строку таблицы',
-            'Очистить оформление',
+            'Очистить оформление выделенного (без выделения — всего текста)',
+            'Сбросить всё форматирование до обычного текста (Ctrl+\\)',
+            'Ещё инструменты',
             'Повторить (Ctrl+Y)',
         ])
-            expect(form.querySelector(`button[aria-label="${label}"]`)).not.toBeNull();
+            expect(
+                [...form.querySelectorAll('button[aria-label]')].find(
+                    (b) => b.getAttribute('aria-label') === label,
+                ),
+            ).toBeTruthy();
         expect(form.elements.bookmarkDescription.hidden).toBe(true);
         expect(editor.editable.getAttribute('aria-multiline')).toBe('true');
+    });
+    it('resets all formatting to plain paragraphs and can be undone', () => {
+        editor.setContent({
+            descriptionHtml:
+                '<h2>Заголовок</h2><p><b>жирный</b> <a href="https://x.ru">ссылка</a></p><ul><li>пункт</li></ul>',
+            description: 'Заголовок',
+        });
+        editor.resetAllToPlain();
+        const html = editor.editable.innerHTML;
+        expect(html).not.toMatch(/<(h2|b|a|ul|li)\b/);
+        expect(html).toContain('Заголовок');
+        expect(html).toContain('пункт');
+        editor.undo();
+        expect(editor.editable.innerHTML).toContain('<h2>');
     });
     it('synchronizes sanitized rich and plain fields, including formatting-only dirty changes', () => {
         editor.setContent({ description: 'Один два' });

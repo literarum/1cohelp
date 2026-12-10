@@ -1,4 +1,5 @@
 import { linkify } from '../utils/html.js';
+import { isAppLinkHref } from './app-links.js';
 
 const TAGS = new Set(
     'P DIV BR SPAN STRONG B EM I U S STRIKE SUB SUP UL OL LI H1 H2 H3 H4 BLOCKQUOTE PRE CODE HR A TABLE THEAD TBODY TFOOT TR TD TH CAPTION'.split(
@@ -153,6 +154,8 @@ export function bookmarkLink(value, normalizeHost = true) {
     let text = String(value || '').trim();
     if (!text || /[\u0000-\u001f\u007f-\u009f]/.test(text) || text.startsWith('//')) return null;
     if (/^#[\w.-]+$/.test(text)) return text;
+    // Внутренняя ссылка приложения (#app/тип/раздел/id) — открывается внутри приложения.
+    if (isAppLinkHref(text)) return text;
     if (normalizeHost && !/^[a-z][a-z\d+.-]*:/i.test(text) && /^[^\s/]+\.[^\s]+/.test(text))
         text = 'https://' + text;
     try {
@@ -278,7 +281,9 @@ export function sanitizeBookmarkHtml(value) {
         cleanStyles(el, clean);
         if (el.tagName === 'A') {
             const href = bookmarkLink(el.getAttribute('href'), false);
-            if (href) {
+            if (href && isAppLinkHref(href)) {
+                clean.setAttribute('href', href);
+            } else if (href) {
                 clean.setAttribute('href', href);
                 clean.setAttribute('target', '_blank');
                 clean.setAttribute('rel', 'noopener noreferrer');

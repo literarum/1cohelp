@@ -364,13 +364,73 @@ export function mannKendall(xs) {
 }
 
 /**
- * Точка изменения уровня (CUSUM по отклонениям от среднего): индекс, где накопленная сумма
- * максимальна по модулю, и средние до/после.
+ * Модифицированный тест Манна — Кендалла (Hamed & Rao, 1998): дисперсия S умножается на
+ * поправку n/n*ₛ из значимых автокорреляций рангов ряда без тренда (по Тейлу — Сену).
+ * Обычный тест на автокоррелированных рядах (недели «похожи» на соседние) слишком часто
+ * находит несуществующий тренд; поправка возвращает уровень значимости к заявленным 5 %.
+ * @param {number[]} xs
  */
-export function cusumChangePoint(xs) {
+export function mannKendallHamedRao(xs) {
+    const base = mannKendall(xs);
+    const n = xs.length;
+    if (n < 10) return { ...base, varianceInflation: 1, corrected: false };
+    const detr = xs.map((x, i) => x - base.slope * i);
+    const r = ranks(detr);
+    const bound = 1.96 / Math.sqrt(n);
+    let acc = 0;
+    const maxLag = Math.min(n - 3, Math.max(1, Math.floor(n / 3)));
+    for (let k = 1; k <= maxLag; k++) {
+        const rk = autocorrelation(r, k);
+        if (Math.abs(rk) <= bound) continue; // учитываются только значимые лаги
+        acc += (n - k) * (n - k - 1) * (n - k - 2) * rk;
+    }
+    const inflation = Math.max(1, 1 + (2 / (n * (n - 1) * (n - 2))) * acc);
+    if (inflation === 1) return { ...base, varianceInflation: 1, corrected: true };
+    const s = base.s;
+    const ties = new Map();
+    for (const x of xs) ties.set(x, (ties.get(x) || 0) + 1);
+    let tieTerm = 0;
+    for (const t of ties.values()) if (t > 1) tieTerm += t * (t - 1) * (2 * t + 5);
+    const varS = ((n * (n - 1) * (2 * n + 5) - tieTerm) / 18) * inflation;
+    let z = 0;
+    if (varS > 0) {
+        if (s > 0) z = (s - 1) / Math.sqrt(varS);
+        else if (s < 0) z = (s + 1) / Math.sqrt(varS);
+    }
+    const p = 2 * (1 - normalCdf(Math.abs(z)));
+    return {
+        ...base,
+        z,
+        p,
+        trend: p < 0.05 ? (s > 0 ? 'рост' : 'снижение') : 'нет',
+        varianceInflation: inflation,
+        corrected: true,
+    };
+}
+
+/**
+ * Точка изменения уровня — анализ CUSUM с бутстрепом (Taylor, 2000): размах накопленной суммы
+ * отклонений S_diff сравнивается с размахом на перемешанных рядах. Доверие = доля перестановок,
+ * где размах меньше исходного (детерминированный генератор — один и тот же ответ на тех же данных).
+ * Эффект — разница уровней в σ остатков внутри сегментов (сам скачок σ не раздувает).
+ * @param {number[]} xs
+ * @param {{ iterations?: number, seed?: number }} [opts]
+ */
+export function cusumChangePoint(xs, opts = {}) {
     const n = xs.length;
     if (n < 8) return null;
     const m = mean(xs);
+    const range = (arr) => {
+        let s = 0;
+        let lo = 0;
+        let hi = 0;
+        for (const x of arr) {
+            s += x - m;
+            if (s < lo) lo = s;
+            if (s > hi) hi = s;
+        }
+        return hi - lo;
+    };
     let s = 0;
     let best = 0;
     let bestIdx = -1;
@@ -382,12 +442,37 @@ export function cusumChangePoint(xs) {
         }
     }
     if (bestIdx < 0) return null;
-    const before = mean(xs.slice(0, bestIdx + 1));
-    const after = mean(xs.slice(bestIdx + 1));
-    const sd = stdev(xs) || 1;
-    // эффект в стандартных отклонениях — чтобы не показывать шумовые «переломы»
-    const effect = Math.abs(after - before) / sd;
-    return { index: bestIdx, before, after, effect, significant: effect >= 0.8 };
+    const left = xs.slice(0, bestIdx + 1);
+    const right = xs.slice(bestIdx + 1);
+    const before = mean(left);
+    const after = mean(right);
+    const ssw =
+        left.reduce((a, x) => a + (x - before) ** 2, 0) + right.reduce((a, x) => a + (x - after) ** 2, 0);
+    const sdWithin = Math.sqrt(ssw / Math.max(1, n - 2)) || stdev(xs) || 1;
+    const effect = Math.abs(after - before) / sdWithin;
+    const iterations = opts.iterations ?? 500;
+    const rnd = mulberry32(opts.seed ?? 20240611);
+    const orig = range(xs);
+    const buf = xs.slice();
+    let below = 0;
+    for (let it = 0; it < iterations; it++) {
+        for (let i = buf.length - 1; i > 0; i--) {
+            const j = Math.floor(rnd() * (i + 1));
+            const t = buf[i];
+            buf[i] = buf[j];
+            buf[j] = t;
+        }
+        if (range(buf) < orig) below++;
+    }
+    const confidence = below / iterations;
+    return {
+        index: bestIdx,
+        before,
+        after,
+        effect,
+        confidence,
+        significant: confidence >= 0.95 && effect >= 0.5,
+    };
 }
 
 /**

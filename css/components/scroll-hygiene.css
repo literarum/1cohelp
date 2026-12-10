@@ -1,0 +1,47 @@
+/* =================================================================== */
+/*  Гигиена прокрутки: одна полоса прокрутки там, где она нужна        */
+/* =================================================================== */
+/*
+ * Страница прокручивается окном браузера. Корневой <main> и контейнеры разделов
+ * (СЭДО, Шаблоны, Внешние ресурсы) раньше были overflow-y:auto без ограничения высоты:
+ * сами они не прокручивались, но любое «вылезание» — выпадающий список у нижнего края,
+ * тень/подъём карточки при наведении, всплывающая подсказка — давало им вторую,
+ * ненужную полосу прокрутки сбоку от контента, а не у края окна.
+ * Горизонтально контент по-прежнему не выходит за раздел (clip, а не scroll).
+ */
+#appContent > main[data-app-main='true'],
+#sedoTypesInfoContainer,
+#doc-content-shablony,
+#extLinksContainer {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    overflow-clip-margin: 0.75rem;
+}
+#extLinksContainer {
+    margin-right: 0 !important;
+    padding-right: 0 !important;
+}
+
+/*
+ * Обёртки с горизонтальной прокруткой (широкие таблицы): по CSS overflow-x:auto делает
+ * auto и вертикаль, и на 1–2 px от рамок/скруглений появлялась вертикальная полоса.
+ * Вертикально такие обёртки не прокручиваются (если у них нет ограничения высоты).
+ */
+.overflow-x-auto:not(.overflow-y-auto):not(.overflow-auto):not([class*='max-h-']):not([class*='h-[']),
+#bg-status-hud .hud-watchdog-line--status,
+#bg-status-hud .hud-watchdog-line--meta,
+.header-toolbar-cluster-scroll {
+    overflow-y: hidden !important;
+}
+
+/* Однострочные «ленты» (шапка, панель форматирования) — без видимой полосы вообще. */
+@layer app-scrollbars {
+    .header-toolbar-cluster-scroll::-webkit-scrollbar,
+    .bookmark-format-toolbar::-webkit-scrollbar,
+    #bg-status-hud .hud-watchdog-line--status::-webkit-scrollbar,
+    #bg-status-hud .hud-watchdog-line--meta::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+}

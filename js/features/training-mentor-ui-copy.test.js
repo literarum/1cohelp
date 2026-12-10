@@ -20,10 +20,11 @@ describe('training mentor / modal copy (contract)', () => {
 
     it('training.js: publish label and hero copy without «локально»', () => {
         const src = read('training.js');
-        expect(src).toContain('>Отправить в учебник<');
+        // публикация — иконка с подписью «Отправить в учебник» (aria-label/title), основная кнопка — «Пройти тест»
+        expect(src).toContain("'data-training-mentor-publish', pk.id, 'fas fa-book-medical', 'Отправить в учебник'");
         expect(src).not.toMatch(/data-training-mentor-publish[^>]*>В учебник</);
         expect(src).not.toContain('сохраняете их локально');
-        expect(src).toContain('«Отправить в учебник»');
+        expect(src).toContain('data-training-mentor-run');
     });
 
     it('training.js: mentor row uses icon-only edit/delete with pen and trash', () => {

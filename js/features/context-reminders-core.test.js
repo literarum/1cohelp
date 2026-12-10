@@ -72,3 +72,39 @@ describe('повтор напоминаний', () => {
         expect(nextRepeatDue('bad', 'daily')).toBeNull();
     });
 });
+
+import { reminderSearchFields } from './context-reminders-core.js';
+
+describe('reminderSearchFields — поля напоминания для глобального поиска', () => {
+    it('заголовок, заметка, контекст, тип, повтор, статус и дата', () => {
+        const f = reminderSearchFields({
+            title: 'Перезвонить Ромашке',
+            note: 'уточнить КПП',
+            contextLabel: 'ООО Ромашка',
+            contextType: 'client',
+            intent: 'callback',
+            repeat: 'weekly',
+            status: 'pending',
+            dueAt: new Date(2026, 11, 24, 10, 0).toISOString(),
+        });
+        expect(f.title).toBe('Перезвонить Ромашке');
+        expect(f.note).toBe('уточнить КПП');
+        expect(f.contextLabel).toBe('ООО Ромашка');
+        expect(f.reminderMeta).toContain('напоминание');
+        expect(f.reminderMeta).toContain('24.12.2026');
+        expect(f.reminderMeta).toContain('24.12');
+        expect(f.reminderMeta).toContain('декабрь');
+        expect(f.reminderMeta).toContain('повтор');
+        expect(f.reminderMeta).toContain('активное');
+    });
+    it('архивные отмечаются как архив; мусор не ломает', () => {
+        expect(reminderSearchFields({ title: 'x', status: 'done' }).reminderMeta).toContain(
+            'архив',
+        );
+        expect(reminderSearchFields({ title: 'x', status: 'dismissed' }).reminderMeta).toContain(
+            'закрыто',
+        );
+        expect(reminderSearchFields(null)).toEqual({});
+        expect(reminderSearchFields({ title: 'x', dueAt: 'bad' }).reminderMeta).not.toMatch(/\d/);
+    });
+});

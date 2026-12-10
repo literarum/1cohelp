@@ -7,10 +7,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261124-client-polish';
+const ASSET_QUERY_VERSION = '20261210-1246';
 /** Совпадает с query у main.css в index.html (иначе precache не совпадает с документом). */
-const MAIN_CSS_QUERY_VERSION = '20261124-client-polish';
-const VERSION = `20261124-client-polish`;
+const MAIN_CSS_QUERY_VERSION = '20261210-1246';
+const VERSION = `20261210-1246`;
 const CACHE_APP = `copilot-app-${VERSION}`;
 
 /**
@@ -46,6 +46,9 @@ const SHELL_PRECACHE = [
     scopedAsset(`js/search-startup.js?v=${ASSET_QUERY_VERSION}`),
     scopedAsset('js/features/loading-overlay/sphere-renderer.js'),
     scopedAsset('js/features/loading-overlay/overlay-settings.js'),
+    scopedAsset('js/features/loading-overlay/calm-renderer.js'),
+    scopedAsset('js/features/loading-overlay/renderer-factory.js'),
+    scopedAsset('js/utils/motion-pref.js'),
     scopedAsset('js/vendor-config.js'),
     scopedAsset('js/vendor-loader.js'),
     scopedAsset('manifest.webmanifest'),

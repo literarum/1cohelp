@@ -116,6 +116,15 @@ const caCache = {
     filesMeta: null,
 };
 
+/** Карточка показывает первые контакты, остальные — счётчиком с полным списком в подсказке. */
+export function compactContactsHtml(list, max = 3) {
+    const items = (list || []).filter(Boolean);
+    if (!items.length) return '—';
+    if (items.length <= max) return escapeHtml(items.join(', '));
+    const rest = items.length - max;
+    return `${escapeHtml(items.slice(0, max).join(', '))} <span class="ca-contacts-more" title="${escapeHtml(items.join(', '))}">и ещё ${rest}</span>`;
+}
+
 function resetCaDerived() {
     caCache.groupedAll = null;
     caCache.innMap = null;
@@ -1802,9 +1811,7 @@ function createRecordCardElement(rec, viewMode, blacklistLevel = 0, org = null, 
             : bl > 0
               ? frogBlacklistBadgeHtml(bl, blVia)
               : '';
-    const phones = (rec.phones || []).length
-        ? escapeHtml(rec.phones.map(formatRussianPhoneForDisplay).join(', '))
-        : '—';
+    const phones = compactContactsHtml((rec.phones || []).map(formatRussianPhoneForDisplay));
     const emails = (rec.emails || []).length ? escapeHtml(rec.emails.join(', ')) : '—';
     const q = escapeHtml((rec.question || '').slice(0, 280));
     const fn = escapeHtml(rec.sourceFileName || '');
@@ -1932,9 +1939,7 @@ function createInnStackCardElement(stack, viewMode, blacklistLevel = 0, org = nu
     const uniq = (key) => [...new Set(stack.records.flatMap((r) => (r && Array.isArray(r[key]) ? r[key] : [])))];
     const allPhones = uniq('phones');
     const allEmails = uniq('emails');
-    const phones = allPhones.length
-        ? escapeHtml(allPhones.map(formatRussianPhoneForDisplay).join(', '))
-        : '—';
+    const phones = compactContactsHtml(allPhones.map(formatRussianPhoneForDisplay));
     const emails = allEmails.length ? escapeHtml(allEmails.join(', ')) : '—';
     const q = escapeHtml((rec.question || '').slice(0, 280));
     const fn = escapeHtml(rec.sourceFileName || '');

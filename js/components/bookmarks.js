@@ -3,6 +3,8 @@
 import { rankItems } from '../features/smart-search.js';
 import { renderSearchHint } from '../features/search-hint.js';
 import { escapeHtml as escapeHtmlText, linkify, truncateText } from '../utils/html.js';
+import { stripAppLinkTokens } from '../features/app-links.js';
+import { extractRichMediaText } from '../features/search-query-rewrite.js';
 import { bookmarkDescriptionHtml, bookmarkDescriptionState } from '../features/bookmark-rich-text.js';
 
 import {
@@ -158,10 +160,23 @@ const bmSearchBlobCache = new WeakMap();
 function bookmarkSearchFields(bm) {
     let f = bmSearchBlobCache.get(bm);
     if (!f) {
+        const html = typeof bm.descriptionHtml === 'string' ? bm.descriptionHtml : '';
+        const plainFromHtml = html
+            ? html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+            : '';
+        const desc = bm.description ? String(bm.description) : plainFromHtml;
         f = {
             title: bm.title ? String(bm.title).toLowerCase() : '',
-            desc: bm.description ? String(bm.description).toLowerCase() : '',
+            desc: stripAppLinkTokens(desc).toLowerCase(),
             url: bm.url ? String(bm.url).toLowerCase() : '',
+            // подписи к картинкам, alt, теги — всё, что видно в закладке, ищется
+            extra: [
+                extractRichMediaText(html),
+                Array.isArray(bm.tags) ? bm.tags.join(' ') : '',
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase(),
         };
         bmSearchBlobCache.set(bm, f);
     }
@@ -432,7 +447,7 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
             : `<span class="mr-3 flex-shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/80 text-amber-700 shadow-sm dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-400" aria-hidden="true" title="Текстовая заметка"><i class="fas fa-sticky-note text-xs"></i></span>`;
 
         const listDescContent = safeDescription
-            ? linkify(truncateText(bookmark.description || '', 70))
+            ? linkify(truncateText(stripAppLinkTokens(bookmark.description || ''), 70))
             : bookmark.url
               ? (() => {
                     const u = String(bookmark.url).trim();
@@ -1483,7 +1498,15 @@ export async function filterBookmarks(arg) {
                     searchValue,
                     (bm) => {
                         const f = bookmarkSearchFields(bm);
-                        return [{ text: f.title, weight: 3 }, { text: f.desc, weight: 1.5 }, f.url];
+                        const folderName =
+                            bm.folder != null ? folderMap?.[bm.folder]?.name || '' : '';
+                        return [
+                            { text: f.title, weight: 3 },
+                            { text: f.desc, weight: 1.5 },
+                            f.url,
+                            { text: f.extra, weight: 1.2 },
+                            { text: String(folderName).toLowerCase(), weight: 0.8 },
+                        ];
                     },
                     { cacheKey: 'bookmarks' },
                 );

@@ -49,7 +49,7 @@ export function setChartWidths(w) {
     widths = { ...widths, ...w };
 }
 
-function chartWidth(kind) {
+export function chartWidth(kind) {
     return widths[kind] || 640;
 }
 

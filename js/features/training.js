@@ -1,6 +1,8 @@
 'use strict';
 
 import { State } from '../app/state.js';
+import { openQuizSession, PASS_THRESHOLD } from './training-quiz-session.js';
+import { animatePaneSwitch } from '../ui/motion.js';
 import {
     getAllFromIndexedDB,
     getFromIndexedDB,
@@ -31,7 +33,7 @@ import {
     saveBuiltinTrackOverride,
     getEffectiveBuiltinTrack,
 } from './training-builtin-curriculum.js';
-import { intervalScaleFromPreset } from './training-srs.js';
+import { intervalScaleFromPreset, srsOptionsFromProgress } from './training-srs.js';
 import { buildSrsFlipCardSectionHtml, toggleSrsFlip } from './training-srs-flip.js';
 import {
     buildReviewQueue,
@@ -42,7 +44,9 @@ import {
     previewIntervals,
     scheduleReview,
     summarizeDeck,
+    deckRetention,
 } from './training-srs-queue.js';
+import { retrievabilityOf } from './training-fsrs.js';
 import {
     loadTrainingProgress,
     saveTrainingProgress,
@@ -672,6 +676,19 @@ export function initTrainingSystem() {
             if (pid) void handleMentorDeletePack(pid);
             return;
         }
+        const mrun = t.closest?.('[data-training-mentor-run]');
+        if (mrun && mrun instanceof HTMLElement) {
+            const pid = mrun.getAttribute('data-mentor-pack-id');
+            if (pid) void handleMentorRunPack(pid);
+            return;
+        }
+        const qtr = t.closest?.('[data-training-quiz-trainer]');
+        if (qtr && qtr instanceof HTMLElement) {
+            const trackId = qtr.getAttribute('data-track');
+            const stepId = qtr.getAttribute('data-step');
+            if (trackId && stepId) void handleStepQuizTrainer(trackId, stepId);
+            return;
+        }
         const mp = t.closest?.('[data-training-mentor-publish]');
         if (mp && mp instanceof HTMLElement) {
             const pid = mp.getAttribute('data-mentor-pack-id');
@@ -700,6 +717,7 @@ async function setSegment(segmentId) {
         progress.activeSegment = segmentId;
         await saveTrainingProgress(State, progress);
         await renderTrainingPage();
+        animatePaneSwitch(document.querySelector('#trainingMount .training-body'));
     } catch (err) {
         logTrainingEvent('error', 'SET_SEGMENT', String(err), { segmentId });
         deps.showNotification?.('Не удалось переключить раздел', 'error');
@@ -778,6 +796,147 @@ async function handleQuizSubmit(trackId, stepId, container) {
     } catch (err) {
         logTrainingEvent('error', 'QUIZ_SUBMIT_RENDER', String(err), { trackId, stepId });
     }
+}
+
+/**
+ * Ошибки теста → карточки интервального повторения (одной пачкой, без дублей).
+ * @param {Array<{ question: string, options: string[], correctIndex: number, explanation?: string }>} missed
+ * @param {string} sourceType
+ * @param {string | null} sourceId
+ */
+async function addQuizMistakesToSrs(missed, sourceType, sourceId) {
+    let existing = [];
+    try {
+        existing = (await getAllFromIndexedDB('trainingSrsCards')) || [];
+    } catch (e) {
+        logTrainingEvent('error', 'SRS_DUP_CHECK', String(e));
+    }
+    const now = Date.now();
+    let added = 0;
+    for (const q of missed) {
+        const card = {
+            front: q.question,
+            back: `${q.options[q.correctIndex]}${q.explanation ? `\n\n${q.explanation}` : ''}`,
+            sourceType,
+            sourceId,
+        };
+        if (findDuplicateCard(existing, card)) continue;
+        const row = {
+            ...card,
+            repetitions: 0,
+            easeFactor: 2.5,
+            intervalDays: 1,
+            dueAt: now,
+            createdAt: new Date(now).toISOString(),
+            updatedAt: new Date(now).toISOString(),
+        };
+        try {
+            await saveToIndexedDB('trainingSrsCards', row);
+            existing.push(row);
+            added++;
+        } catch (e) {
+            logTrainingEvent('error', 'SRS_CARD_ADD_FAIL', String(e));
+        }
+    }
+    deps.showNotification?.(
+        added ? `Добавлено карточек: ${added}. Они появятся во вкладке «Карточки SRS».` : 'Эти вопросы уже есть в карточках повторения',
+        added ? 'success' : 'info',
+    );
+}
+
+/**
+ * Итог сессии тренажёра → общая статистика квизов.
+ * @param {object} progress
+ * @param {{ total: number, firstTry: number }} sum
+ */
+function addQuizStats(progress, sum) {
+    progress.quizStats.sessions += 1;
+    progress.quizStats.answered += sum.total;
+    progress.quizStats.correct += sum.firstTry;
+}
+
+/**
+ * Пройти тест наставника в тренажёре (без публикации в учебник).
+ * @param {string} packId
+ */
+async function handleMentorRunPack(packId) {
+    let pack;
+    try {
+        pack = (await loadMentorQuizPacks(State)).find((p) => p.id === packId);
+    } catch (e) {
+        logTrainingEvent('error', 'MENTOR_RUN_LOAD', String(e));
+    }
+    if (!pack || !pack.questions?.length) {
+        deps.showNotification?.('Тест не найден или в нём нет вопросов', 'error');
+        return;
+    }
+    openQuizSession({
+        title: pack.title,
+        questions: pack.questions,
+        onFinish: async (sum) => {
+            try {
+                const progress = await loadTrainingProgress(State);
+                addQuizStats(progress, sum);
+                const prev = (progress.mentorResults && progress.mentorResults[packId]) || {};
+                const pct = Math.round(sum.score * 100);
+                progress.mentorResults = {
+                    ...(progress.mentorResults || {}),
+                    [packId]: {
+                        attempts: (prev.attempts || 0) + 1,
+                        best: Math.max(prev.best || 0, pct),
+                        last: pct,
+                        lastAt: new Date().toISOString(),
+                        passed: !!prev.passed || sum.passed,
+                    },
+                };
+                await saveTrainingProgress(State, progress);
+                await renderTrainingPage();
+            } catch (e) {
+                logTrainingEvent('error', 'MENTOR_RUN_SAVE', String(e));
+                deps.showNotification?.('Не удалось сохранить результат теста', 'error');
+            }
+        },
+        onAddCards: (missed) => addQuizMistakesToSrs(missed, 'mentorQuiz', packId),
+    });
+}
+
+/**
+ * Мини-квиз шага в тренажёре: по одному вопросу, с разбором; при результате ≥ порога шаг засчитан.
+ * @param {string} trackId
+ * @param {string} stepId
+ */
+async function handleStepQuizTrainer(trackId, stepId) {
+    const step = resolveTrainingStep(trackId, stepId);
+    if (!step?.quiz?.length) return;
+    const sid = String(step.id);
+    openQuizSession({
+        title: step.title,
+        questions: step.quiz,
+        threshold: PASS_THRESHOLD,
+        onFinish: async (sum, session) => {
+            try {
+                const progress = await loadTrainingProgress(State);
+                const tp = ensureTrackProgress(progress, trackId);
+                tp.quizRuns[sid] = (tp.quizRuns[sid] || 0) + 1;
+                addQuizStats(progress, sum);
+                if (!tp.quizFeedbackByStep || typeof tp.quizFeedbackByStep !== 'object') tp.quizFeedbackByStep = {};
+                const wrong = [...sum.confidentWrong, ...sum.wrong].map((qi) => step.quiz.indexOf(session.questions[qi])).filter((i) => i >= 0);
+                if (sum.passed) {
+                    tp.quizPassed[sid] = true;
+                    delete tp.quizFeedbackByStep[sid];
+                } else if (wrong.length) {
+                    tp.quizFeedbackByStep[sid] = wrong;
+                }
+                await saveTrainingProgress(State, progress);
+                if (wrong.length) await upsertWeakQuizNote(trackId, stepId, wrong);
+                await renderTrainingPage();
+            } catch (e) {
+                logTrainingEvent('error', 'STEP_TRAINER_SAVE', String(e), { trackId, stepId });
+                deps.showNotification?.('Не удалось сохранить результат квиза', 'error');
+            }
+        },
+        onAddCards: (missed) => addQuizMistakesToSrs(missed, 'stepQuiz', `${trackId}:${sid}`),
+    });
 }
 
 /**
@@ -895,9 +1054,6 @@ async function handleImportBookmarkPrompt() {
  */
 async function addSrsCard(card) {
     const now = Date.now();
-    const progress = await loadTrainingProgress(State);
-    const scale =
-        Number(progress.intervalScale) || intervalScaleFromPreset(String(progress.srsPreset));
     try {
         const existing = (await getAllFromIndexedDB('trainingSrsCards')) || [];
         const dup = findDuplicateCard(existing, card);
@@ -921,7 +1077,6 @@ async function addSrsCard(card) {
         dueAt: now,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        intervalScale: scale,
     };
     try {
         await saveToIndexedDB('trainingSrsCards', row);
@@ -940,8 +1095,7 @@ async function addSrsCard(card) {
  */
 async function handleSrsGrade(cardId, grade) {
     const progress = await loadTrainingProgress(State);
-    const scale =
-        Number(progress.intervalScale) || intervalScaleFromPreset(String(progress.srsPreset));
+    const scale = srsOptionsFromProgress(progress);
     let card;
     try {
         card = await getFromIndexedDB('trainingSrsCards', cardId);
@@ -951,8 +1105,8 @@ async function handleSrsGrade(cardId, grade) {
     }
     if (!card) return;
     const now = Date.now();
-    // scheduleReview: интервал по SM-2 хранится немасштабированным, масштаб — только к дате показа;
-    // «Заново» возвращает карточку в очередь через 10 минут.
+    // scheduleReview: FSRS-6 — стабильность и сложность карточки, срок под желаемую удерживаемость
+    // пресета; «Заново» возвращает карточку в очередь через 10 минут.
     const next = scheduleReview(card, /** @type {any} */ (grade), scale, now);
     const updated = {
         ...card,
@@ -1268,9 +1422,7 @@ export async function renderTrainingPage() {
             const all = (await getAllFromIndexedDB('trainingSrsCards')) || [];
             const now = Date.now();
             const newPerDay = normalizeNewPerDay(progress.srsNewPerDay);
-            const scale =
-                Number(progress.intervalScale) ||
-                intervalScaleFromPreset(String(progress.srsPreset));
+            const scale = srsOptionsFromProgress(progress);
             const q = buildReviewQueue({
                 cards: all,
                 now,
@@ -1283,6 +1435,9 @@ export async function renderTrainingPage() {
                 forecast: forecastDue(all, now, 7),
                 newPerDay,
                 previews: q.queue[0] ? previewIntervals(q.queue[0], scale, now) : null,
+                retention: deckRetention(all, now),
+                cardRecall: q.queue[0] ? retrievabilityOf(q.queue[0], now) : null,
+                target: scale.desiredRetention,
             };
         } catch (e) {
             logTrainingEvent('error', 'SRS_VIEW_BUILD', String(e));
@@ -1309,7 +1464,7 @@ export async function renderTrainingPage() {
     if (segment === 'textbook') {
         body = renderTextbook(progress, userTracks);
     } else if (segment === 'mentor') {
-        body = renderMentorPanel(mentorPacks);
+        body = renderMentorPanel(mentorPacks, progress);
     } else if (segment === 'srs') {
         body = renderSrsPanel(srsView);
     } else if (segment === 'weak') {
@@ -1413,7 +1568,8 @@ function renderTrainingTrackSection(progress, track) {
                         ${quizBlock}
                         </div>
                         <div class="mt-3 flex flex-wrap items-center gap-2">
-                        <button type="button" data-training-quiz-check class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-95 disabled:opacity-40" ${checkQuizDisabled ? 'disabled' : ''}>Проверить ответы</button>
+                        <button type="button" data-training-quiz-trainer data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-95 disabled:opacity-40" ${!tp.acknowledged[sid] ? 'disabled' : ''} title="По одному вопросу, с разбором каждого ответа"><i class="fas fa-play mr-1.5" aria-hidden="true"></i>${quizPassed ? 'Повторить в тренажёре' : 'Пройти в тренажёре'}</button>
+                        <button type="button" data-training-quiz-check class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700/50 disabled:opacity-40" ${checkQuizDisabled ? 'disabled' : ''}>Проверить ответы</button>
                         ${
                             quizPassed
                                 ? `<button type="button" data-training-quiz-retake data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700/50">Пройти квиз повторно</button>`
@@ -1564,61 +1720,95 @@ function renderTextbook(progress, userTracks) {
 /**
  * @param {object[]} packs нормализованные квиз-пакеты наставника
  */
-function renderMentorPanel(packs) {
-    const list = (packs || [])
+function renderMentorPanel(packs, progress) {
+    const results = (progress && progress.mentorResults) || {};
+    const list = packs || [];
+    const iconBtn = (attr, pid, icon, label, extra = '') =>
+        `<button type="button" ${attr} data-mentor-pack-id="${escapeHtml(pid)}" class="training-icon-btn inline-flex h-9 w-9 items-center justify-center rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${extra}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><i class="${icon} text-sm" aria-hidden="true"></i></button>`;
+    const cards = list
         .map((pk) => {
             const qn = pk.questions?.length || 0;
-            const sub = pk.subtitle ? escapeHtml(pk.subtitle) : '';
-            return `<li class="rounded-2xl border border-gray-200 dark:border-gray-600 bg-white/90 dark:bg-gray-800/80 p-4 shadow-sm flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div class="min-w-0 flex-1">
-                    <h4 class="text-base font-semibold text-gray-900 dark:text-gray-50 truncate">${escapeHtml(pk.title)}</h4>
-                    ${sub ? `<p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">${sub}</p>` : ''}
-                    <p class="text-xs text-gray-500 mt-1">${qn} вопр. · обновл. ${escapeHtml((pk.updatedAt || '').slice(0, 10))}</p>
-                </div>
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 w-full sm:w-auto shrink-0 sm:ml-auto">
-                    <div class="flex flex-wrap gap-2 justify-end">
-                        <button type="button" data-training-mentor-export data-mentor-pack-id="${escapeHtml(pk.id)}" class="px-3 py-2 rounded-xl bg-slate-700 text-white text-sm font-medium hover:bg-slate-800">Выгрузить JSON</button>
-                        <button type="button" data-training-mentor-publish data-mentor-pack-id="${escapeHtml(pk.id)}" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">Отправить в учебник</button>
+            const r = results[pk.id];
+            const pass = Math.round(PASS_THRESHOLD * 100);
+            const badge = !r
+                ? '<span class="training-pack-badge training-pack-badge--new">Не начат</span>'
+                : r.best >= pass
+                  ? `<span class="training-pack-badge training-pack-badge--pass"><i class="fas fa-check" aria-hidden="true"></i> Пройден · ${r.best}%</span>`
+                  : `<span class="training-pack-badge training-pack-badge--fail">Лучший результат ${r.best}% · нужно ${pass}%</span>`;
+            const meta = [
+                `${qn} ${qn % 10 === 1 && qn % 100 !== 11 ? 'вопрос' : qn % 10 >= 2 && qn % 10 <= 4 && (qn % 100 < 10 || qn % 100 >= 20) ? 'вопроса' : 'вопросов'}`,
+                r ? `попыток: ${r.attempts}` : '',
+                r && r.lastAt ? `последняя: ${escapeHtml(new Date(r.lastAt).toLocaleDateString('ru-RU'))} (${r.last}%)` : '',
+                pk.updatedAt ? `обновлён ${escapeHtml(new Date(pk.updatedAt).toLocaleDateString('ru-RU'))}` : '',
+            ]
+                .filter(Boolean)
+                .map((x) => `<span>${x}</span>`)
+                .join('');
+            return `<li class="training-pack-card border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800/80 shadow-sm">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h4 class="text-base font-semibold text-gray-900 dark:text-gray-50">${escapeHtml(pk.title)}</h4>
+                        ${pk.subtitle ? `<p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">${escapeHtml(pk.subtitle)}</p>` : ''}
                     </div>
-                    <div class="flex items-center gap-1 justify-end sm:ps-3 sm:border-l sm:border-gray-200 dark:sm:border-gray-600">
-                        <button type="button" data-training-mentor-duplicate data-mentor-pack-id="${escapeHtml(pk.id)}" class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Дублировать пакет" title="Дублировать"><i class="far fa-clone text-sm" aria-hidden="true"></i></button>
-                        <button type="button" data-training-mentor-edit data-mentor-pack-id="${escapeHtml(pk.id)}" class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" aria-label="Изменить пакет" title="Изменить"><i class="fas fa-pen text-sm" aria-hidden="true"></i></button>
-                        <button type="button" data-training-mentor-delete data-mentor-pack-id="${escapeHtml(pk.id)}" class="inline-flex h-9 w-9 items-center justify-center rounded-xl text-red-600 bg-red-500/10 dark:bg-red-950/30 hover:bg-red-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/30" aria-label="Удалить пакет" title="Удалить"><i class="fas fa-trash-alt text-sm" aria-hidden="true"></i></button>
+                    ${badge}
+                </div>
+                <div class="training-pack-bar" role="progressbar" aria-label="Лучший результат" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r ? r.best : 0}"><span style="width:${r ? r.best : 0}%"></span></div>
+                <div class="training-pack-meta">${meta}</div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <button type="button" data-training-mentor-run data-mentor-pack-id="${escapeHtml(pk.id)}" class="training-mentor-btn training-mentor-btn--primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"><i class="fas fa-play" aria-hidden="true"></i> ${r ? 'Пройти снова' : 'Пройти тест'}</button>
+                    <div class="flex items-center gap-0.5">
+                        ${iconBtn('data-training-mentor-edit', pk.id, 'fas fa-pen', 'Изменить тест')}
+                        ${iconBtn('data-training-mentor-duplicate', pk.id, 'far fa-clone', 'Дублировать тест')}
+                        ${iconBtn('data-training-mentor-export', pk.id, 'fas fa-file-export', 'Выгрузить файл для ученика (JSON)')}
+                        ${iconBtn('data-training-mentor-publish', pk.id, 'fas fa-book-medical', 'Отправить в учебник')}
+                        ${iconBtn('data-training-mentor-delete', pk.id, 'fas fa-trash-alt', 'Удалить тест', 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30')}
                     </div>
                 </div>
             </li>`;
         })
         .join('');
-    const empty = packs?.length
+    const attempted = list.filter((p) => results[p.id]);
+    const passedN = list.filter((p) => results[p.id] && results[p.id].best >= Math.round(PASS_THRESHOLD * 100)).length;
+    const totals = list.length
+        ? `Тестов: <b>${list.length}</b> · пройдено: <b>${passedN}</b>${attempted.length ? ` · средний лучший результат: <b>${Math.round(attempted.reduce((n, p) => n + results[p.id].best, 0) / attempted.length)}%</b>` : ''}`
+        : 'Тестов пока нет';
+    const empty = list.length
         ? ''
-        : '<p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Пока нет сохранённых пакетов — создайте тест или импортируйте файл от наставника.</p>';
+        : `<div class="training-empty">
+                <i class="fas fa-clipboard-question" aria-hidden="true"></i>
+                <strong>Здесь будут тесты</strong>
+                <span>Создайте тест сами или загрузите файл, который прислал наставник. Ученик проходит его по одному вопросу, сразу видит разбор, а ошибки уходят в карточки повторения.</span>
+            </div>`;
     return `
         <div class="training-mentor-panel space-y-6">
             <div class="training-mentor-hero rounded-2xl p-6 shadow-sm">
-                <h3 class="text-lg font-bold text-gray-900 dark:text-gray-50 tracking-tight">Режим наставника</h3>
+                <h3 class="text-lg font-bold text-gray-900 dark:text-gray-50 tracking-tight">Тесты наставника</h3>
                 <p class="text-sm text-gray-600 dark:text-gray-300 mt-2 max-w-3xl leading-relaxed">
-                    Соберите квиз-тест и передайте ученику файлом — без сервера и аккаунтов.
+                    Проверка знаний по одному вопросу: ученик отмечает, насколько уверен, сразу видит правильный ответ и пояснение, а ошибки возвращаются в конце теста. Файл теста передаётся без сервера и аккаунтов.
                 </p>
-                <ol class="training-mentor-steps" aria-label="Как это работает">
-                    <li><b>1</b><span>Создайте тест и выгрузите JSON</span></li>
-                    <li><b>2</b><span>Ученик загружает файл в этом разделе</span></li>
-                    <li><b>3</b><span>«Отправить в учебник» — модуль с мини-квизом готов</span></li>
-                </ol>
-                <p class="training-mentor-totals" aria-live="polite">${(packs || []).length ? `Пакетов: <b>${(packs || []).length}</b> · вопросов всего: <b>${(packs || []).reduce((n, p) => n + (p.questions?.length || 0), 0)}</b>` : 'Пакетов пока нет'}</p>
+                <p class="training-mentor-totals" aria-live="polite">${totals}</p>
                 <div class="mt-4 flex flex-wrap gap-2">
                     <button type="button" data-training-mentor-new class="training-mentor-btn training-mentor-btn--primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900">
-                        <i class="fas fa-plus" aria-hidden="true"></i> Создать квиз-тест
+                        <i class="fas fa-plus" aria-hidden="true"></i> Создать тест
                     </button>
                     <button type="button" data-training-mentor-import-trigger class="training-mentor-btn training-mentor-btn--secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900">
-                        <i class="fas fa-file-import" aria-hidden="true"></i> Загрузить JSON
+                        <i class="fas fa-file-import" aria-hidden="true"></i> Загрузить файл теста
                     </button>
                     <input type="file" id="trainingMentorImportFile" accept="application/json,.json" class="sr-only" aria-hidden="true" tabindex="-1" />
                 </div>
+                <details class="mt-4 text-sm text-gray-600 dark:text-gray-300">
+                    <summary class="cursor-pointer font-medium">Как передать тест ученику</summary>
+                    <ol class="training-mentor-steps" aria-label="Как это работает">
+                        <li><b>1</b><span>Создайте тест; к вопросам можно добавить пояснения</span></li>
+                        <li><b>2</b><span>Кнопка <i class="fas fa-file-export" aria-hidden="true"></i> сохранит файл — отправьте его ученику</span></li>
+                        <li><b>3</b><span>Ученик загружает файл здесь и нажимает «Пройти тест»</span></li>
+                    </ol>
+                </details>
             </div>
             <div>
-                <h3 class="text-base font-bold text-gray-900 dark:text-gray-50 mb-3">Сохранённые пакеты</h3>
+                <h3 class="text-base font-bold text-gray-900 dark:text-gray-50 mb-3">Тесты</h3>
                 ${empty}
-                <ul class="space-y-3 list-none p-0 m-0">${list}</ul>
+                <ul class="grid gap-3 lg:grid-cols-2 list-none p-0 m-0">${cards}</ul>
             </div>
         </div>`;
 }
@@ -1632,9 +1822,9 @@ function renderSrsPanel(view) {
             <div class="flex flex-col gap-1">
                 <label for="trainingSrsPreset" class="text-xs font-medium text-gray-600 dark:text-gray-300">Интервалы повторения</label>
                 <select id="trainingSrsPreset" class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm">
-                    <option value="gentle">Мягче (дольше между показами)</option>
-                    <option value="balanced">Сбалансировано</option>
-                    <option value="intensive">Интенсивнее (чаще)</option>
+                    <option value="gentle">Мягче — помнить 85 % (реже показы)</option>
+                    <option value="balanced">Сбалансировано — помнить 90 %</option>
+                    <option value="intensive">Интенсивнее — помнить 95 % (чаще показы)</option>
                 </select>
             </div>
             <div class="flex flex-col gap-1">
@@ -1645,7 +1835,8 @@ function renderSrsPanel(view) {
     if (!view) {
         return `${scaleSelect}<p class="text-sm text-gray-500">Не удалось построить очередь повторений. Попробуйте обновить страницу.</p>`;
     }
-    const { queue, deck, forecast, previews } = view;
+    const { queue, deck, forecast, previews, retention, cardRecall, target } = view;
+    const pct = (x) => `${Math.round(x * 100)} %`;
     const card = queue.queue[0];
     const chip = (label, value, tone) =>
         `<div class="training-srs-stat training-srs-stat--${tone}"><span class="training-srs-stat__value">${value}</span><span class="training-srs-stat__label">${label}</span></div>`;
@@ -1655,6 +1846,7 @@ function renderSrsPanel(view) {
         ${chip('Учится', deck.learning + deck.young, 'young')}
         ${chip('Выучено', deck.mature, 'mature')}
         ${chip('Всего', deck.total, 'total')}
+        ${retention && retention.retention != null ? chip('Память сейчас', pct(retention.retention), retention.retention >= (target || 0.9) - 0.02 ? 'mature' : 'due') : ''}
     </div>`;
     const maxF = Math.max(1, ...forecast);
     const dayNames = ['Сейчас', 'Завтра'];
@@ -1696,7 +1888,7 @@ function renderSrsPanel(view) {
         `<button type="button" class="training-srs-grade py-2 rounded-xl ${cls} text-white text-sm" data-srs-grade="${g}" data-card-id="${card.id}" aria-keyshortcuts="${key}"><span>${label}</span>${hint(g)}<kbd class="training-srs-grade__key" aria-hidden="true">${key}</kbd></button>`;
     return `${scaleSelect}${stats}${bars}${noteHtml}
     <div class="max-w-xl mx-auto rounded-2xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 p-6 shadow-md">
-        <p class="text-xs uppercase tracking-wide text-gray-500 mb-2">Карточка · осталось в очереди: ${queue.queue.length}</p>
+        <p class="text-xs uppercase tracking-wide text-gray-500 mb-2">Карточка · осталось в очереди: ${queue.queue.length}${cardRecall != null ? ` · <span class="normal-case tracking-normal" title="Оценка FSRS: вероятность вспомнить ответ прямо сейчас">вспомните с вероятностью ${pct(cardRecall)}</span>` : ''}</p>
         ${buildSrsFlipCardSectionHtml({
             front: card.front,
             back: card.back,

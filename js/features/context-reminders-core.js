@@ -106,3 +106,71 @@ export function nextRepeatDue(dueIso, repeat, nowMs = Date.now(), anchorDay = nu
     } while (d.getTime() <= nowMs && guard < 5000);
     return d.toISOString();
 }
+
+/** Подписи целей напоминания (общие для экрана напоминаний и поиска). */
+export const REMINDER_INTENT_LABELS = Object.freeze({
+    callback: 'Перезвонить клиенту',
+    followup: 'Уточнить / по задаче',
+    return_to: 'Вернуться к контексту',
+    task: 'Контрольная точка',
+    other: 'Другое',
+});
+
+/** Подписи типов привязки напоминания. */
+export const REMINDER_CONTEXT_TYPE_LABELS = Object.freeze({
+    bookmark: 'Закладка',
+    client: 'Клиент / обращение',
+    algorithm: 'Алгоритм',
+    reglament: 'Регламент',
+    free: 'Без привязки',
+});
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * Поля напоминания для поискового индекса: всё, что видно на карточке, плюс срок
+ * в привычных записях («12.12.2026», «12.12», «декабрь») и состояние.
+ * @param {object} row
+ * @returns {Record<string, string>}
+ */
+export function reminderSearchFields(row) {
+    const out = {};
+    if (!row || typeof row !== 'object') return out;
+    if (row.title) out.title = String(row.title);
+    if (row.note) out.note = String(row.note);
+    if (row.contextLabel) out.contextLabel = String(row.contextLabel);
+    const ctx = REMINDER_CONTEXT_TYPE_LABELS[row.contextType];
+    const intent = REMINDER_INTENT_LABELS[row.intent];
+    const meta = ['напоминание'];
+    if (ctx) meta.push(ctx);
+    if (intent) meta.push(intent);
+    const rep = REMINDER_REPEAT_LABELS[normalizeRepeat(row.repeat)];
+    if (rep && normalizeRepeat(row.repeat) !== 'none') meta.push(rep, 'повтор');
+    if (row.status === 'done') meta.push('выполнено', 'архив');
+    else if (row.status === 'dismissed') meta.push('закрыто', 'архив');
+    else meta.push('активное');
+    const d = new Date(row.dueAt);
+    if (Number.isFinite(d.getTime())) {
+        const months = [
+            'январь',
+            'февраль',
+            'март',
+            'апрель',
+            'май',
+            'июнь',
+            'июль',
+            'август',
+            'сентябрь',
+            'октябрь',
+            'ноябрь',
+            'декабрь',
+        ];
+        meta.push(
+            `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`,
+            `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}`,
+            months[d.getMonth()],
+        );
+    }
+    out.reminderMeta = meta.join(' ');
+    return out;
+}

@@ -7,12 +7,16 @@
  *   snaive — сезонный наивный: «как в тот же день недели неделю назад»;
  *   sma4   — сезонное скользящее среднее: среднее того же дня недели за 4 последние недели
  *            (сильный ориентир для данных колл-центров);
- *   hw     — Холт — Винтерс аддитивный с затухающим трендом (φ = 0,9) и недельной сезонностью;
- *            α, β, γ подбираются по сетке минимизацией одношаговой ошибки на обучающем ряду.
+ *   hw     — Холт — Винтерс аддитивный с затухающим трендом и недельной сезонностью;
+ *            α, β, γ, φ подбираются по сетке минимизацией одношаговой ошибки на обучающем ряду;
+ *   combo  — комбинация: среднее прогнозов sma4 и hw. Соревнования прогнозов M3/M4 показали,
+ *            что простые комбинации стабильно точнее выбора одного метода; бэктест решает сам.
  * Выбор — скользящий бэктест (8 точек отсчёта с шагом 7 дней, горизонт 14 дней), метрика MASE:
  * MAE модели / MAE сезонного наивного прогноза на обучающем ряду (< 1 — лучше наивного).
  * Интервалы — эмпирические квантили ошибок бэктеста по горизонтам (1–7 и 8–14 дней), что честнее
- * формул, предполагающих нормальность. Горизонт ограничен 14 днями: дальше простое среднее
+ * формул, предполагающих нормальность. Калибровка интервала проверяется ВНЕ выборки: для каждой
+ * точки отсчёта квантили строятся по ошибкам остальных точек (leave-one-origin-out), иначе
+ * покрытие было бы ≈ 80 % по построению. Горизонт ограничен 14 днями: дальше простое среднее
  * побить трудно, и прогноз становится декоративным.
  */
 
@@ -99,15 +103,26 @@ export function holtWintersForecast(fit, h, m = M) {
 const GRID_A = [0.05, 0.1, 0.2, 0.35, 0.5];
 const GRID_B = [0, 0.02, 0.08];
 const GRID_G = [0.05, 0.15, 0.3];
+const GRID_PHI = [0.8, 0.9, 0.98];
 
 /** Подбор параметров по сетке (минимум суммы квадратов одношаговых ошибок). */
 export function holtWintersAuto(y, m = M) {
     let best = null;
-    for (const a of GRID_A) for (const b of GRID_B) for (const g of GRID_G) {
-        const f = holtWintersFit(y, a, b, g, 0.9, m);
-        if (f && (!best || f.sse < best.sse)) best = f;
-    }
+    for (const phi of GRID_PHI)
+        for (const a of GRID_A)
+            for (const b of GRID_B)
+                for (const g of GRID_G) {
+                    // без тренда (β = 0) затухание не влияет — считаем один раз
+                    if (b === 0 && phi !== 0.9) continue;
+                    const f = holtWintersFit(y, a, b, g, phi, m);
+                    if (f && (!best || f.sse < best.sse)) best = f;
+                }
     return best;
+}
+
+function hwOrMean(y, h) {
+    const f = holtWintersAuto(y);
+    return f ? holtWintersForecast(f, h) : forecastSeasonalMean(y, h, 4);
 }
 
 const METHODS = {
@@ -115,9 +130,14 @@ const METHODS = {
     sma4: { label: 'Среднее того же дня недели за 4 недели', fc: (y, h) => forecastSeasonalMean(y, h, 4) },
     hw: {
         label: 'Холт — Винтерс (затухающий тренд, недельная сезонность)',
+        fc: (y, h) => hwOrMean(y, h),
+    },
+    combo: {
+        label: 'Комбинация: среднее за 4 недели + Холт — Винтерс',
         fc: (y, h) => {
-            const f = holtWintersAuto(y);
-            return f ? holtWintersForecast(f, h) : forecastSeasonalMean(y, h, 4);
+            const a = forecastSeasonalMean(y, h, 4);
+            const b = hwOrMean(y, h);
+            return a.map((v, k) => (v + b[k]) / 2);
         },
     },
 };
@@ -223,8 +243,11 @@ export function forecastDaily(daily, opts = {}) {
         let cnt = 0;
         let scaleSum = 0;
         const errsByH = Array.from({ length: H }, () => []);
+        const errsByOrigin = [];
         const weekErr = [];
         for (const o of origins) {
+            const mine = [];
+            errsByOrigin.push(mine);
             const train = y.slice(0, o);
             const fc = calendarForecast(meth, train, dates.slice(0, o), H, dayInfo);
             const scale = seasonalNaiveScale(train);
@@ -234,6 +257,7 @@ export function forecastDaily(daily, opts = {}) {
             for (let k = 0; k < H && o + k < y.length; k++) {
                 const e = y[o + k] - fc[k];
                 errsByH[k].push(e);
+                mine.push({ k, e });
                 absSum += Math.abs(e) / scale;
                 scaleSum++;
                 cnt++;
@@ -245,7 +269,7 @@ export function forecastDaily(daily, opts = {}) {
             }
             if (wn === 7) weekErr.push(wsumA - wsumF);
         }
-        res[key] = { label: meth.label, mase: cnt ? absSum / scaleSum : NaN, errsByH, weekErr, points: cnt };
+        res[key] = { label: meth.label, mase: cnt ? absSum / scaleSum : NaN, errsByH, errsByOrigin, weekErr, points: cnt };
     }
     const ranked = Object.entries(res).filter(([, r]) => Number.isFinite(r.mase)).sort((a, b) => a[1].mase - b[1].mase);
     if (!ranked.length) return { insufficient: true, reason: 'Не удалось провести бэктест.' };
@@ -277,14 +301,19 @@ export function forecastDaily(daily, opts = {}) {
     });
     const nextWeek = days.slice(0, 7).reduce((s, d) => s + d.value, 0);
     const we = best.weekErr;
-    // покрытие 80%-интервала на самом бэктесте — проверка калибровки (идеал ≈ 80%)
+    // покрытие 80%-интервала ВНЕ выборки: интервал для точки отсчёта строится без её ошибок
     let inside = 0;
     let total = 0;
-    best.errsByH.forEach((errs, k) => {
-        const b = bands[block(k)];
-        for (const e of errs) {
+    best.errsByOrigin.forEach((mine, oi) => {
+        const others = [[], []];
+        best.errsByOrigin.forEach((errs, oj) => {
+            if (oj !== oi) for (const { k, e } of errs) others[block(k)].push(e);
+        });
+        for (const { k, e } of mine) {
+            const pool = others[block(k)];
+            if (pool.length < 5) continue;
             total++;
-            if (e >= b.lo80 && e <= b.hi80) inside++;
+            if (e >= quantile(pool, 0.1) && e <= quantile(pool, 0.9)) inside++;
         }
     });
     return {

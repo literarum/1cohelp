@@ -208,6 +208,27 @@ const RETRIEVAL_SHORT_TOKEN_EXCEPTIONS = new Set([
 const MIN_RETRIEVAL_TOKEN_LEN = 4;
 
 /**
+ * Трёхбуквенные служебные слова: их не ищем точным ключом (иначе AND по «как»/«для» гасит выдачу).
+ * Остальные слова из трёх букв — аббревиатуры (ФНС, КПП, ЭДО, СФР, ЭЦП, PDF) — ищутся точным ключом.
+ */
+const SHORT_QUERY_STOP = new Set([
+    'для', 'при', 'как', 'что', 'это', 'или', 'там', 'уже', 'все', 'всё', 'так', 'кто', 'где',
+    'мне', 'нам', 'вам', 'его', 'она', 'они', 'оно', 'нет', 'без', 'под', 'над', 'про', 'чем',
+    'вот', 'еще', 'ещё', 'тот', 'эти', 'мой', 'наш', 'ваш', 'них', 'ним', 'был',
+    'the', 'and', 'for', 'not', 'how', 'why', 'you',
+]);
+
+/** Целое слово из трёх символов, которое стоит искать точным ключом индекса. */
+function isExactShortQueryWord(word) {
+    return (
+        typeof word === 'string' &&
+        word.length === 3 &&
+        !/^\d+$/.test(word) &&
+        !SHORT_QUERY_STOP.has(word)
+    );
+}
+
+/**
  * Допускается ли токен для обращения к searchIndex (префиксный диапазон или точный get).
  */
 export function isRetrievalQueryTokenAllowed(token) {
@@ -248,6 +269,11 @@ export function indexQueryTokensFromUserQuery(query) {
             continue;
         }
 
+        if (isExactShortQueryWord(word)) {
+            stems.add(word);
+            continue;
+        }
+
         const stem = stemWord(word);
         /** Для коротких слов (ИНН, аббревиатуры) берём форму слова, если стем слишком общий */
         const token =
@@ -266,6 +292,10 @@ export function indexQueryTokensFromUserQuery(query) {
                 if (part.length < 2) continue;
                 if (/^\d+$/.test(part)) {
                     if (part.length >= 5) stems.add(part);
+                    continue;
+                }
+                if (isExactShortQueryWord(part)) {
+                    stems.add(part);
                     continue;
                 }
                 const st = stemWord(part);
