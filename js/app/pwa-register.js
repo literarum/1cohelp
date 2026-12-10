@@ -2,6 +2,9 @@
 
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
 
+/** Как часто проверять наличие новой версии, пока вкладка открыта. */
+export const PWA_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+
 /** @type {string|null} предотвращает повторную привязку обработчиков к тому же waiting worker */
 let wiredWaitingScriptUrl = null;
 
@@ -203,6 +206,13 @@ export function initPwaShell() {
                     if (document.visibilityState === 'visible') check();
                 });
                 window.addEventListener('focus', check);
+                window.addEventListener('online', check);
+                // Вкладка может часами оставаться открытой и активной без событий фокуса —
+                // тогда новая версия не обнаруживалась. Периодическая проверка (только когда
+                // вкладка видна) — запрос одного sw.js, байт-в-байт сравнение делает браузер.
+                setInterval(() => {
+                    if (document.visibilityState === 'visible') check();
+                }, PWA_UPDATE_CHECK_INTERVAL_MS);
             }
         })
         .catch((err) => {
