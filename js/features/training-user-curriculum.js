@@ -210,7 +210,11 @@ export function normalizeQuizItem(raw) {
     let correctIndex = Number(o.correctIndex);
     if (!Number.isFinite(correctIndex)) correctIndex = 0;
     correctIndex = Math.max(0, Math.min(options.length - 1, Math.floor(correctIndex)));
-    return { question, options, correctIndex };
+    // необязательное пояснение к правильному ответу — показывается после ответа в тренажёре
+    const explanation = String(o.explanation || '')
+        .trim()
+        .slice(0, 2000);
+    return explanation ? { question, options, correctIndex, explanation } : { question, options, correctIndex };
 }
 
 /**

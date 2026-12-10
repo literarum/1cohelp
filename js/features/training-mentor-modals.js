@@ -113,14 +113,16 @@ function readQuizFromDom(quizQuestionsEl) {
             if (Number.isFinite(n)) correctIndex = n;
         }
         correctIndex = Math.max(0, Math.min(options.length - 1, correctIndex));
-        out.push({ question, options, correctIndex });
+        const eEl = block.querySelector('[data-mq-qexpl]');
+        const explanation = eEl && 'value' in eEl ? String(eEl.value).trim() : '';
+        out.push(explanation ? { question, options, correctIndex, explanation } : { question, options, correctIndex });
     });
     return out;
 }
 
 /**
  * @param {HTMLElement} quizQuestionsEl
- * @param {Array<{ question?: string, options?: string[], correctIndex?: number }>} items
+ * @param {Array<{ question?: string, options?: string[], correctIndex?: number, explanation?: string }>} items
  */
 function renderQuizQuestions(quizQuestionsEl, items) {
     quizQuestionsEl.innerHTML = '';
@@ -174,6 +176,19 @@ function renderQuizQuestions(quizQuestionsEl, items) {
         const correctHost = document.createElement('div');
         correctHost.setAttribute('data-mq-correct-host', '');
         row.appendChild(correctHost);
+        const lbE = document.createElement('label');
+        lbE.className = 'block text-xs text-gray-500';
+        lbE.textContent = 'Пояснение (необязательно): почему ответ верный — ученик увидит его сразу после ответа';
+        row.appendChild(lbE);
+        const taE = document.createElement('textarea');
+        taE.setAttribute('data-mq-qexpl', '');
+        taE.rows = 2;
+        taE.maxLength = 2000;
+        taE.className =
+            'training-modal-field-resize w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-1.5 text-sm resize-y min-h-[2.5rem] max-h-[30vh]';
+        taE.placeholder = 'Например: по регламенту ЭП продлевается за 30 дней до окончания…';
+        taE.value = item.explanation || '';
+        row.appendChild(taE);
         const _olen = optionsForQuizRow(String(taO.value)).length;
         row.setAttribute(
             'data-mq-sel',

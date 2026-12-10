@@ -1495,6 +1495,12 @@ html.dark .ca-ins-period[aria-checked='true'] {
     overflow: visible;
 }
 
+.ca-ins-tablist {
+    display: flex;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
 .ca-ins-tabs [role='tab'][hidden],
 .ca-ins-more[hidden] {
     display: none;

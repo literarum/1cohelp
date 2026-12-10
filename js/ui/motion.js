@@ -126,6 +126,23 @@ export function animateViewSwitch(container) {
     });
 }
 
+/**
+ * Переключение «внутри раздела» (сегменты обучения, вкладки аналитики): короткое
+ * проявление панели со сдвигом на 4px. Без анимации при «уменьшенном движении».
+ * @param {Element | null} pane
+ */
+export function animatePaneSwitch(pane) {
+    if (!pane || isReducedMotion() || typeof pane.animate !== 'function') return;
+    const rich = isRichMotion();
+    pane.animate(
+        [
+            { opacity: 0, transform: rich ? 'translateY(4px)' : 'none' },
+            { opacity: 1, transform: 'none' },
+        ],
+        { duration: rich ? 200 : 140, easing: EASE_OUT },
+    );
+}
+
 /** Только для тестов: сброс памяти анимированных элементов. */
 export function __resetAnimatedItemsForTests() {
     animatedItems = new WeakSet();

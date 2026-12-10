@@ -25,6 +25,7 @@ import {
     fmt,
 } from './client-analytics-charts.js';
 import { escapeHtml } from '../utils/html.js';
+import { animatePaneSwitch } from '../ui/motion.js';
 import { formatRussianPhoneForDisplay } from './client-analytics-parse.js';
 import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.js';
 import { regionByCode } from './client-analytics-registry.js';
@@ -327,8 +328,10 @@ function ensureModal() {
       </div>
     </details>
   </form>
-  <div class="ca-ins-tabs" role="tablist" aria-label="Разделы аналитики">
+  <div class="ca-ins-tabs">
+    <div class="ca-ins-tablist" role="tablist" aria-label="Разделы аналитики">
     ${TABS.map(([id, label, tier], i) => `<button type="button" role="tab" id="caInsTab-${id}" aria-controls="caInsBody" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-ins-tab="${id}" data-tier="${tier}">${escapeHtml(label)}</button>`).join('')}
+    </div>
     <div class="ca-ins-more" data-role="more-wrap">
       <button type="button" class="ca-ins-more-btn" id="caInsMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="caInsMoreMenu"><span data-role="more-label">Ещё</span> <i class="fas fa-chevron-down" aria-hidden="true"></i></button>
       <div class="ca-ins-more-menu" id="caInsMoreMenu" role="menu" hidden>
@@ -677,6 +680,7 @@ function selectTab(id) {
     const labelledBy = !st.expert && TABS.some((t) => t[0] === st.tab && t[2] === 'more') ? 'caInsMoreBtn' : `caInsTab-${st.tab}`;
     document.getElementById('caInsBody')?.setAttribute('aria-labelledby', labelledBy);
     renderTab();
+    animatePaneSwitch(document.querySelector('#caInsBody > .ca-ins-grid'));
 }
 
 async function reload() {
