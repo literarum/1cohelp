@@ -2,7 +2,26 @@
 
 import { REMINDERS_STORE_NAME } from '../constants.js';
 import { State } from '../app/state.js';
-import { saveToIndexedDB, getAllFromIndexedDB, deleteFromIndexedDB } from './indexeddb.js';
+import {
+    saveToIndexedDB,
+    getAllFromIndexedDB,
+    getFromIndexedDB,
+    deleteFromIndexedDB,
+} from './indexeddb.js';
+
+/**
+ * Напоминания ищутся глобальным поиском: после записи — точечное обновление индекса.
+ * Импорт динамический (без цикла зависимостей db → search); сбой индекса не ломает сохранение.
+ */
+function reindexReminder(id, row, operation, oldRow = null) {
+    import('../features/search.js')
+        .then(({ updateSearchIndex }) =>
+            typeof updateSearchIndex === 'function'
+                ? updateSearchIndex(REMINDERS_STORE_NAME, id, row, operation, oldRow)
+                : null,
+        )
+        .catch((e) => console.warn('[reminders] search index update failed', e));
+}
 
 /**
  * @typedef {'bookmark'|'client'|'algorithm'|'reglament'|'free'} ReminderContextType
@@ -26,7 +45,20 @@ export async function saveReminderRow(row) {
     } else {
         delete copy.id;
     }
-    return saveToIndexedDB(REMINDERS_STORE_NAME, copy);
+    let oldRow = null;
+    if (copy.id != null) {
+        try {
+            oldRow = (await getFromIndexedDB(REMINDERS_STORE_NAME, copy.id)) || null;
+        } catch {
+            oldRow = null;
+        }
+    }
+    const savedId = await saveToIndexedDB(REMINDERS_STORE_NAME, copy);
+    const finalId = copy.id != null ? copy.id : savedId;
+    if (finalId != null) {
+        reindexReminder(finalId, { ...copy, id: finalId }, oldRow ? 'update' : 'add', oldRow);
+    }
+    return savedId;
 }
 
 /**
@@ -50,7 +82,14 @@ export async function getAllRemindersFromDB() {
 export async function deleteReminderById(id) {
     if (!State.db) return false;
     try {
+        let oldRow = null;
+        try {
+            oldRow = (await getFromIndexedDB(REMINDERS_STORE_NAME, id)) || null;
+        } catch {
+            oldRow = null;
+        }
         await deleteFromIndexedDB(REMINDERS_STORE_NAME, id);
+        reindexReminder(id, null, 'delete', oldRow);
         return true;
     } catch (e) {
         console.error('[reminders] delete failed', e);

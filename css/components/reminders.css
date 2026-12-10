@@ -25,3 +25,23 @@
 html.dark #showRemindersHeaderBtn .reminders-header-badge {
     box-shadow: 0 0 0 2px rgb(31 41 55);
 }
+
+/* Подсветка напоминания при переходе из поиска / внутренней ссылки */
+.reminder-card--focus {
+    outline: 2px solid var(--color-primary, #7c3aed);
+    outline-offset: 3px;
+    animation: reminder-focus-pulse 1.2s ease-out 2;
+}
+@keyframes reminder-focus-pulse {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary, #7c3aed) 45%, transparent);
+    }
+    100% {
+        box-shadow: 0 0 0 14px transparent;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .reminder-card--focus {
+        animation: none;
+    }
+}

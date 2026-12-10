@@ -21,8 +21,7 @@ import {
     entropyBits,
     normalizedEntropy,
     movingAverage,
-    robustZ,
-    mannKendall,
+    mannKendallHamedRao,
     cusumChangePoint,
     chiSquareUniform,
     dispersionIndex,
@@ -824,19 +823,40 @@ function computeTimeSeries(recInfo, minDay, maxDay) {
     out.hasTime = withTime >= 20;
     out.withTime = withTime;
     const ma7 = movingAverage(counts, 7);
-    // робастный z считается отдельно для рабочих и нерабочих дней: иначе низкие выходные
-    // «растягивают» MAD, всплески буднего дня теряются, а каждый праздник выглядит провалом
+    // Всплески считаются от ЛОКАЛЬНОГО уровня, а не от уровня всего периода: при росте потока
+    // за год иначе каждый свежий будний день выглядел бы «всплеском», а старые — «провалами».
+    // Базовая линия — медиана дней того же режима (рабочий / нерабочий) в окне ±14 дней без
+    // самого дня; робастный z — по остаткам внутри режима (низкие выходные не растягивают MAD).
     const dates = counts.map((_, i) => dayNumToYmd(from + i));
     const infos = dates.map((d) => dayInfo(d));
     const z = new Array(counts.length).fill(0);
+    const baseline = new Array(counts.length).fill(0);
+    for (let i = 0; i < counts.length; i++) {
+        const neigh = [];
+        for (let j = Math.max(0, i - 14); j <= Math.min(counts.length - 1, i + 14); j++) {
+            if (j !== i && infos[j].working === infos[i].working) neigh.push(counts[j]);
+        }
+        neigh.sort((a, b) => a - b);
+        baseline[i] = neigh.length ? neigh[Math.floor((neigh.length - 1) / 2)] : counts[i];
+    }
+    // Масштаб — робастный (1,4826·MAD остатков), но не меньше пуассоновского √уровня: счётчики
+    // обращений — это счёт событий, и у почти «ровного» ряда MAD ≈ 0 превращал бы любое
+    // отклонение на 2–3 обращения в «всплеск» с огромным z.
     for (const working of [true, false]) {
         const idx = [];
         for (let i = 0; i < counts.length; i++) if (infos[i].working === working) idx.push(i);
         if (idx.length < 5) continue;
-        const zz = robustZ(idx.map((i) => counts[i]));
-        idx.forEach((i, k) => (z[i] = zz[k]));
+        const res = idx.map((i) => counts[i] - baseline[i]);
+        const sorted = res.slice().sort((a, b) => a - b);
+        const med = sorted[Math.floor((sorted.length - 1) / 2)];
+        const dev = res.map((r) => Math.abs(r - med)).sort((a, b) => a - b);
+        const robust = 1.4826 * dev[Math.floor((dev.length - 1) / 2)];
+        idx.forEach((i, k) => {
+            const scale = Math.max(robust, Math.sqrt(Math.max(1, baseline[i])));
+            z[i] = (res[k] - med) / scale;
+        });
     }
-    out.daily = counts.map((c, i) => ({ date: dates[i], count: c, ma7: ma7[i], z: z[i], dk: infos[i].kind, hol: infos[i].name }));
+    out.daily = counts.map((c, i) => ({ date: dates[i], count: c, ma7: ma7[i], z: z[i], base: baseline[i], dk: infos[i].kind, hol: infos[i].name }));
     // сроки отчётности и уплаты в периоде (уже с переносом на рабочий день)
     const deadlines = deadlinesBetween(dates[0], dates[dates.length - 1]);
     const deadlineOn = new Map(deadlines.map((d) => [d.date, d]));
@@ -933,7 +953,8 @@ function computeTimeSeries(recInfo, minDay, maxDay) {
     const fullWeeks = out.weekly.filter((w) => !w.partial);
     const byWeeks = fullWeeks.length >= 8;
     const series = byWeeks ? fullWeeks.map((w) => w.count) : counts;
-    out.trend = { ...mannKendall(series), basis: byWeeks ? 'полные недели' : 'дни', points: series.length };
+    // Hamed — Rao: поправка на автокорреляцию (соседние недели похожи), иначе тренд «находится» слишком часто
+    out.trend = { ...mannKendallHamedRao(series), basis: byWeeks ? 'полные недели' : 'дни', points: series.length };
     const reg = linearRegression(series.map((_, i) => i), series);
     out.trend.olsSlope = reg.b;
     out.trend.r2 = reg.r2;
@@ -944,7 +965,8 @@ function computeTimeSeries(recInfo, minDay, maxDay) {
         return { ...cp, at: label || null };
     })();
     out.weekdayTest = chiSquareUniform(out.weekday.slice(0, 5)); // будни (выходные — отдельный режим)
-    out.dispersion = dispersionIndex(counts);
+    // индекс дисперсии — по рабочим дням: смесь будней и выходных сама по себе дала бы «волны»
+    out.dispersion = dispersionIndex(counts.filter((_, i) => infos[i].working));
     out.acf7 = autocorrelation(counts, 7);
     const ew = ewma(counts, 0.25);
     out.level = ew.length ? ew[ew.length - 1] : 0; // текущий сглаженный уровень, обращений/день

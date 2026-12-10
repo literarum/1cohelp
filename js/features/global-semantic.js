@@ -10,7 +10,7 @@
 import { SemanticIndex, docsSignature } from './semantic-engine.js';
 
 // Всё, что индексируется токенами и открывается из поиска (кроме служебных настроек).
-const STORES = ['links', 'bookmarks', 'reglaments', 'extLinks', 'blacklistedClients'];
+const STORES = ['links', 'bookmarks', 'reglaments', 'extLinks', 'blacklistedClients', 'reminders'];
 const TTL_MS = 15000;
 const MAX_FIELD_CHARS = 6000;
 

@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * SM-2 (упрощённо, детерминированно) + масштаб интервалов из настроек пользователя.
- * Резервный контур: при сбое сохранения карточки повторный расчёт даёт тот же результат при тех же входах.
+ * Вспомогательное для SRS: пресеты удерживаемости FSRS и классический SM-2.
+ * Планирование ведётся по FSRS-6 (training-fsrs.js, training-srs-queue.js); SM-2 оставлен
+ * как справочная функция и для переноса старых карточек (их ease → сложность FSRS).
  */
 
 /** @typedef {'again' | 'hard' | 'good' | 'easy'} SrsGrade */
@@ -79,12 +80,13 @@ export function nextDueFromInterval(dueAtMs, intervalDays) {
 }
 
 /**
- * Пресеты: множитель к интервалу (не дни напрямую — гибче для «мягко/интенсивно»).
+ * Пресеты FSRS: желаемая удерживаемость (вероятность вспомнить карточку в момент показа).
+ * intervalScale — эквивалентный множитель интервала (для старых сохранений и подсказок).
  */
 export const SRS_PRESETS = Object.freeze({
-    gentle: { id: 'gentle', label: 'Мягче', intervalScale: 1.35 },
-    balanced: { id: 'balanced', label: 'Сбалансировано', intervalScale: 1 },
-    intensive: { id: 'intensive', label: 'Интенсивнее', intervalScale: 0.65 },
+    gentle: { id: 'gentle', label: 'Мягче', desiredRetention: 0.85, intervalScale: 1.9 },
+    balanced: { id: 'balanced', label: 'Сбалансировано', desiredRetention: 0.9, intervalScale: 1 },
+    intensive: { id: 'intensive', label: 'Интенсивнее', desiredRetention: 0.95, intervalScale: 0.5 },
 });
 
 /**
@@ -96,4 +98,14 @@ export function intervalScaleFromPreset(presetId) {
     return p && typeof p.intervalScale === 'number'
         ? p.intervalScale
         : SRS_PRESETS.balanced.intervalScale;
+}
+
+/**
+ * Параметры планировщика из прогресса обучения: удерживаемость берётся из пресета.
+ * @param {{ srsPreset?: string } | null | undefined} progress
+ * @returns {{ desiredRetention: number }}
+ */
+export function srsOptionsFromProgress(progress) {
+    const p = SRS_PRESETS[String(progress?.srsPreset || 'balanced')] || SRS_PRESETS.balanced;
+    return { desiredRetention: p.desiredRetention };
 }

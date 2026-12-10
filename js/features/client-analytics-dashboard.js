@@ -899,7 +899,7 @@ export function plainInsights(I) {
     }
     if (!T.insufficient && T.trend) {
         if (T.trend.trend === 'рост') out.push({ tone: 'warning', icon: 'fa-arrow-trend-up', text: 'Обращений устойчиво становится больше — это не случайные колебания.', tab: 'time' });
-        else if (T.trend.trend === 'спад') out.push({ tone: 'good', icon: 'fa-arrow-trend-down', text: 'Обращений устойчиво становится меньше.', tab: 'time' });
+        else if (T.trend.trend === 'снижение') out.push({ tone: 'good', icon: 'fa-arrow-trend-down', text: 'Обращений устойчиво становится меньше.', tab: 'time' });
         else out.push({ tone: 'info', icon: 'fa-wave-square', text: 'Нагрузка стабильна: заметного роста или спада нет.', tab: 'time' });
     }
     if (T.anomalies && T.anomalies.length) {
@@ -1060,7 +1060,7 @@ function renderTime(I) {
         .join('');
     const anomalies = new Set((T.anomalies || []).map((a) => a.date));
     let pts;
-    if (st.grain === 'day') pts = T.daily.map((d) => ({ x: d.date, y: d.count, smooth: d.ma7, flag: anomalies.has(d.date), muted: d.dk === 'weekend' || d.dk === 'holiday', tip: `${fmt.date(d.date)} (${WEEKDAYS[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7]}${d.hol ? `, ${d.hol}` : d.dk === 'workingSaturday' ? ', рабочая суббота' : ''}): ${fmt.int(d.count)} · среднее за 7 дн. ${fmt.num1(d.ma7)}${anomalies.has(d.date) ? ` · всплеск, z = ${fmt.num1(d.z)}` : ''}`, drill: `day:${d.date}` }));
+    if (st.grain === 'day') pts = T.daily.map((d) => ({ x: d.date, y: d.count, smooth: d.ma7, flag: anomalies.has(d.date), muted: d.dk === 'weekend' || d.dk === 'holiday', tip: `${fmt.date(d.date)} (${WEEKDAYS[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7]}${d.hol ? `, ${d.hol}` : d.dk === 'workingSaturday' ? ', рабочая суббота' : ''}): ${fmt.int(d.count)} · среднее за 7 дн. ${fmt.num1(d.ma7)}${anomalies.has(d.date) ? ` · всплеск, z = ${fmt.num1(d.z)}${Number.isFinite(d.base) ? ` (обычно ≈ ${fmt.int(d.base)})` : ''}` : ''}`, drill: `day:${d.date}` }));
     else if (st.grain === 'week') pts = T.weekly.map((w) => ({ x: w.week, y: w.count, muted: w.partial, tip: `неделя с ${fmt.date(w.week)}: ${fmt.int(w.count)}${w.partial ? ' (неполная неделя)' : ''}`, drill: `week:${w.week}` }));
     else pts = T.monthly.map((m) => ({ x: m.month, y: m.count, tip: `${fmt.month(m.month)}: ${fmt.int(m.count)}`, drill: `month:${m.month}` }));
     const chart = timeSeries(pts, { height: 240, xFmt: st.grain === 'month' ? fmt.month : fmt.date, smoothLabel: 'скользящее среднее за 7 дней' });
@@ -1068,11 +1068,11 @@ function renderTime(I) {
     const stats = table(
         ['Показатель', 'Значение', 'Как читать'],
         [
-            { cells: ['Тест Манна — Кендалла', T.insufficient ? '—' : `S = ${fmt.int(tr.s)}, z = ${fmt.num2(tr.z)}, ${pval(tr.p)}`, 'p < 0,05 — монотонный тренд статистически значим'] },
+            { cells: ['Тест Манна — Кендалла (Hamed — Rao)', T.insufficient ? '—' : `S = ${fmt.int(tr.s)}, z = ${fmt.num2(tr.z)}, ${pval(tr.p)}${tr.varianceInflation > 1.001 ? ` · поправка на автокорреляцию ×${fmt.num2(tr.varianceInflation)}` : ''}`, 'p < 0,05 — монотонный тренд значим с учётом того, что соседние периоды похожи'] },
             { cells: ['Наклон Тейла — Сена', T.insufficient ? '—' : `${tr.slope > 0 ? '+' : ''}${fmt.num2(tr.slope)} за ${tr.basis === 'дни' ? 'день' : 'неделю'}`, 'устойчивая к выбросам оценка скорости изменения'] },
             { cells: ['МНК-регрессия', T.insufficient ? '—' : `наклон ${fmt.num2(tr.olsSlope)}, R² = ${fmt.num2(tr.r2)}`, 'R² — доля изменчивости, объяснённая линейным трендом'] },
-            { cells: ['Точка смены уровня (CUSUM)', T.changePoint ? `${fmt.date(T.changePoint.at)}: ${fmt.num1(T.changePoint.before)} → ${fmt.num1(T.changePoint.after)} (эффект ${fmt.num2(T.changePoint.effect)} σ${T.changePoint.significant ? '' : ', незначимо'})` : '—', 'эффект ≥ 0,8 σ считается существенным'] },
-            { cells: ['Индекс дисперсии', fmt.num2(T.dispersion), '≈ 1 — случайный (пуассоновский) поток; > 1 — обращения приходят волнами'] },
+            { cells: ['Точка смены уровня (CUSUM + бутстреп)', T.changePoint ? `${fmt.date(T.changePoint.at)}: ${fmt.num1(T.changePoint.before)} → ${fmt.num1(T.changePoint.after)} (эффект ${fmt.num2(T.changePoint.effect)} σ, доверие ${fmt.pct(T.changePoint.confidence ?? 0, 0)}${T.changePoint.significant ? '' : ', незначимо'})` : '—', 'существенно: доверие ≥ 95 % по 500 перестановкам и скачок ≥ 0,5 σ'] },
+            { cells: ['Индекс дисперсии (рабочие дни)', fmt.num2(T.dispersion), '≈ 1 — случайный (пуассоновский) поток; > 1 — обращения приходят волнами'] },
             { cells: ['Автокорреляция, лаг 7 дн.', fmt.num2(T.acf7), '> 0,3 — выраженная недельная сезонность'] },
             { cells: ['Текущий уровень (EWMA, α = 0,25)', `${fmt.num1(T.level)} в день`, 'сглаженная оценка «сейчас»'] },
             { cells: ['Будни: χ² равномерности', `χ² = ${fmt.num1(T.weekdayTest.chi2)}, ${pval(T.weekdayTest.p)}`, 'p < 0,05 — нагрузка по будням неравномерна'] },
@@ -1137,7 +1137,7 @@ function forecastHtml(F, I) {
         F.candidates.map((c) => ({ cells: [c.label, fmt.num2(c.mase), c.key === F.method ? 'выбрана' : ''] })),
         { numeric: [1] },
     );
-    return `${warn}<div class="ca-ins-tiles">${statTile('Следующие 7 дней', `≈ ${fmt.int(F.nextWeek.value)}`, `80%: ${fmt.int(F.nextWeek.lo80)}–${fmt.int(F.nextWeek.hi80)} (по ${F.nextWeek.samples} неделям бэктеста)`)}${statTile('Точность (MASE)', fmt.num2(F.mase), F.quality, { tip: 'MAE модели / MAE прогноза «как неделю назад». < 1 — модель полезнее наивного прогноза' })}${statTile('Калибровка 80%-интервала', Number.isFinite(F.coverage80) ? fmt.pct(F.coverage80, 0) : '—', 'доля факта внутри интервала на бэктесте (идеал ≈ 80%)')}</div>
+    return `${warn}<div class="ca-ins-tiles">${statTile('Следующие 7 дней', `≈ ${fmt.int(F.nextWeek.value)}`, `80%: ${fmt.int(F.nextWeek.lo80)}–${fmt.int(F.nextWeek.hi80)} (по ${F.nextWeek.samples} неделям бэктеста)`)}${statTile('Точность (MASE)', fmt.num2(F.mase), F.quality, { tip: 'MAE модели / MAE прогноза «как неделю назад». < 1 — модель полезнее наивного прогноза' })}${statTile('Калибровка 80%-интервала', Number.isFinite(F.coverage80) ? fmt.pct(F.coverage80, 0) : '—', 'доля факта внутри интервала, построенного без этой недели бэктеста (вне выборки; идеал ≈ 80%)')}</div>
 ${timeSeries(pts, { height: 200, ariaLabel: 'Прогноз обращений на 14 дней с 80% интервалом', band: true, smoothLabel: '' })}
 ${F.calendar ? `<p class="ca-ins-card-note">Учтён производственный календарь: праздники в истории заменены типичным уровнем, на праздники горизонта применён коэффициент ×${fmt.num2(F.calendar.holidayRatio ?? 1)} (${escapeHtml(F.calendar.holidayRatioSource)}).</p>` : ''}<h4 class="ca-ins-subtitle">Сравнение моделей на скользящем бэктесте (${F.origins} точек отсчёта, горизонт ${F.horizon} дн.)</h4>${cands}`;
 }

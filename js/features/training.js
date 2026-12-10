@@ -33,7 +33,7 @@ import {
     saveBuiltinTrackOverride,
     getEffectiveBuiltinTrack,
 } from './training-builtin-curriculum.js';
-import { intervalScaleFromPreset } from './training-srs.js';
+import { intervalScaleFromPreset, srsOptionsFromProgress } from './training-srs.js';
 import { buildSrsFlipCardSectionHtml, toggleSrsFlip } from './training-srs-flip.js';
 import {
     buildReviewQueue,
@@ -44,7 +44,9 @@ import {
     previewIntervals,
     scheduleReview,
     summarizeDeck,
+    deckRetention,
 } from './training-srs-queue.js';
+import { retrievabilityOf } from './training-fsrs.js';
 import {
     loadTrainingProgress,
     saveTrainingProgress,
@@ -803,8 +805,6 @@ async function handleQuizSubmit(trackId, stepId, container) {
  * @param {string | null} sourceId
  */
 async function addQuizMistakesToSrs(missed, sourceType, sourceId) {
-    const progress = await loadTrainingProgress(State);
-    const scale = Number(progress.intervalScale) || intervalScaleFromPreset(String(progress.srsPreset));
     let existing = [];
     try {
         existing = (await getAllFromIndexedDB('trainingSrsCards')) || [];
@@ -829,7 +829,6 @@ async function addQuizMistakesToSrs(missed, sourceType, sourceId) {
             dueAt: now,
             createdAt: new Date(now).toISOString(),
             updatedAt: new Date(now).toISOString(),
-            intervalScale: scale,
         };
         try {
             await saveToIndexedDB('trainingSrsCards', row);
@@ -1055,9 +1054,6 @@ async function handleImportBookmarkPrompt() {
  */
 async function addSrsCard(card) {
     const now = Date.now();
-    const progress = await loadTrainingProgress(State);
-    const scale =
-        Number(progress.intervalScale) || intervalScaleFromPreset(String(progress.srsPreset));
     try {
         const existing = (await getAllFromIndexedDB('trainingSrsCards')) || [];
         const dup = findDuplicateCard(existing, card);
@@ -1081,7 +1077,6 @@ async function addSrsCard(card) {
         dueAt: now,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        intervalScale: scale,
     };
     try {
         await saveToIndexedDB('trainingSrsCards', row);
@@ -1100,8 +1095,7 @@ async function addSrsCard(card) {
  */
 async function handleSrsGrade(cardId, grade) {
     const progress = await loadTrainingProgress(State);
-    const scale =
-        Number(progress.intervalScale) || intervalScaleFromPreset(String(progress.srsPreset));
+    const scale = srsOptionsFromProgress(progress);
     let card;
     try {
         card = await getFromIndexedDB('trainingSrsCards', cardId);
@@ -1111,8 +1105,8 @@ async function handleSrsGrade(cardId, grade) {
     }
     if (!card) return;
     const now = Date.now();
-    // scheduleReview: интервал по SM-2 хранится немасштабированным, масштаб — только к дате показа;
-    // «Заново» возвращает карточку в очередь через 10 минут.
+    // scheduleReview: FSRS-6 — стабильность и сложность карточки, срок под желаемую удерживаемость
+    // пресета; «Заново» возвращает карточку в очередь через 10 минут.
     const next = scheduleReview(card, /** @type {any} */ (grade), scale, now);
     const updated = {
         ...card,
@@ -1428,9 +1422,7 @@ export async function renderTrainingPage() {
             const all = (await getAllFromIndexedDB('trainingSrsCards')) || [];
             const now = Date.now();
             const newPerDay = normalizeNewPerDay(progress.srsNewPerDay);
-            const scale =
-                Number(progress.intervalScale) ||
-                intervalScaleFromPreset(String(progress.srsPreset));
+            const scale = srsOptionsFromProgress(progress);
             const q = buildReviewQueue({
                 cards: all,
                 now,
@@ -1443,6 +1435,9 @@ export async function renderTrainingPage() {
                 forecast: forecastDue(all, now, 7),
                 newPerDay,
                 previews: q.queue[0] ? previewIntervals(q.queue[0], scale, now) : null,
+                retention: deckRetention(all, now),
+                cardRecall: q.queue[0] ? retrievabilityOf(q.queue[0], now) : null,
+                target: scale.desiredRetention,
             };
         } catch (e) {
             logTrainingEvent('error', 'SRS_VIEW_BUILD', String(e));
@@ -1827,9 +1822,9 @@ function renderSrsPanel(view) {
             <div class="flex flex-col gap-1">
                 <label for="trainingSrsPreset" class="text-xs font-medium text-gray-600 dark:text-gray-300">Интервалы повторения</label>
                 <select id="trainingSrsPreset" class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm">
-                    <option value="gentle">Мягче (дольше между показами)</option>
-                    <option value="balanced">Сбалансировано</option>
-                    <option value="intensive">Интенсивнее (чаще)</option>
+                    <option value="gentle">Мягче — помнить 85 % (реже показы)</option>
+                    <option value="balanced">Сбалансировано — помнить 90 %</option>
+                    <option value="intensive">Интенсивнее — помнить 95 % (чаще показы)</option>
                 </select>
             </div>
             <div class="flex flex-col gap-1">
@@ -1840,7 +1835,8 @@ function renderSrsPanel(view) {
     if (!view) {
         return `${scaleSelect}<p class="text-sm text-gray-500">Не удалось построить очередь повторений. Попробуйте обновить страницу.</p>`;
     }
-    const { queue, deck, forecast, previews } = view;
+    const { queue, deck, forecast, previews, retention, cardRecall, target } = view;
+    const pct = (x) => `${Math.round(x * 100)} %`;
     const card = queue.queue[0];
     const chip = (label, value, tone) =>
         `<div class="training-srs-stat training-srs-stat--${tone}"><span class="training-srs-stat__value">${value}</span><span class="training-srs-stat__label">${label}</span></div>`;
@@ -1850,6 +1846,7 @@ function renderSrsPanel(view) {
         ${chip('Учится', deck.learning + deck.young, 'young')}
         ${chip('Выучено', deck.mature, 'mature')}
         ${chip('Всего', deck.total, 'total')}
+        ${retention && retention.retention != null ? chip('Память сейчас', pct(retention.retention), retention.retention >= (target || 0.9) - 0.02 ? 'mature' : 'due') : ''}
     </div>`;
     const maxF = Math.max(1, ...forecast);
     const dayNames = ['Сейчас', 'Завтра'];
@@ -1891,7 +1888,7 @@ function renderSrsPanel(view) {
         `<button type="button" class="training-srs-grade py-2 rounded-xl ${cls} text-white text-sm" data-srs-grade="${g}" data-card-id="${card.id}" aria-keyshortcuts="${key}"><span>${label}</span>${hint(g)}<kbd class="training-srs-grade__key" aria-hidden="true">${key}</kbd></button>`;
     return `${scaleSelect}${stats}${bars}${noteHtml}
     <div class="max-w-xl mx-auto rounded-2xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 p-6 shadow-md">
-        <p class="text-xs uppercase tracking-wide text-gray-500 mb-2">Карточка · осталось в очереди: ${queue.queue.length}</p>
+        <p class="text-xs uppercase tracking-wide text-gray-500 mb-2">Карточка · осталось в очереди: ${queue.queue.length}${cardRecall != null ? ` · <span class="normal-case tracking-normal" title="Оценка FSRS: вероятность вспомнить ответ прямо сейчас">вспомните с вероятностью ${pct(cardRecall)}</span>` : ''}</p>
         ${buildSrsFlipCardSectionHtml({
             front: card.front,
             back: card.back,

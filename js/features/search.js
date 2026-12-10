@@ -96,6 +96,8 @@ import {
 import { normalizeInnForBlacklistLookup } from './client-analytics-blacklist-crosscheck.js';
 import { NavigationSource } from './contextual-back-navigation.js';
 import { additionalInfoPlainParts } from '../components/step-additional-info.js';
+import { reminderSearchFields } from './context-reminders-core.js';
+import { applyRankingRules } from './search-ranking-rules.js';
 
 /** Навигация из поиска — сохраняем предыдущий экран для iOS-подобного «назад» */
 const NAV_FROM_SEARCH = { navigationSource: NavigationSource.PROGRAMMATIC };
@@ -737,6 +739,34 @@ export function getTextForItem(storeName, itemData) {
             if (itemData.color) textsByField.color = cleanHtml(String(itemData.color));
             break;
 
+        case 'reminders':
+            textsByField = reminderSearchFields(itemData);
+            break;
+
+        case 'pdfFiles': {
+            // Имя PDF ищется буквально (по токенам, префиксам и опечаткам), а не только по смыслу.
+            const fname = typeof itemData.filename === 'string' ? itemData.filename : '';
+            if (!fname) break;
+            const base = fname.replace(/\.pdf$/i, '');
+            const words = base
+                .replace(/([a-zа-яё])([A-ZА-ЯЁ])/g, '$1 $2')
+                .replace(/([A-Za-zА-Яа-яЁё])(\d)/g, '$1 $2')
+                .replace(/(\d)([A-Za-zА-Яа-яЁё])/g, '$1 $2')
+                .replace(/[_.\-()[\]{}+]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            textsByField = {
+                title: fname,
+                filenameWords: words,
+                pdfMeta: 'pdf вложение файл документ',
+            };
+            // «Prikaz_SFR» находится и по «приказ сфр»: латиница имени транслитерируется в кириллицу.
+            const ru = transliterateLatinQuery(words.toLowerCase());
+            if (ru) textsByField.filenameRu = ru;
+            if (itemData._ownerTitle) textsByField.ownerTitle = String(itemData._ownerTitle);
+            break;
+        }
+
         case 'blacklistedClients':
             if (itemData.organizationName)
                 textsByField.organizationName = cleanHtml(itemData.organizationName);
@@ -1240,7 +1270,9 @@ export async function addManyToSearchIndex(entries) {
     await new Promise((resolve, reject) => {
         let tx;
         try {
-            tx = State.db.transaction(['searchIndex'], 'readwrite', { durability: 'relaxed' });
+            tx = State.db.transaction(['searchIndex'], 'readwrite', {
+                durability: 'relaxed',
+            });
         } catch {
             try {
                 tx = State.db.transaction(['searchIndex'], 'readwrite');
@@ -1378,6 +1410,8 @@ export const ENTRY_DIFF_STORES = new Set([
     'blacklistedClients',
     'bookmarkFolders',
     'extLinkCategories',
+    'reminders',
+    'pdfFiles',
 ]);
 
 /** Ключ ссылки индекса: слово + те же поля, по которым isSameSearchIndexRef считает ссылки равными. */
@@ -2249,7 +2283,7 @@ export async function ensureSearchIndexIsBuilt() {
  * Версия состава полей индекса. Увеличивается, когда getTextForItem начинает индексировать
  * новое (подписи к картинкам, телефоны цифрами, группы шагов) — индекс перестраивается один раз.
  */
-const SEARCH_INDEX_SCHEMA = 2;
+const SEARCH_INDEX_SCHEMA = 3;
 
 export async function checkAndBuildIndex(
     forceRebuild = false,
@@ -2442,6 +2476,8 @@ export async function buildInitialSearchIndex(progressCallback) {
             { name: 'clientData', type: 'clientData' },
             { name: 'blacklistedClients', type: 'blacklistedClients' },
             { name: 'clientAnalyticsRecords', type: 'clientAnalyticsRecords' },
+            { name: 'reminders', type: 'reminders' },
+            { name: 'pdfFiles', type: 'pdfFiles' },
             {
                 name: 'preferences',
                 type: 'preferences',
@@ -2650,7 +2686,9 @@ export async function buildInitialSearchIndex(progressCallback) {
                     if (progressCallback)
                         progressCallback(processedItems, totalItemsToEstimate, false);
                 };
-                await forEachBatchInStore(source.name, processBatch, { batchSize: 1500 });
+                await forEachBatchInStore(source.name, processBatch, {
+                    batchSize: 1500,
+                });
             }
         }
 
@@ -3035,7 +3073,11 @@ async function indexSearchResults(q) {
         const tagResults = tagFilters.length > 0 ? await searchByTagsOnly(tagFilters, q) : [];
         const appealZero = await resolveAppealNotesDigitSuggestions(q);
         const combinedZero = [...sectionMatches, ...tagResults, ...appealZero];
-        return { results: sortSearchResults(combinedZero), context: searchContext, tagFilters };
+        return {
+            results: sortSearchResults(combinedZero),
+            context: searchContext,
+            tagFilters,
+        };
     }
 
     let candidateDocs;
@@ -3078,7 +3120,11 @@ async function indexSearchResults(q) {
         mergedFinal = finalResults.filter((r) => r.type !== 'clientNote');
     }
     const combined = [...sectionMatches, ...mergedFinal, ...appealSuggestions];
-    return { results: sortSearchResults(combined), context: searchContext, tagFilters };
+    return {
+        results: sortSearchResults(combined),
+        context: searchContext,
+        tagFilters,
+    };
 }
 
 /** Медленный скан хранилищ регулярным выражением — когда индекс ничего не дал. */
@@ -3151,7 +3197,12 @@ const searchResultKey = (r) =>
 export async function searchAll(query, opts = {}) {
     const MAX = opts.max ?? 50;
     const q = typeof query === 'string' ? query.trim() : '';
-    const empty = { results: [], suggestion: null, context: 'general', effectiveQuery: q };
+    const empty = {
+        results: [],
+        suggestion: null,
+        context: 'general',
+        effectiveQuery: q,
+    };
     if (!q) return empty;
 
     if (!State.db) {
@@ -3236,7 +3287,9 @@ export async function searchAll(query, opts = {}) {
             highlightTerm: r.highlightTerm || (fromSemanticOnly ? '' : effectiveQuery),
         };
     });
-    const results = diversifyResults([...pinned, ...rest], MAX);
+    // правила ранжирования (words → typo → proximity → attribute → exactness) поверх слияния
+    const ranked = applyRankingRules(rest, effectiveQuery);
+    const results = diversifyResults([...pinned, ...ranked], MAX);
     return { results, suggestion, context: primary.context, effectiveQuery };
 }
 
@@ -3869,6 +3922,20 @@ async function loadFullDataForResults(docEntries) {
                         }
                     });
                 }
+            } else if (storeName === 'pdfFiles') {
+                for (const id of ids) {
+                    const rec = await getFromIndexedDB('pdfFiles', Number(id));
+                    if (!rec) continue;
+                    let ownerTitle = '';
+                    if (rec.parentType === 'bookmark' || rec.parentType === 'reglament') {
+                        const owner = await getFromIndexedDB(
+                            rec.parentType === 'bookmark' ? 'bookmarks' : 'reglaments',
+                            parseInt(rec.parentId, 10),
+                        ).catch(() => null);
+                        ownerTitle = owner?.title || '';
+                    }
+                    storeData.set(String(rec.id), { ...rec, blob: undefined, _ownerTitle: ownerTitle });
+                }
             } else if (storeName === 'clientData') {
                 const clientData = await getFromIndexedDB('clientData', 'current');
                 if (clientData) {
@@ -4252,6 +4319,17 @@ function convertItemToSearchResult(ref, itemData, score) {
     } else if (storeName === 'clientAnalyticsRecords') {
         finalSection = 'clientAnalytics';
         finalItemId = String(itemData.id || itemIdFromRef);
+    } else if (storeName === 'reminders') {
+        finalSection = 'reminders';
+        finalItemId = String(itemData.id ?? itemIdFromRef);
+    } else if (storeName === 'pdfFiles') {
+        finalSection =
+            itemData.parentType === 'bookmark'
+                ? 'bookmarks'
+                : itemData.parentType === 'reglament'
+                  ? 'reglaments'
+                  : 'main';
+        finalItemId = String(itemData.id ?? itemIdFromRef);
     } else {
         finalSection = storeName;
         finalItemId = String(itemData.id || itemIdFromRef);
@@ -4328,6 +4406,73 @@ function convertItemToSearchResult(ref, itemData, score) {
             result.title = itemData.organizationName || `Запись ЧС #${finalItemId}`;
             result.description = `ИНН: ${itemData.inn || '-'}, Тел: ${itemData.phone || '-'}`;
             break;
+        case 'pdfFiles': {
+            result.type = 'pdfAttachment';
+            result.title = itemData.filename || 'PDF';
+            result.parentType = itemData.parentType;
+            result.parentId = String(itemData.parentId ?? '');
+            const owner =
+                itemData.parentType === 'bookmark'
+                    ? 'закладке'
+                    : itemData.parentType === 'reglament'
+                      ? 'регламенте'
+                      : 'алгоритме';
+            let ownerTitle = itemData._ownerTitle || '';
+            if (!ownerTitle && itemData.parentType === 'algorithm') {
+                const algos =
+                    algorithms || (typeof window !== 'undefined' ? window.algorithms : null);
+                if (algos) {
+                    if (String(itemData.parentId) === 'main') ownerTitle = algos.main?.title || '';
+                    else
+                        for (const list of Object.values(algos)) {
+                            if (!Array.isArray(list)) continue;
+                            const a = list.find((x) => String(x?.id) === String(itemData.parentId));
+                            if (a) {
+                                ownerTitle = a.title || '';
+                                break;
+                            }
+                        }
+                }
+            }
+            const kb =
+                Number(itemData.size) > 0 ? Math.max(1, Math.round(itemData.size / 1024)) : 0;
+            result.description = [
+                `PDF в ${owner}${ownerTitle ? ` «${ownerTitle}»` : ''}`,
+                kb ? `${kb} КБ` : '',
+            ]
+                .filter(Boolean)
+                .join(' · ');
+            break;
+        }
+        case 'reminders': {
+            result.type = 'reminder';
+            result.title = itemData.title || 'Напоминание';
+            const due = new Date(itemData.dueAt);
+            const dueText = Number.isFinite(due.getTime())
+                ? due.toLocaleString('ru-RU', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                  })
+                : '';
+            const state =
+                itemData.status === 'done'
+                    ? 'выполнено'
+                    : itemData.status === 'dismissed'
+                      ? 'закрыто'
+                      : 'активно';
+            result.description = [
+                dueText ? `Срок: ${dueText}` : '',
+                state,
+                itemData.contextLabel || '',
+                itemData.note ? String(itemData.note).slice(0, 120) : '',
+            ]
+                .filter(Boolean)
+                .join(' · ');
+            break;
+        }
         case 'clientAnalyticsRecords':
             result.type = 'clientAnalyticsRecord';
             {
@@ -4546,6 +4691,14 @@ export function renderSearchResults(results, query) {
             case 'blacklistedClient':
                 iconClass = 'fa-user-secret';
                 typeText = 'Чёрный список';
+                break;
+            case 'reminder':
+                iconClass = 'fa-bell';
+                typeText = 'Напоминание';
+                break;
+            case 'pdfAttachment':
+                iconClass = 'fa-file-pdf';
+                typeText = 'PDF';
                 break;
             case 'extLinkCategory':
                 iconClass = 'fa-folder';
@@ -4902,6 +5055,58 @@ export async function handleSearchResultClick(result) {
                     result.highlightTerm || result.title,
                 );
                 break;
+            case 'pdfAttachment': {
+                const pid = result.parentId;
+                const fname = result.title || '';
+                const flashPdfRow = () =>
+                    setTimeout(() => {
+                        const rows = document.querySelectorAll('.pdf-attachments-section li');
+                        for (const li of rows) {
+                            if ((li.textContent || '').includes(fname)) {
+                                li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                highlightElement?.(li, fname);
+                                break;
+                            }
+                        }
+                    }, 450);
+                if (result.parentType === 'bookmark') {
+                    const rec = await getFromIndexedDB('bookmarks', parseInt(pid, 10));
+                    if (!rec) {
+                        showNotification?.('Закладка с этим PDF не найдена.', 'warning');
+                        break;
+                    }
+                    if (typeof showBookmarkDetailModal === 'function')
+                        await showBookmarkDetailModal(parseInt(pid, 10));
+                    flashPdfRow();
+                } else if (result.parentType === 'reglament') {
+                    if (typeof showReglamentDetail === 'function')
+                        await showReglamentDetail(parseInt(pid, 10));
+                    flashPdfRow();
+                } else {
+                    const ok = await openAppLinkTarget(
+                        { type: pid === 'main' ? 'main' : 'algorithm', id: pid },
+                        { label: fname },
+                    );
+                    if (ok !== false) flashPdfRow();
+                }
+                break;
+            }
+            case 'reminder': {
+                if (setActiveTab) await setActiveTab('reminders', false, NAV_FROM_SEARCH);
+                try {
+                    const { focusReminder } = await import('./context-reminders.js');
+                    const ok = await focusReminder(result.id);
+                    if (!ok && showNotification) {
+                        showNotification(
+                            'Напоминание не найдено — возможно, оно удалено.',
+                            'warning',
+                        );
+                    }
+                } catch (e) {
+                    console.warn('[search] переход к напоминанию не удался:', e);
+                }
+                break;
+            }
             case 'clientAnalyticsRecord': {
                 if (setActiveTab) await setActiveTab('clientAnalytics', false, NAV_FROM_SEARCH);
                 const rid = parseInt(result.id, 10);
