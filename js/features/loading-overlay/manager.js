@@ -224,9 +224,16 @@ export const loadingOverlayManager = {
             const canvas = this.overlayElement.querySelector('#loadingCanvas');
             if (canvas) {
                 this.animationRunner?.stop();
-                this.animationRunner = window._earlySphereAnimation || createOverlayRenderer(canvas);
-                this.animationRunner.setTheme(this.getResolvedTheme());
-                this.animationRunner.start();
+                // Анимация необязательна: ошибка отрисовщика не должна обрывать запуск приложения.
+                try {
+                    this.animationRunner =
+                        window._earlySphereAnimation || createOverlayRenderer(canvas);
+                    this.animationRunner.setTheme(this.getResolvedTheme());
+                    this.animationRunner.start();
+                } catch (err) {
+                    console.error('[overlay] отрисовщик не запустился', err);
+                    this.animationRunner = null;
+                }
             }
             return;
         }
@@ -382,9 +389,14 @@ export const loadingOverlayManager = {
         this._startProgressTicker();
         const canvas = this.overlayElement.querySelector('#loadingCanvas');
         if (canvas) {
-            this.animationRunner = createOverlayRenderer(canvas);
-            this.animationRunner.setTheme(this.getResolvedTheme());
-            this.animationRunner.start();
+            try {
+                this.animationRunner = createOverlayRenderer(canvas);
+                this.animationRunner.setTheme(this.getResolvedTheme());
+                this.animationRunner.start();
+            } catch (err) {
+                console.error('[overlay] отрисовщик не запустился', err);
+                this.animationRunner = null;
+            }
         }
         this.updateProgress(1, 'Загрузка');
     },

@@ -163,6 +163,8 @@ export function registerOnloadHandler() {
                     await deps.loadingOverlayManager.hideAndDestroy();
                     console.log('[window.onload Promise.all.then] Оверлей плавно скрыт.');
                 }
+                // Запуск завершён — снять страховку запуска (index.html).
+                window.__copilotBootGuardDone?.();
 
                 await waitForUiPaint({ frames: 1 });
                 import('../features/storage-guard.js')
@@ -188,6 +190,7 @@ export function registerOnloadHandler() {
                 if (deps.loadingOverlayManager?.hideAndDestroy) {
                     await deps.loadingOverlayManager.hideAndDestroy();
                 }
+                window.__copilotBootGuardDone?.();
                 document.body.style.backgroundColor = '';
                 if (appContent) {
                     appContent.classList.remove('hidden');
