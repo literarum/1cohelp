@@ -42,10 +42,31 @@ import {
     matchRecordToFrogs,
     FROG_VIA_LABELS,
 } from './client-analytics-frogs.js';
-import {
-    openClientAnalyticsInsights,
-    setClientAnalyticsDashboardApi,
-} from './client-analytics-dashboard.js';
+/**
+ * Дашборд «Аналитика» (~140 КБ с графиками) загружается при первом открытии окна, а не при старте.
+ * @type {Promise<typeof import('./client-analytics-dashboard.js')> | null}
+ */
+let dashboardModule = null;
+/** @type {Record<string, unknown>} */
+let dashboardApi = {};
+export function loadClientAnalyticsDashboard() {
+    if (!dashboardModule) {
+        dashboardModule = import('./client-analytics-dashboard.js')
+            .then((m) => {
+                m.setClientAnalyticsDashboardApi(dashboardApi);
+                return m;
+            })
+            .catch((err) => {
+                dashboardModule = null;
+                throw err;
+            });
+    }
+    return dashboardModule;
+}
+async function openClientAnalyticsInsights() {
+    const m = await loadClientAnalyticsDashboard();
+    return m.openClientAnalyticsInsights();
+}
 import {
     BOOKMARK_CARD_ICON_BUTTON_CLASS,
     BOOKMARK_LIST_ROW_ICON_BUTTON_CLASS,
@@ -2923,7 +2944,7 @@ export function initClientAnalyticsUi() {
     if (_handlersBound) return;
     _handlersBound = true;
 
-    setClientAnalyticsDashboardApi({
+    dashboardApi = {
         loadRecords: (o) => loadClientAnalyticsDataset(o),
         loadBlacklistEntries: async () => (State.db ? getAllFromIndexedDB('blacklistedClients') : []),
         loadCustomTopics: async () => {
@@ -2948,7 +2969,9 @@ export function initClientAnalyticsUi() {
             return res;
         },
         notify: (msg, type) => deps.showNotification && deps.showNotification(msg, type),
-    });
+    };
+    // Если дашборд уже подгружен фоновым прогревом — передать ему актуальный API.
+    dashboardModule?.then((m) => m.setClientAnalyticsDashboardApi(dashboardApi)).catch(() => {});
     const insightsBtn = document.getElementById('clientAnalyticsInsightsBtn');
     if (insightsBtn) {
         insightsBtn.addEventListener('click', () => {

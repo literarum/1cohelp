@@ -17,6 +17,8 @@ export const MIN_VISIBLE_MS = 7000;
  * Искусственно задерживать пользователя нельзя (Nielsen: 1 с — предел непрерывности мысли).
  */
 export const CALM_MIN_VISIBLE_MS = 600;
+/** «Сверхновая»: достаточно, чтобы сцена разгорелась и финал был виден, но не дольше. */
+export const NOVA_MIN_VISIBLE_MS = 3800;
 
 /**
  * Удержание экрана запуска по настройкам.
@@ -25,7 +27,8 @@ export const CALM_MIN_VISIBLE_MS = 600;
  */
 export function bootHoldMs(settings, minVisibleMs = MIN_VISIBLE_MS) {
     if (settings?.duration === 'quick') return 0;
-    if (settings?.style !== 'cosmic') return Math.min(CALM_MIN_VISIBLE_MS, minVisibleMs);
+    if (settings?.style === 'calm') return Math.min(CALM_MIN_VISIBLE_MS, minVisibleMs);
+    if (settings?.style !== 'cosmic') return Math.min(NOVA_MIN_VISIBLE_MS, minVisibleMs);
     return minVisibleMs;
 }
 
@@ -102,6 +105,7 @@ export const loadingOverlayManager = {
             bar.style.width = `${shown.toFixed(1)}%`;
             bar.parentElement?.setAttribute('aria-valuenow', String(Math.floor(shown)));
         }
+        this.animationRunner?.setProgress?.(shown);
         const rounded = `${Math.floor(shown)}%`;
         if (pct && pct.textContent !== rounded) pct.textContent = rounded;
         const label = phaseLabel(shown);

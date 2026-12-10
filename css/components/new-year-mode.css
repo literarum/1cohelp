@@ -12,9 +12,22 @@ html.new-year-mode.dark {
     --ny-wire: #5b6f5e;
 }
 
-/* Место под гирлянду сверху (как у режима ДР) */
-html.new-year-mode.ny-fx-garland div#appContent.container {
-    padding-top: calc(1.5rem + 46px);
+/* Место под гирлянду и дождик сверху: всё содержимое вместе с верхней панелью плавно
+   опускается ниже декора (величину считает new-year-mode.js → --ny-top-space).
+   Переход задан и без режима, чтобы при выключении содержимое так же плавно поднималось. */
+div#appContent.container {
+    transition: padding-top 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.new-year-mode:is(.ny-fx-garland, .ny-fx-tinsel) div#appContent.container {
+    padding-top: max(1.5rem, var(--ny-top-space, 90px));
+}
+@media (prefers-reduced-motion: reduce) {
+    div#appContent.container {
+        transition: none;
+    }
+}
+html[data-motion='reduce'] div#appContent.container {
+    transition: none;
 }
 
 /* Верхний декор (гирлянда, дождик, шары) — у края страницы, прокручивается вместе с ней */

@@ -2,15 +2,17 @@
 
 /**
  * Выбор отрисовщика экрана загрузки по настройке «Стиль»:
- *   calm   — по умолчанию, в языке интерфейса (calm-renderer.js);
- *   cosmic — прежняя анимация «Рождение звезды» (sphere-renderer.js).
+ *   nova   — по умолчанию, «Сверхновая» (nova-renderer.js);
+ *   cosmic — «Рождение звезды» (sphere-renderer.js);
+ *   calm   — спокойный экран в языке интерфейса (calm-renderer.js).
  */
 
 import { readOverlaySettings } from './overlay-settings.js';
 import { createCalmRenderer } from './calm-renderer.js';
 import { createSphereRenderer } from './sphere-renderer.js';
+import { createNovaRenderer } from './nova-renderer.js';
 
-/** @returns {'calm'|'cosmic'} */
+/** @returns {'nova'|'cosmic'|'calm'} */
 export function currentOverlayStyle() {
     return readOverlaySettings().style;
 }
@@ -18,13 +20,16 @@ export function currentOverlayStyle() {
 /** Синхронизирует атрибут стиля на <html> (CSS-ветки оверлея). */
 export function applyOverlayStyleAttr(style = currentOverlayStyle()) {
     if (typeof document === 'undefined') return;
-    document.documentElement.dataset.loadingOverlayStyle = style === 'cosmic' ? 'cosmic' : 'calm';
+    document.documentElement.dataset.loadingOverlayStyle =
+        style === 'cosmic' || style === 'calm' ? style : 'nova';
 }
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {'calm'|'cosmic'} [style]
+ * @param {'nova'|'cosmic'|'calm'} [style]
  */
 export function createOverlayRenderer(canvas, style = currentOverlayStyle()) {
-    return style === 'cosmic' ? createSphereRenderer(canvas) : createCalmRenderer(canvas);
+    if (style === 'cosmic') return createSphereRenderer(canvas);
+    if (style === 'calm') return createCalmRenderer(canvas);
+    return createNovaRenderer(canvas);
 }

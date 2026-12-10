@@ -7,10 +7,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261210-1246';
+const ASSET_QUERY_VERSION = '20261210-1631';
 /** Совпадает с query у main.css в index.html (иначе precache не совпадает с документом). */
-const MAIN_CSS_QUERY_VERSION = '20261210-1246';
-const VERSION = `20261210-1246`;
+const MAIN_CSS_QUERY_VERSION = '20261210-1631';
+const VERSION = `20261210-1631`;
 const CACHE_APP = `copilot-app-${VERSION}`;
 
 /**
@@ -47,6 +47,7 @@ const SHELL_PRECACHE = [
     scopedAsset('js/features/loading-overlay/sphere-renderer.js'),
     scopedAsset('js/features/loading-overlay/overlay-settings.js'),
     scopedAsset('js/features/loading-overlay/calm-renderer.js'),
+    scopedAsset('js/features/loading-overlay/nova-renderer.js'),
     scopedAsset('js/features/loading-overlay/renderer-factory.js'),
     scopedAsset('js/utils/motion-pref.js'),
     scopedAsset('js/vendor-config.js'),
@@ -107,10 +108,50 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+/**
+ * Первый визит: страница загружает ресурсы раньше, чем SW возьмёт её под контроль (clients.claim),
+ * и эти запросы идут мимо SW. Страница присылает список уже загруженных URL — докэшируем
+ * отсутствующие (повторный запрос обычно отдаётся из HTTP-кэша браузера), чтобы офлайн
+ * работал уже со второго запуска.
+ * @param {unknown[]} urls
+ */
+async function cacheLoadedUrls(urls) {
+    const cache = await caches.open(CACHE_APP);
+    const list = [...new Set(urls)].filter((u) => {
+        try {
+            const url = new URL(String(u));
+            return (
+                url.origin === self.location.origin &&
+                url.pathname !== new URL(self.location.href).pathname
+            );
+        } catch {
+            return false;
+        }
+    });
+    for (let i = 0; i < list.length; i += REVALIDATE_CONCURRENCY) {
+        await Promise.all(
+            list.slice(i, i + REVALIDATE_CONCURRENCY).map(async (u) => {
+                try {
+                    if (await cache.match(u)) return;
+                    const response = await fetch(u, { credentials: 'same-origin' });
+                    if (response && response.ok && response.type === 'basic') {
+                        await cache.put(u, response);
+                    }
+                } catch {
+                    /* best effort */
+                }
+            }),
+        );
+    }
+}
+
 self.addEventListener('message', (event) => {
     const data = event.data;
     if (data && data.type === 'SKIP_WAITING') {
         self.skipWaiting();
+    }
+    if (data && data.type === 'CACHE_URLS' && Array.isArray(data.urls)) {
+        event.waitUntil(cacheLoadedUrls(data.urls));
     }
 });
 
@@ -137,11 +178,82 @@ async function trimCacheIfNeeded(cache) {
     }
 }
 
+/**
+ * Фоновая сверка кэша с сетью (stale-while-revalidate) — отложенная и пакетная.
+ * Раньше на каждый из сотен запросов при запуске сразу уходил сетевой запрос + cache.put:
+ * это конкурировало с отдачей модулей из кэша и замедляло старт. Теперь URL копятся в очереди
+ * и сверяются через REVALIDATE_DELAY_MS после последнего запроса, по REVALIDATE_CONCURRENCY
+ * одновременно. Семантика прежняя: свежая копия попадает в кэш и используется со следующей загрузки.
+ */
+const REVALIDATE_DELAY_MS = 4000;
+const REVALIDATE_CONCURRENCY = 4;
+/** @type {Map<string, Request>} */
+const revalidateQueue = new Map();
+let revalidateTimer = 0;
+/** @type {Promise<void> | null} */
+let revalidateRun = null;
+let revalidateDone = null;
+
+async function revalidateOne(cache, request) {
+    try {
+        // no-cache: условная проверка у сервера (304 дёшев), а не эвристический HTTP-кэш.
+        // Для навигационного запроса RequestInit недопустим — строим запрос по URL.
+        const fresh =
+            request.mode === 'navigate'
+                ? new Request(request.url, { credentials: 'same-origin', cache: 'no-cache' })
+                : new Request(request, { cache: 'no-cache' });
+        const response = await fetch(fresh);
+        if (response && response.ok && response.type === 'basic') {
+            await cache.put(request, response.clone()).catch((err) =>
+                console.warn('[sw] cache.put failed', request.url, err),
+            );
+        }
+    } catch {
+        /* офлайн — оставляем кэш как есть */
+    }
+}
+
+async function drainRevalidateQueue(cacheName) {
+    const cache = await caches.open(cacheName);
+    while (revalidateQueue.size) {
+        const batch = [...revalidateQueue.values()].slice(0, REVALIDATE_CONCURRENCY);
+        batch.forEach((r) => revalidateQueue.delete(r.url));
+        await Promise.all(batch.map((r) => revalidateOne(cache, r)));
+    }
+    cachePutsSinceTrim = 25;
+    await trimCacheIfNeeded(cache).catch(() => {});
+}
+
+/**
+ * Поставить URL в очередь сверки. Возвращает промис завершения очереди — для event.waitUntil,
+ * чтобы браузер не остановил SW до окончания сверки.
+ */
+function scheduleRevalidate(request, cacheName) {
+    revalidateQueue.set(request.url, request);
+    if (!revalidateRun) {
+        revalidateRun = new Promise((resolve) => {
+            revalidateDone = resolve;
+        });
+    }
+    clearTimeout(revalidateTimer);
+    revalidateTimer = setTimeout(() => {
+        const done = revalidateDone;
+        revalidateRun = null;
+        revalidateDone = null;
+        drainRevalidateQueue(cacheName).finally(() => done?.());
+    }, REVALIDATE_DELAY_MS);
+    return revalidateRun;
+}
+
 async function staleWhileRevalidate(event, request, cacheName) {
     const cache = await caches.open(cacheName);
     // Точное совпадение — сразу; ignoreSearch (иная ?v=) — только если сети нет, чтобы не смешивать версии файлов.
     const cached = await cache.match(request);
-    const fetchPromise = fetch(request)
+    if (cached) {
+        event.waitUntil(scheduleRevalidate(request, cacheName));
+        return cached;
+    }
+    const networkResponse = await fetch(request)
         .then((response) => {
             if (response && response.ok && response.type === 'basic') {
                 // Ошибка записи в кэш (квота) не должна терять успешный сетевой ответ.
@@ -154,12 +266,6 @@ async function staleWhileRevalidate(event, request, cacheName) {
             return response;
         })
         .catch(() => undefined);
-
-    if (cached) {
-        event.waitUntil(fetchPromise);
-        return cached;
-    }
-    const networkResponse = await fetchPromise;
     if (networkResponse) {
         return networkResponse;
     }

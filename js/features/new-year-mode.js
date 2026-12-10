@@ -14,6 +14,7 @@
  */
 
 import { isReducedMotion, onMotionChange } from '../utils/motion-pref.js';
+import { createSnowField, snowflakeCountFor } from './new-year-snow-core.js';
 
 export const NEW_YEAR_ROOT_CLASS = 'new-year-mode';
 export const NEW_YEAR_LAYER_ID = 'newYearDecor';
@@ -36,6 +37,41 @@ export const GARLAND_PATTERNS = ['twinkle', 'chase', 'alternate', 'breathe'];
 const PATTERN_PERIOD_MS = 14000;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Нижняя граница верхнего декора от края страницы, px: лампочки с ореолом и самый длинный «дождик». */
+const GARLAND_BOTTOM_PX = 56;
+const TINSEL_BOTTOM_PX = 2 + 28 + 41 + 4; // top + мин. длина + макс. добавка + раскачивание
+/** Зазор между декором и верхней панелью. */
+const TOP_GAP_PX = 14;
+/** Переменная на <html>: сколько места сверху оставить содержимому (вместе с панелью). */
+export const NY_TOP_SPACE_VAR = '--ny-top-space';
+
+/**
+ * Сколько места сверху занимает декор, чтобы гирлянда и дождик не перекрывали верхнюю панель.
+ * Шары висят по бокам и сюда не входят: те, что попадают на содержимое, укорачиваются.
+ * @param {{garland?: boolean, tinsel?: boolean}} effects
+ * @returns {number} px (0 — декора сверху нет)
+ */
+export function computeTopSpace(effects) {
+    const e = effects || {};
+    const bottom = Math.max(e.garland ? GARLAND_BOTTOM_PX : 0, e.tinsel ? TINSEL_BOTTOM_PX : 0);
+    return bottom ? bottom + TOP_GAP_PX : 0;
+}
+
+/**
+ * Длина нити шара: если шар по горизонтали попадает на содержимое, он подтягивается вверх
+ * и висит среди гирлянды, не заходя на панель.
+ * @param {{x:number, len:number, size:number, side:'left'|'right'}} b
+ * @param {{width:number, contentLeft:number, contentRight:number, topSpace:number}} box
+ */
+export function fitBaubleLength(b, box) {
+    const left = b.side === 'left' ? b.x : box.width - b.x - b.size;
+    const right = left + b.size;
+    const overlaps = right > box.contentLeft && left < box.contentRight;
+    if (!overlaps) return b.len;
+    const room = (box.topSpace || 64) - b.size - 10;
+    return Math.max(6, Math.min(b.len, room));
+}
 
 /**
  * @param {unknown} raw
@@ -102,88 +138,135 @@ export function computeGarlandGeometry(width, opts = {}) {
     return { path: path.trim(), bulbs, anchors };
 }
 
-/**
- * Количество снежинок по площади экрана (плотность ≈ 1 на 14 000 px², максимум 140).
- * @param {number} w
- * @param {number} h
- */
-export function snowflakeCountFor(w, h) {
-    if (!(w > 0) || !(h > 0)) return 0;
-    return Math.max(24, Math.min(140, Math.round((w * h) / 14000)));
-}
+export { snowflakeCountFor };
 
 // ---------------------------------------------------------------------------
 // Снег (canvas)
 // ---------------------------------------------------------------------------
 
-function createSnow(canvas) {
-    const ctx = canvas.getContext?.('2d');
-    let flakes = [];
-    let raf = 0;
-    let running = false;
-    let last = 0;
-    let w = 0;
-    let h = 0;
-    let dpr = 1;
-    let windPhase = Math.random() * Math.PI * 2;
+const isDarkTheme = () => document.documentElement.classList.contains('dark');
 
-    const spawn = (atTop) => {
-        const depth = Math.random(); // 0 — далеко, 1 — близко
-        return {
-            x: Math.random() * w,
-            y: atTop ? -10 - Math.random() * h * 0.2 : Math.random() * h,
-            r: 0.8 + depth * 2.6,
-            vy: 14 + depth * 46,
-            sway: 6 + Math.random() * 18,
-            phase: Math.random() * Math.PI * 2,
-            freq: 0.4 + Math.random() * 0.9,
-            alpha: 0.35 + depth * 0.55,
-        };
+/**
+ * Снег в Web Worker через OffscreenCanvas: кадры рисуются вне главного потока, поэтому
+ * прокрутка, переключение вкладок и ввод не делят с ним время (а CSS-анимации transform
+ * остаются на композиторе). Алгоритм — тот же new-year-snow-core.js, что и в запасном пути.
+ * @param {HTMLCanvasElement} canvas
+ */
+function createWorkerSnow(canvas) {
+    const worker = new Worker(new URL('./new-year-snow-worker.js', import.meta.url), {
+        type: 'module',
+    });
+    const offscreen = canvas.transferControlToOffscreen();
+    let running = false;
+    let count = 0;
+    let lastDark = isDarkTheme();
+    const size = () => ({
+        w: window.innerWidth,
+        h: window.innerHeight,
+        dpr: Math.min(2, window.devicePixelRatio || 1),
+    });
+    const applyCssSize = ({ w, h }) => {
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+    };
+    const themeObserver = new MutationObserver(() => {
+        const d = isDarkTheme();
+        if (d !== lastDark) {
+            lastDark = d;
+            worker.postMessage({ type: 'theme', dark: d });
+        }
+    });
+    worker.onmessage = (e) => {
+        if (e.data && typeof e.data.count === 'number') count = e.data.count;
+    };
+    const s0 = size();
+    applyCssSize(s0);
+    count = snowflakeCountFor(s0.w, s0.h);
+    worker.postMessage({ type: 'init', canvas: offscreen, dark: lastDark, ...s0 }, [offscreen]);
+
+    const onVisibility = () => {
+        if (document.hidden) api.pause();
+        else if (api.wanted) api.start();
+    };
+    const onResize = () => {
+        clearTimeout(api._rt);
+        api._rt = setTimeout(() => {
+            const s = size();
+            applyCssSize(s);
+            worker.postMessage({ type: 'resize', ...s });
+        }, 120);
     };
 
+    const api = {
+        wanted: false,
+        _rt: 0,
+        worker,
+        start() {
+            api.wanted = true;
+            if (running || document.hidden) return;
+            running = true;
+            worker.postMessage({ type: 'start' });
+        },
+        pause() {
+            running = false;
+            worker.postMessage({ type: 'pause' });
+        },
+        stop() {
+            api.wanted = false;
+            running = false;
+            worker.postMessage({ type: 'stop' });
+        },
+        attach() {
+            window.addEventListener('resize', onResize, { passive: true });
+            document.addEventListener('visibilitychange', onVisibility);
+            themeObserver.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['class'],
+            });
+        },
+        detach() {
+            window.removeEventListener('resize', onResize);
+            document.removeEventListener('visibilitychange', onVisibility);
+            themeObserver.disconnect();
+            clearTimeout(api._rt);
+            worker.terminate();
+        },
+        get isRunning() {
+            return running;
+        },
+        get count() {
+            return count;
+        },
+    };
+    return api;
+}
+
+/**
+ * Запасной путь: снег в главном потоке (нет OffscreenCanvas или модульных воркеров).
+ * @param {HTMLCanvasElement} canvas
+ */
+function createMainThreadSnow(canvas) {
+    const ctx = canvas.getContext?.('2d');
+    if (!ctx) return null;
+    const field = createSnowField();
+    let raf = 0;
+    let running = false;
+
     const resize = () => {
-        dpr = Math.min(2, window.devicePixelRatio || 1);
-        w = window.innerWidth;
-        h = window.innerHeight;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
         canvas.style.width = `${w}px`;
         canvas.style.height = `${h}px`;
-        ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const target = snowflakeCountFor(w, h);
-        if (flakes.length > target) flakes.length = target;
-        while (flakes.length < target) flakes.push(spawn(false));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        field.resize(w, h);
     };
 
     const frame = (now) => {
         if (!running) return;
-        const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
-        last = now;
-        windPhase += dt * 0.15;
-        const wind = Math.sin(windPhase) * 12;
-        ctx.clearRect(0, 0, w, h);
-        const dark = document.documentElement.classList.contains('dark');
-        ctx.fillStyle = dark ? '#ffffff' : '#dbe7ff';
-        for (const f of flakes) {
-            f.phase += dt * f.freq;
-            f.y += f.vy * dt;
-            f.x += (wind * (f.r / 3) + Math.cos(f.phase) * f.sway * 0.6) * dt;
-            if (f.y > h + 8) Object.assign(f, spawn(true));
-            if (f.x > w + 8) f.x = -8;
-            else if (f.x < -8) f.x = w + 8;
-            ctx.globalAlpha = dark ? f.alpha : Math.min(1, f.alpha + 0.25);
-            ctx.beginPath();
-            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-            ctx.fill();
-            if (!dark) {
-                // На светлом фоне снежинке нужен лёгкий контур, иначе она не видна.
-                ctx.globalAlpha *= 0.35;
-                ctx.strokeStyle = '#7c93c3';
-                ctx.lineWidth = 0.6;
-                ctx.stroke();
-            }
-        }
-        ctx.globalAlpha = 1;
+        field.frame(ctx, now, isDarkTheme());
         raf = requestAnimationFrame(frame);
     };
 
@@ -201,10 +284,9 @@ function createSnow(canvas) {
         _rt: 0,
         start() {
             api.wanted = true;
-            if (!ctx || running || document.hidden) return;
-            if (!w) resize();
+            if (running || document.hidden) return;
             running = true;
-            last = 0;
+            field.resetClock();
             raf = requestAnimationFrame(frame);
         },
         pause() {
@@ -214,7 +296,7 @@ function createSnow(canvas) {
         stop() {
             api.wanted = false;
             api.pause();
-            ctx?.clearRect(0, 0, w, h);
+            field.clear(ctx);
         },
         attach() {
             window.addEventListener('resize', onResize, { passive: true });
@@ -230,10 +312,38 @@ function createSnow(canvas) {
             return running;
         },
         get count() {
-            return flakes.length;
+            return field.count;
         },
     };
     return api;
+}
+
+function canUseWorkerSnow(canvas) {
+    return (
+        typeof Worker === 'function' &&
+        typeof OffscreenCanvas === 'function' &&
+        typeof canvas.transferControlToOffscreen === 'function' &&
+        !window.__COPILOT_SNOW_MAIN_THREAD__
+    );
+}
+
+/**
+ * Снег для canvas: воркер, если возможно, иначе главный поток. null — canvas недоступен.
+ * @param {HTMLCanvasElement} canvas
+ */
+function createSnow(canvas) {
+    if (canUseWorkerSnow(canvas)) {
+        try {
+            return createWorkerSnow(canvas);
+        } catch (err) {
+            // Холст мог быть уже передан воркеру — для запасного пути нужен новый.
+            console.warn('[new-year] снег в воркере недоступен, рисуем в главном потоке', err);
+            const fresh = canvas.cloneNode(false);
+            canvas.replaceWith(fresh);
+            return createMainThreadSnow(fresh);
+        }
+    }
+    return createMainThreadSnow(canvas);
 }
 
 // ---------------------------------------------------------------------------
@@ -304,25 +414,61 @@ export function layoutGarland(layer = document.getElementById(NEW_YEAR_LAYER_ID)
         });
         tinsel.replaceChildren(frag);
     }
+    reserveTopSpace(layer, width);
 }
 
-function buildBaubles() {
-    const wrap = el('div', 'ny-baubles');
-    const spec = [
+/**
+ * Опускает содержимое приложения вместе с верхней панелью под гирлянду (плавно — CSS-переход
+ * padding-top) и подтягивает шары, которые попали бы на содержимое.
+ */
+export function reserveTopSpace(layer = document.getElementById(NEW_YEAR_LAYER_ID), width) {
+    const root = document.documentElement;
+    const effects = sanitizeNewYearEffects(safeParse(root.dataset.nyEffects));
+    const topSpace = computeTopSpace(effects);
+    if (topSpace) root.style.setProperty(NY_TOP_SPACE_VAR, `${topSpace}px`);
+    else root.style.removeProperty(NY_TOP_SPACE_VAR);
+    if (!layer) return topSpace;
+    const app = document.getElementById('appContent');
+    const w = width || layer.clientWidth || window.innerWidth || 1024;
+    // Пока приложение скрыто (экран загрузки) — по разметке контейнера: max-w-7xl, px-4.
+    const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+    const boxW = Math.min(w, 80 * rem);
+    let contentLeft = (w - boxW) / 2 + rem;
+    let contentRight = (w + boxW) / 2 - rem;
+    if (app && app.getClientRects().length) {
+        const r = app.getBoundingClientRect();
+        const cs = getComputedStyle(app);
+        contentLeft = r.left + (parseFloat(cs.paddingLeft) || 0);
+        contentRight = r.right - (parseFloat(cs.paddingRight) || 0);
+    }
+    layer.querySelectorAll('.ny-bauble').forEach((node) => {
+        const b = BAUBLES[Number(node.dataset.idx)];
+        if (!b) return;
+        const len = fitBaubleLength(b, { width: w, contentLeft, contentRight, topSpace: topSpace || 64 });
+        node.style.setProperty('--ny-len', `${len}px`);
+    });
+    return topSpace;
+}
+
+const BAUBLES = [
         { side: 'left', x: 22, len: 70, color: '#e23b3b', size: 30 },
         { side: 'left', x: 64, len: 112, color: '#2f6fe0', size: 24 },
         { side: 'left', x: 104, len: 54, color: '#d4a017', size: 20 },
         { side: 'right', x: 24, len: 92, color: '#d4a017', size: 28 },
         { side: 'right', x: 66, len: 58, color: '#1f9d55', size: 22 },
         { side: 'right', x: 106, len: 120, color: '#c0399b', size: 26 },
-    ];
-    spec.forEach((b, i) => {
+];
+
+function buildBaubles() {
+    const wrap = el('div', 'ny-baubles');
+    BAUBLES.forEach((b, i) => {
         const node = el('span', `ny-bauble ny-bauble--${b.side}`);
         node.style.setProperty('--ny-x', `${b.x}px`);
         node.style.setProperty('--ny-len', `${b.len}px`);
         node.style.setProperty('--ny-ball', b.color);
         node.style.setProperty('--ny-size', `${b.size}px`);
         node.style.setProperty('--ny-swing-delay', `${(i * 0.6).toFixed(1)}s`);
+        node.dataset.idx = String(i);
         node.innerHTML = '<span class="ny-bauble__string"></span><span class="ny-bauble__cap"></span><span class="ny-bauble__ball"></span>';
         wrap.appendChild(node);
     });
@@ -416,6 +562,7 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
         delete root.dataset.nyEffects;
         root.classList.remove('new-year-mode--reduced');
         ['snow', 'garland', 'tinsel', 'baubles'].forEach((k) => root.classList.remove(`ny-fx-${k}`));
+        root.style.removeProperty(NY_TOP_SPACE_VAR);
         snow?.stop();
         snow?.detach();
         snow = null;
@@ -443,9 +590,9 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
     }
     if (!snow) {
         const canvas = document.getElementById(NEW_YEAR_SNOW_ID);
-        if (canvas && typeof canvas.getContext === 'function' && canvas.getContext('2d')) {
+        if (canvas && typeof canvas.getContext === 'function') {
             snow = createSnow(canvas);
-            snow.attach();
+            snow?.attach();
         }
     }
     if (!motionOff) motionOff = onMotionChange(() => syncMotion());

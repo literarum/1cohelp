@@ -489,8 +489,8 @@ body.mw-free.overflow-hidden {
     overflow: visible !important;
 }
 
-/* Телефоны и планшеты в узком режиме: окна остаются «шторками» */
-@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+/* Сенсорные телефоны: окна остаются «шторками» (с мышью окна работают при любой ширине) */
+@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
     mw-frame.mw-frame {
         display: none !important;
     }

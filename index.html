@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261210-1246"></script>
+        <script src="js/search-startup.js?v=20261210-1631"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -45,6 +45,31 @@
                         scope: scope,
                         updateViaCache: 'none',
                     });
+                    // Первый визит (страница ещё не под контролем SW): ресурсы грузятся мимо SW.
+                    // После активации передаём SW их список, чтобы офлайн работал со второго запуска.
+                    if (!navigator.serviceWorker.controller) {
+                        try {
+                            performance.setResourceTimingBufferSize(2000);
+                        } catch (_) {}
+                        var sendLoaded = function () {
+                            var ctrl = navigator.serviceWorker.controller;
+                            if (!ctrl) return;
+                            var urls = [location.href.split('#')[0]];
+                            try {
+                                performance.getEntriesByType('resource').forEach(function (e) {
+                                    if (e.name.indexOf(location.origin + '/') === 0) urls.push(e.name);
+                                });
+                            } catch (_) {}
+                            ctrl.postMessage({ type: 'CACHE_URLS', urls: urls });
+                        };
+                        navigator.serviceWorker.addEventListener(
+                            'controllerchange',
+                            function () {
+                                setTimeout(sendLoaded, 3000);
+                            },
+                            { once: true },
+                        );
+                    }
                 } catch (_) {}
             })();
         </script>
@@ -144,8 +169,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261210-1246"></script>
-        <script src="js/vendor-loader.js?v=20261210-1246"></script>
+        <script src="js/vendor-config.js?v=20261210-1631"></script>
+        <script src="js/vendor-loader.js?v=20261210-1631"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -211,12 +236,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261210-1246"
+            href="css/tailwind.generated.css?v=20261210-1631"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261210-1246" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261210-1246" />
+        <link rel="stylesheet" href="css/main.css?v=20261210-1631" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261210-1631" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -356,12 +381,15 @@
                 root.classList.toggle('dark', resolvedTheme === 'dark');
                 root.dataset.theme = resolvedTheme;
                 window.__applyLoadingOverlayThemeVars(resolvedTheme, storedOverlaySnapshot);
-                // Стиль экрана загрузки: «calm» (по умолчанию, в стиле приложения) или «cosmic».
+                // Стиль экрана загрузки: «nova» (по умолчанию, «Сверхновая»), «cosmic» или «calm».
+                // Выбор учитывается только с меткой v:2 (см. overlay-settings.js).
                 try {
                     var ovs = JSON.parse(readStorage('copilot.loadingOverlay.v1') || 'null');
-                    root.dataset.loadingOverlayStyle = ovs && ovs.style === 'cosmic' ? 'cosmic' : 'calm';
+                    var ovStyle = ovs && ovs.v === 2 ? ovs.style : 'nova';
+                    root.dataset.loadingOverlayStyle =
+                        ovStyle === 'cosmic' || ovStyle === 'calm' ? ovStyle : 'nova';
                 } catch (e) {
-                    root.dataset.loadingOverlayStyle = 'calm';
+                    root.dataset.loadingOverlayStyle = 'nova';
                 }
             })();
         </script>
@@ -576,6 +604,29 @@
             }
             @media (prefers-reduced-motion: reduce) {
                 #custom-loading-overlay.is-exiting canvas { opacity: 0; transition: opacity 100ms ease-out; transition-duration: 100ms !important; }
+            }
+
+            /* ===== Стиль «nova» («Сверхновая»): сцена света всегда на глубоком тёмном фоне, в любой теме ===== */
+            html[data-loading-overlay-style='nova'] :is(#custom-loading-overlay, #overlayPreviewLayer) {
+                background-color: #02010a !important;
+            }
+            html[data-loading-overlay-style='nova'] :is(#custom-loading-overlay, #overlayPreviewLayer).is-exiting {
+                background-color: transparent !important;
+            }
+            html[data-loading-overlay-style='nova'] :is(#custom-loading-overlay, #overlayPreviewLayer)::before,
+            html[data-loading-overlay-style='nova'] :is(#custom-loading-overlay, #overlayPreviewLayer)::after { display: none; }
+            html[data-loading-overlay-style='nova'][data-loading-overlay-theme='light'] #custom-loading-overlay .loading-text {
+                color: rgba(224, 231, 255, 0.92);
+                text-shadow: 0 0 18px rgba(139, 92, 246, 0.75), 0 0 2px rgba(255, 255, 255, 0.4);
+            }
+            html[data-loading-overlay-style='nova'][data-loading-overlay-theme='light'] #custom-loading-overlay .progress-bar-line-track {
+                background: rgba(148, 163, 184, 0.18);
+            }
+            html[data-loading-overlay-style='nova'][data-loading-overlay-theme='light'] #custom-loading-overlay .progress-meta {
+                color: rgba(199, 210, 254, 0.66);
+            }
+            html[data-loading-overlay-style='nova'][data-loading-overlay-theme='light'] #custom-loading-overlay .progress-percentage-text {
+                color: rgba(237, 233, 254, 0.95);
             }
 
             /* ===== Стиль «calm»: экран загрузки в языке интерфейса (плоско, акцентный цвет, Inter) ===== */
@@ -3779,11 +3830,12 @@
                                         <p class="ac-hint">Сохраняется сразу и действует со следующего запуска.</p>
                                         <div class="ac-overlay-opts" role="group" aria-labelledby="acm-overlay-heading">
                                             <fieldset><legend>Стиль</legend>
-                                                <label><input type="radio" name="overlayStyle" value="calm"> Спокойный — в стиле приложения</label>
+                                                <label><input type="radio" name="overlayStyle" value="nova"> Сверхновая — свет, вихрь, лучи и взрыв</label>
                                                 <label><input type="radio" name="overlayStyle" value="cosmic"> Космос — «Рождение звезды»</label>
+                                                <label><input type="radio" name="overlayStyle" value="calm"> Спокойный — в стиле приложения</label>
                                             </fieldset>
                                             <fieldset class="ac-overlay-cosmic-only"><legend>Длительность</legend>
-                                                <label><input type="radio" name="overlayDuration" value="full"> Полная — не меньше 7 с</label>
+                                                <label><input type="radio" name="overlayDuration" value="full"> Полная — сцена целиком (Сверхновая ≈4 с, Космос 7 с)</label>
                                                 <label><input type="radio" name="overlayDuration" value="quick"> Быстрая — сразу после загрузки</label>
                                             </fieldset>
                                             <fieldset class="ac-overlay-cosmic-only"><legend>Финал</legend>
@@ -6047,7 +6099,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261210-1246"></script>
-        <script type="module" src="./js/entry.js?v=20261210-1246"></script>
+        <script type="module" src="./script.js?v=20261210-1631"></script>
+        <script type="module" src="./js/entry.js?v=20261210-1631"></script>
     </body>
 </html>

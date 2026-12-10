@@ -9,6 +9,7 @@ import { initAppearanceProfile } from './js/ui/appearance-profile.js';
 import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
 import { initModalWindows } from './js/ui/modal-windows.js';
+import { initOverlayScrollbar } from './js/ui/overlay-scrollbar.js';
 import { initFormModalAutoEnhance } from './js/ui/form-modal-autoenhance.js';
 import { initA11yKeyboard } from './js/ui/a11y-keyboard.js';
 import { initThemeColorMeta } from './js/ui/theme-color-meta.js';
@@ -103,6 +104,18 @@ try {
             initModalChoreographer();
         } catch (e) {
             console.warn('[modal-choreographer] init failed', e);
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+})();
+// Полоса прокрутки окна не «висит» постоянно: тонкий бегунок поверх контента, как в macOS.
+(function bootOverlayScrollbar() {
+    const run = () => {
+        try {
+            initOverlayScrollbar();
+        } catch (e) {
+            console.warn('[overlay-scrollbar] init failed', e);
         }
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
@@ -347,7 +360,7 @@ import { initGoogleDocSections } from './js/features/google-docs.js';
 import {
     setBackgroundHealthTestsDependencies,
     initBackgroundHealthTestsSystem,
-} from './js/features/background-health-tests.js?v=20260408health';
+} from './js/features/background-health-tests-lazy.js';
 
 // Algorithms PDF Export (PR11)
 import {
@@ -362,7 +375,7 @@ import {
 } from './js/features/bookmarks-pdf-export.js';
 
 // XMLизатор
-import { initXmlAnalyzer } from './js/features/xml-analyzer.js';
+// XML-анализатор (~380 КБ с зависимостями) загружается при первом открытии вкладки — см. onTabShown ниже.
 
 // Onboarding Tour
 import {
@@ -646,13 +659,16 @@ import {
 
 import {
     initTrainingSystem,
+    loadTrainingModule,
     renderTrainingPage as renderTrainingPageModule,
     setTrainingDependencies,
-} from './js/features/training.js';
+} from './js/features/training-lazy.js';
+import { warmupAfterBoot } from './js/utils/idle-warmup.js';
 
 import {
     setClientAnalyticsDependencies,
     initClientAnalyticsSystem,
+    loadClientAnalyticsDashboard,
     renderClientAnalyticsPage as renderClientAnalyticsPageModule,
     buildClientAnalyticsAppealsHtmlForBlacklistEntry,
     showClientAnalyticsInnHistoryModal,
@@ -1472,7 +1488,8 @@ function initScrollNavButtons() {
             engWorkspace &&
             !engWorkspace.classList.contains('hidden');
         const allowScrollNav = openModals.length === 0 || (openModals.length === 1 && engUnlocked);
-        const { el: scrollEl, isDocument } = getScrollContainer();
+        const found = getScrollContainer();
+        const { el: scrollEl, isDocument } = found;
         let scrollHeight, clientHeight, scrollTop;
         if (isDocument) {
             scrollHeight = document.documentElement.scrollHeight;
@@ -1494,6 +1511,7 @@ function initScrollNavButtons() {
 
         scrollUpBtn.disabled = !show || !canScrollUp;
         scrollDownBtn.disabled = !show || !canScrollDown;
+        return found;
     };
 
     const scrollToTop = () => {
@@ -1535,8 +1553,9 @@ function initScrollNavButtons() {
             m.addEventListener('scroll', onScroll, { passive: true });
         }
     };
-    const attachNestedScrollListeners = () => {
-        const { el, isDocument } = getScrollContainer();
+    /** @param {{ el: HTMLElement | null, isDocument: boolean }} [found] — уже найденный контейнер */
+    const attachNestedScrollListeners = (found) => {
+        const { el, isDocument } = found || getScrollContainer();
         if (!isDocument && el) {
             const main = document.getElementById('appContent')?.querySelector('main');
             if (el !== main && !el.dataset.scrollNavListener) {
@@ -1568,9 +1587,10 @@ function initScrollNavButtons() {
             requestAnimationFrame(() => {
                 scrollNavUpdateScheduled = false;
                 scrollNavLastRun = performance.now();
-                updateVisibility();
+                // Контейнер прокрутки ищется один раз за проход (поиск читает layout и стили).
+                const found = updateVisibility();
                 attachMainScrollListener();
-                attachNestedScrollListeners();
+                attachNestedScrollListeners(found);
             });
         }, wait);
     };
@@ -1835,9 +1855,16 @@ setOnloadHandlerDependencies({
         () => {
             const onTabShown = (e) => {
                 if (e?.detail?.tabId === 'xmlAnalyzer') {
-                    const root = document.getElementById('xmlAnalyzerContent');
-                    if (root && typeof initXmlAnalyzer === 'function') initXmlAnalyzer(root);
                     document.removeEventListener('copilot1co:tabShown', onTabShown);
+                    const root = document.getElementById('xmlAnalyzerContent');
+                    if (!root) return;
+                    import('./js/features/xml-analyzer.js')
+                        .then(({ initXmlAnalyzer }) => initXmlAnalyzer(root))
+                        .catch((err) => {
+                            console.error('[script.js] XML-анализатор не загрузился:', err);
+                            // Повторить при следующем открытии вкладки.
+                            document.addEventListener('copilot1co:tabShown', onTabShown);
+                        });
                 }
             };
             document.addEventListener('copilot1co:tabShown', onTabShown);
@@ -4518,6 +4545,14 @@ setBackgroundHealthTestsDependencies({
         algorithms?.main && Array.isArray(algorithms.main.steps) ? algorithms.main.steps : null,
 });
 console.log('[script.js] Зависимости фоновых health-тестов установлены');
+
+// Лениво загружаемые разделы прогреваются в простое после старта: первое открытие мгновенное,
+// файлы попадают в кэш Service Worker и доступны офлайн.
+warmupAfterBoot(loadingOverlayManager, [
+    () => import('./js/features/xml-analyzer.js'),
+    () => loadTrainingModule(),
+    () => loadClientAnalyticsDashboard(),
+]);
 
 // Hotkeys Handler Dependencies
 setHotkeysDependencies({

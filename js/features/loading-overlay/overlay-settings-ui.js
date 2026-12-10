@@ -19,12 +19,12 @@ function sync(root) {
             i.checked = i.value === s[key];
         });
     }
-    // Длительность, финал и цвета относятся только к «Космосу» — для calm приглушаем.
-    const cosmic = s.style === 'cosmic';
+    // Длительность, финал и цвета относятся к «Сверхновой» и «Космосу» — для calm приглушаем.
+    const cosmic = s.style !== 'calm';
     root.querySelectorAll('.ac-overlay-cosmic-only').forEach((fs) => {
         fs.disabled = !cosmic;
         fs.classList.toggle('is-inactive', !cosmic);
-        fs.title = cosmic ? '' : 'Доступно для стиля «Космос»';
+        fs.title = cosmic ? '' : 'Доступно для стилей «Сверхновая» и «Космос»';
     });
 }
 
@@ -57,13 +57,13 @@ export function playOverlayPreview() {
     layer.setAttribute('role', 'presentation');
     layer.dataset.style = style;
     layer.innerHTML =
-        (style === 'cosmic' ? '<canvas></canvas>' : CALM_MARKUP) +
+        (style === 'calm' ? CALM_MARKUP : '<canvas></canvas>') +
         '<button type="button" class="ovp-skip">Пропустить</button>';
     document.body.appendChild(layer);
     const renderer = createOverlayRenderer(layer.querySelector('canvas'), style);
     renderer.setTheme(root.classList.contains('dark') ? 'dark' : 'light');
     renderer.start();
-    // Имитация прогресса для calm.
+    // Имитация прогресса: полоса calm и разгон сцены «Сверхновой».
     const bar = layer.querySelector('.progress-bar-line');
     const pct = layer.querySelector('.progress-percentage-text');
     const t0 = performance.now();
@@ -72,9 +72,10 @@ export function playOverlayPreview() {
         const p = Math.min(100, ((performance.now() - t0) / 2800) * 100);
         if (bar) bar.style.width = `${p.toFixed(1)}%`;
         if (pct) pct.textContent = `${Math.floor(p)}%`;
+        renderer.setProgress?.(p);
         if (p < 100) raf = requestAnimationFrame(tick);
     };
-    if (bar) raf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(tick);
     let finished = false;
     const finish = async () => {
         if (finished) return;
