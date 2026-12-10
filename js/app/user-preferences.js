@@ -151,7 +151,7 @@ export async function loadUserPreferences() {
         /** Праздничное оформление «день рождения» (эмодзи 🎉 вместо «1» в логотипе, конфетти, рамка, мягкое свечение кнопок) */
         birthdayModeEnabled: false,
         /** Новогодний режим (гирлянда, дождик, снег, шары) — включается в настройках. */
-        newYearModeEnabled: false,
+        newYearModeEnabled: true,
         newYearEffects: { snow: true, garland: true, tinsel: true, baubles: true },
         clientNotesFontSize: 100,
         employeeExtension: '',

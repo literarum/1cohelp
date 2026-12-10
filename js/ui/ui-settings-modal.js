@@ -178,7 +178,7 @@ export function populateModalControls(settings) {
 
     const newYearToggle = modal.querySelector('#toggleNewYearMode');
     if (newYearToggle) {
-        newYearToggle.checked = settings.newYearModeEnabled === true;
+        newYearToggle.checked = settings.newYearModeEnabled !== false;
         const effects = sanitizeNewYearEffects(settings.newYearEffects);
         modal.querySelectorAll('input[name="newYearEffect"]').forEach((input) => {
             input.checked = effects[input.value] !== false;
@@ -314,7 +314,7 @@ export function getSettingsFromModal() {
         birthdayModeEnabled: false,
         newYearModeEnabled: newYearToggle
             ? newYearToggle.checked
-            : State.currentPreviewSettings?.newYearModeEnabled === true,
+            : State.currentPreviewSettings?.newYearModeEnabled !== false,
         newYearEffects: sanitizeNewYearEffects(
             newYearToggle ? newYearEffects : State.currentPreviewSettings?.newYearEffects,
         ),

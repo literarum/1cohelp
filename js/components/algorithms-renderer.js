@@ -6,6 +6,7 @@
  */
 
 import { escapeHtml, linkify } from '../utils/html.js';
+import { resolveAdditionalInfo, additionalInfoHtml } from './step-additional-info.js';
 import { getStepContentAsText } from '../utils/helpers.js';
 import { embedAlgorithmStepScreenshotsInDetail } from '../features/screenshots.js';
 
@@ -229,13 +230,10 @@ export async function showAlgorithmDetail(algorithm, section) {
                 }.</div>`;
             }
 
-            let additionalInfoTopHTML = '';
-            if (step.additionalInfoText && step.additionalInfoShowTop) {
-                additionalInfoTopHTML = `
-                    <div class="additional-info-top mb-2 p-2 border-l-4 border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-sm text-gray-700 dark:text-gray-300 rounded break-words">
-                        ${linkify(step.additionalInfoText)}
-                    </div>`;
-            }
+            const addInfo = resolveAdditionalInfo(step);
+            const additionalInfoTopHTML = addInfo.top.text
+                ? additionalInfoHtml(addInfo.top.text, addInfo.top.level, 'top', linkify)
+                : '';
 
             let screenshotIconHtml = '';
             let iconContainerHtml = '';
@@ -286,13 +284,9 @@ export async function showAlgorithmDetail(algorithm, section) {
                 exampleHtml += `</div>`;
             }
 
-            let additionalInfoBottomHTML = '';
-            if (step.additionalInfoText && step.additionalInfoShowBottom) {
-                additionalInfoBottomHTML = `
-                    <div class="additional-info-bottom mt-3 p-2 border-t border-gray-200 dark:border-gray-600 pt-3 text-sm text-gray-700 dark:text-gray-300 rounded bg-gray-50 dark:bg-gray-700/50 break-words">
-                       ${linkify(step.additionalInfoText)}
-                    </div>`;
-            }
+            const additionalInfoBottomHTML = addInfo.bottom.text
+                ? additionalInfoHtml(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify)
+                : '';
 
             const stepTitle = escapeHtml(step.title ?? `Шаг ${index + 1}`);
             const copyableAttr =

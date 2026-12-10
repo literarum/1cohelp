@@ -84,6 +84,7 @@ import {
 } from './client-analytics.js';
 import { normalizeInnForBlacklistLookup } from './client-analytics-blacklist-crosscheck.js';
 import { NavigationSource } from './contextual-back-navigation.js';
+import { additionalInfoPlainParts } from '../components/step-additional-info.js';
 
 /** Навигация из поиска — сохраняем предыдущий экран для iOS-подобного «назад» */
 const NAV_FROM_SEARCH = { navigationSource: NavigationSource.PROGRAMMATIC };
@@ -503,8 +504,8 @@ export function getAlgorithmText(algoData) {
                 }
             }
 
-            if (step.additionalInfoText && typeof step.additionalInfoText === 'string') {
-                const cleanedAddInfo = cleanHtml(step.additionalInfoText);
+            for (const part of additionalInfoPlainParts(step)) {
+                const cleanedAddInfo = cleanHtml(part);
                 if (cleanedAddInfo) stepsTextParts.push(cleanedAddInfo);
             }
         });

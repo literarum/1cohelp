@@ -13,11 +13,25 @@ html.new-year-mode.dark {
 }
 
 /* Место под гирлянду сверху (как у режима ДР) */
-html.new-year-mode.ny-garland div#appContent.container {
+html.new-year-mode.ny-fx-garland div#appContent.container {
     padding-top: calc(1.5rem + 46px);
 }
 
+/* Верхний декор (гирлянда, дождик, шары) — у края страницы, прокручивается вместе с ней */
 .ny-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 220px;
+    pointer-events: none;
+    z-index: var(--ny-z);
+    overflow: hidden;
+    contain: layout paint;
+}
+
+/* Закреплённый декор (иней по углам, сугроб) — на весь экран */
+.ny-layer-fixed {
     position: fixed;
     inset: 0;
     pointer-events: none;
@@ -52,7 +66,7 @@ html:not(.dark) .ny-frost {
     right: 0;
     height: 64px;
 }
-html.new-year-mode:not(.ny-garland) .ny-garland {
+html.new-year-mode:not(.ny-fx-garland) .ny-garland {
     display: none;
 }
 .ny-garland__wire {
@@ -158,7 +172,7 @@ html[data-ny-pattern='breathe'] .ny-bulb::after {
     right: 0;
     height: 140px;
 }
-html.new-year-mode:not(.ny-tinsel) .ny-tinsel {
+html.new-year-mode:not(.ny-fx-tinsel) .ny-tinsel {
     display: none;
 }
 .ny-tinsel__strand {
@@ -215,7 +229,7 @@ html:not(.dark) .ny-tinsel__strand {
 }
 
 /* ---------- Ёлочные шары на нитях ---------- */
-html.new-year-mode:not(.ny-baubles) .ny-baubles {
+html.new-year-mode:not(.ny-fx-baubles) .ny-baubles {
     display: none;
 }
 .ny-bauble {
@@ -287,7 +301,7 @@ html.new-year-mode:not(.ny-baubles) .ny-baubles {
 html.dark .ny-drift {
     opacity: 0.8;
 }
-html.new-year-mode:not(.ny-snow) .ny-drift {
+html.new-year-mode:not(.ny-fx-snow) .ny-drift {
     display: none;
 }
 
@@ -300,7 +314,7 @@ html.new-year-mode:not(.ny-snow) .ny-drift {
     pointer-events: none;
     z-index: 43;
 }
-html.new-year-mode:not(.ny-snow) .ny-snow,
+html.new-year-mode:not(.ny-fx-snow) .ny-snow,
 html.new-year-mode--reduced .ny-snow {
     display: none;
 }
@@ -340,6 +354,7 @@ html.new-year-mode--reduced .ny-bauble {
 /* Печать: декорации не нужны */
 @media print {
     .ny-layer,
+    .ny-layer-fixed,
     .ny-snow {
         display: none !important;
     }

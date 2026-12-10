@@ -17,6 +17,8 @@ import { isReducedMotion, onMotionChange } from '../utils/motion-pref.js';
 
 export const NEW_YEAR_ROOT_CLASS = 'new-year-mode';
 export const NEW_YEAR_LAYER_ID = 'newYearDecor';
+/** Закреплённая часть декора (иней по углам, сугроб): на весь экран, не прокручивается. */
+export const NEW_YEAR_FIXED_LAYER_ID = 'newYearDecorFixed';
 export const NEW_YEAR_SNOW_ID = 'newYearSnowCanvas';
 
 /** Составляющие режима по умолчанию. */
@@ -50,7 +52,7 @@ export function sanitizeNewYearEffects(raw) {
 
 /** @param {unknown} settings */
 export function getNewYearModeEnabled(settings) {
-    return !!(settings && typeof settings === 'object' && settings.newYearModeEnabled === true);
+    return !!(settings && typeof settings === 'object' && settings.newYearModeEnabled !== false);
 }
 
 /**
@@ -332,15 +334,16 @@ export function ensureNewYearLayer() {
     if (typeof document === 'undefined') return null;
     let layer = document.getElementById(NEW_YEAR_LAYER_ID);
     if (!layer) {
+        // гирлянда, дождик и шары висят у верхнего края СТРАНИЦЫ и уезжают при прокрутке,
+        // чтобы не перекрывать текст; иней и сугроб закреплены на экране
         layer = el('div', 'ny-layer', { id: NEW_YEAR_LAYER_ID, 'aria-hidden': 'true' });
-        layer.append(
-            el('div', 'ny-frost'),
-            el('div', 'ny-tinsel'),
-            el('div', 'ny-garland'),
-            buildBaubles(),
-            el('div', 'ny-drift'),
-        );
+        layer.append(el('div', 'ny-tinsel'), el('div', 'ny-garland'), buildBaubles());
         document.body.appendChild(layer);
+    }
+    if (!document.getElementById(NEW_YEAR_FIXED_LAYER_ID)) {
+        const fixed = el('div', 'ny-layer-fixed', { id: NEW_YEAR_FIXED_LAYER_ID, 'aria-hidden': 'true' });
+        fixed.append(el('div', 'ny-frost'), el('div', 'ny-drift'));
+        document.body.appendChild(fixed);
     }
     let canvas = document.getElementById(NEW_YEAR_SNOW_ID);
     if (!canvas) {
@@ -412,7 +415,7 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
         delete root.dataset.nyPattern;
         delete root.dataset.nyEffects;
         root.classList.remove('new-year-mode--reduced');
-        ['snow', 'garland', 'tinsel', 'baubles'].forEach((k) => root.classList.remove(`ny-${k}`));
+        ['snow', 'garland', 'tinsel', 'baubles'].forEach((k) => root.classList.remove(`ny-fx-${k}`));
         snow?.stop();
         snow?.detach();
         snow = null;
@@ -421,12 +424,13 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
         motionOff?.();
         motionOff = null;
         document.getElementById(NEW_YEAR_LAYER_ID)?.remove();
+        document.getElementById(NEW_YEAR_FIXED_LAYER_ID)?.remove();
         document.getElementById(NEW_YEAR_SNOW_ID)?.remove();
         return { applied: true };
     }
 
     root.dataset.nyEffects = JSON.stringify(effects);
-    for (const [k, on] of Object.entries(effects)) root.classList.toggle(`ny-${k}`, on);
+    for (const [k, on] of Object.entries(effects)) root.classList.toggle(`ny-fx-${k}`, on);
 
     const layer = ensureNewYearLayer();
     layoutGarland(layer);

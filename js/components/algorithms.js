@@ -6,6 +6,13 @@ import { renderMainAlgorithm } from './main-algorithm.js';
 import { isLikelyInnClarificationStep } from './main-algo-inn-link.js';
 import { isMainStepCollapsibleInView } from './main-algo-collapse-persist.js';
 import { SCREENSHOT_EDIT_FIELD } from '../ui/screenshot-attachment-field.js';
+import {
+    additionalInfoEditorHtml,
+    readAdditionalInfoEditor,
+    normalizeAdditionalInfoFields,
+    buildAdditionalInfoFields,
+    additionalInfoPlainParts,
+} from './step-additional-info.js';
 
 // ============================================================================
 // КОМПОНЕНТ РАБОТЫ С АЛГОРИТМАМИ
@@ -278,8 +285,8 @@ export function getAlgorithmText(algoData) {
                 }
             }
 
-            if (step.additionalInfoText && typeof step.additionalInfoText === 'string') {
-                const cleanedAddInfo = cleanHtml(step.additionalInfoText);
+            for (const part of additionalInfoPlainParts(step)) {
+                const cleanedAddInfo = cleanHtml(part);
                 if (cleanedAddInfo) stepsTextParts.push(cleanedAddInfo);
             }
         });
@@ -349,22 +356,7 @@ export function createStepElementHTML(stepNumber, isMainAlgorithm, includeScreen
 `
         : '';
 
-    const additionalInfoHTML = `
-        <div class="mt-3 border-t border-gray-200 dark:border-gray-600 pt-3">
-            <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Дополнительная информация (опционально)</label>
-            <textarea class="step-additional-info ${commonTextareaClasses}" rows="3" placeholder="Введите дополнительную информацию..."></textarea>
-            <div class="mt-2 flex items-center gap-4 flex-wrap">
-                <label class="flex items-center text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
-                    <input type="checkbox" class="step-additional-info-pos-top form-checkbox h-4 w-4 text-primary focus:ring-primary border-gray-300 dark:border-gray-600 rounded">
-                    <span class="ml-2">Разместить вверху</span>
-                </label>
-                <label class="flex items-center text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
-                    <input type="checkbox" class="step-additional-info-pos-bottom form-checkbox h-4 w-4 text-primary focus:ring-primary border-gray-300 dark:border-gray-600 rounded">
-                    <span class="ml-2">Разместить внизу</span>
-                </label>
-            </div>
-        </div>
-    `;
+    const additionalInfoHTML = additionalInfoEditorHtml(commonTextareaClasses);
 
     const screenshotHTML = includeScreenshotsField
         ? `
@@ -509,9 +501,7 @@ export function normalizeAlgorithmSteps(stepsArray) {
                 description: 'Данные шага повреждены или отсутствуют.',
                 example: undefined,
                 isCopyable: false,
-                additionalInfoText: '',
-                additionalInfoShowTop: false,
-                additionalInfoShowBottom: false,
+                ...buildAdditionalInfoFields(),
                 showNoInnHelp: false,
                 phoneNumbers: [],
                 phoneNumbersEnabled: false,
@@ -523,15 +513,7 @@ export function normalizeAlgorithmSteps(stepsArray) {
             description: step.description || '',
             example: step.example,
             isCopyable: typeof step.isCopyable === 'boolean' ? step.isCopyable : false,
-            additionalInfoText: step.additionalInfoText || '',
-            additionalInfoShowTop:
-                typeof step.additionalInfoShowTop === 'boolean'
-                    ? step.additionalInfoShowTop
-                    : false,
-            additionalInfoShowBottom:
-                typeof step.additionalInfoShowBottom === 'boolean'
-                    ? step.additionalInfoShowBottom
-                    : false,
+            ...normalizeAdditionalInfoFields(step),
             showNoInnHelp: typeof step.showNoInnHelp === 'boolean' ? step.showNoInnHelp : false,
             phoneNumbers: Array.isArray(step.phoneNumbers)
                 ? step.phoneNumbers.filter((s) => typeof s === 'string')
@@ -884,11 +866,7 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
         const titleInput = stepDiv.querySelector('.step-title');
         const descInput = stepDiv.querySelector('.step-desc');
         const exampleInput = stepDiv.querySelector('.step-example');
-        const additionalInfoInput = stepDiv.querySelector('.step-additional-info');
-        const additionalInfoPosTopCheckbox = stepDiv.querySelector('.step-additional-info-pos-top');
-        const additionalInfoPosBottomCheckbox = stepDiv.querySelector(
-            '.step-additional-info-pos-bottom',
-        );
+        const addInfoFields = readAdditionalInfoEditor(stepDiv);
         const isCopyableCheckbox = isMainAlgorithm
             ? stepDiv.querySelector('.step-is-copyable')
             : null;
@@ -902,13 +880,7 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
 
         const title = titleInput ? titleInput.value.trim() : '';
         const description = descInput ? descInput.value.trim() : '';
-        const additionalInfoText = additionalInfoInput ? additionalInfoInput.value.trim() : '';
-        const additionalInfoShowTop = additionalInfoPosTopCheckbox
-            ? additionalInfoPosTopCheckbox.checked
-            : false;
-        const additionalInfoShowBottom = additionalInfoPosBottomCheckbox
-            ? additionalInfoPosBottomCheckbox.checked
-            : false;
+        const additionalInfoText = addInfoFields.additionalInfoTopText || addInfoFields.additionalInfoBottomText;
         const isCopyable =
             isMainAlgorithm && isCopyableCheckbox ? isCopyableCheckbox.checked : undefined;
         const isCollapsible =
@@ -943,9 +915,7 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
         const step = {
             title,
             description,
-            additionalInfoText,
-            additionalInfoShowTop,
-            additionalInfoShowBottom,
+            ...addInfoFields,
         };
 
         if (isMainAlgorithm) {
@@ -1156,11 +1126,6 @@ export function getCurrentEditState() {
         const titleInput = stepDiv.querySelector('.step-title');
         const descInput = stepDiv.querySelector('.step-desc');
         const exampleInput = stepDiv.querySelector('.step-example');
-        const additionalInfoTextarea = stepDiv.querySelector('.step-additional-info');
-        const additionalInfoPosTopCheckbox = stepDiv.querySelector('.step-additional-info-pos-top');
-        const additionalInfoPosBottomCheckbox = stepDiv.querySelector(
-            '.step-additional-info-pos-bottom',
-        );
         const isCopyableCheckbox = isMainAlgorithm
             ? stepDiv.querySelector('.step-is-copyable')
             : null;
@@ -1174,13 +1139,7 @@ export function getCurrentEditState() {
         const currentStepData = {
             title: titleInput ? titleInput.value.trim() : '',
             description: descInput ? descInput.value.trim() : '',
-            additionalInfoText: additionalInfoTextarea ? additionalInfoTextarea.value.trim() : '',
-            additionalInfoShowTop: additionalInfoPosTopCheckbox
-                ? additionalInfoPosTopCheckbox.checked
-                : false,
-            additionalInfoShowBottom: additionalInfoPosBottomCheckbox
-                ? additionalInfoPosBottomCheckbox.checked
-                : false,
+            ...readAdditionalInfoEditor(stepDiv),
         };
         if (isMainAlgorithm) {
             currentStepData.example = exampleInput ? exampleInput.value.trim() : '';
@@ -1289,22 +1248,11 @@ export function getCurrentAddState() {
     stepDivs.forEach((stepDiv) => {
         const titleInput = stepDiv.querySelector('.step-title');
         const descInput = stepDiv.querySelector('.step-desc');
-        const additionalInfoTextarea = stepDiv.querySelector('.step-additional-info');
-        const additionalInfoPosTopCheckbox = stepDiv.querySelector('.step-additional-info-pos-top');
-        const additionalInfoPosBottomCheckbox = stepDiv.querySelector(
-            '.step-additional-info-pos-bottom',
-        );
 
         const stepData = {
             title: titleInput ? titleInput.value.trim() : '',
             description: descInput ? descInput.value.trim() : '',
-            additionalInfoText: additionalInfoTextarea ? additionalInfoTextarea.value.trim() : '',
-            additionalInfoShowTop: additionalInfoPosTopCheckbox
-                ? additionalInfoPosTopCheckbox.checked
-                : false,
-            additionalInfoShowBottom: additionalInfoPosBottomCheckbox
-                ? additionalInfoPosBottomCheckbox.checked
-                : false,
+            ...readAdditionalInfoEditor(stepDiv),
             existingScreenshotIds: stepDiv.dataset.existingScreenshotIds || '',
             tempScreenshotsCount:
                 stepDiv._tempScreenshotBlobs && Array.isArray(stepDiv._tempScreenshotBlobs)
@@ -1353,9 +1301,10 @@ export function normalizeFormStateForDirtyCheck(state, isMain) {
         const s = { ...step };
         s.title = normTextForDirtyCheck(s.title);
         s.description = normTextForDirtyCheck(s.description);
+        Object.assign(s, normalizeAdditionalInfoFields(s));
+        s.additionalInfoTopText = normTextForDirtyCheck(s.additionalInfoTopText);
+        s.additionalInfoBottomText = normTextForDirtyCheck(s.additionalInfoBottomText);
         s.additionalInfoText = normTextForDirtyCheck(s.additionalInfoText);
-        s.additionalInfoShowTop = Boolean(s.additionalInfoShowTop);
-        s.additionalInfoShowBottom = Boolean(s.additionalInfoShowBottom);
         if (isMain) {
             s.example = normTextForDirtyCheck(s.example);
             if (s.type !== undefined && s.type !== null && String(s.type).length > 0) {
@@ -1451,6 +1400,8 @@ export function hasChanges(modalType) {
                 !String(step.description || '').trim() &&
                 !String(step.example || '').trim() &&
                 !String(step.additionalInfoText || '').trim() &&
+                !String(step.additionalInfoTopText || '').trim() &&
+                !String(step.additionalInfoBottomText || '').trim() &&
                 !String(step.existingScreenshotIds || '').trim() &&
                 !String(step.deletedScreenshotIds || '').trim() &&
                 !step.tempScreenshotsCount
@@ -1537,9 +1488,7 @@ export function captureInitialEditState(algorithm, section) {
                         title: step.title || '',
                         description: step.description || '',
                         example: formatExampleForTextarea(step.example),
-                        additionalInfoText: step.additionalInfoText || '',
-                        additionalInfoShowTop: step.additionalInfoShowTop || false,
-                        additionalInfoShowBottom: step.additionalInfoShowBottom || false,
+                        ...normalizeAdditionalInfoFields(step),
                         ...(step.type && { type: step.type }),
                     };
 
@@ -1608,22 +1557,11 @@ export function captureInitialAddState() {
     stepDivs.forEach((stepDiv) => {
         const titleInput = stepDiv.querySelector('.step-title');
         const descInput = stepDiv.querySelector('.step-desc');
-        const additionalInfoTextarea = stepDiv.querySelector('.step-additional-info');
-        const additionalInfoPosTopCheckbox = stepDiv.querySelector('.step-additional-info-pos-top');
-        const additionalInfoPosBottomCheckbox = stepDiv.querySelector(
-            '.step-additional-info-pos-bottom',
-        );
 
         const stepData = {
             title: titleInput ? titleInput.value.trim() : '',
             description: descInput ? descInput.value.trim() : '',
-            additionalInfoText: additionalInfoTextarea ? additionalInfoTextarea.value.trim() : '',
-            additionalInfoShowTop: additionalInfoPosTopCheckbox
-                ? additionalInfoPosTopCheckbox.checked
-                : false,
-            additionalInfoShowBottom: additionalInfoPosBottomCheckbox
-                ? additionalInfoPosBottomCheckbox.checked
-                : false,
+            ...readAdditionalInfoEditor(stepDiv),
             existingScreenshotIds: '',
             tempScreenshotsCount:
                 stepDiv._tempScreenshotBlobs && Array.isArray(stepDiv._tempScreenshotBlobs)

@@ -8,6 +8,7 @@ import {
 } from '../features/pdf-attachments.js';
 import { formatTagsForInput } from '../features/global-tags.js';
 import { isMainStepCollapsibleInView } from './main-algo-collapse-persist.js';
+import { fillAdditionalInfoEditor } from './step-additional-info.js';
 
 /**
  * Модуль операций с алгоритмами (редактирование, добавление)
@@ -658,13 +659,6 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                 const titlePreview = stepDiv.querySelector('.step-title-preview');
                 const descInput = stepDiv.querySelector('.step-desc');
                 const exampleTextarea = stepDiv.querySelector('.step-example');
-                const additionalInfoTextarea = stepDiv.querySelector('.step-additional-info');
-                const additionalInfoPosTopCheckbox = stepDiv.querySelector(
-                    '.step-additional-info-pos-top',
-                );
-                const additionalInfoPosBottomCheckbox = stepDiv.querySelector(
-                    '.step-additional-info-pos-bottom',
-                );
                 const isCopyableCheckbox = stepDiv.querySelector('.step-is-copyable');
                 const isCollapsibleCheckbox = stepDiv.querySelector('.step-is-collapsible');
                 const noInnHelpCheckbox = stepDiv.querySelector('.step-no-inn-help-checkbox');
@@ -694,16 +688,7 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                 if (exampleTextarea && typeof formatExampleForTextarea === 'function') {
                     exampleTextarea.value = formatExampleForTextarea(step.example);
                 }
-                if (additionalInfoTextarea) {
-                    additionalInfoTextarea.value = step.additionalInfoText || '';
-                }
-                if (additionalInfoPosTopCheckbox) {
-                    additionalInfoPosTopCheckbox.checked = step.additionalInfoShowTop || false;
-                }
-                if (additionalInfoPosBottomCheckbox) {
-                    additionalInfoPosBottomCheckbox.checked =
-                        step.additionalInfoShowBottom || false;
-                }
+                fillAdditionalInfoEditor(stepDiv, step);
                 if (isMainAlgorithm && isCopyableCheckbox) {
                     isCopyableCheckbox.checked = step.isCopyable || false;
                 }

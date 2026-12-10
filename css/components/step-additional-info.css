@@ -1,0 +1,199 @@
+/* «Дополнительная информация» шага: три уровня заметности.
+   subtle — справочная сноска, normal — подсказка (прежний вид), strong — то, что нельзя пропустить.
+   Цвет всегда продублирован формой (значок, рамка, начертание), чтобы уровень различался без цвета.
+   Боковых «рельсов» нет — так требует общее правило layout-repair.css. */
+
+.step-addinfo {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.step-addinfo--top {
+    margin-bottom: 0.5rem;
+}
+
+.step-addinfo--bottom {
+    margin-top: 0.625rem;
+}
+
+.step-addinfo__text {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.step-addinfo__icon {
+    flex: 0 0 auto;
+    margin-top: 0.2rem;
+    font-size: 0.875rem;
+}
+
+/* Тихо */
+.step-addinfo--subtle {
+    padding: 0.125rem 0;
+    color: rgb(75 85 99);
+    font-size: 0.8125rem;
+    font-style: italic;
+}
+
+.step-addinfo--subtle .step-addinfo__icon {
+    color: rgb(107 114 128);
+    font-size: 0.75rem;
+    margin-top: 0.25rem;
+}
+
+html.dark .step-addinfo--subtle {
+    color: rgb(156 163 175);
+}
+
+html.dark .step-addinfo--subtle .step-addinfo__icon {
+    color: rgb(156 163 175);
+}
+
+/* Заметно (как было раньше) */
+.step-addinfo--normal {
+    padding: 0.5rem 0.75rem;
+    background: rgb(239 246 255);
+    color: rgb(55 65 81);
+}
+
+.step-addinfo--normal .step-addinfo__icon {
+    color: rgb(37 99 235);
+}
+
+html.dark .step-addinfo--normal {
+    background: rgba(30, 58, 138, 0.3);
+    color: rgb(209 213 219);
+}
+
+html.dark .step-addinfo--normal .step-addinfo__icon {
+    color: rgb(147 197 253);
+}
+
+/* Важно */
+.step-addinfo--strong {
+    padding: 0.625rem 0.875rem;
+    border: 1.5px solid rgba(234, 88, 12, 0.55);
+    background: rgb(255 247 237);
+    color: rgb(124 45 18);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(234, 88, 12, 0.12);
+}
+
+.step-addinfo--strong .step-addinfo__icon {
+    color: rgb(234 88 12);
+    font-size: 1rem;
+    margin-top: 0.1rem;
+}
+
+html.dark .step-addinfo--strong {
+    border-color: rgba(251, 146, 60, 0.5);
+    background: rgba(234, 88, 12, 0.16);
+    color: rgb(254 215 170);
+}
+
+html.dark .step-addinfo--strong .step-addinfo__icon {
+    color: rgb(251 146 60);
+}
+
+/* рамка «Важно» — со всех сторон (общее правило обнуляет только левую декоративную полосу) */
+.step-addinfo.step-addinfo--strong {
+    border-left-width: 1.5px !important;
+}
+
+/* «Важно» привлекает внимание один раз при показе — без бесконечного мигания */
+@media (prefers-reduced-motion: no-preference) {
+    html:not([data-motion='reduce']) .step-addinfo--strong {
+        animation: step-addinfo-attention 1.6s ease-out 0.15s 2;
+    }
+}
+
+@keyframes step-addinfo-attention {
+    0% {
+        box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.45);
+    }
+    70% {
+        box-shadow: 0 0 0 8px rgba(234, 88, 12, 0);
+    }
+    100% {
+        box-shadow: 0 1px 2px rgba(234, 88, 12, 0.12);
+    }
+}
+
+@media print {
+    .step-addinfo {
+        animation: none !important;
+        box-shadow: none !important;
+    }
+}
+
+/* ---------- редактор ---------- */
+.step-addinfo-levels {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 0.5rem;
+    background: rgba(127, 127, 127, 0.14);
+}
+
+.step-addinfo-level {
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+}
+
+.step-addinfo-level > span {
+    display: inline-block;
+    padding: 0.15rem 0.6rem;
+    border-radius: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: rgb(75 85 99);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+html.dark .step-addinfo-level > span {
+    color: rgb(209 213 219);
+}
+
+.step-addinfo-level input:checked + span {
+    background: #fff;
+    color: rgb(17 24 39);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+html.dark .step-addinfo-level input:checked + span {
+    background: rgb(75 85 99);
+    color: #fff;
+}
+
+.step-addinfo-level--subtle input:checked + span {
+    color: rgb(55 65 81);
+}
+
+.step-addinfo-level--normal input:checked + span {
+    color: rgb(29 78 216);
+}
+
+.step-addinfo-level--strong input:checked + span {
+    color: rgb(194 65 12);
+}
+
+html.dark .step-addinfo-level--normal input:checked + span {
+    color: rgb(191 219 254);
+}
+
+html.dark .step-addinfo-level--strong input:checked + span {
+    color: rgb(254 215 170);
+}
+
+.step-addinfo-level input:focus-visible + span {
+    outline: 2px solid var(--color-primary, #7c3aed);
+    outline-offset: 1px;
+}

@@ -2,6 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
     applyNewYearModeToDocument,
+    NEW_YEAR_FIXED_LAYER_ID,
     applyNewYearModeFromSettings,
     computeGarlandGeometry,
     sanitizeNewYearEffects,
@@ -54,8 +55,10 @@ describe('новогодний режим: документ', () => {
         applyNewYearModeToDocument(true, { snow: false });
         const root = document.documentElement;
         expect(root.classList.contains('new-year-mode')).toBe(true);
-        expect(root.classList.contains('ny-snow')).toBe(false);
-        expect(root.classList.contains('ny-garland')).toBe(true);
+        expect(root.classList.contains('ny-fx-snow')).toBe(false);
+        expect(root.classList.contains('ny-fx-garland')).toBe(true);
+        // флаги эффектов на <html> не должны совпадать с классами элементов декора
+        expect(root.classList.contains('ny-garland')).toBe(false);
         const layer = document.getElementById(NEW_YEAR_LAYER_ID);
         expect(layer.getAttribute('aria-hidden')).toBe('true');
         expect(layer.querySelectorAll('.ny-bulb').length).toBeGreaterThan(5);
@@ -67,6 +70,7 @@ describe('новогодний режим: документ', () => {
         expect(root.classList.contains('new-year-mode')).toBe(false);
         expect(document.getElementById(NEW_YEAR_LAYER_ID)).toBeNull();
         expect(document.getElementById(NEW_YEAR_SNOW_ID)).toBeNull();
+        expect(document.getElementById(NEW_YEAR_FIXED_LAYER_ID)).toBeNull();
         expect(root.dataset.nyPattern).toBeUndefined();
     });
 
@@ -77,8 +81,14 @@ describe('новогодний режим: документ', () => {
         expect(document.querySelectorAll(`#${NEW_YEAR_SNOW_ID}`)).toHaveLength(1);
     });
 
-    it('по умолчанию режим выключен', () => {
+    it('по умолчанию режим включён (настройка не задана)', () => {
         applyNewYearModeFromSettings({});
+        expect(document.documentElement.classList.contains('new-year-mode')).toBe(true);
+        applyNewYearModeToDocument(false);
+    });
+
+    it('явное выключение пользователем соблюдается', () => {
+        applyNewYearModeFromSettings({ newYearModeEnabled: false });
         expect(document.documentElement.classList.contains('new-year-mode')).toBe(false);
     });
 });
@@ -91,5 +101,24 @@ describe('санитизация настроек', () => {
         );
         expect(prefs.newYearModeEnabled).toBe(false);
         expect(prefs.newYearEffects).toEqual({ snow: true, garland: true, tinsel: true, baubles: true });
+    });
+});
+
+describe('регрессия: стили декора не попадают на <html>', () => {
+    it('после включения всех эффектов html и body остаются кликабельными и не позиционированы', async () => {
+        const { readFileSync } = await import('fs');
+        const css = readFileSync('css/components/new-year-mode.css', 'utf8');
+        const style = document.createElement('style');
+        style.textContent = css;
+        document.head.appendChild(style);
+        applyNewYearModeToDocument(true, { snow: true, garland: true, tinsel: true, baubles: true });
+        const html = getComputedStyle(document.documentElement);
+        const body = getComputedStyle(document.body);
+        expect(html.pointerEvents).not.toBe('none');
+        expect(body.pointerEvents).not.toBe('none');
+        expect(html.position).not.toBe('absolute');
+        expect(html.position).not.toBe('fixed');
+        applyNewYearModeToDocument(false);
+        style.remove();
     });
 });

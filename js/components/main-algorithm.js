@@ -17,6 +17,7 @@ import {
 import { stepNeedsNoInnHelpLink } from './main-algo-inn-link.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { animateFreshItems } from '../ui/motion.js';
+import { resolveAdditionalInfo, createAdditionalInfoElement } from './step-additional-info.js';
 
 // ============================================================================
 // КОМПОНЕНТ ГЛАВНОГО АЛГОРИТМА
@@ -398,15 +399,9 @@ export async function renderMainAlgorithm() {
             'algorithm-step bg-white dark:bg-gray-700 p-content-sm rounded-lg shadow-sm mb-3 headers-only-step';
         if (headersExpandedSet.has(index)) stepDiv.classList.add('is-expanded');
 
-        if (step.additionalInfoText && step.additionalInfoShowTop) {
-            const topDiv = document.createElement('div');
-            topDiv.className =
-                'additional-info-top mb-2 p-2 border-l-4 border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-sm text-gray-700 dark:text-gray-300 rounded break-words';
-            topDiv.innerHTML =
-                typeof window.linkify === 'function'
-                    ? window.linkify(step.additionalInfoText)
-                    : escapeHtml(step.additionalInfoText);
-            stepDiv.appendChild(topDiv);
+        const addInfo = resolveAdditionalInfo(step);
+        if (addInfo.top.text) {
+            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', typeof window.linkify === 'function' ? window.linkify : undefined));
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
@@ -466,15 +461,8 @@ export async function renderMainAlgorithm() {
         if (!numbersOnly && Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0) {
             collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
-        if (step.additionalInfoText && step.additionalInfoShowBottom) {
-            const bottomDiv = document.createElement('div');
-            bottomDiv.className =
-                'additional-info-bottom mt-2 p-2 border-l-4 border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-sm text-gray-700 dark:text-gray-300 rounded break-words';
-            bottomDiv.innerHTML =
-                typeof window.linkify === 'function'
-                    ? window.linkify(step.additionalInfoText)
-                    : escapeHtml(step.additionalInfoText);
-            collapsibleBody.appendChild(bottomDiv);
+        if (addInfo.bottom.text) {
+            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', typeof window.linkify === 'function' ? window.linkify : undefined));
         }
         stepDiv.appendChild(collapsibleBody);
         titleH3.addEventListener('click', async () => {
@@ -543,15 +531,9 @@ export async function renderMainAlgorithm() {
                 }
             }
         });
-        if (step.additionalInfoText && step.additionalInfoShowTop) {
-            const additionalInfoTopDiv = document.createElement('div');
-            additionalInfoTopDiv.className =
-                'additional-info-top mb-2 p-2 border-l-4 border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-sm text-gray-700 dark:text-gray-300 rounded break-words';
-            additionalInfoTopDiv.innerHTML =
-                typeof window.linkify === 'function'
-                    ? window.linkify(step.additionalInfoText)
-                    : escapeHtml(step.additionalInfoText);
-            stepDiv.appendChild(additionalInfoTopDiv);
+        const addInfo = resolveAdditionalInfo(step);
+        if (addInfo.top.text) {
+            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', typeof window.linkify === 'function' ? window.linkify : undefined));
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
@@ -612,15 +594,8 @@ export async function renderMainAlgorithm() {
         if (!numbersOnly && Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0) {
             collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
-        if (step.additionalInfoText && step.additionalInfoShowBottom) {
-            const additionalInfoBottomDiv = document.createElement('div');
-            additionalInfoBottomDiv.className =
-                'additional-info-bottom mt-2 p-2 border-l-4 border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-sm text-gray-700 dark:text-gray-300 rounded break-words';
-            additionalInfoBottomDiv.innerHTML =
-                typeof window.linkify === 'function'
-                    ? window.linkify(step.additionalInfoText)
-                    : escapeHtml(step.additionalInfoText);
-            collapsibleBody.appendChild(additionalInfoBottomDiv);
+        if (addInfo.bottom.text) {
+            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', typeof window.linkify === 'function' ? window.linkify : undefined));
         }
         stepDiv.appendChild(collapsibleBody);
         if (isCollapsible) {

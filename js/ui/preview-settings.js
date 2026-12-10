@@ -509,7 +509,7 @@ export async function applyPreviewSettings(settings, options = {}) {
     applyGlassMaterial(settings);
 
     const newYearKey = JSON.stringify({
-        on: settings?.newYearModeEnabled === true,
+        on: settings?.newYearModeEnabled !== false,
         fx: settings?.newYearEffects ?? null,
     });
     if (memo.newYear !== newYearKey) {
