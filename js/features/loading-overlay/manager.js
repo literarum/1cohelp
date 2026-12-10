@@ -7,11 +7,27 @@ import {
 } from './theme-resolver.js';
 import { getThemeProfile } from './particles-config.js';
 
-import { createSphereRenderer } from './sphere-renderer.js';
 import { readOverlaySettings } from './overlay-settings.js';
+import { createOverlayRenderer, applyOverlayStyleAttr } from './renderer-factory.js';
 
-/** Минимальное время показа оверлея (мс): анимация успевает раскрыться целиком. */
+/** Минимальное время показа оверлея «Космос» (мс): анимация успевает раскрыться целиком. */
 export const MIN_VISIBLE_MS = 7000;
+/**
+ * Минимум для стиля calm: только чтобы экран не «мигнул» на быстрых машинах.
+ * Искусственно задерживать пользователя нельзя (Nielsen: 1 с — предел непрерывности мысли).
+ */
+export const CALM_MIN_VISIBLE_MS = 600;
+
+/**
+ * Удержание экрана запуска по настройкам.
+ * @param {{duration:string, style:string}} settings
+ * @param {number} minVisibleMs — минимум «Космоса» (тесты выставляют 0)
+ */
+export function bootHoldMs(settings, minVisibleMs = MIN_VISIBLE_MS) {
+    if (settings?.duration === 'quick') return 0;
+    if (settings?.style !== 'cosmic') return Math.min(CALM_MIN_VISIBLE_MS, minVisibleMs);
+    return minVisibleMs;
+}
 
 /** Подпись этапа по проценту загрузки. */
 export function phaseLabel(percent) {
@@ -195,9 +211,8 @@ export const loadingOverlayManager = {
             this._shownAt = isFirstBootShow ? 0 : performance.now();
             this._holdMs =
                 isFirstBootShow &&
-                readOverlaySettings().duration !== 'quick' &&
                 !(typeof window !== 'undefined' && window.__COPILOT_TEST_FAST_OVERLAY__)
-                    ? this.minVisibleMs
+                    ? bootHoldMs(readOverlaySettings(), this.minVisibleMs)
                     : 0;
             this._startProgressTicker();
             this._showGeneration = (this._showGeneration || 0) + 1;
@@ -205,7 +220,7 @@ export const loadingOverlayManager = {
             const canvas = this.overlayElement.querySelector('#loadingCanvas');
             if (canvas) {
                 this.animationRunner?.stop();
-                this.animationRunner = window._earlySphereAnimation || createSphereRenderer(canvas);
+                this.animationRunner = window._earlySphereAnimation || createOverlayRenderer(canvas);
                 this.animationRunner.setTheme(this.getResolvedTheme());
                 this.animationRunner.start();
             }
@@ -226,8 +241,18 @@ export const loadingOverlayManager = {
             return;
         }
 
+        applyOverlayStyleAttr();
         const overlayHTML = `
             <canvas id="loadingCanvas"></canvas>
+            <div class="lo-calm" aria-hidden="true">
+                <svg class="lo-calm__mark" viewBox="0 0 64 64" focusable="false">
+                    <rect class="lo-calm__tile" x="2" y="2" width="60" height="60" rx="16" />
+                    <circle class="lo-calm__track" cx="32" cy="32" r="15" />
+                    <circle class="lo-calm__arc" cx="32" cy="32" r="15" />
+                </svg>
+                <div class="lo-calm__title">Copilot 1СО</div>
+                <div class="lo-calm__subtitle">Ваш надежный второй пилот</div>
+            </div>
             <div class="loading-text" id="loadingText">Загрузка<span id="animated-dots"></span></div>
             <div class="progress-indicator-container">
                 <div class="progress-bar-line-track" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -353,7 +378,7 @@ export const loadingOverlayManager = {
         this._startProgressTicker();
         const canvas = this.overlayElement.querySelector('#loadingCanvas');
         if (canvas) {
-            this.animationRunner = createSphereRenderer(canvas);
+            this.animationRunner = createOverlayRenderer(canvas);
             this.animationRunner.setTheme(this.getResolvedTheme());
             this.animationRunner.start();
         }

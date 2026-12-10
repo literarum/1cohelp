@@ -18,6 +18,7 @@ import {
 import { State } from '../app/state.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { waitForUiPaint } from '../utils/ui-paint.js';
+import { animateViewSwitch } from './motion.js';
 
 const layoutChanges = new WeakMap();
 
@@ -78,6 +79,7 @@ export function applyView(container, view) {
         const token = {};
         layoutChanges.set(container, token);
         container.classList.add('view-layout-changing');
+        animateViewSwitch(container);
         void waitForUiPaint().then(() => {
             if (layoutChanges.get(container) !== token) return;
             container.classList.remove('view-layout-changing');

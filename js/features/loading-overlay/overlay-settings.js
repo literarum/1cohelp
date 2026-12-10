@@ -5,10 +5,17 @@
  *   duration: 'full' (не меньше 7 с при запуске) | 'quick' (без удержания)
  *   finale:   'explosion' | 'fade'
  *   palette:  'cosmic' (синий → маджента) | 'accent' (оттенки акцентного цвета пользователя)
+ *   style:    'calm' (по умолчанию: в языке интерфейса) | 'cosmic' («Рождение звезды»)
+ * duration/finale/palette относятся к стилю «cosmic»; calm показывается ровно столько, сколько идёт загрузка.
  */
 
 export const OVERLAY_SETTINGS_KEY = 'copilot.loadingOverlay.v1';
-export const OVERLAY_DEFAULTS = Object.freeze({ duration: 'full', finale: 'explosion', palette: 'cosmic' });
+export const OVERLAY_DEFAULTS = Object.freeze({
+    duration: 'full',
+    finale: 'explosion',
+    palette: 'cosmic',
+    style: 'calm',
+});
 const SNAPSHOT_KEY = 'copilot.loading-overlay.snapshot';
 
 export function sanitizeOverlaySettings(raw) {
@@ -17,6 +24,7 @@ export function sanitizeOverlaySettings(raw) {
         duration: r.duration === 'quick' ? 'quick' : 'full',
         finale: r.finale === 'fade' ? 'fade' : 'explosion',
         palette: r.palette === 'accent' ? 'accent' : 'cosmic',
+        style: r.style === 'cosmic' ? 'cosmic' : 'calm',
     };
 }
 

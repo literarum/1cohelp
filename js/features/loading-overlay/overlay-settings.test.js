@@ -4,8 +4,9 @@ import { sanitizeOverlaySettings, readOverlaySettings, writeOverlaySettings, acc
 describe('overlay-settings', () => {
     beforeEach(() => localStorage.clear());
     it('значения по умолчанию и очистка мусора', () => {
-        expect(readOverlaySettings()).toEqual({ duration: 'full', finale: 'explosion', palette: 'cosmic' });
-        expect(sanitizeOverlaySettings({ duration: 'x', finale: 'fade', palette: 1 })).toEqual({ duration: 'full', finale: 'fade', palette: 'cosmic' });
+        expect(readOverlaySettings()).toEqual({ duration: 'full', finale: 'explosion', palette: 'cosmic', style: 'calm' });
+        expect(sanitizeOverlaySettings({ duration: 'x', finale: 'fade', palette: 1, style: 'neon' })).toEqual({ duration: 'full', finale: 'fade', palette: 'cosmic', style: 'calm' });
+        expect(sanitizeOverlaySettings({ style: 'cosmic' }).style).toBe('cosmic');
     });
     it('запись частичная', () => {
         writeOverlaySettings({ duration: 'quick' });

@@ -16,6 +16,7 @@ import {
 } from './main-algo-collapse-persist.js';
 import { stepNeedsNoInnHelpLink } from './main-algo-inn-link.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
+import { animateFreshItems } from '../ui/motion.js';
 
 // ============================================================================
 // КОМПОНЕНТ ГЛАВНОГО АЛГОРИТМА
@@ -227,6 +228,46 @@ export function repairMissingNoInnLinkIfNeeded(container, mainSteps) {
     }
 }
 
+/** Шаг в «Режиме номеров» (только список телефонов). */
+export function isNumbersOnlyStep(step) {
+    return !!(step && typeof step === 'object' && step.phoneNumbersEnabled);
+}
+
+/**
+ * Заголовок шага для просмотра. Для «Режима номеров» пользовательское название
+ * приоритетно; «Телефоны» — только запасной вариант, если название не задано.
+ */
+export function getMainStepDisplayTitle(step, index) {
+    const raw = step && typeof step.title === 'string' ? step.title.trim() : '';
+    if (raw) return raw;
+    if (isNumbersOnlyStep(step)) return 'Телефоны';
+    return `Шаг ${index + 1}`;
+}
+
+/**
+ * Список телефонов шага. withLabel — подпись «Телефоны:» для обычного шага.
+ * @returns {HTMLElement}
+ */
+function buildPhonesListElement(step, withLabel) {
+    const phones = Array.isArray(step?.phoneNumbers)
+        ? step.phoneNumbers.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim())
+        : [];
+    const wrap = document.createElement('div');
+    wrap.className = withLabel
+        ? 'mt-2 p-2 main-algo-phones'
+        : 'text-gray-700 dark:text-gray-300 main-algo-phones';
+    if (phones.length === 0) {
+        wrap.textContent = 'Нет номеров';
+        return wrap;
+    }
+    wrap.innerHTML =
+        (withLabel ? '<strong>Телефоны:</strong>' : '') +
+        `<ul class="list-disc list-inside space-y-1${withLabel ? ' mt-1' : ''}">` +
+        phones.map((s) => `<li>${escapeHtml(s)}</li>`).join('') +
+        '</ul>';
+    return wrap;
+}
+
 /**
  * Сохраняет список id открытых групп
  */
@@ -345,38 +386,10 @@ export async function renderMainAlgorithm() {
             errorDiv.textContent = `Ошибка: шаг ${index + 1}.`;
             return errorDiv;
         }
-        if (step.phoneNumbersEnabled) {
-            return buildStepElementNumbersOnly(step, index);
-        }
         if (viewPref.headersOnly) {
             return buildStepElementHeadersOnly(step, index);
         }
         return buildStepElementFull(step, index);
-    }
-
-    function buildStepElementNumbersOnly(step, _index) {
-        const stepDiv = document.createElement('div');
-        stepDiv.className =
-            'algorithm-step bg-white dark:bg-gray-700 p-content-sm rounded-lg shadow-sm mb-3';
-        const titleH3 = document.createElement('h3');
-        titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
-        titleH3.textContent = 'Телефоны';
-        stepDiv.appendChild(titleH3);
-        const phonesDiv = document.createElement('div');
-        phonesDiv.className = 'text-gray-700 dark:text-gray-300';
-        if (Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0) {
-            phonesDiv.innerHTML =
-                '<ul class="list-disc list-inside space-y-1">' +
-                step.phoneNumbers
-                    .filter((s) => typeof s === 'string' && s.trim())
-                    .map((s) => `<li>${escapeHtml(s.trim())}</li>`)
-                    .join('') +
-                '</ul>';
-        } else {
-            phonesDiv.textContent = 'Нет номеров';
-        }
-        stepDiv.appendChild(phonesDiv);
-        return stepDiv;
     }
 
     function buildStepElementHeadersOnly(step, index) {
@@ -397,11 +410,16 @@ export async function renderMainAlgorithm() {
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
-        titleH3.textContent = step.title || `Шаг ${index + 1}`;
+        titleH3.textContent = getMainStepDisplayTitle(step, index);
         stepDiv.appendChild(titleH3);
         const collapsibleBody = document.createElement('div');
         collapsibleBody.className = 'collapsible-body';
-        if (step.description) {
+        const numbersOnly = isNumbersOnlyStep(step);
+        if (numbersOnly) {
+            stepDiv.classList.add('main-algo-numbers-step');
+            collapsibleBody.appendChild(buildPhonesListElement(step, false));
+        }
+        if (!numbersOnly && step.description) {
             const descDiv = document.createElement('div');
             descDiv.className = 'text-gray-700 dark:text-gray-300 mb-2';
             if (typeof step.description === 'string') {
@@ -424,7 +442,7 @@ export async function renderMainAlgorithm() {
             }
             collapsibleBody.appendChild(descDiv);
         }
-        if (step.example) {
+        if (!numbersOnly && step.example) {
             const exampleDiv = document.createElement('div');
             exampleDiv.className = 'mt-2 p-2';
             if (typeof step.example === 'string') {
@@ -444,18 +462,9 @@ export async function renderMainAlgorithm() {
             }
             collapsibleBody.appendChild(exampleDiv);
         }
-        appendNoInnHelpLink(collapsibleBody, step);
-        if (Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0) {
-            const phonesDiv = document.createElement('div');
-            phonesDiv.className = 'mt-2 p-2';
-            phonesDiv.innerHTML =
-                '<strong>Телефоны:</strong><ul class="list-disc list-inside space-y-1 mt-1">' +
-                step.phoneNumbers
-                    .filter((s) => typeof s === 'string' && s.trim())
-                    .map((s) => `<li>${escapeHtml(s.trim())}</li>`)
-                    .join('') +
-                '</ul>';
-            collapsibleBody.appendChild(phonesDiv);
+        if (!numbersOnly) appendNoInnHelpLink(collapsibleBody, step);
+        if (!numbersOnly && Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0) {
+            collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
         if (step.additionalInfoText && step.additionalInfoShowBottom) {
             const bottomDiv = document.createElement('div');
@@ -546,11 +555,16 @@ export async function renderMainAlgorithm() {
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
-        titleH3.textContent = step.title || `Шаг ${index + 1}`;
+        titleH3.textContent = getMainStepDisplayTitle(step, index);
         stepDiv.appendChild(titleH3);
         const collapsibleBody = document.createElement('div');
         collapsibleBody.className = 'collapsible-body';
-        if (step.description) {
+        const numbersOnly = isNumbersOnlyStep(step);
+        if (numbersOnly) {
+            stepDiv.classList.add('main-algo-numbers-step');
+            collapsibleBody.appendChild(buildPhonesListElement(step, false));
+        }
+        if (!numbersOnly && step.description) {
             const descDiv = document.createElement('div');
             descDiv.className = 'text-gray-700 dark:text-gray-300 mb-2';
             if (typeof step.description === 'string') {
@@ -573,7 +587,7 @@ export async function renderMainAlgorithm() {
             }
             collapsibleBody.appendChild(descDiv);
         }
-        if (step.example) {
+        if (!numbersOnly && step.example) {
             const exampleDiv = document.createElement('div');
             exampleDiv.className = 'mt-2 p-2';
             if (typeof step.example === 'string') {
@@ -594,18 +608,9 @@ export async function renderMainAlgorithm() {
             }
             collapsibleBody.appendChild(exampleDiv);
         }
-        appendNoInnHelpLink(collapsibleBody, step);
-        if (Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0) {
-            const phonesDiv = document.createElement('div');
-            phonesDiv.className = 'mt-2 p-2';
-            phonesDiv.innerHTML =
-                '<strong>Телефоны:</strong><ul class="list-disc list-inside space-y-1 mt-1">' +
-                step.phoneNumbers
-                    .filter((s) => typeof s === 'string' && s.trim())
-                    .map((s) => `<li>${escapeHtml(s.trim())}</li>`)
-                    .join('') +
-                '</ul>';
-            collapsibleBody.appendChild(phonesDiv);
+        if (!numbersOnly) appendNoInnHelpLink(collapsibleBody, step);
+        if (!numbersOnly && Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0) {
+            collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
         if (step.additionalInfoText && step.additionalInfoShowBottom) {
             const additionalInfoBottomDiv = document.createElement('div');
@@ -745,6 +750,11 @@ function initMainAlgoToolbar(viewPref) {
     headersOnlyCheckbox.addEventListener('change', async () => {
         await saveMainAlgoHeadersOnly(headersOnlyCheckbox.checked);
         await renderMainAlgorithm();
+        // Смена режима отображения — мягкая перестройка шагов (а не рывок).
+        animateFreshItems(document.getElementById('mainAlgorithm'), {
+            selector: '.algorithm-step',
+            limit: 20,
+        });
     });
 
     if (densityNormalBtn) {

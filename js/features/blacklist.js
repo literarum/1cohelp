@@ -1,5 +1,7 @@
 'use strict';
 
+import { isReducedMotion } from '../utils/motion-pref.js';
+
 /**
  * Модуль системы черного списка (Blacklist System)
  * Содержит логику работы с черным списком клиентов: CRUD операции, проверка ИНН, уведомления
@@ -1224,6 +1226,13 @@ export function showBlacklistWarning() {
     document.body.appendChild(overlay);
     State.currentBlacklistWarningOverlay = overlay;
     document.body.classList.add('overflow-hidden');
+    if (!isReducedMotion() && typeof overlay.animate === 'function') {
+        overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+        overlay.firstElementChild?.animate?.(
+            [{ opacity: 0, transform: 'translateY(10px) scale(0.98)' }, { opacity: 1, transform: 'none' }],
+            { duration: 280, delay: 60, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' },
+        );
+    }
 
     const onKey = (e) => {
         if (e.key === 'Escape') {

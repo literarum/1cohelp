@@ -24,7 +24,10 @@ const BOOLEAN_FIELDS = [
     'onboardingTourAutoPromptConsumed',
     'backupReminderEnabled',
     'birthdayModeEnabled',
+    'newYearModeEnabled',
 ];
+
+const NEW_YEAR_EFFECT_KEYS = ['snow', 'garland', 'tinsel', 'baubles'];
 
 const OPTIONAL_COLOR_FIELDS = ['backgroundColor', 'customTextColor'];
 
@@ -78,6 +81,22 @@ export function sanitizeUserPreferences(prefs, defaults) {
         if (typeof out[k] === 'undefined') return;
         fix(k, typeof def[k] === 'boolean' ? def[k] : false);
     });
+
+    if (typeof out.newYearEffects !== 'undefined') {
+        const raw = out.newYearEffects;
+        const ok =
+            raw &&
+            typeof raw === 'object' &&
+            !Array.isArray(raw) &&
+            NEW_YEAR_EFFECT_KEYS.every((k) => typeof raw[k] === 'boolean');
+        if (!ok) {
+            const clean = {};
+            NEW_YEAR_EFFECT_KEYS.forEach((k) => {
+                clean[k] = raw && typeof raw === 'object' && typeof raw[k] === 'boolean' ? raw[k] : true;
+            });
+            fix('newYearEffects', clean);
+        }
+    }
 
     if (typeof out.employeeExtension === 'undefined') out.employeeExtension = '';
     else if (typeof out.employeeExtension !== 'string') fix('employeeExtension', '');

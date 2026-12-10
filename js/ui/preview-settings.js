@@ -11,6 +11,7 @@ import {
     readableSurfaceColor,
 } from './color-settings-engine.js';
 import { applyBirthdayModeFromSettings } from '../features/birthday-mode.js';
+import { applyNewYearModeFromSettings } from '../features/new-year-mode.js';
 import { applyMotionMode, sanitizeMotionMode } from '../utils/motion-pref.js';
 
 /** Множители для пары фонов светлая/тёмная тема (должны совпадать с логикой buildPalette). */
@@ -506,6 +507,15 @@ export async function applyPreviewSettings(settings, options = {}) {
     }
 
     applyGlassMaterial(settings);
+
+    const newYearKey = JSON.stringify({
+        on: settings?.newYearModeEnabled === true,
+        fx: settings?.newYearEffects ?? null,
+    });
+    if (memo.newYear !== newYearKey) {
+        memo.newYear = newYearKey;
+        applyNewYearModeFromSettings(settings);
+    }
 
     const birthdayWanted = settings?.birthdayModeEnabled === true;
     if (memo.birthday !== birthdayWanted || birthdayWanted) {

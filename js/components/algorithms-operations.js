@@ -7,6 +7,7 @@ import {
     removePdfSectionsFromContainer,
 } from '../features/pdf-attachments.js';
 import { formatTagsForInput } from '../features/global-tags.js';
+import { isMainStepCollapsibleInView } from './main-algo-collapse-persist.js';
 
 /**
  * Модуль операций с алгоритмами (редактирование, добавление)
@@ -103,6 +104,33 @@ function attachPhoneNumbersDelegate(editStepsContainer) {
 }
 
 /**
+ * Применяет визуальное состояние «Режима номеров» к карточке шага в редакторе.
+ * Заголовок шага остаётся доступным — это название блока на главном экране
+ * (если пусто, показывается «Телефоны»).
+ * @param {HTMLElement} stepDiv
+ * @param {boolean} enabled
+ */
+export function applyNumbersModeToStepDiv(stepDiv, enabled) {
+    if (!stepDiv) return;
+    const on = !!enabled;
+    stepDiv.classList.toggle('is-numbers-mode', on);
+    const phoneBlock = stepDiv.querySelector('.step-phone-numbers-block');
+    if (phoneBlock) phoneBlock.classList.toggle('hidden', !on);
+    stepDiv.querySelectorAll('.step-numbers-mode-hide').forEach((el) => {
+        el.classList.toggle('hidden', on);
+    });
+    const titleInput = stepDiv.querySelector('.step-title');
+    if (titleInput) {
+        const ph = on ? titleInput.dataset.placeholderNumbers : titleInput.dataset.placeholderDefault;
+        if (ph) titleInput.placeholder = ph;
+    }
+    const preview = stepDiv.querySelector('.step-title-preview');
+    if (preview && titleInput && !titleInput.value.trim()) {
+        preview.textContent = on ? 'Телефоны' : 'Без заголовка';
+    }
+}
+
+/**
  * Вешает делегацию для переключателя «Режим номеров»: скрывает/показывает блоки step-numbers-mode-hide и step-phone-numbers-block (в т.ч. для шагов, добавленных через «Добавить шаг»).
  * @param {HTMLElement} editStepsContainer
  */
@@ -114,10 +142,7 @@ function attachNumbersModeVisibilityDelegate(editStepsContainer) {
         if (!input) return;
         const stepDiv = input.closest('.edit-step');
         if (!stepDiv) return;
-        const phoneBlock = stepDiv.querySelector('.step-phone-numbers-block');
-        const hideBlocks = stepDiv.querySelectorAll('.step-numbers-mode-hide');
-        if (phoneBlock) phoneBlock.classList.toggle('hidden', !input.checked);
-        hideBlocks.forEach((el) => el.classList.toggle('hidden', input.checked));
+        applyNumbersModeToStepDiv(stepDiv, input.checked);
     });
 }
 
@@ -160,14 +185,30 @@ function renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer) {
         const saveBtn = row.querySelector('.main-algo-group-save');
         const deleteBtn = row.querySelector('.main-algo-group-delete');
 
-        const syncTitleToSelects = (newTitle) => {
+        const syncTitleToSelects = (newTitle, { fromBlock = false } = {}) => {
             if (algorithm.groups[idx]) {
                 algorithm.groups[idx].title = newTitle;
                 editStepsContainer?.querySelectorAll('.step-group-id').forEach((sel) => {
                     const opt = Array.from(sel.options).find((o) => o.value === g.id);
                     if (opt) opt.textContent = newTitle;
                 });
+                if (!fromBlock) {
+                    editStepsContainer
+                        ?.querySelectorAll(
+                            `.edit-main-algo-group-block[data-group-id="${CSS.escape(g.id)}"] .edit-main-algo-group-title-input`,
+                        )
+                        .forEach((el) => {
+                            if (document.activeElement !== el) el.value = newTitle;
+                        });
+                }
             }
+        };
+        row._syncFromBlock = (rawTitle) => {
+            input.value = rawTitle;
+            const newTitle = rawTitle.trim() || algorithm.groups[idx]?.id;
+            syncTitleToSelects(newTitle, { fromBlock: true });
+            savedTitle = newTitle;
+            hideSaveBtn();
         };
 
         const showSaveBtn = () => {
@@ -257,6 +298,19 @@ function renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer) {
 }
 
 /**
+ * Переименование группы из заголовка блока в редакторе: синхронизирует строку
+ * панели «Управление группами» (её значение и попадает в сохранение).
+ * @param {string} groupId
+ * @param {string} rawTitle
+ */
+function syncMainAlgoGroupTitleFromBlock(groupId, rawTitle) {
+    const list = document.getElementById('editMainAlgoGroupsList');
+    if (!list) return;
+    const row = Array.from(list.children).find((r) => r.dataset.groupId === groupId);
+    if (row && typeof row._syncFromBlock === 'function') row._syncFromBlock(String(rawTitle ?? ''));
+}
+
+/**
  * Реорганизует шаги главного алгоритма в визуальные группы и инициализирует перетаскивание
  * @param {HTMLElement} editStepsContainer - контейнер #editSteps
  * @param {Array<HTMLElement>} stepDivs - массив элементов .edit-step
@@ -310,8 +364,30 @@ function reorganizeMainAlgoStepsIntoGroups(
             header.innerHTML = `
             <i class="fas fa-grip-vertical main-algo-group-drag-handle text-gray-400 dark:text-gray-500 shrink-0" title="Перетащить группу"></i>
             <button type="button" class="edit-main-algo-group-toggle p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300 shrink-0" aria-label="Развернуть группу" title="Развернуть"><i class="fas fa-chevron-down edit-main-algo-group-chevron transition-transform"></i></button>
-            <span class="font-medium text-gray-800 dark:text-gray-200 flex-1">${escapeHtml(group.title || group.id)}</span>
+            <input type="text" class="edit-main-algo-group-title-input font-medium text-gray-800 dark:text-gray-200 flex-1 min-w-0 bg-transparent border border-transparent rounded px-1.5 py-0.5 hover:border-gray-300 dark:hover:border-gray-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" value="${escapeHtml(group.title || group.id)}" aria-label="Название группы" title="Нажмите, чтобы переименовать группу" spellcheck="false">
         `;
+            const headerTitleInput = header.querySelector('.edit-main-algo-group-title-input');
+            if (headerTitleInput) {
+                ['click', 'mousedown', 'pointerdown'].forEach((evt) =>
+                    headerTitleInput.addEventListener(evt, (e) => e.stopPropagation()),
+                );
+                headerTitleInput.addEventListener('keydown', (e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                        e.preventDefault();
+                        headerTitleInput.blur();
+                    }
+                });
+                headerTitleInput.addEventListener('input', () => {
+                    syncMainAlgoGroupTitleFromBlock(group.id, headerTitleInput.value);
+                });
+                headerTitleInput.addEventListener('blur', () => {
+                    if (!headerTitleInput.value.trim()) {
+                        headerTitleInput.value = group.id;
+                        syncMainAlgoGroupTitleFromBlock(group.id, '');
+                    }
+                });
+            }
 
             const body = document.createElement('div');
             body.className = 'edit-main-algo-group-steps p-2 space-y-2';
@@ -520,6 +596,11 @@ export async function editAlgorithm(algorithmId, section = 'main') {
         }
 
         editStepsContainerElement.innerHTML = '';
+        if (isMainAlgorithm) {
+            // Делегаты идемпотентны; нужны и для пустого алгоритма (шаги, добавленные позже).
+            attachPhoneNumbersDelegate(editStepsContainerElement);
+            attachNumbersModeVisibilityDelegate(editStepsContainerElement);
+        }
 
         if (!Array.isArray(algorithm.steps) || algorithm.steps.length === 0) {
             const message = isMainAlgorithm
@@ -567,21 +648,10 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                         (Array.isArray(step.phoneNumbers) && step.phoneNumbers.length > 0);
                     if (numbersModeInput) {
                         numbersModeInput.checked = !!stepNumbersEnabled;
-                        numbersModeInput.addEventListener('change', () => {
-                            if (phoneBlock) {
-                                phoneBlock.classList.toggle('hidden', !numbersModeInput.checked);
-                            }
-                            stepDiv.querySelectorAll('.step-numbers-mode-hide').forEach((el) => {
-                                el.classList.toggle('hidden', numbersModeInput.checked);
-                            });
-                        });
                     }
                     if (phoneBlock) {
                         phoneBlock.classList.toggle('hidden', !stepNumbersEnabled);
                     }
-                    stepDiv.querySelectorAll('.step-numbers-mode-hide').forEach((el) => {
-                        el.classList.toggle('hidden', !!stepNumbersEnabled);
-                    });
                 }
 
                 const titleInput = stepDiv.querySelector('.step-title');
@@ -607,10 +677,16 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                     }
                     titleInput.addEventListener('input', () => {
                         if (titlePreview) {
-                            const previewText = titleInput.value || `Шаг ${index + 1}`;
+                            const numbersOn = stepDiv.classList.contains('is-numbers-mode');
+                            const previewText =
+                                titleInput.value || (numbersOn ? 'Телефоны' : `Шаг ${index + 1}`);
                             titlePreview.textContent = previewText;
                         }
                     });
+                }
+                if (isMainAlgorithm) {
+                    const numbersModeInputForInit = stepDiv.querySelector('.step-numbers-mode-input');
+                    applyNumbersModeToStepDiv(stepDiv, !!numbersModeInputForInit?.checked);
                 }
                 if (descInput) {
                     descInput.value = step.description ?? '';
@@ -632,7 +708,7 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                     isCopyableCheckbox.checked = step.isCopyable || false;
                 }
                 if (isMainAlgorithm && isCollapsibleCheckbox) {
-                    isCollapsibleCheckbox.checked = step.isCollapsible || false;
+                    isCollapsibleCheckbox.checked = isMainStepCollapsibleInView(step);
                 }
 
                 if (isMainAlgorithm && noInnHelpCheckbox) {

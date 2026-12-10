@@ -10,38 +10,125 @@ export function cancelSectionEntrance(panel) {
     sectionAnimations.delete(panel);
 }
 
-/** One animation owner, scoped to the newly visible panel; never delay showing it. */
+/** Селектор карточек раздела (алгоритмы, закладки, ссылки, регламенты, избранное…). */
+export const SECTION_CARD_SELECTOR = '[data-section-id] > .view-item';
+const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+/** Уже показанные с анимацией элементы — повторно не «прыгают» при дорисовке. */
+let animatedItems = new WeakSet();
+
+/**
+ * Вход в раздел. Один владелец анимаций на панель; показ панели никогда не задерживается.
+ *
+ * Панель целиком (шапка, панели инструментов, папки, поиск) проявляется opacity+сдвигом —
+ * раньше при наличии карточек анимировались только карточки, и в разделах с малым числом
+ * элементов (Закладки) почти весь экран появлялся рывком. Карточки дополнительно
+ * получают каскад только по transform (без opacity) — без «двойного» мерцания прозрачности.
+ */
 export function animateSectionEntrance(panel) {
     if (!panel || isReducedMotion()) return Promise.resolve();
     cancelSectionEntrance(panel);
-    const cards = isRichMotion()
-        ? [...panel.querySelectorAll('[data-section-id] > .view-item')].slice(0, 12)
-        : [];
-    const elements = cards.length ? cards : [panel];
-    const animations = elements.filter(el => typeof el.animate === 'function').map((el, i) =>
-        el.animate(
-            [{ opacity: 0.35, transform: isRichMotion() ? 'translateY(7px)' : 'none' },
-             { opacity: 1, transform: 'none' }],
-            { duration: isRichMotion() ? 180 : 120, delay: cards.length ? i * 12 : 0,
-              easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' },
-        ),
-    );
+    const rich = isRichMotion();
+    const animations = [];
+    if (typeof panel.animate === 'function') {
+        animations.push(
+            panel.animate(
+                [
+                    { opacity: 0, transform: rich ? 'translateY(6px)' : 'none' },
+                    { opacity: 1, transform: 'none' },
+                ],
+                { duration: rich ? 220 : 150, easing: EASE_OUT, fill: 'backwards' },
+            ),
+        );
+    }
+    if (rich) {
+        const allCards = [...panel.querySelectorAll(SECTION_CARD_SELECTOR)];
+        allCards.forEach((el) => animatedItems.add(el));
+        allCards.slice(0, 16).forEach((el, i) => {
+            if (typeof el.animate !== 'function') return;
+            animations.push(
+                el.animate([{ transform: 'translateY(8px)' }, { transform: 'none' }], {
+                    duration: 260,
+                    delay: Math.min(i, 12) * 18,
+                    easing: EASE_OUT,
+                    fill: 'backwards',
+                }),
+            );
+        });
+    }
+    if (!rich) panel.querySelectorAll(SECTION_CARD_SELECTOR).forEach((el) => animatedItems.add(el));
     if (!animations.length) return waitForUiPaint();
     sectionAnimations.set(panel, animations);
-    const completed = Promise.all(animations.map(animation => animation.finished)).catch(error => {
-        if (error?.name !== 'AbortError') throw error;
-    });
+    const completed = Promise.all(animations.map((animation) => animation.finished)).catch(
+        (error) => {
+            if (error?.name !== 'AbortError') throw error;
+        },
+    );
     let timeout;
-    const suspended = new Promise(resolve => {
+    const suspended = new Promise((resolve) => {
         timeout = setTimeout(() => {
-            for (const animation of animations) animation.cancel?.();
+            for (const animation of animations) animation.finish?.();
             resolve();
-        }, 400);
+        }, 600);
     });
     return Promise.race([completed, suspended]).finally(() => {
         clearTimeout(timeout);
         if (sectionAnimations.get(panel) === animations) sectionAnimations.delete(panel);
     });
+}
+
+/**
+ * Карточки, отрисованные уже после входа в раздел (асинхронная загрузка закладок,
+ * избранного, напоминаний, пересортировка): мягкое проявление только новых элементов.
+ * @param {ParentNode | null} root
+ * @param {{ selector?: string, limit?: number }} [opts]
+ * @returns {number} число анимированных элементов
+ */
+export function animateFreshItems(root, opts = {}) {
+    if (!root || isReducedMotion()) return 0;
+    const selector = opts.selector || SECTION_CARD_SELECTOR;
+    const limit = opts.limit ?? 16;
+    const rich = isRichMotion();
+    let n = 0;
+    for (const el of root.querySelectorAll(selector)) {
+        if (animatedItems.has(el)) continue;
+        animatedItems.add(el);
+        if (n >= limit || typeof el.animate !== 'function') continue;
+        el.animate(
+            [
+                { opacity: 0, transform: rich ? 'translateY(6px)' : 'none' },
+                { opacity: 1, transform: 'none' },
+            ],
+            { duration: rich ? 220 : 140, delay: rich ? n * 16 : 0, easing: EASE_OUT, fill: 'backwards' },
+        );
+        n += 1;
+    }
+    return n;
+}
+
+/**
+ * Смена вида «карточки ↔ список»: элементы мягко перестраиваются (только новый вид, без
+ * задержки ввода). Перекладка сетки мгновенная — анимируется лишь проявление.
+ * @param {HTMLElement | null} container
+ */
+export function animateViewSwitch(container) {
+    if (!container || isReducedMotion()) return;
+    const items = [...container.querySelectorAll(':scope > .view-item')].slice(0, 24);
+    const rich = isRichMotion();
+    items.forEach((el, i) => {
+        if (typeof el.animate !== 'function') return;
+        el.animate(
+            [
+                { opacity: 0, transform: rich ? 'scale(0.985)' : 'none' },
+                { opacity: 1, transform: 'none' },
+            ],
+            { duration: rich ? 200 : 130, delay: rich ? Math.min(i, 10) * 10 : 0, easing: EASE_OUT, fill: 'backwards' },
+        );
+    });
+}
+
+/** Только для тестов: сброс памяти анимированных элементов. */
+export function __resetAnimatedItemsForTests() {
+    animatedItems = new WeakSet();
 }
 
 /**
@@ -84,5 +171,5 @@ export function shakeField(el) {
     setTimeout(() => el.classList.remove('motion-field-shake'), 380);
 }
 
-// Tab navigation owns its opacity transition in components/tabs.js. A capture-click
+// Tab navigation owns its entrance in animateSectionEntrance (one owner per panel). A capture-click
 // body animation used to animate the outgoing panel and truncate card staggers.

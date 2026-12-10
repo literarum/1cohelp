@@ -325,6 +325,7 @@
 
                     root.dataset.loadingOverlayTheme = tone;
                     root.style.setProperty('--loading-overlay-bg', background);
+                    root.style.setProperty('--loading-overlay-primary', primary);
                     root.style.backgroundColor = background;
                     root.style.setProperty(
                         '--loading-overlay-text-gradient',
@@ -355,6 +356,13 @@
                 root.classList.toggle('dark', resolvedTheme === 'dark');
                 root.dataset.theme = resolvedTheme;
                 window.__applyLoadingOverlayThemeVars(resolvedTheme, storedOverlaySnapshot);
+                // Стиль экрана загрузки: «calm» (по умолчанию, в стиле приложения) или «cosmic».
+                try {
+                    var ovs = JSON.parse(readStorage('copilot.loadingOverlay.v1') || 'null');
+                    root.dataset.loadingOverlayStyle = ovs && ovs.style === 'cosmic' ? 'cosmic' : 'calm';
+                } catch (e) {
+                    root.dataset.loadingOverlayStyle = 'calm';
+                }
             })();
         </script>
         <!-- Оверлей загрузки: стили в head, чтобы экран был сразу с оверлеем, без белой вспышки -->
@@ -569,6 +577,121 @@
             @media (prefers-reduced-motion: reduce) {
                 #custom-loading-overlay.is-exiting canvas { opacity: 0; transition: opacity 100ms ease-out; transition-duration: 100ms !important; }
             }
+
+            /* ===== Стиль «calm»: экран загрузки в языке интерфейса (плоско, акцентный цвет, Inter) ===== */
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) {
+                font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+                flex-direction: column;
+                gap: 0;
+            }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer)::before,
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer)::after,
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) #loadingCanvas { display: none; }
+            :is(#custom-loading-overlay, #overlayPreviewLayer) .lo-calm { display: none; }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .lo-calm {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+                margin-top: -6vh;
+                animation: lo-calm-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            .lo-calm__mark { width: 72px; height: 72px; margin-bottom: 1.25rem; }
+            .lo-calm__tile {
+                fill: color-mix(in srgb, var(--loading-overlay-primary, #8b5cf6) 10%, transparent);
+                stroke: color-mix(in srgb, var(--loading-overlay-primary, #8b5cf6) 22%, transparent);
+                stroke-width: 1;
+            }
+            .lo-calm__track {
+                fill: none;
+                stroke: color-mix(in srgb, var(--loading-overlay-primary, #8b5cf6) 22%, transparent);
+                stroke-width: 6;
+            }
+            .lo-calm__arc {
+                fill: none;
+                stroke: var(--loading-overlay-primary, #8b5cf6);
+                stroke-width: 6;
+                stroke-linecap: round;
+                stroke-dasharray: 70 95;
+                transform-origin: 32px 32px;
+                animation: lo-calm-spin 1.1s linear infinite;
+            }
+            .lo-calm__title {
+                font-size: 1.5rem;
+                font-weight: 700;
+                letter-spacing: -0.01em;
+                color: var(--loading-overlay-primary, #8b5cf6);
+            }
+            .lo-calm__subtitle {
+                margin-top: 0.25rem;
+                font-size: 0.8125rem;
+                color: rgba(148, 163, 184, 0.9);
+            }
+            html[data-loading-overlay-theme='light'] .lo-calm__subtitle { color: #64748b; }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .loading-text {
+                position: static;
+                transform: none;
+                order: 2;
+                margin-top: 2rem;
+                font-size: 0.8125rem;
+                font-weight: 500;
+                letter-spacing: 0;
+                text-transform: none;
+                text-shadow: none;
+                color: #cbd5e1;
+                animation: lo-calm-in 520ms 80ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            html[data-loading-overlay-style='calm'][data-loading-overlay-theme='light'] :is(#custom-loading-overlay, #overlayPreviewLayer) .loading-text { color: #334155; }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-indicator-container {
+                position: static;
+                transform: none;
+                order: 3;
+                margin-top: 0.75rem;
+                width: min(260px, calc(100vw - 3rem));
+                gap: 0.5rem;
+                animation: lo-calm-in 520ms 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-bar-line-track {
+                height: 4px;
+                border-radius: 999px;
+                overflow: hidden;
+                background: color-mix(in srgb, var(--loading-overlay-primary, #8b5cf6) 18%, transparent);
+            }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-bar-line {
+                border-radius: 999px;
+                background: var(--loading-overlay-primary, #8b5cf6);
+                box-shadow: none;
+                transition: width 0.25s ease-out;
+            }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-bar-line::after { display: none; }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-meta {
+                font-size: 0.75rem;
+                letter-spacing: 0;
+                text-transform: none;
+                color: #94a3b8;
+            }
+            html[data-loading-overlay-style='calm'][data-loading-overlay-theme='light'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-meta { color: #64748b; }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-percentage-text {
+                letter-spacing: 0;
+                color: #e2e8f0;
+            }
+            html[data-loading-overlay-style='calm'][data-loading-overlay-theme='light'] :is(#custom-loading-overlay, #overlayPreviewLayer) .progress-percentage-text { color: #0f172a; }
+            /* Финал calm: контент чуть приподнимается и гаснет, фон растворяется в приложение. */
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer).is-exiting {
+                transition: background-color 380ms ease-out 120ms, opacity 380ms ease-out 120ms;
+                opacity: 0;
+            }
+            html[data-loading-overlay-style='calm'] :is(#custom-loading-overlay, #overlayPreviewLayer).is-exiting .lo-calm {
+                opacity: 0;
+                transform: translateY(-8px) scale(0.98);
+                transition: opacity 260ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+                animation: none;
+            }
+            @keyframes lo-calm-spin { to { transform: rotate(360deg); } }
+            @keyframes lo-calm-in {
+                from { opacity: 0; transform: translateY(6px); }
+                to { opacity: 1; transform: none; }
+            }
         </style>
     </head>
 
@@ -579,6 +702,15 @@
         <!-- Оверлей загрузки первым в body — виден с первого кадра, до загрузки скриптов -->
         <div id="custom-loading-overlay">
             <canvas id="loadingCanvas"></canvas>
+            <div class="lo-calm" aria-hidden="true">
+                <svg class="lo-calm__mark" viewBox="0 0 64 64" focusable="false">
+                    <rect class="lo-calm__tile" x="2" y="2" width="60" height="60" rx="16" />
+                    <circle class="lo-calm__track" cx="32" cy="32" r="15" />
+                    <circle class="lo-calm__arc" cx="32" cy="32" r="15" />
+                </svg>
+                <div class="lo-calm__title">Copilot 1СО</div>
+                <div class="lo-calm__subtitle">Ваш надежный второй пилот</div>
+            </div>
             <div class="loading-text" id="loadingText">
                 Загрузка<span id="animated-dots"></span>
             </div>
@@ -619,10 +751,10 @@
 
         <!-- The same renderer serves first paint and subsequent loading cycles. -->
         <script type="module">
-            import { createSphereRenderer } from './js/features/loading-overlay/sphere-renderer.js';
+            import { createOverlayRenderer } from './js/features/loading-overlay/renderer-factory.js';
             const canvas = document.getElementById('loadingCanvas');
             if (canvas && !window._earlySphereAnimation) {
-                window._earlySphereAnimation = createSphereRenderer(canvas);
+                window._earlySphereAnimation = createOverlayRenderer(canvas);
                 window._earlySphereAnimation.start();
             }
         </script>
@@ -3055,6 +3187,48 @@
 
                                         <div
                                             class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
+                                            id="newYearModeSection"
+                                        >
+                                            <label
+                                                for="toggleNewYearMode"
+                                                class="app-toggle flex items-center cursor-pointer"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    id="toggleNewYearMode"
+                                                    name="newYearModeEnabled"
+                                                    class="app-toggle-input"
+                                                />
+                                                <span class="app-toggle__track"></span>
+                                                <span
+                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
+                                                    >🎄 Новогодний режим</span
+                                                >
+                                            </label>
+                                            <p
+                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
+                                            >
+                                                Светящаяся гирлянда, «дождик», падающий снег,
+                                                ёлочные шары и шапочка на логотипе. Не мешает
+                                                работе: украшения не перехватывают клики, снег
+                                                останавливается, когда окно свёрнуто, а при
+                                                режиме «Без анимаций» всё становится неподвижным.
+                                            </p>
+                                            <div
+                                                id="newYearEffectsGroup"
+                                                class="ny-effects-group mt-2 pl-8 flex flex-wrap gap-x-4 gap-y-2"
+                                                role="group"
+                                                aria-label="Составляющие новогоднего режима"
+                                            >
+                                                <label class="app-toggle app-toggle--compact flex items-center gap-1.5 cursor-pointer text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" class="app-toggle-input" name="newYearEffect" value="garland" /><span class="app-toggle__track"></span>Гирлянда</label>
+                                                <label class="app-toggle app-toggle--compact flex items-center gap-1.5 cursor-pointer text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" class="app-toggle-input" name="newYearEffect" value="tinsel" /><span class="app-toggle__track"></span>Дождик</label>
+                                                <label class="app-toggle app-toggle--compact flex items-center gap-1.5 cursor-pointer text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" class="app-toggle-input" name="newYearEffect" value="snow" /><span class="app-toggle__track"></span>Снег</label>
+                                                <label class="app-toggle app-toggle--compact flex items-center gap-1.5 cursor-pointer text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" class="app-toggle-input" name="newYearEffect" value="baubles" /><span class="app-toggle__track"></span>Ёлочные шары</label>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
                                         >
                                             <label
                                                 for="toggleStaticHeader"
@@ -3603,15 +3777,19 @@
                                         <h3 class="ac-title" id="acm-overlay-heading">Анимация загрузки</h3>
                                         <p class="ac-hint">Сохраняется сразу и действует со следующего запуска.</p>
                                         <div class="ac-overlay-opts" role="group" aria-labelledby="acm-overlay-heading">
-                                            <fieldset><legend>Длительность</legend>
+                                            <fieldset><legend>Стиль</legend>
+                                                <label><input type="radio" name="overlayStyle" value="calm"> Спокойный — в стиле приложения</label>
+                                                <label><input type="radio" name="overlayStyle" value="cosmic"> Космос — «Рождение звезды»</label>
+                                            </fieldset>
+                                            <fieldset class="ac-overlay-cosmic-only"><legend>Длительность</legend>
                                                 <label><input type="radio" name="overlayDuration" value="full"> Полная — не меньше 7 с</label>
                                                 <label><input type="radio" name="overlayDuration" value="quick"> Быстрая — сразу после загрузки</label>
                                             </fieldset>
-                                            <fieldset><legend>Финал</legend>
+                                            <fieldset class="ac-overlay-cosmic-only"><legend>Финал</legend>
                                                 <label><input type="radio" name="overlayFinale" value="explosion"> Взрыв</label>
                                                 <label><input type="radio" name="overlayFinale" value="fade"> Мягкое растворение</label>
                                             </fieldset>
-                                            <fieldset><legend>Цвета</legend>
+                                            <fieldset class="ac-overlay-cosmic-only"><legend>Цвета</legend>
                                                 <label><input type="radio" name="overlayPalette" value="cosmic"> Космос: синий → маджента</label>
                                                 <label><input type="radio" name="overlayPalette" value="accent"> Оттенки акцентного цвета</label>
                                             </fieldset>

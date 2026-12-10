@@ -235,3 +235,20 @@ html.dark .main-algo-group-header {
     margin: 0;
     border: none;
 }
+
+/* Редактор: подпись поля заголовка зависит от «Режима номеров» */
+.edit-step .step-title-label-numbers { display: none; }
+.edit-step.is-numbers-mode .step-title-label-default { display: none; }
+.edit-step.is-numbers-mode .step-title-label-numbers { display: inline; }
+
+/* Редактор: переименование группы прямо в заголовке блока */
+.edit-main-algo-group-title-input {
+    cursor: text;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.edit-main-algo-group-title-input:focus {
+    background-color: var(--color-surface, #fff);
+}
+html.dark .edit-main-algo-group-title-input:focus {
+    background-color: rgba(0, 0, 0, 0.25);
+}

@@ -14,6 +14,7 @@ export const State = {
         showBlacklistUsageWarning: true,
         staticHeader: false,
         birthdayModeEnabled: false,
+        newYearModeEnabled: false,
     },
 
     // UI состояние

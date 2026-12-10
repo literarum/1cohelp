@@ -4,6 +4,7 @@ import { escapeHtml } from '../utils/html.js';
 import { getSectionName, formatExampleForTextarea, deepEqual } from '../utils/helpers.js';
 import { renderMainAlgorithm } from './main-algorithm.js';
 import { isLikelyInnClarificationStep } from './main-algo-inn-link.js';
+import { isMainStepCollapsibleInView } from './main-algo-collapse-persist.js';
 import { SCREENSHOT_EDIT_FIELD } from '../ui/screenshot-attachment-field.js';
 
 // ============================================================================
@@ -464,9 +465,12 @@ export function createStepElementHTML(stepNumber, isMainAlgorithm, includeScreen
         </div>
         <div class="step-body pt-2">
             ${phoneNumbersBlockHTML}
-            <div class="mb-2 step-numbers-mode-hide">
-                <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Заголовок шага</label>
-                <input type="text" class="step-title ${commonInputClasses}" placeholder="Введите заголовок...">
+            <div class="mb-2 step-title-field">
+                <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">
+                    <span class="step-title-label-default">Заголовок шага</span>
+                    <span class="step-title-label-numbers">Название блока</span>
+                </label>
+                <input type="text" class="step-title ${commonInputClasses}" placeholder="Введите заголовок..." data-placeholder-default="Введите заголовок..." data-placeholder-numbers="Телефоны (название по умолчанию)">
             </div>
             <div class="step-numbers-mode-hide">
                 <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Описание</label>
@@ -754,6 +758,9 @@ export function addEditStep() {
     editStepsContainer.appendChild(stepDiv);
 
     if (isMainAlgorithm) {
+        // По умолчанию шаг главного алгоритма сворачиваемый — как и в режиме просмотра.
+        const collapsibleInput = stepDiv.querySelector('.step-is-collapsible');
+        if (collapsibleInput) collapsibleInput.checked = true;
         const groupList = document.getElementById('editMainAlgoGroupsList');
         const groupSelect = stepDiv.querySelector('.step-group-id');
         if (groupList && groupSelect) {
@@ -1538,7 +1545,7 @@ export function captureInitialEditState(algorithm, section) {
 
                     if (isMainAlgorithm) {
                         initialStep.isCopyable = step.isCopyable || false;
-                        initialStep.isCollapsible = step.isCollapsible || false;
+                        initialStep.isCollapsible = isMainStepCollapsibleInView(step);
                         initialStep.showNoInnHelp = step.showNoInnHelp || false;
                         initialStep.phoneNumbers = Array.isArray(step.phoneNumbers)
                             ? step.phoneNumbers.filter((s) => typeof s === 'string')

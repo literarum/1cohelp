@@ -1164,3 +1164,20 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
 }
 .ac-theme-schedule__hint { margin: 0; font-size: 12px; color: var(--color-text-secondary, #6b7280); }
 .ac-theme-schedule__hint:empty { display: none; }
+
+/* Экран загрузки: предпросмотр стиля calm и неактивные для calm группы */
+#overlayPreviewLayer[data-style='calm'] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 380ms ease-out 120ms, background-color 380ms ease-out 120ms;
+}
+#overlayPreviewLayer[data-style='calm'] canvas { display: none; }
+#overlayPreviewLayer[data-style='calm'].is-exiting { opacity: 0; }
+#overlayPreviewLayer[data-style='calm'] .ovp-skip {
+    border-color: color-mix(in srgb, currentColor 25%, transparent);
+    background: transparent;
+    color: #94a3b8;
+}
+.ac-overlay-opts fieldset.is-inactive { opacity: 0.5; }
