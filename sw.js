@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1150';
+const ASSET_QUERY_VERSION = '20261211-1217';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1150';
-const VERSION = `20261211-1150`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1217';
+const VERSION = `20261211-1217`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -106,7 +106,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '0b4a34b5cd2daf3f'],
+    ["index.html", 'c0b2e2b1b515d14a'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -137,7 +137,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '7addb0b01298e303'],
-    ["js/constants-pwa.js", 'a3a36086de6e6280'],
+    ["js/constants-pwa.js", '9394a5c36e52542e'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -274,7 +274,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/runtime-issue-hub.js", '3b0fb7313ab05249'],
     ["js/features/runtime-telemetry-observers.js", '0162682ab714069d'],
     ["js/features/screenshots.js", 'b9805ae0fb7872f0'],
-    ["js/features/search-filter.js", 'd113b127c86375b2'],
+    ["js/features/search-filter.js", 'df9c0ece0437f74a'],
     ["js/features/search-health-tests.js", 'd02c1624e9290905'],
     ["js/features/search-hint.js", '979fae916252272d'],
     ["js/features/search-history.js", 'd3ddadbcbc4388d0'],
@@ -284,7 +284,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/search-results-keyboard.js", '391e8a2d78674757'],
     ["js/features/search-step-match.js", '64a35c037c3ef19d'],
     ["js/features/search-text-utils.js", '17bc5ed41a1b3adc'],
-    ["js/features/search.js", '273dc59e034ffca1'],
+    ["js/features/search.js", '08e5ed62fa3b2806'],
     ["js/features/sedo.js", 'e4d2a9a2c635a593'],
     ["js/features/semantic-engine.js", 'f50230dfc799de63'],
     ["js/features/smart-search.js", 'b699b567dd6e4958'],
