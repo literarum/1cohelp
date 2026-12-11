@@ -81,15 +81,41 @@ describe('оконный режим модалок', () => {
         expect(Number(b.style.zIndex)).toBeGreaterThan(Number(a.style.zIndex));
     });
 
-    it('не больше трёх плавающих окон: самое давнее уходит в док', () => {
-        const list = ['f1Modal', 'f2Modal', 'f3Modal', 'f4Modal'].map((id) => makeModal(id));
+    it('окон столько, сколько помещается по размеру экрана; лишние уходят в док', () => {
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 1424, h: 812 })).toBe(6);
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 1904, h: 1000 })).toBe(8);
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 2544, h: 1340 })).toBe(15);
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 600, h: 300 })).toBe(1);
+        const cap = mw.windowCapacity();
+        const list = Array.from({ length: cap + 1 }, (_, i) => makeModal(`f${i}Modal`));
         show(list[0]);
         mw.detachModal(list[0], { x: 20, y: 60, w: 400, h: 300 });
         list.slice(1).forEach(show);
         expect(mw.isDocked(list[0])).toBe(true);
         expect(list[0].classList.contains('hidden')).toBe(true);
         expect(document.querySelectorAll('#mwDock .mw-chip').length).toBe(1);
+        expect(mw.getModalWindowsSnapshot().floating.length).toBe(cap);
+    });
+
+    it('окно приложения стало меньше — не уместившиеся окна уходят в док', async () => {
+        const w0 = window.innerWidth;
+        const h0 = window.innerHeight;
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+        const list = ['r1Modal', 'r2Modal', 'r3Modal'].map((id) => makeModal(id));
+        show(list[0]);
+        mw.detachModal(list[0], { x: 20, y: 60, w: 400, h: 300 });
+        list.slice(1).forEach(show);
         expect(mw.getModalWindowsSnapshot().floating.length).toBe(3);
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 560 });
+        window.dispatchEvent(new Event('resize'));
+        await new Promise((r) => setTimeout(r, 320));
+        expect(mw.getModalWindowsSnapshot().floating.length).toBe(mw.windowCapacity());
+        expect(list.filter((o) => mw.isDocked(o)).length).toBe(3 - mw.windowCapacity());
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: w0 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: h0 });
+        window.dispatchEvent(new Event('resize'));
     });
 
     it('свернуть и развернуть из дока: состояние окна сохраняется', () => {

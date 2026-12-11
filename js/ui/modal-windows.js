@@ -2,7 +2,8 @@
 
 /**
  * Окна вместо модалок: любое модальное окно приложения можно перетащить, изменить его размер,
- * свернуть в док и держать на экране до трёх окон сразу — как окна в iPadOS/macOS.
+ * свернуть в док и держать на экране столько окон, сколько помещается по размеру окна приложения
+ * (не уместившиеся уходят в док) — как окна в iPadOS/macOS.
  *
  * Работает поверх существующих модалок (div[role=dialog].fixed.inset-0), ничего в них не меняя:
  *  • Центрированное окно (как раньше) — с затемнением, модальное.
@@ -26,7 +27,10 @@
 
 import { motionMs, MOTION_EASE } from '../utils/motion-pref.js';
 
-export const MAX_FLOATING_WINDOWS = 3;
+/** Наименьший удобный размер окна: по нему считается, сколько окон помещается на экране. */
+export const WINDOW_COMFORT_W = 440;
+export const WINDOW_COMFORT_H = 320;
+const DOCK_H = 48; // высота дока: при нескольких окнах он всегда на экране
 const MIN_W = 320;
 const MIN_H = 200;
 const EDGE = 8;
@@ -511,14 +515,32 @@ export function bringToFront(overlay) {
     restack();
 }
 
-/** Не больше трёх плавающих окон: самое давнее неактивное уходит в док. */
+/**
+ * Сетка окон для рабочей области: сколько колонок и рядов окон удобного размера в неё помещается.
+ * Окно приложения шире или выше — помещается больше окон; уже — меньше (не меньше одного).
+ */
+export function windowGrid(area = workArea({ withDock: true })) {
+    const cols = Math.max(1, Math.floor((area.w + SNAP_GAP) / (WINDOW_COMFORT_W + SNAP_GAP)));
+    const rows = Math.max(1, Math.floor((area.h + ROW_GAP) / (WINDOW_COMFORT_H + ROW_GAP)));
+    return { cols, rows };
+}
+
+/** Сколько окон одновременно помещается на экране при текущем размере окна приложения. */
+export function windowCapacity(area) {
+    const { cols, rows } = windowGrid(area);
+    return cols * rows;
+}
+
+/** Окон больше, чем помещается: самые давние неактивные уходят в док. */
 function enforceLimit(keep) {
-    const list = visibleFloating();
-    if (list.length <= MAX_FLOATING_WINDOWS) return;
+    if (closingAll) return;
+    const list = visibleFloating().filter((o) => !st(o).minimizing);
+    const cap = windowCapacity();
+    if (list.length <= cap) return;
     const victims = list
         .filter((o) => o !== keep)
         .sort((a, b) => (st(a).lastActive || 0) - (st(b).lastActive || 0));
-    const extra = list.length - MAX_FLOATING_WINDOWS;
+    const extra = list.length - cap;
     for (let i = 0; i < extra && i < victims.length; i += 1) {
         minimizeModal(victims[i], { reason: 'limit' });
     }
@@ -541,6 +563,17 @@ function placeNewWindow(size, exclude) {
         { x: 16, y: y0 },
         { x: Math.round((W - w) / 2), y: y0 },
     ];
+    // Ячейки сетки окон: когда окон много, новое встаёт в свободную ячейку, а не поверх.
+    const area = workArea();
+    const { cols, rows } = windowGrid(area);
+    for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+            candidates.push({
+                x: Math.round(area.x + (c * (area.w + SNAP_GAP)) / cols),
+                y: Math.round(area.y + (r * (area.h + ROW_GAP)) / rows),
+            });
+        }
+    }
     if (front) candidates.push({ x: front.x + 32, y: front.y + 32 });
     const overlap = (c) =>
         others.reduce((sum, r) => {
@@ -571,7 +604,8 @@ export function tileWindows() {
     }
     const area = workArea();
     const n = list.length;
-    const w = Math.floor((area.w - SNAP_GAP * (n - 1)) / n);
+    const { cols, rows } = gridFor(n, area);
+    const w = Math.floor((area.w - SNAP_GAP * (cols - 1)) / cols);
     if (w < MIN_W) {
         // Узкий экран: колонки вышли бы уже минимальной ширины — окна встают каскадом.
         const step = 32;
@@ -587,13 +621,37 @@ export function tileWindows() {
         bringToFront(list[n - 1]);
         return;
     }
+    // Сетка: ряды сверху вниз; в неполном последнем ряду окна шире, чтобы не оставалось пустоты.
+    const h = Math.floor((area.h - ROW_GAP * (rows - 1)) / rows);
+    list.sort((a, b) => {
+        const ra = st(a).rect || { x: 0, y: 0 };
+        const rb = st(b).rect || { x: 0, y: 0 };
+        return Math.round(ra.y / 120) - Math.round(rb.y / 120) || ra.x - rb.x;
+    });
     list.forEach((o, i) => {
         const s = st(o);
+        const row = Math.floor(i / cols);
+        const inRow = Math.min(cols, n - row * cols);
+        const col = i - row * cols;
+        const cw = Math.floor((area.w - SNAP_GAP * (inRow - 1)) / inRow);
         s.snap = null;
         s.preSnapRect = null;
-        animateTo(o, { x: area.x + i * (w + SNAP_GAP), y: area.y, w, h: area.h }, 320);
+        animateTo(
+            o,
+            { x: area.x + col * (cw + SNAP_GAP), y: area.y + row * (h + ROW_GAP), w: cw, h },
+            320,
+        );
         syncBarState(o);
     });
+    refreshBars(motionMs(340) + 20);
+}
+
+/** Сетка для n окон: рядов столько, сколько нужно, колонки — поровну, но не больше, чем помещается. */
+function gridFor(n, area = workArea()) {
+    const max = windowGrid(area);
+    const rows = Math.min(max.rows, Math.max(1, Math.ceil(n / max.cols)));
+    const cols = Math.max(1, Math.ceil(n / rows));
+    return { cols, rows };
 }
 
 // ---------------------------------------------------------------------------
@@ -604,20 +662,24 @@ const SNAP_EDGE = 14; // px от края области просмотра, г�
 const SNAP_CORNER = 96; // высота угловой зоны (четверть экрана)
 const SNAP_HOLD_MS = 160; // задержка у края, после которой появляется подсказка
 export const SNAP_GAP = 8;
+/** Зазор между рядами окон: в нём стоит панель управления нижнего окна (как над верхним рядом). */
+export const ROW_GAP = TOP_GAP;
 export const SNAP_ZONES = Object.freeze(['max', 'left', 'right', 'tl', 'tr', 'bl', 'br']);
 
 /** Рабочая область для развёрнутых и прилипших окон: под панелью управления, над доком. */
-function workArea() {
+function workArea({ withDock = false } = {}) {
     const W = vw();
     const H = vh();
-    const dockReserve = dock && !dock.hidden ? Math.round(dock.getBoundingClientRect().height) + 22 : 0;
+    const dockShown = dock && !dock.hidden;
+    const dockH = dockShown ? Math.round(dock.getBoundingClientRect().height) : 0;
+    const dockReserve = dockShown || withDock ? (dockH || DOCK_H) + 22 : 0;
     return { x: EDGE, y: TOP_GAP, w: W - EDGE * 2, h: Math.max(MIN_H, H - TOP_GAP - EDGE - dockReserve) };
 }
 
 /** Прямоугольник зоны прилипания. */
 export function zoneRect(zone, area = workArea()) {
     const halfW = Math.floor((area.w - SNAP_GAP) / 2);
-    const halfH = Math.floor((area.h - SNAP_GAP) / 2);
+    const halfH = Math.floor((area.h - ROW_GAP) / 2);
     const right = area.x + area.w - halfW;
     const bottom = area.y + area.h - halfH;
     switch (zone) {
@@ -664,6 +726,7 @@ export function snapTo(overlay, zone, { pre, assist = false } = {}) {
     s.snap = zone;
     animateTo(overlay, zoneRect(zone), 320, { remember: false });
     syncBarState(overlay);
+    refreshBars(motionMs(340) + 20);
     if (assist && (zone === 'left' || zone === 'right')) snapAssist(overlay, zone);
     bringToFront(overlay);
     return true;
@@ -693,7 +756,7 @@ export function unsnap(overlay) {
 function splitCaps(area = workArea()) {
     return {
         halves: area.w >= MIN_W * 2 + SNAP_GAP,
-        quarters: area.w >= MIN_W * 2 + SNAP_GAP && area.h >= MIN_H * 2 + SNAP_GAP,
+        quarters: area.w >= MIN_W * 2 + SNAP_GAP && area.h >= MIN_H * 2 + ROW_GAP,
     };
 }
 
@@ -961,7 +1024,31 @@ function syncFrame(overlay, rect) {
     f.style.top = `${r.y}px`;
     f.style.width = `${r.w}px`;
     f.style.height = `${r.h}px`;
-    f.classList.toggle('mw-bar-inside', r.y < 34);
+    f.classList.toggle('mw-bar-inside', r.y < 34 || barCovered(overlay, r));
+}
+
+/** Над окном вплотную другое окно (сетка, половины) — панель управления переносится внутрь. */
+function barCovered(overlay, r) {
+    if (!isFloating(overlay)) return false;
+    const spot = { x: r.x + r.w / 2 - 70, y: r.y - 34, w: 140, h: 30 };
+    return visibleFloating().some((o) => {
+        if (o === overlay) return false;
+        const q = st(o).rect;
+        return (
+            q &&
+            q.x < spot.x + spot.w &&
+            q.x + q.w > spot.x &&
+            q.y < spot.y + spot.h &&
+            q.y + q.h > spot.y
+        );
+    });
+}
+
+/** Пересчитать место панелей у всех окон (после раскладки, прилипания, закрытия). */
+function refreshBars(delay = 0) {
+    const run = () => visibleFloating().forEach((o) => syncFrame(o));
+    if (delay) setTimeout(run, delay);
+    else run();
 }
 
 /** Пока окно анимируется при появлении, рамка следует за ним кадр за кадром. */
@@ -1175,6 +1262,7 @@ function onPointerUp() {
     if (zone && isFloating(g.overlay)) {
         snapTo(g.overlay, zone, { pre: g.startRect, assist: true });
     } else if (g.moved && isFloating(g.overlay)) rememberRect(g.overlay, st(g.overlay).rect);
+    refreshBars(motionMs(340) + 20);
     scheduleScrollGuard();
 }
 
@@ -1299,11 +1387,10 @@ export function minimizeAll() {
 }
 
 /**
- * Вернуть окна из дока: последние свёрнутые, сколько поместится на экране (не больше трёх
- * плавающих), — иначе окна тут же уходили бы обратно в док по очереди.
+ * Вернуть окна из дока: последние свёрнутые, сколько поместится на экране, — иначе окна тут же уходили бы обратно в док по очереди.
  */
 export function restoreAll() {
-    const free = Math.max(1, MAX_FLOATING_WINDOWS - windowsOnScreen().length);
+    const free = Math.max(1, windowCapacity() - windowsOnScreen().length);
     const chips = dock ? Array.from(dock.querySelectorAll('.mw-dock-chips > .mw-chip')) : [];
     const owners = Array.from(state.keys());
     const docked = chips
@@ -1320,8 +1407,34 @@ export function restoreAll() {
  * Закрыть все окна (и свёрнутые тоже) их штатными кнопками закрытия — проверки окон
  * («есть несохранённые изменения») срабатывают как обычно.
  */
+let closingAll = false;
+
 export function closeAllWindows() {
     const list = [...windowsOnScreen(), ...getDockedOverlays()];
+    // Пока закрываем, окна из дока на миг разворачиваются — «лишние» при этом не должны
+    // уходить обратно в док, иначе часть окон оставалась свёрнутой.
+    // Окна, которые прямо сейчас улетают в док, закрываем, когда они долетят.
+    const flying = Array.from(state.keys()).filter((o) => state.get(o)?.minimizing);
+    closingAll = true;
+    try {
+        closeEach(list);
+    } finally {
+        closingAll = false;
+    }
+    if (flying.length) {
+        setTimeout(() => {
+            closingAll = true;
+            try {
+                closeEach(flying.filter((o) => o.isConnected && isDocked(o)));
+            } finally {
+                closingAll = false;
+            }
+        }, motionMs(420) + 60);
+    }
+    scheduleScrollGuard();
+}
+
+function closeEach(list) {
     list.forEach((o) => {
         if (!o.isConnected) return;
         if (isDocked(o)) {
@@ -1351,7 +1464,7 @@ function syncDockUi() {
     tools.hidden = total < 2;
     tools.querySelector('.mw-tile').hidden = floatingCount < 2;
     tools.querySelector('.mw-min-all').hidden = onScreen < 1;
-    tools.querySelector('.mw-restore-all').hidden = chipCount < 2 || onScreen >= MAX_FLOATING_WINDOWS;
+    tools.querySelector('.mw-restore-all').hidden = chipCount < 2 || onScreen >= windowCapacity();
     const closeAll = tools.querySelector('.mw-close-all');
     closeAll.hidden = total < 2;
     const closeLabel = `Закрыть все окна (${total})`;
@@ -1750,11 +1863,20 @@ function afterShown(overlay, opts = {}) {
     } else if (memory[overlay.id]) rect = memory[overlay.id];
     else if (others.length || overlay.hasAttribute('data-mw-clone')) {
         const natural = opts.size || rectOfPanel(s.panel);
-        const capW = Math.max(420, Math.round(vw() * 0.48));
+        let capW = Math.max(420, Math.round(vw() * 0.48));
+        let capH = vh() - TOP_GAP - 72;
+        if (others.length >= 2) {
+            // Окон уже несколько — новое не больше ячейки сетки, чтобы все помещались рядом.
+            const area = workArea();
+            const n = others.length + 1;
+            const { cols, rows } = gridFor(n, area);
+            capW = Math.max(WINDOW_COMFORT_W, Math.floor((area.w - SNAP_GAP * (cols - 1)) / cols));
+            capH = Math.max(WINDOW_COMFORT_H, Math.floor((area.h - ROW_GAP * (rows - 1)) / rows));
+        }
         rect = placeNewWindow(
             {
                 w: Math.min(natural.w || 640, capW),
-                h: Math.min(Math.max(natural.h || 480, 360), vh() - TOP_GAP - 72),
+                h: Math.min(Math.max(natural.h || 480, Math.min(360, capH)), capH),
             },
             overlay,
         );
@@ -1789,6 +1911,7 @@ function afterHidden(overlay) {
     syncFreeScroll();
     syncDockUi();
     scheduleScrollGuard();
+    refreshBars();
 }
 
 function watchOverlay(overlay) {
@@ -1909,7 +2032,15 @@ function onResizeWindow() {
     state.forEach((s, o) => {
         if (isVisible(o) && !s.floating) syncFrame(o);
     });
+    // Окно приложения стало меньше — не уместившиеся окна уходят в док.
+    clearTimeout(resizeLimitTimer);
+    resizeLimitTimer = setTimeout(() => {
+        const top = visibleFloating().pop();
+        if (top) enforceLimit(top);
+        syncDockUi();
+    }, 250);
 }
+let resizeLimitTimer = null;
 
 export function getModalWindowsSnapshot() {
     return {

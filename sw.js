@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1708';
+const ASSET_QUERY_VERSION = '20261211-1757';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1708';
-const VERSION = `20261211-1708`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1757';
+const VERSION = `20261211-1757`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -114,7 +114,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'b3db5ea7123192f5'],
+    ["index.html", '5be547a4001e7843'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -145,7 +145,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", 'f3d7856ddeb57ebd'],
+    ["js/constants-pwa.js", '30f1a094e99ec486'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -371,7 +371,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/mobile-shell.js", 'cde1aefdfcc4dd99'],
     ["js/ui/modal-choreographer.js", '4e85b3a4fc2d8af4'],
     ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
-    ["js/ui/modal-windows.js", 'e078aff5ad16a542'],
+    ["js/ui/modal-windows.js", '32b83dd68aac1237'],
     ["js/ui/modals-manager.js", 'e56d19dc0ad151d5'],
     ["js/ui/motion.js", '9e27f7472025f119'],
     ["js/ui/notification-settings-ui.js", '7fb68fc8e2ec7d26'],
