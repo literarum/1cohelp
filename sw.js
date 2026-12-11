@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1851';
+const ASSET_QUERY_VERSION = '20261211-1902';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1851';
-const VERSION = `20261211-1851`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1902';
+const VERSION = `20261211-1902`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -58,7 +58,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/mobile-reading.css", '887158063a8c52c6'],
     ["css/components/mobile.css", 'f6bf818b12b8b7b6'],
     ["css/components/modal-polish.css", '452721bee16d4c93'],
-    ["css/components/modal-windows.css", 'c4d47d63266f7112'],
+    ["css/components/modal-windows.css", '175f4b8307525a88'],
     ["css/components/modals.css", '30ff5aa2e3e430b3'],
     ["css/components/motion-premium.css", '1a0b9b5dd3bede5d'],
     ["css/components/motion.css", '59fe90f35de6c786'],
@@ -82,7 +82,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/toasts.css", 'c59b9c4c4ccd0f01'],
     ["css/components/training.css", '5a482ec2e70d6cf5'],
     ["css/components/virtual-grid.css", 'c138484833e45d4d'],
-    ["css/components/window-header-icons.css", '66b2848a0616e51a'],
+    ["css/components/window-header-icons.css", 'a4faa75c3b244a45'],
     ["css/components/xml-analyzer.css", 'acdee6f77a04460a'],
     ["css/inline-styles.css", '653b274a9941e7e9'],
     ["css/layout/copyright.css", '6992187c903152a2'],
@@ -115,7 +115,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'e75d6b347e5b0fd2'],
+    ["index.html", '2fbd08e5a9b2d97c'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -146,7 +146,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", 'e7d9c9996013985c'],
+    ["js/constants-pwa.js", '88f75aa1c40918cb'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -390,7 +390,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/unsaved-changes-registry.js", '05d507ffd18bddf9'],
     ["js/ui/unsaved-confirm-modal.js", 'b892049be75a1caa'],
     ["js/ui/view-manager.js", '75be257a36f3cbe4'],
-    ["js/ui/window-header-icons.js", 'c8dfe600898d9e96'],
+    ["js/ui/window-header-icons.js", 'c762f6763da87b0a'],
     ["js/utils/clipboard.js", '6a3bba966be5dc36'],
     ["js/utils/color.js", '17699350c90d646a'],
     ["js/utils/content-arrow-scroll-step.js", 'af854fe31f8e9133'],

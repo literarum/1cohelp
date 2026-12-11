@@ -27,6 +27,8 @@ describe('единые значки в шапках окон', () => {
                 <div class="body"><button class="in-body"><i class="fas fa-copy"></i></button></div>
             </div>`);
         expect(markHeaderIcons(o)).toBe(3);
+        // Заголовок шапки получает единый вид.
+        expect(o.querySelector('h2').classList.contains('win-htitle')).toBe(true);
         const marked = [...o.querySelectorAll('.win-hbtn')];
         expect(marked).toHaveLength(3);
         expect(o.querySelector('.in-body').classList.contains('win-hbtn')).toBe(false);
@@ -56,6 +58,8 @@ describe('единые значки в шапках окон', () => {
             <div role="dialog"><h3>Подтверждение</h3><button><i class="fas fa-times"></i></button></div>
         </div>`);
         expect(findHeaderIconButtons(o)).toHaveLength(0);
+        markHeaderIcons(o);
+        expect(o.querySelector('h3').classList.contains('win-htitle')).toBe(false);
         o.remove();
     });
 });

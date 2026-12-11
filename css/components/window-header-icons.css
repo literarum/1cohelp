@@ -129,3 +129,26 @@ html.dark .win-hbtn[id$='ReminderBtn']:hover:not(:disabled) {
     width: var(--win-hbtn-size) !important;
     height: var(--win-hbtn-size) !important;
 }
+
+/* ---------- Заголовок окна (.win-htitle) ---------- */
+/* Один размер для всех окон — по образцу окна закладки. В rem, поэтому следует настройке
+   «Размер шрифта». Цвет не задаём: значки-пиктограммы и цвет текста — от темы окна. */
+.win-htitle.win-htitle,
+.rq-modal .rq-head h2 {
+    font-size: 1.125rem !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    letter-spacing: -0.01em !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    overflow-wrap: anywhere;
+}
+
+/* Телефон: шкала заголовков мобильного слоя (mobile-reading.css, --m-h2 = 18 px × «Размер шрифта»),
+   иначе при базовом шрифте 80 % заголовок окна был бы мельче текста полей. */
+@media (max-width: 767px) {
+    .win-htitle.win-htitle,
+    .rq-modal .rq-head h2 {
+        font-size: var(--m-h2, 1.125rem) !important;
+    }
+}
