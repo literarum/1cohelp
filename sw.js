@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1408';
+const ASSET_QUERY_VERSION = '20261211-1457';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1408';
-const VERSION = `20261211-1408`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1457';
+const VERSION = `20261211-1457`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -96,6 +96,11 @@ const PRECACHE_MANIFEST = [
     ["css/utilities/animations.css", 'b8d67b519220b522'],
     ["css/utilities/elevation.css", '0a0da0f16e3f2573'],
     ["css/utilities/helpers.css", 'e6558fec8db8c544'],
+    ["fonts/OFL-PT-fonts.txt", 'ddf311c28ddf5a5a'],
+    ["fonts/PT_Sans-Web-Bold.ttf", '3128bd5ecf01816e'],
+    ["fonts/PT_Sans-Web-Regular.ttf", '9cc831490532009b'],
+    ["fonts/PT_Serif-Web-Bold.ttf", '038ba7336bd7ea14'],
+    ["fonts/PT_Serif-Web-Italic.ttf", 'f57e95ff9dc85691'],
     ["fonts/PT_Serif-Web-Regular.ttf", 'a4951fade06ff8f0'],
     ["icons/icon-128.png", '3024c456bff5d241'],
     ["icons/icon-144.png", 'd3552e44bbd3c6ad'],
@@ -108,7 +113,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '76aeb70b9c0ed237'],
+    ["index.html", '05d25956a2866a1f'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -139,7 +144,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", 'e4bc2f17f1ed365b'],
+    ["js/constants-pwa.js", '8b9629a332faf0da'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -170,6 +175,8 @@ const PRECACHE_MANIFEST = [
     ["js/features/bookmark-image-crop.js", '4835c022110d7e71'],
     ["js/features/bookmark-image-editor.js", 'ee2d6f93405a1816'],
     ["js/features/bookmark-inline-images.js", 'f54af3a814416363'],
+    ["js/features/bookmark-pdf-content.js", 'cca417ed5ca48587'],
+    ["js/features/bookmark-pdf-document.js", '9cc0c10ed52846e8'],
     ["js/features/bookmark-rich-editor.js", 'b2f632a294e4a3b9'],
     ["js/features/bookmark-rich-text.js", 'c876d39f334b4f47'],
     ["js/features/bookmarks-bulk.js", 'f71da7479834a116'],
@@ -177,7 +184,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/bookmarks-dom.js", '0a2778036edff1cc'],
     ["js/features/bookmarks-form.js", 'df3d3f619aeca4da'],
     ["js/features/bookmarks-modal.js", '6c4651b3dcac72c7'],
-    ["js/features/bookmarks-pdf-export.js", 'a2583b029fffe2ae'],
+    ["js/features/bookmarks-pdf-export.js", '0454d355afa83296'],
     ["js/features/bookmarks-tools-ui.js", '11d98b4ae93cb7f9'],
     ["js/features/cib-links.js", '4c5b07592551df33'],
     ["js/features/client-analytics-blacklist-crosscheck.js", 'e96d867d00567dcb'],
@@ -335,7 +342,7 @@ const PRECACHE_MANIFEST = [
     ["js/history/screenshot-history-backup.js", '72e74b0a50de81b0'],
     ["js/history/store-record-history.js", 'bbd83306655146c1'],
     ["js/search-startup.js", '2db6dc45bcc3ebcc'],
-    ["js/services/export.js", '5cc77809a89d7dd2'],
+    ["js/services/export.js", '3bd28d4ea322b96f'],
     ["js/services/http-client.js", '0f84e44ed3639de0'],
     ["js/services/notification-prefs.js", 'f5a4054308a8202f'],
     ["js/services/notification.js", '5602d9496c4eab69'],

@@ -1,6 +1,83 @@
 'use strict';
 
 import { getAllFromIndexWithKeyVariants } from '../db/indexeddb.js';
+import {
+    BOOKMARK_PDF_FONTS,
+    renderBookmarkPdf,
+    renderAllBookmarksPdf,
+} from './bookmark-pdf-document.js';
+import {
+    loadPdfFontFile,
+    getPdfExportProgress,
+    downloadPdfBytes,
+} from '../services/export.js';
+
+// ============================================================================
+// Оформленная вёрстка (основной путь). При сбое — прежний ExportService.
+// ============================================================================
+
+let premiumBusy = false;
+
+async function loadPremiumEngine() {
+    if (typeof window === 'undefined') return null;
+    if (window.VendorLoader?.ensureVendor) await window.VendorLoader.ensureVendor(['pdf-lib', 'fontkit']);
+    const PDFLib = window.PDFLib;
+    const fontkit = window.fontkit;
+    if (!PDFLib || !fontkit) return null;
+    const entries = await Promise.all(
+        Object.entries(BOOKMARK_PDF_FONTS).map(async ([k, file]) => [k, await loadPdfFontFile(file)]),
+    );
+    const fontBytes = Object.fromEntries(entries.filter(([, b]) => b && b.byteLength > 1000));
+    if (!fontBytes.serif) return null;
+    return { PDFLib, fontkit, fontBytes };
+}
+
+/**
+ * Выполняет оформленный экспорт с индикатором прогресса.
+ * @returns {Promise<boolean>} true — файл сохранён; false — нужен запасной путь.
+ */
+async function runPremiumExport(filename, render) {
+    if (premiumBusy) {
+        notify('Экспорт уже выполняется.', 'warning');
+        return true;
+    }
+    premiumBusy = true;
+    const progress = getPdfExportProgress();
+    try {
+        progress?.createAndShow?.();
+        progress?.updateProgress?.(10, 'Подготовка документа…');
+        const engine = await loadPremiumEngine();
+        if (!engine) return false;
+        progress?.updateProgress?.(35, 'Вёрстка страниц…');
+        const bytes = await render(engine, (done, total) =>
+            progress?.updateProgress?.(35 + Math.round((55 * done) / Math.max(1, total)), `Закладки: ${done} из ${total}`),
+        );
+        progress?.updateProgress?.(95, 'Сохранение…');
+        downloadPdfBytes(bytes, filename);
+        notify('Документ успешно экспортирован в PDF.', 'success');
+        return true;
+    } catch (e) {
+        console.warn('[BookmarksPdfExport] Оформленная вёрстка не удалась, запасной путь:', e);
+        return false;
+    } finally {
+        premiumBusy = false;
+        try {
+            progress?.updateProgress?.(100);
+            await progress?.hideAndDestroy?.();
+        } catch {
+            /* индикатор уже закрыт */
+        }
+    }
+}
+
+async function loadFolderNameMap() {
+    try {
+        const all = deps.getAllFromIndexedDB ? await deps.getAllFromIndexedDB('bookmarkFolders') : [];
+        return buildFolderNameMap(all);
+    } catch {
+        return new Map();
+    }
+}
 
 // ============================================================================
 // BOOKMARKS PDF EXPORT (одна закладка / все закладки)
@@ -363,9 +440,20 @@ export async function exportSingleBookmarkToPdf(bookmarkId) {
             loadBookmarkPdfs(bookmark.id),
         ]);
 
-        const element = await buildSingleBookmarkExportElement(bookmark, screenshots, pdfFiles);
         const base = sanitizeFilenameBase(bookmark.title || `bookmark-${bookmark.id}`);
         const filename = `Закладка_${base}`;
+
+        const folderNames = bookmark.folder != null ? await loadFolderNameMap() : new Map();
+        const folderName =
+            bookmark.folder != null && bookmark.folder !== ''
+                ? resolveFolderName(bookmark.folder, folderNames)
+                : '';
+        const done = await runPremiumExport(filename, (engine) =>
+            renderBookmarkPdf({ ...engine, bookmark, folderName, screenshots, pdfFiles }),
+        );
+        if (done) return;
+
+        const element = await buildSingleBookmarkExportElement(bookmark, screenshots, pdfFiles);
 
         await deps.ExportService.exportElementToPdf(element, filename, {
             type: 'bookmark',
@@ -478,6 +566,20 @@ export async function exportAllBookmarksToPdf() {
                 screenshotsByBookmarkId.set(String(id), shots);
             }),
         );
+
+        const done = await runPremiumExport('Закладки', (engine, onProgress) =>
+            renderAllBookmarksPdf({
+                ...engine,
+                bookmarks,
+                folderName: (id) => resolveFolderName(id, folderNameById),
+                assetsFor: async (bm) => ({
+                    screenshots: screenshotsByBookmarkId.get(String(bm.id)) || [],
+                    pdfFiles: pdfsByBookmarkId.get(String(bm.id)) || [],
+                }),
+                onProgress,
+            }),
+        );
+        if (done) return;
 
         const element = await buildAllBookmarksExportElement(
             bookmarks,

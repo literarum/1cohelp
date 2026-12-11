@@ -604,6 +604,19 @@ const FONT_FILENAME = 'PT_Serif-Web-Regular.ttf';
  * Загружает байты шрифта для pdf-lib (кириллица). Пробует путь относительно модуля, затем относительно документа.
  */
 async function loadPdfFontBytes() {
+    return loadPdfFontFile(FONT_FILENAME);
+}
+
+const fontFileCache = new Map();
+
+/**
+ * Байты шрифта из папки fonts/ (кириллица для pdf-lib). Кэшируется на сессию.
+ * @param {string} filename имя файла в fonts/
+ * @returns {Promise<ArrayBuffer|null>}
+ */
+export async function loadPdfFontFile(filename) {
+    if (fontFileCache.has(filename)) return fontFileCache.get(filename);
+    const FONT_FILENAME = filename;
     const candidates = [];
     if (typeof window !== 'undefined' && (document.baseURI || window.location.href)) {
         try {
@@ -629,7 +642,7 @@ async function loadPdfFontBytes() {
             if (!res.ok) continue;
             const buf = await res.arrayBuffer();
             if (buf && buf.byteLength > 0) {
-                console.log('[PDF Export] Шрифт PT Serif загружен:', fontUrl);
+                fontFileCache.set(filename, buf);
                 return buf;
             }
         } catch {
@@ -641,6 +654,25 @@ async function loadPdfFontBytes() {
 }
 
 let cachedFontBytes = null;
+
+/** Индикатор прогресса экспорта (общий с остальными экспортами PDF), может быть null. */
+export function getPdfExportProgress() {
+    return loadingOverlayManager;
+}
+
+/** Скачивание готового PDF. */
+export function downloadPdfBytes(bytes, filename) {
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export const ExportService = {
     isExporting: false,
