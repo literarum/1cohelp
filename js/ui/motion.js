@@ -1,6 +1,6 @@
 'use strict';
 
-import { isReducedMotion, isRichMotion } from '../utils/motion-pref.js';
+import { isReducedMotion, isRichMotion, MOTION_EASE } from '../utils/motion-pref.js';
 import { waitForUiPaint } from '../utils/ui-paint.js';
 
 const sectionAnimations = new WeakMap();
@@ -12,7 +12,25 @@ export function cancelSectionEntrance(panel) {
 
 /** Селектор карточек раздела (алгоритмы, закладки, ссылки, регламенты, избранное…). */
 export const SECTION_CARD_SELECTOR = '[data-section-id] > .view-item';
-const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const EASE_OUT = MOTION_EASE.out;
+
+/**
+ * Короткое «покачивание» поля при ошибке ввода — одно на всё приложение.
+ * В режиме «минимум движения» не выполняется (ошибку показывает текст/обводка).
+ * @param {Element | null | undefined} el
+ */
+export function animateShake(el) {
+    if (!el || typeof el.animate !== 'function' || isReducedMotion()) return null;
+    return el.animate(
+        [
+            { transform: 'translateX(0)' },
+            { transform: 'translateX(-4px)' },
+            { transform: 'translateX(4px)' },
+            { transform: 'translateX(0)' },
+        ],
+        { duration: 280, easing: MOTION_EASE.standard },
+    );
+}
 /** Уже показанные с анимацией элементы — повторно не «прыгают» при дорисовке. */
 let animatedItems = new WeakSet();
 /**

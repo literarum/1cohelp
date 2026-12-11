@@ -14,6 +14,28 @@
  */
 
 export const MOTION_MODES = Object.freeze(['auto', 'calm', 'reduce']);
+
+/**
+ * Единые токены движения для JS (WAAPI). Совпадают с CSS-переменными в
+ * css/components/motion.css: --motion-*, --ease-*. Новые анимации берут значения отсюда.
+ */
+export const MOTION_DURATION = Object.freeze({
+    instant: 90,
+    fast: 140,
+    base: 220,
+    slow: 360,
+});
+export const MOTION_EASE = Object.freeze({
+    standard: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    out: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    in: 'cubic-bezier(0.4, 0, 1, 1)',
+    emphasized: 'cubic-bezier(0.2, 0.9, 0.25, 1)',
+});
+
+/** Длительность с учётом режима «минимум движения» (0 — анимация мгновенная). */
+export function motionMs(ms) {
+    return isReducedMotion() ? 0 : ms;
+}
 export const MOTION_STORAGE_KEY = 'copilot.motion.v1';
 
 /** @param {unknown} v */

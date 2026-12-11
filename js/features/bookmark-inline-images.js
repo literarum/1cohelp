@@ -25,6 +25,41 @@ export function figureKey(fig) {
  * Применяет ширину, выравнивание и кадр к figure. `naturalRatio` — W/H исходника,
  * если data-ratio ещё не записан (старые или только что загружаемые изображения).
  */
+/**
+ * Геометрия изображения в рамке (чистая функция): кадр (доли исходника), затем поворот на
+ * 0/90/180/270° и отражение. Всё в процентах от рамки, поэтому раскладка не зависит от ширины.
+ * Отражение выполняется в собственных осях изображения, поворот — вокруг центра рамки.
+ * @returns {{ frameRatio: number, img: { width: number, height: number, left: number, top: number, originX: number, originY: number }, transform: string } | null}
+ */
+export function figureGeometry({ ratio, crop, rotate = 0, flip = '' }) {
+    if (!(ratio > 0)) return null;
+    const c = crop || { x: 0, y: 0, w: 1, h: 1 };
+    const contentRatio = (ratio * c.w) / c.h; // ширина/высота видимой области до поворота
+    const quarter = rotate === 90 || rotate === 270;
+    const frameRatio = quarter ? 1 / contentRatio : contentRatio;
+    // Неповёрнутая область V в процентах рамки (для 90/270 её стороны меняются местами).
+    const vw = quarter ? 100 * contentRatio : 100;
+    const vh = quarter ? 100 / contentRatio : 100;
+    const width = vw / c.w;
+    const height = vh / c.h;
+    const left = (100 - vw) / 2 - (c.x / c.w) * vw;
+    const top = (100 - vh) / 2 - (c.y / c.h) * vh;
+    // Центр рамки в координатах изображения (проценты от его размеров).
+    const originX = ((50 - left) / width) * 100;
+    const originY = ((50 - top) / height) * 100;
+    const parts = [];
+    if (rotate) parts.push(`rotate(${rotate}deg)`);
+    const sx = flip.includes('h') ? -1 : 1;
+    const sy = flip.includes('v') ? -1 : 1;
+    if (sx !== 1 || sy !== 1) parts.push(`scale(${sx}, ${sy})`);
+    const r = (n) => Math.round(n * 10000) / 10000;
+    return {
+        frameRatio: r(frameRatio),
+        img: { width: r(width), height: r(height), left: r(left), top: r(top), originX: r(originX), originY: r(originY) },
+        transform: parts.join(' '),
+    };
+}
+
 export function layoutFigure(fig, naturalRatio = null) {
     const model = readFigureModel(fig);
     const frame = fig.querySelector(':scope > .bm-fig-frame');
@@ -32,20 +67,50 @@ export function layoutFigure(fig, naturalRatio = null) {
     fig.style.setProperty('--bm-fig-w', `${model.align === 'wide' ? 100 : model.width}%`);
     if (!frame || !img) return model;
     const ratio = model.ratio || naturalRatio || fig._bmNaturalRatio || null;
-    const crop = model.crop;
-    if (crop && ratio) {
+    const transformed = !!(model.crop || model.rotate || model.flip);
+    const geo = transformed && ratio ? figureGeometry({ ratio, ...model }) : null;
+    if (geo) {
         frame.classList.add('is-cropped');
-        frame.style.aspectRatio = String((ratio * crop.w) / crop.h);
-        img.style.width = `${100 / crop.w}%`;
-        img.style.height = `${100 / crop.h}%`;
-        img.style.left = `${(-crop.x / crop.w) * 100}%`;
-        img.style.top = `${(-crop.y / crop.h) * 100}%`;
+        frame.style.aspectRatio = String(geo.frameRatio);
+        img.style.width = `${geo.img.width}%`;
+        img.style.height = `${geo.img.height}%`;
+        img.style.left = `${geo.img.left}%`;
+        img.style.top = `${geo.img.top}%`;
+        img.style.transformOrigin = geo.transform ? `${geo.img.originX}% ${geo.img.originY}%` : '';
+        img.style.transform = geo.transform;
     } else {
         frame.classList.remove('is-cropped');
         frame.style.aspectRatio = ratio ? String(ratio) : '';
-        for (const p of ['width', 'height', 'left', 'top']) img.style.removeProperty(p);
+        for (const p of ['width', 'height', 'left', 'top', 'transform', 'transform-origin'])
+            img.style.removeProperty(p);
     }
     return model;
+}
+
+/**
+ * Копия изображения, повёрнутая на 90/180/270° и/или отражённая (для полноэкранного просмотра).
+ * Исходный файл не меняется. Без поддержки canvas возвращает исходник.
+ * @param {Blob} blob
+ * @param {number} rotate
+ * @param {string} flip
+ */
+export async function orientImageBlob(blob, rotate = 0, flip = '') {
+    if (!(blob instanceof Blob) || (!rotate && !flip)) return blob;
+    if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return blob;
+    const bmp = await createImageBitmap(blob);
+    const quarter = rotate === 90 || rotate === 270;
+    const canvas = document.createElement('canvas');
+    canvas.width = quarter ? bmp.height : bmp.width;
+    canvas.height = quarter ? bmp.width : bmp.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return blob;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((rotate * Math.PI) / 180);
+    ctx.scale(flip.includes('h') ? -1 : 1, flip.includes('v') ? -1 : 1);
+    ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+    bmp.close?.();
+    const type = /^image\/(png|jpeg|webp)$/.test(blob.type) ? blob.type : 'image/png';
+    return (await new Promise((resolve) => canvas.toBlob(resolve, type, 0.92))) || blob;
 }
 
 export function revokeObjectUrlsIn(root) {
@@ -136,6 +201,19 @@ export async function hydrateBookmarkFigures(root, options = {}) {
         a.fig.compareDocumentPosition(b.fig) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
     );
     const blobs = entries.map((e) => e.blob);
+    // Полноэкранный просмотр показывает изображение так же развёрнутым и отражённым, как в тексте
+    // (кадр не применяется: в просмотре виден весь исходник).
+    let oriented = null;
+    const orientedBlobs = async () => {
+        if (!oriented)
+            oriented = Promise.all(
+                entries.map(({ fig, blob }) => {
+                    const m = readFigureModel(fig);
+                    return m.rotate || m.flip ? orientImageBlob(blob, m.rotate, m.flip) : blob;
+                }),
+            );
+        return oriented;
+    };
     entries.forEach(({ frame }, index) => {
         if (typeof openLightbox !== 'function') return;
         frame.tabIndex = 0;
@@ -144,7 +222,15 @@ export async function hydrateBookmarkFigures(root, options = {}) {
             'aria-label',
             `Открыть изображение ${index + 1} из ${entries.length} в полноэкранном просмотре`,
         );
-        const open = () => openLightbox(blobs, index);
+        const open = async () => {
+            let list = blobs;
+            try {
+                list = await orientedBlobs();
+            } catch {
+                list = blobs;
+            }
+            openLightbox(list, index);
+        };
         frame.addEventListener('click', open);
         frame.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {

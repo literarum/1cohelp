@@ -48,6 +48,15 @@ import { formatExampleForTextarea, getSectionName } from '../utils/helpers.js';
 import { findBestMatchingStep, formatStepLabel } from './search-step-match.js';
 import { attachSearchResultsKeyboard } from './search-results-keyboard.js';
 import { attachSearchHistory, recordSearchQuery } from './search-history.js';
+import {
+    applySearchScope,
+    loadSearchScopeSettings,
+    resolveSearchScope,
+    saveSearchScopeSettings,
+    isSearchScopeCustomized,
+    defaultSearchScopeSettings,
+    SEARCH_SOURCE_KEYS,
+} from './search-scope.js';
 
 import { State } from '../app/state.js';
 
@@ -3011,7 +3020,7 @@ export async function performSearch(query) {
         );
 
         if (limitedResults.length === 0 && !limitedResults.suggestion) {
-            searchResultsContainer.innerHTML = noResultsHTML(query);
+            searchResultsContainer.innerHTML = noResultsHTML(query) + scopeHintHTML(core.scope);
         } else {
             // Пустой результат с подсказкой «Возможно, вы искали…» тоже рисует renderSearchResults.
             renderSearchResults(limitedResults, query);
@@ -3029,6 +3038,19 @@ export async function performSearch(query) {
             showNotification(`Ошибка поиска: ${error.message}`, 'error');
         }
     }
+}
+
+/** Подсказка под «ничего не найдено», если результат сузили параметры поиска. */
+function scopeHintHTML(scope) {
+    if (!scope) return '';
+    const reasons = [];
+    if (scope.sources && scope.sources.size < SEARCH_SOURCE_KEYS.length)
+        reasons.push('выбраны не все разделы');
+    if (fieldFiltersRestricted()) reasons.push('выбраны не все поля');
+    if (scope.phrases?.length) reasons.push('ищется точная фраза');
+    if (scope.exclude?.length) reasons.push(`исключены слова: ${scope.exclude.join(', ')}`);
+    if (!reasons.length) return '';
+    return `<div class="search-scope-hint">Поиск сужен: ${escapeHtml(reasons.join('; '))}. <button type="button" class="search-scope-hint__reset" data-search-scope-reset>Искать везде</button></div>`;
 }
 
 /**
@@ -3211,9 +3233,28 @@ const searchResultKey = (r) =>
  * @param {{ max?: number }} [opts]
  * @returns {Promise<{ results: object[], suggestion: string|null, context: string, effectiveQuery: string }>}
  */
+/** Настройки панели «Параметры поиска» (разделы, точная фраза, поля); читаются лениво. */
+let searchScopeSettings = null;
+function getSearchScopeSettings() {
+    if (!searchScopeSettings) searchScopeSettings = loadSearchScopeSettings();
+    return searchScopeSettings;
+}
+
+/** Ограничены ли поля «Искать по» (часть флажков снята). */
+function fieldFiltersRestricted() {
+    if (typeof document === 'undefined') return false;
+    const all = document.querySelectorAll('.search-field-filter');
+    const on = document.querySelectorAll('.search-field-filter:checked');
+    return all.length > 0 && on.length > 0 && on.length < all.length;
+}
+
 export async function searchAll(query, opts = {}) {
     const MAX = opts.max ?? 50;
-    const q = typeof query === 'string' ? query.trim() : '';
+    const rawQ = typeof query === 'string' ? query.trim() : '';
+    // Операторы ("фраза", -слово) и выбранные разделы применяются к итоговому списку;
+    // в индекс уходит запрос без операторов.
+    const scope = resolveSearchScope(rawQ, opts.scopeSettings || getSearchScopeSettings());
+    const q = scope.text;
     const empty = {
         results: [],
         suggestion: null,
@@ -3221,14 +3262,15 @@ export async function searchAll(query, opts = {}) {
         effectiveQuery: q,
     };
     if (!q) return empty;
+    const finish = (out) => ({
+        ...out,
+        results: diversifyResults(applySearchScope(out.results, scope), MAX),
+    });
 
     if (!State.db) {
         const sections = findSectionMatches(q);
         const appeal = buildAppealNotesDigitQuerySuggestions(q);
-        return {
-            ...empty,
-            results: diversifyResults(sortSearchResults([...sections, ...appeal]), MAX),
-        };
+        return finish({ ...empty, results: sortSearchResults([...sections, ...appeal]) });
     }
 
     const phone = normalizePhoneQuery(q);
@@ -3265,7 +3307,9 @@ export async function searchAll(query, opts = {}) {
     }
 
     let suggestion = null;
-    if (!hasTags) {
+    // Поля «Искать по» ограничены — смысловой слой не знает полей, не подмешиваем его.
+    const fieldsLimited = fieldFiltersRestricted();
+    if (!hasTags && !fieldsLimited) {
         const sem = await semanticLayerResults(phone ? '' : textQ);
         suggestion = sem.suggestion;
         if (sem.results.length) lists.push({ items: sem.results, weight: 0.9 });
@@ -3275,7 +3319,7 @@ export async function searchAll(query, opts = {}) {
         }
     }
 
-    if (lists.every((l) => !l.items.length)) {
+    if (!fieldsLimited && lists.every((l) => !l.items.length)) {
         const fb = await regexFallbackResults(textQ, q);
         if (fb.length) lists.push({ items: fb, weight: 0.5 });
     }
@@ -3306,8 +3350,13 @@ export async function searchAll(query, opts = {}) {
     });
     // правила ранжирования (words → typo → proximity → attribute → exactness) поверх слияния
     const ranked = applyRankingRules(rest, effectiveQuery);
-    const results = diversifyResults([...pinned, ...ranked], MAX);
-    return { results, suggestion, context: primary.context, effectiveQuery };
+    return finish({
+        results: [...pinned, ...ranked],
+        suggestion,
+        context: primary.context,
+        effectiveQuery,
+        scope,
+    });
 }
 
 // ============================================================================
@@ -3877,6 +3926,8 @@ function isFieldMatch(ref, selectedField) {
         description: ['description', 'notes', 'content'],
         steps: ['steps', 'stepTitle'],
         tags: ['tags'],
+        url: ['url', 'link_path'],
+        category: ['folderName', 'categoryName', 'sectionNameForAlgo', 'category_title'],
     };
 
     const matchingFields = fieldMapping[selectedField] || [selectedField];
@@ -5417,19 +5468,90 @@ export function initSearchSystem() {
         }
     };
 
+    // Открытая панель параметров стоит под строкой поиска; выпадающие результаты
+    // опускаем под неё, чтобы смена фильтров была видна сразу, а панель не перекрывалась.
+    const syncResultsBelowPanel = () => {
+        if (!searchResultsContainer || !advancedSearchOptions) return;
+        const anchor = searchResultsContainer.parentElement;
+        if (advancedSearchOptions.classList.contains('hidden') || !anchor) {
+            searchResultsContainer.style.top = '';
+            return;
+        }
+        const offset =
+            advancedSearchOptions.getBoundingClientRect().bottom -
+            anchor.getBoundingClientRect().top +
+            4;
+        searchResultsContainer.style.top = `${Math.max(0, Math.round(offset))}px`;
+    };
     if (toggleAdvancedSearchBtn && advancedSearchOptions) {
         toggleAdvancedSearchBtn.addEventListener('click', () => {
             const isHidden = advancedSearchOptions.classList.toggle('hidden');
             toggleAdvancedSearchBtn.setAttribute('aria-expanded', String(!isHidden));
+            syncResultsBelowPanel();
         });
+        new MutationObserver(syncResultsBelowPanel).observe(advancedSearchOptions, {
+            attributes: true,
+            attributeFilter: ['class'],
+        });
+        window.addEventListener('resize', syncResultsBelowPanel, { passive: true });
     }
 
-    searchFieldFilters.forEach((checkbox) => {
-        checkbox.addEventListener('change', () => {
-            if (searchInput && sanitizeQuery(searchInput.value).length >= 1) {
-                debouncedSearchHandler();
-            }
+    // ---- Параметры поиска: поля, разделы, точная фраза (запоминаются между сессиями)
+    const sourceFilters = document.querySelectorAll('.search-source-filter');
+    const exactPhraseBox = document.getElementById('searchExactPhrase');
+    const applySettingsToPanel = (settings) => {
+        searchFieldFilters.forEach((cb) => {
+            cb.checked = !settings.fields || settings.fields.includes(cb.value);
         });
+        sourceFilters.forEach((cb) => {
+            cb.checked = settings.sources.includes(cb.value);
+        });
+        if (exactPhraseBox) exactPhraseBox.checked = settings.exactPhrase;
+        toggleAdvancedSearchBtn?.classList.toggle(
+            'search-scope-customized',
+            isSearchScopeCustomized(settings),
+        );
+    };
+    const readSettingsFromPanel = () => {
+        const fields = [...searchFieldFilters].filter((cb) => cb.checked).map((cb) => cb.value);
+        const sources = [...sourceFilters].filter((cb) => cb.checked).map((cb) => cb.value);
+        return {
+            fields: fields.length && fields.length < searchFieldFilters.length ? fields : null,
+            sources: sources.length ? sources : [...SEARCH_SOURCE_KEYS],
+            exactPhrase: !!exactPhraseBox?.checked,
+        };
+    };
+    const rerunSearch = () => {
+        if (searchInput && sanitizeQuery(searchInput.value).length >= 1) {
+            debouncedSearchHandler();
+        }
+    };
+    const commitSettings = (settings) => {
+        searchScopeSettings = settings;
+        saveSearchScopeSettings(settings);
+        applySettingsToPanel(settings);
+        rerunSearch();
+    };
+    applySettingsToPanel(getSearchScopeSettings());
+    [...searchFieldFilters, ...sourceFilters, exactPhraseBox].filter(Boolean).forEach((cb) => {
+        cb.addEventListener('change', () => {
+            // Последний флажок в группе снять нельзя: пустой выбор = «ничего не искать».
+            const group = cb.classList.contains('search-source-filter')
+                ? sourceFilters
+                : cb.classList.contains('search-field-filter')
+                  ? searchFieldFilters
+                  : null;
+            if (group && ![...group].some((x) => x.checked)) cb.checked = true;
+            commitSettings(readSettingsFromPanel());
+        });
+    });
+    const resetScope = () => commitSettings(defaultSearchScopeSettings());
+    document.getElementById('searchScopeReset')?.addEventListener('click', resetScope);
+    searchResultsContainer?.addEventListener('click', (event) => {
+        if (!event.target?.closest?.('[data-search-scope-reset]')) return;
+        event.preventDefault();
+        resetScope();
+        searchInput?.focus();
     });
 
     searchInput.addEventListener('input', handleInput);

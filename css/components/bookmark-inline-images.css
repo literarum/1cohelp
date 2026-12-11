@@ -23,6 +23,40 @@
 .bookmark-rich-content figure[data-align='wide'] {
     width: 100%;
 }
+/* «Рядом»: соседние изображения в одну строку. Ширины делят строку (зазор — у каждого справа),
+   следующий за группой блок начинается с новой строки. */
+.bookmark-rich-content figure[data-align='row'] {
+    --bm-row-gap: 0.75em;
+    float: left;
+    clear: none;
+    width: calc(var(--bm-fig-w) - var(--bm-row-gap));
+    margin: 0.5em var(--bm-row-gap) 0.6em 0;
+}
+.bookmark-rich-content figure[data-align='row'] + :not(figure[data-align='row']) {
+    clear: both;
+}
+@media (max-width: 520px) {
+    .bookmark-rich-content figure[data-align='row'] {
+        float: none;
+        width: 100%;
+        margin: 0.6em 0;
+    }
+}
+/* Рамка: «без рамки» — изображение как есть; «с тенью» — приподнятая карточка. */
+.bookmark-rich-content figure[data-frame='none'] .bm-fig-frame:not(.is-missing) {
+    border-radius: 0;
+    background: transparent;
+}
+/* В редакторе выделение и наведение по-прежнему показывают контур. */
+.bookmark-rich-content figure[data-frame='none']:not(.is-selected):not(.bm-fig-edit:hover) .bm-fig-frame:not(.is-missing) {
+    box-shadow: none;
+}
+.bookmark-rich-content figure[data-frame='shadow']:not(.is-selected):not(.bm-fig-edit:hover) .bm-fig-frame {
+    box-shadow:
+        0 0 0 1px var(--color-border-subtle, rgba(0, 0, 0, 0.06)),
+        0 10px 28px -8px rgba(0, 0, 0, 0.35),
+        0 3px 8px rgba(0, 0, 0, 0.12);
+}
 /* Текст после обтекания не «повисает» под последним изображением. */
 .bookmark-rich-content::after {
     content: '';
@@ -93,7 +127,7 @@
 }
 .bookmark-rich-editable figure.bm-fig-edit .bm-fig-frame {
     cursor: grab;
-    transition: box-shadow 140ms ease;
+    transition: box-shadow var(--motion-fast) var(--ease-standard);
 }
 .bookmark-rich-editable figure.bm-fig-edit:hover .bm-fig-frame {
     box-shadow:
@@ -143,7 +177,7 @@
     cursor: ew-resize;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 120ms ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
     touch-action: none;
     z-index: 2;
 }
@@ -176,7 +210,7 @@ figure.is-selected > .bm-fig-resize {
     line-height: 18px;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 120ms ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
 }
 figure.is-resizing > .bm-fig-badge {
     opacity: 1;
@@ -191,6 +225,7 @@ figure.is-resizing > .bm-fig-badge {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    width: max-content;
     max-width: calc(100% - 12px);
     padding: 5px;
     border-radius: 12px;
@@ -201,7 +236,7 @@ figure.is-resizing > .bm-fig-badge {
     box-shadow:
         0 8px 28px rgba(0, 0, 0, 0.16),
         0 1px 3px rgba(0, 0, 0, 0.1);
-    animation: bm-hud-in 140ms ease-out;
+    animation: bm-hud-in var(--motion-fast) var(--ease-out);
 }
 .bm-fig-hud[hidden],
 .bm-fig-hud.is-offscreen {
@@ -218,6 +253,12 @@ figure.is-resizing > .bm-fig-badge {
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
+}
+.bm-fig-hud-row[hidden] {
+    display: none;
+}
+.bm-fig-hud-row--more {
+    animation: bm-hud-in var(--motion-fast) var(--ease-out);
 }
 .bm-fig-hud-group {
     display: inline-flex;
@@ -243,8 +284,8 @@ figure.is-resizing > .bm-fig-badge {
     font-variant-numeric: tabular-nums;
     transform: none !important;
     transition:
-        background-color 120ms ease,
-        color 120ms ease;
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
 }
 .bm-fig-hud-btn:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
@@ -348,7 +389,7 @@ figure.is-resizing > .bm-fig-badge {
     color: #fff;
     font-size: 10px;
     opacity: 0;
-    transition: opacity 120ms ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
     z-index: 10;
 }
 .app-screenshot-thumb:hover .app-screenshot-thumb__to-text,
@@ -374,7 +415,7 @@ figure.is-resizing > .bm-fig-badge {
     background: rgba(0, 0, 0, 0.55);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
-    animation: bm-fade-in 160ms ease-out;
+    animation: bm-fade-in var(--motion-fast) var(--ease-out);
 }
 @keyframes bm-fade-in {
     from {
@@ -449,7 +490,7 @@ figure.is-resizing > .bm-fig-badge {
     position: absolute;
     inset: 0;
     opacity: 0;
-    transition: opacity 120ms ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
     background:
         linear-gradient(to right, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0.45) calc(33.33% + 0.5px), transparent 0, transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0.45) calc(66.66% + 0.5px), transparent 0),
         linear-gradient(to bottom, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0.45) calc(33.33% + 0.5px), transparent 0, transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0.45) calc(66.66% + 0.5px), transparent 0);

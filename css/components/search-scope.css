@@ -1,0 +1,174 @@
+/* Панель «Параметры поиска»: поля, разделы, точная фраза. */
+.search-scope-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.75rem 0.85rem;
+    border-radius: 0.85rem;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    animation: search-scope-in var(--motion-fast) var(--ease-out);
+}
+.search-scope-panel.hidden {
+    display: none;
+}
+@keyframes search-scope-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .search-scope-panel {
+        animation: none;
+    }
+}
+.search-scope-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem 0.75rem;
+    min-width: 0;
+}
+.search-scope-label {
+    flex: 0 0 6.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-text-secondary, var(--color-text-primary));
+    white-space: nowrap;
+}
+.search-scope-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    min-width: 0;
+}
+.search-scope-chip {
+    position: relative;
+    display: inline-flex;
+    cursor: pointer;
+    user-select: none;
+}
+.search-scope-chip input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    margin: 0;
+    cursor: pointer;
+}
+.search-scope-chip span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 1.9rem;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    color: var(--color-text-primary);
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-border);
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
+}
+.search-scope-chip span i {
+    font-size: 0.75rem;
+    opacity: 0.7;
+}
+.search-scope-chip:hover span {
+    border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+}
+.search-scope-chip input:checked + span {
+    background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface-1));
+    border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+    color: var(--color-primary);
+}
+.search-scope-chip input:checked + span i {
+    opacity: 1;
+}
+.search-scope-chip input:focus-visible + span {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+.search-scope-row--footer {
+    align-items: center;
+    flex-wrap: wrap;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--color-border);
+}
+.search-scope-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8125rem;
+    color: var(--color-text-primary);
+    cursor: pointer;
+}
+.search-scope-switch input {
+    accent-color: var(--color-primary);
+    width: 1rem;
+    height: 1rem;
+}
+.search-scope-help {
+    flex: 1 1 16rem;
+    font-size: 0.75rem;
+    color: var(--color-text-secondary, var(--color-text-primary));
+    opacity: 0.85;
+}
+.search-scope-help code {
+    padding: 0 0.3em;
+    border-radius: 0.3em;
+    background: var(--color-surface-1);
+    font-size: 0.95em;
+}
+.search-scope-reset,
+.search-scope-hint__reset {
+    border: 0;
+    background: none;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-primary);
+    cursor: pointer;
+}
+.search-scope-reset:hover,
+.search-scope-hint__reset:hover {
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.search-scope-reset:focus-visible,
+.search-scope-hint__reset:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+.search-scope-hint {
+    padding: 0 0.75rem 0.75rem;
+    text-align: center;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary, var(--color-text-primary));
+}
+/* Параметры отличаются от стандартных — точка на кнопке-шестерёнке. */
+#toggleAdvancedSearch.search-scope-customized::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-surface-1);
+}
+#toggleAdvancedSearch.search-scope-customized {
+    color: var(--color-primary);
+}
+@media (max-width: 640px) {
+    .search-scope-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.35rem;
+    }
+    .search-scope-label {
+        flex-basis: auto;
+    }
+}

@@ -6,6 +6,7 @@
 
 import { isRichTextMeaningfullyEmpty, normalizeQuizItem } from './training-user-curriculum.js';
 import { mountTrainingRichEditor } from './training-rich-editor.js';
+import { animateShake } from '../ui/motion.js';
 
 let activeOverlay = null;
 let keydownTrap = null;
@@ -733,15 +734,7 @@ export function openUserCurriculumEditorModal(p) {
         const st = stepTitleEl.value.trim();
         const body = stepBodyRich?.getHtml() ?? '';
         const shake = (/** @type {HTMLElement | null} */ el) =>
-            el?.animate(
-                [
-                    { transform: 'translateX(0)' },
-                    { transform: 'translateX(-4px)' },
-                    { transform: 'translateX(4px)' },
-                    { transform: 'translateX(0)' },
-                ],
-                { duration: 280 },
-            );
+            animateShake(el);
         if (!st) {
             shake(stepTitleEl);
             return;
@@ -815,15 +808,7 @@ export function openUserCurriculumEditorModal(p) {
 
     function depsNotifyMissingSteps() {
         const w = /** @type {HTMLElement} */ (wrap.querySelector('#uctSaveTrack'));
-        w?.animate(
-            [
-                { transform: 'translateX(0)' },
-                { transform: 'translateX(-4px)' },
-                { transform: 'translateX(4px)' },
-                { transform: 'translateX(0)' },
-            ],
-            { duration: 280 },
-        );
+        animateShake(w);
     }
 
     hist.push(snap());

@@ -1,6 +1,6 @@
 'use strict';
 
-import { isReducedMotion } from './motion-pref.js';
+import { isRichMotion } from './motion-pref.js';
 
 /**
  * Виртуализация сетки/списка карточек: в DOM находятся только видимые строки (+запас),
@@ -175,9 +175,10 @@ export function createVirtualGrid(opts) {
         const el = renderItem(items[index], index, viewMode);
         if (!el) return null;
         el.dataset.vgIndex = String(index);
-        if (animate && animIdx < 12 && !isReducedMotion()) {
+        // Каскад — только в режиме полных анимаций, как у карточек разделов (motion.js).
+        if (animate && animIdx < 12 && isRichMotion()) {
             el.classList.add('vg-enter');
-            el.style.setProperty('--vg-delay', `${animIdx * 22}ms`);
+            el.style.setProperty('--vg-delay', `${animIdx * 18}ms`); // тот же шаг каскада, что у карточек разделов (motion.js)
             el.addEventListener(
                 'animationend',
                 () => {

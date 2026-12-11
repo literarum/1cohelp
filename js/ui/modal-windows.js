@@ -20,7 +20,7 @@
  * окна остаются «шторками» снизу — перетаскивание там только мешало бы.
  */
 
-import { isReducedMotion } from '../utils/motion-pref.js';
+import { motionMs, MOTION_EASE } from '../utils/motion-pref.js';
 
 export const MAX_FLOATING_WINDOWS = 3;
 const MIN_W = 320;
@@ -29,8 +29,8 @@ const EDGE = 8;
 const TOP_GAP = 40; // место для панели управления над окном
 const Z_BASE = 56; // выше шапки/панелей (z-50), ниже подтверждений (z-100+)
 const STORAGE_KEY = 'copilot.modalWindows.v1';
-const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
-const EASE_IN = 'cubic-bezier(0.4, 0, 1, 1)';
+const EASE = MOTION_EASE.out;
+const EASE_IN = MOTION_EASE.in;
 
 /** Окна, которые остаются строго модальными или имеют собственный режим. */
 export const NON_WINDOW_IDS = Object.freeze([
@@ -224,9 +224,6 @@ function iconOf(overlay) {
     return cls || 'fa-window-maximize';
 }
 
-function motionMs(ms) {
-    return isReducedMotion() ? 0 : ms;
-}
 
 function st(overlay) {
     let s = state.get(overlay);
@@ -347,7 +344,7 @@ function enterFloating(overlay, rect, { animateBackdrop = true } = {}) {
         fade.className = 'mw-backdrop-fade';
         fade.style.backgroundColor = prevBg;
         overlay.prepend(fade);
-        const a = fade.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE });
+        const a = fade.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: motionMs(220), easing: EASE });
         if (a) a.onfinish = () => fade.remove();
         else fade.remove();
         setTimeout(() => fade.remove(), 400);
@@ -973,7 +970,7 @@ export function minimizeModal(overlay, { reason } = {}) {
                     { transform: 'scale(1.06)' },
                     { transform: 'scale(1)' },
                 ],
-                { duration: 260, easing: EASE },
+                { duration: motionMs(260), easing: EASE },
             );
     };
     if (motionMs(1) && s.panel.animate && from.w && from.h) {
@@ -988,11 +985,11 @@ export function minimizeModal(overlay, { reason } = {}) {
                     opacity: 0,
                 },
             ],
-            { duration: 300, easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
+            { duration: motionMs(300), easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
         );
         if (!s.floating && overlay.animate) {
             overlay.animate([{ opacity: 1 }, { opacity: 0 }], {
-                duration: 300,
+                duration: motionMs(300),
                 easing: EASE_IN,
                 fill: 'forwards',
             });
@@ -1034,7 +1031,7 @@ export function restoreModal(overlay) {
                     },
                     { transformOrigin: '0 0', transform: 'none', opacity: 1 },
                 ],
-                { duration: 340, easing: EASE },
+                { duration: motionMs(340), easing: EASE },
             );
         }
     }
@@ -1188,7 +1185,7 @@ function closeCloneWindow(overlay) {
                 { opacity: 1, transform: 'scale(1)' },
                 { opacity: 0, transform: 'scale(0.96)' },
             ],
-            { duration: 170, easing: EASE_IN, fill: 'forwards' },
+            { duration: motionMs(170), easing: EASE_IN, fill: 'forwards' },
         ).onfinish = done;
     } else done();
 }
