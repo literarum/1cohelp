@@ -74,6 +74,33 @@ describe('единые значки в шапках окон', () => {
         o.remove();
     });
 
+    it('единая высота: блочная шапка — колонка, подзаголовок и название получают подсказку', () => {
+        const o = makeModal(`<div class="bg-white">
+            <div class="head" style="padding: 16px"><div class="flex"><div class="form-modal-head">
+            <div><h2>Очень длинное   название</h2>
+            <p class="form-modal-subtitle">Поля со <span>*</span> обязательны</p></div></div>
+            <button><i class="fas fa-times"></i></button></div></div>
+            <div class="body">Текст</div></div>`);
+        markHeaderIcons(o);
+        const head = o.querySelector('.head');
+        expect(head.classList.contains('win-hblock--stack')).toBe(true);
+        expect(o.querySelector('.form-modal-subtitle').getAttribute('title')).toBe(
+            'Поля со * обязательны',
+        );
+        const h2 = o.querySelector('h2');
+        expect(h2.getAttribute('title')).toBe('Очень длинное название');
+        // Название сменилось (другой алгоритм в том же окне) — подсказка следует за ним.
+        h2.textContent = 'Другое';
+        markHeaderIcons(o);
+        expect(h2.getAttribute('title')).toBe('Другое');
+        // Свою подсказку заголовка модуль не трогает.
+        h2.removeAttribute('data-win-tip');
+        h2.setAttribute('title', 'Своя');
+        markHeaderIcons(o);
+        expect(h2.getAttribute('title')).toBe('Своя');
+        o.remove();
+    });
+
     it('«Удалить» помечается как опасное действие', () => {
         const o = makeModal(`<div><h2>Алгоритм</h2>
             <button class="text-red-600"><i class="fas fa-trash"></i></button>

@@ -988,14 +988,9 @@ html.dark .form-required-mark {
 
 /* Настройки на узком экране: поле «добавочный» (min-width 280px, крупный шрифт) налезало на заголовок */
 @media (max-width: 640px) {
-    #customizeUIModal .p-content.border-b > .flex.justify-between {
-        flex-wrap: wrap;
-        row-gap: 0.5rem;
-    }
     #customizeUIModal .p-content.border-b > .flex.justify-between > .flex {
-        flex: 1 1 100%;
-        order: 2;
-        justify-content: space-between;
+        flex: 1 1 auto;
+        justify-content: flex-end;
     }
     #customizeUIModal .employee-extension-field {
         min-width: 0 !important;
