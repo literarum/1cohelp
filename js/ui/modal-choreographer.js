@@ -20,6 +20,7 @@ import {
     getTopmostModal,
     syncBodyScrollLockAfterModalClose,
 } from './modals-manager.js';
+import { scheduleHeaderIcons } from './window-header-icons.js';
 
 export const BACKDROP_CLOSABLE_IDS = Object.freeze([
     'algorithmModal',
@@ -238,6 +239,7 @@ function popBackEntry(modal) {
 function onShown(modal) {
     announceVisibility(modal, true);
     ensureSheetHandle(modal);
+    scheduleHeaderIcons(modal);
     pushBackEntry(modal);
     if (modal.id === 'appCustomizationModal') return; // у студии свой режим (док справа)
     if (!modal._focusTrapActive) {

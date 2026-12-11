@@ -1,0 +1,61 @@
+/** @vitest-environment jsdom */
+import { describe, it, expect } from 'vitest';
+import { findHeaderIconButtons, markHeaderIcons } from './window-header-icons.js';
+
+function makeModal(html) {
+    const o = document.createElement('div');
+    o.id = 'tModal';
+    o.setAttribute('role', 'dialog');
+    o.className = 'fixed inset-0';
+    o.innerHTML = html;
+    document.body.append(o);
+    return o;
+}
+
+describe('единые значки в шапках окон', () => {
+    it('помечает кнопки-значки шапки, но не кнопки с текстом и не кнопки содержимого', () => {
+        const o = makeModal(`
+            <div class="panel">
+                <div class="head flex"><h2>Регламент</h2>
+                    <div>
+                        <button class="toggle-favorite-btn p-1.5 rounded-full"><i class="far fa-star"></i></button>
+                        <button class="inline-block p-2"><i class="fas fa-expand"></i></button>
+                        <button class="close-detail-modal ml-1"><i class="fas fa-times"></i></button>
+                        <button class="inline-flex"><i class="fas fa-play"></i> Выполнить</button>
+                    </div>
+                </div>
+                <div class="body"><button class="in-body"><i class="fas fa-copy"></i></button></div>
+            </div>`);
+        expect(markHeaderIcons(o)).toBe(3);
+        const marked = [...o.querySelectorAll('.win-hbtn')];
+        expect(marked).toHaveLength(3);
+        expect(o.querySelector('.in-body').classList.contains('win-hbtn')).toBe(false);
+        expect(o.querySelector('.close-detail-modal').classList.contains('win-hbtn--close')).toBe(
+            true,
+        );
+        // Блочная кнопка становится inline-flex, чтобы значок стоял по центру площадки.
+        const expand = marked[1];
+        expect(expand.classList.contains('inline-flex')).toBe(true);
+        expect(expand.classList.contains('inline-block')).toBe(false);
+        o.remove();
+    });
+
+    it('«Удалить» помечается как опасное действие', () => {
+        const o = makeModal(`<div><h2>Алгоритм</h2>
+            <button class="text-red-600"><i class="fas fa-trash"></i></button>
+            <button><i class="fas fa-times"></i></button></div>`);
+        markHeaderIcons(o);
+        const [del, close] = o.querySelectorAll('button');
+        expect(del.classList.contains('win-hbtn--danger')).toBe(true);
+        expect(close.classList.contains('win-hbtn--danger')).toBe(false);
+        o.remove();
+    });
+
+    it('заголовок вложенного подтверждения не считается шапкой окна', () => {
+        const o = makeModal(`<div>
+            <div role="dialog"><h3>Подтверждение</h3><button><i class="fas fa-times"></i></button></div>
+        </div>`);
+        expect(findHeaderIconButtons(o)).toHaveLength(0);
+        o.remove();
+    });
+});
