@@ -1,5 +1,7 @@
 'use strict';
 
+import { renderAppVersionLabel } from '../app/app-version.js';
+import { checkForAppUpdateNow } from '../app/pwa-register.js';
 import { syncNewYearEffectsGroupState } from './ui-settings-modal.js';
 
 import {
@@ -528,6 +530,28 @@ export function initUISettingsModalHandlers() {
         if (typeof deps.setupExtensionFieldListeners === 'function')
             deps.setupExtensionFieldListeners();
 
+        renderAppVersionLabel();
+        const checkAppUpdateBtn = document.getElementById('checkAppUpdateBtn');
+        if (checkAppUpdateBtn && !checkAppUpdateBtn.dataset.wired) {
+            checkAppUpdateBtn.dataset.wired = '1';
+            checkAppUpdateBtn.addEventListener('click', async () => {
+                const idle = 'Проверить обновление';
+                checkAppUpdateBtn.disabled = true;
+                checkAppUpdateBtn.textContent = 'Проверяем…';
+                const result = await checkForAppUpdateNow();
+                const messages = {
+                    none: 'Установлена последняя версия',
+                    ready: 'Новая версия готова — см. панель сверху',
+                    error: 'Не удалось проверить (нет сети?)',
+                    unsupported: 'Обновления недоступны в этом браузере',
+                };
+                checkAppUpdateBtn.textContent = messages[result] || idle;
+                setTimeout(() => {
+                    checkAppUpdateBtn.textContent = idle;
+                    checkAppUpdateBtn.disabled = false;
+                }, 4000);
+            });
+        }
         const runManualHealthCheckBtn = document.getElementById('runManualHealthCheckBtn');
         if (runManualHealthCheckBtn) {
             runManualHealthCheckBtn.addEventListener('click', async () => {

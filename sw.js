@@ -1,21 +1,420 @@
 /**
- * Service Worker: офлайн-оболочка + stale-while-revalidate (единый кэш приложения).
- * Версию ASSET_QUERY_VERSION синхронизировать с site/js/constants-pwa.js и ?v= в index.html.
- * Precache URL строятся от каталога SW (см. site/js/utils/pwa-scope-dir.js — та же формула pathname).
- * skipWaiting только по сообщению SKIP_WAITING.
+ * Service Worker: атомарные версии приложения (precache по манифесту с хешами).
+ *
+ * Как устроено обновление (см. также js/app/pwa-register.js):
+ *  1. `npm run bump` вшивает ниже PRECACHE_MANIFEST — полный список файлов приложения с хешами
+ *     содержимого. Любая правка любого файла меняет sw.js, поэтому браузер гарантированно
+ *     замечает новую версию (проверка обновления сравнивает sw.js побайтно).
+ *  2. install: новая версия целиком скачивается в свой кэш copilot-app-<VERSION>. Каждый файл
+ *     сверяется с хешем из манифеста (устаревшую копию из HTTP-кэша или CDN не примем, повторим
+ *     с обходом кэша). Неизменённые файлы переносятся из кэша предыдущей версии без сети.
+ *     Если хоть один файл не скачался — установка не удаётся, остаётся прежняя целая версия.
+ *  3. fetch: файлы приложения отдаются только из кэша своей версии (без учёта ?v=), поэтому
+ *     страница никогда не получает смесь старых и новых модулей. Офлайн работает полностью.
+ *  4. activate — только по SKIP_WAITING от страницы (она решает, когда применить обновление).
+ *
+ * Версию ASSET_QUERY_VERSION синхронизирует scripts/bump-version.mjs.
  */
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261210-1801';
-/** Совпадает с query у main.css в index.html (иначе precache не совпадает с документом). */
-const MAIN_CSS_QUERY_VERSION = '20261210-1801';
-const VERSION = `20261210-1801`;
-const CACHE_APP = `copilot-app-${VERSION}`;
+const ASSET_QUERY_VERSION = '20261211-0548';
+/** Совпадает с query у main.css в index.html. */
+const MAIN_CSS_QUERY_VERSION = '20261211-0548';
+const VERSION = `20261211-0548`;
+/** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
+const CACHE_VENDOR = 'copilot-vendor-v1';
+const HASH_HEADER = 'x-copilot-hash';
+const INSTALL_CONCURRENCY = 6;
+
+// <precache-manifest> — генерируется `npm run bump`, не редактировать вручную
+const PRECACHE_MANIFEST = [
+    ["client-notes-standalone.html", 'c267ebe1eeaa044a'],
+    ["css/base/base.css", '3cbe7a60ff262642'],
+    ["css/components/app-polish-followup.css", '529ed318feb8cc53'],
+    ["css/components/app-toggle.css", '8bcc52d752950e70'],
+    ["css/components/birthday-mode.css", '0e4ac8c728c324fe'],
+    ["css/components/bookmark-inline-images.css", 'c6c6f845f4f7dd4e'],
+    ["css/components/bookmark-rich-editor.css", '4dce0d1c762c1e88'],
+    ["css/components/buttons.css", 'ea7c984243d05d12'],
+    ["css/components/cards-timer.css", '2411c8b6518c4049'],
+    ["css/components/client-analytics-insights.css", '3bbce9c725ddd4eb'],
+    ["css/components/client-analytics.css", 'ac7ad9289fc7d04b'],
+    ["css/components/color-picker.css", '23c501ac694cb785'],
+    ["css/components/custom-select.css", '3c094fa1dadff2b4'],
+    ["css/components/customization-studio.css", 'c2e1ff0146ea03ed'],
+    ["css/components/db-merge-modal.css", '762eeefed54a005f'],
+    ["css/components/diagnostics.css", '632105e62bf23265'],
+    ["css/components/engineering-cockpit.css", '683af5775f1557c8'],
+    ["css/components/folders-examples.css", 'adef47ef029aeb81'],
+    ["css/components/font-settings.css", '2c1fd86358ddde6e'],
+    ["css/components/glass-material.css", '354a2edc41bb02b2'],
+    ["css/components/global-context-menu.css", 'b406ceb9f2f0a116'],
+    ["css/components/header-layout-hotfix.css", '4deb177c2adb8320'],
+    ["css/components/health-modal.css", '77963a5d6329c378'],
+    ["css/components/layout-repair.css", 'fb444e7095b0e332'],
+    ["css/components/lightbox.css", 'a285d025b0db260d'],
+    ["css/components/mobile.css", '975a6bb8f4775548'],
+    ["css/components/modal-polish.css", '452721bee16d4c93'],
+    ["css/components/modal-windows.css", '40874aab968ee208'],
+    ["css/components/modals.css", '30ff5aa2e3e430b3'],
+    ["css/components/motion-premium.css", '1a0b9b5dd3bede5d'],
+    ["css/components/motion.css", '59fe90f35de6c786'],
+    ["css/components/new-year-mode.css", 'de1e49ea8db341d0'],
+    ["css/components/notification-settings.css", '522489074d104825'],
+    ["css/components/onboarding-tour.css", 'cc36c0f9bd5be202'],
+    ["css/components/pdf-dropzone.css", '558cc6c097970764'],
+    ["css/components/polish-v15.css", '21141c279d32cd32'],
+    ["css/components/quality-pass.css", '8deb89bfd97e46e6'],
+    ["css/components/reminders.css", 'f0976f7cae325690'],
+    ["css/components/requisites-check.css", '325b631ee8fedcdd'],
+    ["css/components/screenshot-attachment-field.css", 'b01f91070b6cca0e'],
+    ["css/components/scroll-hygiene.css", 'cbef45ab36ff2d7d'],
+    ["css/components/scrollbar.css", 'b8ef8193c25096be'],
+    ["css/components/search.css", '0debcfd39ed88d08'],
+    ["css/components/sortable.css", '18149c08829e95e3'],
+    ["css/components/step-additional-info.css", '7cc0604042c1c1a0'],
+    ["css/components/tabs.css", 'b0c848ace85cd08f'],
+    ["css/components/toasts.css", 'c59b9c4c4ccd0f01'],
+    ["css/components/training.css", '5a482ec2e70d6cf5'],
+    ["css/components/virtual-grid.css", 'de9903e7cd251cdf'],
+    ["css/components/xml-analyzer.css", 'acdee6f77a04460a'],
+    ["css/inline-styles.css", '653b274a9941e7e9'],
+    ["css/layout/copyright.css", '6992187c903152a2'],
+    ["css/layout/responsive.css", 'd12007a30b956733'],
+    ["css/main.css", '6a6b1fbc002ec154'],
+    ["css/styles.css", '69adc8b1c81eee84'],
+    ["css/tailwind-input.css", 'cc1a7ad0d019ddb1'],
+    ["css/tailwind.generated.css", 'f37c4f71b1ab2c78'],
+    ["css/theme/custom-theme.css", '3dd36d5fcef874ee'],
+    ["css/theme/dark-overrides.css", '37d9abb230aef7c3'],
+    ["css/theme/refinement.css", '38ec44507c626e30'],
+    ["css/theme/variables.css", '5071c9ebc2a202e0'],
+    ["css/utilities/animations.css", 'b8d67b519220b522'],
+    ["css/utilities/elevation.css", '0a0da0f16e3f2573'],
+    ["css/utilities/helpers.css", 'e6558fec8db8c544'],
+    ["fonts/PT_Serif-Web-Regular.ttf", 'a4951fade06ff8f0'],
+    ["icons/icon-128.png", '3024c456bff5d241'],
+    ["icons/icon-144.png", 'd3552e44bbd3c6ad'],
+    ["icons/icon-152.png", 'b67dfe5c4c48cee4'],
+    ["icons/icon-167.png", '3c59b755e7fff5fa'],
+    ["icons/icon-180.png", '9df614979ba53614'],
+    ["icons/icon-192.png", '92c8a0cf17071a3a'],
+    ["icons/icon-384.png", 'e054f14519679113'],
+    ["icons/icon-48.png", 'e82436abb16aeb3e'],
+    ["icons/icon-512.png", '8e5e75c6f2d9edca'],
+    ["icons/icon-72.png", 'cc429a3cfbf7b914'],
+    ["icons/icon-96.png", '35b04987413462b4'],
+    ["index.html", 'f685162d9bf22052'],
+    ["js/app.js", 'ab225e37e6e4d8a8'],
+    ["js/app/app-init.js", 'cd894a877ac15eec'],
+    ["js/app/app-version.js", '979a1a0915f4234e'],
+    ["js/app/data-clear.js", '98d8de55fe24fce4'],
+    ["js/app/data-loader.js", '9b3698ecf1166b37'],
+    ["js/app/deep-link.js", '46e8a1a6e1aab9a9'],
+    ["js/app/onload-handler.js", 'eb6a874005910baf'],
+    ["js/app/pwa-early-init.js", '0a8e3575fb1dd02f'],
+    ["js/app/pwa-register.js", 'a8aa0a56e839d9f2'],
+    ["js/app/state.js", '53221c0ee2f0dd1e'],
+    ["js/app/user-preferences-sanitize.js", '3b154f4907f6efaa'],
+    ["js/app/user-preferences.js", '6cbd068f29bb2975'],
+    ["js/components/algorithms-operations.js", '91d38715fa96ffdb'],
+    ["js/components/algorithms-renderer.js", '6f04100b5b1745e5'],
+    ["js/components/algorithms-save.js", 'b1f59eabcce2a61e'],
+    ["js/components/algorithms.js", '2b293b349cb520b4'],
+    ["js/components/bookmarks.js", 'cb3ea16d7915f431'],
+    ["js/components/client-data.js", '4e35c1e7dbf68247'],
+    ["js/components/ext-links.js", 'fa57a47724307444'],
+    ["js/components/main-algo-collapse-persist.js", '396b80f79727eb94'],
+    ["js/components/main-algo-inn-link.js", '38ec4e87c73d98be'],
+    ["js/components/main-algorithm.js", 'c13076eb711343c1'],
+    ["js/components/modals.js", '944070ae7030f7bc'],
+    ["js/components/reglaments.js", 'c722f80b04025946'],
+    ["js/components/sedo.js", '552f2d1f934fa848'],
+    ["js/components/step-additional-info.js", '594a8a6dd7b2d864'],
+    ["js/components/tabs.js", '73cecba098802f7d'],
+    ["js/components/theme-schedule.js", 'e836328e9529e498'],
+    ["js/components/theme.js", '9cd0e58d80591cbc'],
+    ["js/config.js", '7addb0b01298e303'],
+    ["js/constants-pwa.js", '480d3090e6eab56d'],
+    ["js/constants.js", 'afe70599292e27e3'],
+    ["js/core/kernel.js", 'ab0971cf727a7e47'],
+    ["js/db/favorites.js", 'ac084d5e56c315d0'],
+    ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
+    ["js/db/reminders.js", 'f9b26f9af433592e'],
+    ["js/db/seed-flags.js", '99ecc8c8401e1989'],
+    ["js/db/stores.js", 'f8953c192e1ef9c4'],
+    ["js/entry.js", 'a7faef0a2234e186'],
+    ["js/features/algorithm-step-execution.js", '529e97e9caaa4a7a'],
+    ["js/features/algorithms-pdf-export.js", '0c3701eb60376912'],
+    ["js/features/app-link-picker.js", '08cc5dbf29c9926d'],
+    ["js/features/app-links.js", '6e22eaee19dde9f3'],
+    ["js/features/app-reload.js", 'b5a01edf10264b05'],
+    ["js/features/appeal-archive.js", '839dd9f44bf7c54f'],
+    ["js/features/application-health-state.js", '9a230e7192a6cd4c'],
+    ["js/features/auto-backup-ui.js", '6fc1bfdb4264120d'],
+    ["js/features/auto-backup.js", '8dfe3127a18bc842'],
+    ["js/features/background-health-tests-lazy.js", '5dc02cc62852adeb'],
+    ["js/features/background-health-tests.js", '65580c0c6926f892'],
+    ["js/features/background-image.js", '536857360f1b2f01'],
+    ["js/features/background-poller.js", '441e890cb28ba497'],
+    ["js/features/backup-actions.js", '7921f0f8ff023731'],
+    ["js/features/backup-envelope.js", '5bf986bb8618af45'],
+    ["js/features/backup-reminder-defer.js", '4ec815df98637294'],
+    ["js/features/backup-reminder.js", '7190e2fbc084fb9c'],
+    ["js/features/birthday-mode.js", 'd0e51f5f04f419a5'],
+    ["js/features/blacklist.js", '88af577edf6d0958'],
+    ["js/features/bookmark-image-crop.js", '4835c022110d7e71'],
+    ["js/features/bookmark-image-editor.js", '76c6ed07d7a8e72f'],
+    ["js/features/bookmark-inline-images.js", '98342c7e43ae6c18'],
+    ["js/features/bookmark-rich-editor.js", '7c14566c74dfd674'],
+    ["js/features/bookmark-rich-text.js", '957a212e9746087e'],
+    ["js/features/bookmarks-bulk.js", 'f71da7479834a116'],
+    ["js/features/bookmarks-delete.js", 'c421db4b485ca5bc'],
+    ["js/features/bookmarks-dom.js", '0a2778036edff1cc'],
+    ["js/features/bookmarks-form.js", '182d4a766d13d0fd'],
+    ["js/features/bookmarks-modal.js", '4bacdc6d469c66c7'],
+    ["js/features/bookmarks-pdf-export.js", 'a2583b029fffe2ae'],
+    ["js/features/bookmarks-tools-ui.js", '11d98b4ae93cb7f9'],
+    ["js/features/cib-links.js", 'bc6f495d55d1a6df'],
+    ["js/features/client-analytics-blacklist-crosscheck.js", 'e96d867d00567dcb'],
+    ["js/features/client-analytics-calendar.js", '3358f23cbe23729f'],
+    ["js/features/client-analytics-charts.js", '32fd7ca91bac8689'],
+    ["js/features/client-analytics-dashboard.js", 'd889b60584224bc2'],
+    ["js/features/client-analytics-forecast.js", '75cb28ea50113a8a'],
+    ["js/features/client-analytics-frogs.js", 'c7927ac4749ea9f6'],
+    ["js/features/client-analytics-insights-worker.js", 'c437219b543b35bd'],
+    ["js/features/client-analytics-insights.js", 'dd26a6f54ae79a22'],
+    ["js/features/client-analytics-math.js", 'c32deacc7252534e'],
+    ["js/features/client-analytics-organization.js", 'ee41541f83b4d644'],
+    ["js/features/client-analytics-parse-worker.js", '4655e6cd7adc7e90'],
+    ["js/features/client-analytics-parse.js", '2b677cd65fb2e850'],
+    ["js/features/client-analytics-registry.js", '1c1dba85e1dfe6e9'],
+    ["js/features/client-analytics-text.js", '765e78a571536464'],
+    ["js/features/client-analytics.js", '780b6fa3dd673a77'],
+    ["js/features/client-data-init.js", '363a945dbb5c541f'],
+    ["js/features/client-data.js", '7ca7c4a81c6abcc2'],
+    ["js/features/client-notes-guard.js", '61b52ba46235cae9'],
+    ["js/features/client-notes-input-debounce.js", '7c5fef2e39ac6e41'],
+    ["js/features/client-notes-search-nav.js", '7698b7f67de2b46b'],
+    ["js/features/client-notes-window.js", 'e4f1a9eed65e081c'],
+    ["js/features/client-slo-budgets.js", 'af9da5e261dc7357'],
+    ["js/features/clipboard-health-probe.js", 'd0f7a007d8ee8bb4'],
+    ["js/features/command-palette/actions.js", 'ac22c3ecb1318ee1'],
+    ["js/features/command-palette/constants.js", '3ed9d5b87775049b'],
+    ["js/features/command-palette/errors.js", '31a3add0c93b8eeb'],
+    ["js/features/command-palette/hotkey-hints.js", '9aebe346858472d0'],
+    ["js/features/command-palette/index.js", 'fa9fbbb5b68e300f'],
+    ["js/features/command-palette/modal-commands.js", 'e08f27febccbca5d'],
+    ["js/features/command-palette/recent.js", 'd4383576241a0a46'],
+    ["js/features/command-palette/search.js", '9ba734330438bf13'],
+    ["js/features/command-palette/ui.js", 'deab8dc2004e3f54'],
+    ["js/features/content-keyboard-arrow-scroll.js", 'f79aae3451de119f'],
+    ["js/features/context-reminders-core.js", 'edd8d3406ca49e11'],
+    ["js/features/context-reminders.js", '834322a7efcfaa82'],
+    ["js/features/contextual-back-navigation.js", '279391476b5c5451'],
+    ["js/features/data-integrity-pass.js", '69661dd93569372f'],
+    ["js/features/db-merge-transaction.js", '5355ffc1762457d0'],
+    ["js/features/db-merge.js", '1bf3dc5e2f2e1a3a'],
+    ["js/features/diagnostic-bundle.js", '086819b9f0e51d70'],
+    ["js/features/diagnostics-core.js", '0e9c08d42be9737e'],
+    ["js/features/diagnostics-ui.js", 'bc68f0b5c7552af9'],
+    ["js/features/domain-thesaurus.js", 'ae408096c81798f8'],
+    ["js/features/employee-extension.js", '401ba0904ce05d13'],
+    ["js/features/engineering-access.js", '77610b0d55a4e794'],
+    ["js/features/engineering-cockpit-dashboard.js", 'a227dda33fea16f7'],
+    ["js/features/engineering-cockpit-logging.js", '4eec3a0ac2c8d555'],
+    ["js/features/engineering-cockpit-logview.js", '0b75a95233f5eaf6'],
+    ["js/features/engineering-cockpit-manual-health.js", '20e904ca00ff9d28'],
+    ["js/features/engineering-cockpit-scroll-nav.js", '9812e09c18b0e519'],
+    ["js/features/engineering-cockpit.js", '69664beb8acc03a6'],
+    ["js/features/error-stream-merge.js", 'a46a541b07cbafd0'],
+    ["js/features/export-differential-check.js", '620257d5a5be7481'],
+    ["js/features/ext-links-actions.js", '810b22850c28724f'],
+    ["js/features/ext-links-categories.js", '7ac771da77f0d43e'],
+    ["js/features/ext-links-form.js", '8d3f393e772528c3'],
+    ["js/features/ext-links-init.js", '9259c7cbec16ff80'],
+    ["js/features/ext-links-modal.js", 'c956046996859717'],
+    ["js/features/favorites.js", '3710e322ec1a4095'],
+    ["js/features/global-context-menu-shared.js", '7e9c154f1a137985'],
+    ["js/features/global-context-menu.js", 'd2d901e1820742dd'],
+    ["js/features/global-semantic.js", 'ea8ca58a254521c4'],
+    ["js/features/global-tags.js", '6e527bfdb42e846b'],
+    ["js/features/google-docs.js", 'a2293601bf540636'],
+    ["js/features/health-localstorage-probe.js", 'b362b6d44a20d7eb'],
+    ["js/features/health-report-format.js", '23c83944f136b9bc'],
+    ["js/features/import-export.js", 'a3b44b738c67f656'],
+    ["js/features/lightbox.js", 'e1c25f31df8e3056'],
+    ["js/features/loading-overlay/calm-renderer.js", '01ec4765f7f0c44f'],
+    ["js/features/loading-overlay/constants.js", 'fe71bf09a13eef3c'],
+    ["js/features/loading-overlay/index.js", 'a44dbb2c1786fc6f'],
+    ["js/features/loading-overlay/manager.js", '79e84baf4f3523a5'],
+    ["js/features/loading-overlay/nova-renderer.js", 'a2e61a1e51ca1b14'],
+    ["js/features/loading-overlay/overlay-settings-ui.js", '215a7bd75b1892d1'],
+    ["js/features/loading-overlay/overlay-settings.js", '42ebc3719a47c5ae'],
+    ["js/features/loading-overlay/particles-config.js", '5e5fa709b191c5f2'],
+    ["js/features/loading-overlay/renderer-factory.js", '79edb4bd47bf7cd8'],
+    ["js/features/loading-overlay/sphere-renderer.js", 'ad609b36d0e8e90e'],
+    ["js/features/loading-overlay/theme-resolver.js", '2cbba63af5384bf3'],
+    ["js/features/new-year-mode.js", '5b9bfc223808f4a3'],
+    ["js/features/new-year-snow-core.js", 'cc3dda8ac8556e6f'],
+    ["js/features/new-year-snow-worker.js", '389cea7e2ca74e08'],
+    ["js/features/notes-inn-check.js", '946efab84a71d6c0'],
+    ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
+    ["js/features/notes-snippets.js", '5f5c5de8f0771730'],
+    ["js/features/onboarding-tour.js", '735880eef794ede6'],
+    ["js/features/pdf-attachments.js", '16291768590d9974'],
+    ["js/features/platform-health-probes.js", '7af0f4aa7cf879a4'],
+    ["js/features/privacy.js", '196ec4f3272fb702'],
+    ["js/features/recently-deleted.js", '2ba2421f073d20a3'],
+    ["js/features/requisites-check.js", '7a7997458b3cdf15'],
+    ["js/features/requisites-scan.js", '9f47e1d2adc2432c'],
+    ["js/features/runtime-fetch-intercept.js", '1b8203b482df40d8'],
+    ["js/features/runtime-issue-hub.js", '3b0fb7313ab05249'],
+    ["js/features/runtime-telemetry-observers.js", '0162682ab714069d'],
+    ["js/features/screenshots.js", 'b9805ae0fb7872f0'],
+    ["js/features/search-filter.js", 'd113b127c86375b2'],
+    ["js/features/search-health-tests.js", 'd02c1624e9290905'],
+    ["js/features/search-hint.js", '979fae916252272d'],
+    ["js/features/search-history.js", 'd3ddadbcbc4388d0'],
+    ["js/features/search-normalize.js", '6b8c9d8a45e4c128'],
+    ["js/features/search-query-rewrite.js", '36653ebf434bba04'],
+    ["js/features/search-ranking-rules.js", '6c021b141c613ef5'],
+    ["js/features/search-results-keyboard.js", '391e8a2d78674757'],
+    ["js/features/search-step-match.js", '64a35c037c3ef19d'],
+    ["js/features/search-text-utils.js", '17bc5ed41a1b3adc'],
+    ["js/features/search.js", '273dc59e034ffca1'],
+    ["js/features/sedo.js", 'e4d2a9a2c635a593'],
+    ["js/features/semantic-engine.js", 'f50230dfc799de63'],
+    ["js/features/smart-search.js", 'b699b567dd6e4958'],
+    ["js/features/step-management.js", 'b5060f76e7c4c378'],
+    ["js/features/storage-guard.js", 'a91e4da5b8a0e689'],
+    ["js/features/storage-overview.js", '9584afdeda932f49'],
+    ["js/features/tabs-overflow.js", 'abb4c7f99e0e78be'],
+    ["js/features/textarea-heights-persistence.js", '2dd26704e4a8cc8c'],
+    ["js/features/timer.js", 'add2010ff9232b0d'],
+    ["js/features/training-builtin-curriculum.js", 'e0e67445b1efdb08'],
+    ["js/features/training-curriculum.js", '69a012c7aa79894e'],
+    ["js/features/training-diagnostics.js", '55cc972159f2c6b9'],
+    ["js/features/training-fsrs.js", 'a9eb473d4da15e74'],
+    ["js/features/training-lazy.js", '3ac80debacd71e6f'],
+    ["js/features/training-mentor-modals.js", '6bed36e4edadcb28'],
+    ["js/features/training-mentor-packs.js", '1b3dafa3afd1b85d'],
+    ["js/features/training-quiz-session.js", '4deaefcf209fa000'],
+    ["js/features/training-rich-editor.js", '08e2e2dfdaef945e'],
+    ["js/features/training-srs-flip.js", '1d080467ac8caca1'],
+    ["js/features/training-srs-queue.js", 'b3d041c97206af80'],
+    ["js/features/training-srs.js", '42f39ea949188a38'],
+    ["js/features/training-store.js", 'b0b15c19e5306de4'],
+    ["js/features/training-ui-modals.js", '0dc3bd05b5ac6086'],
+    ["js/features/training-user-curriculum.js", '39d75ecbc856ea61'],
+    ["js/features/training.js", 'da04df3fd3d1b373'],
+    ["js/features/ui-health-button-sweep.js", '92eb249153d6ca60'],
+    ["js/features/ui-health-index-ids.js", '91b322ed6a92bbf8'],
+    ["js/features/ui-health-surface-registry.js", '51569493741eb351'],
+    ["js/features/ui-surface-health-suite.js", '24702bc3e03a9ecb'],
+    ["js/features/xml-analyzer-adapter.js", '068949741b2827b4'],
+    ["js/features/xml-analyzer-app.js", '043d8826035280b9'],
+    ["js/features/xml-analyzer-crypto.js", '378658b4d4ca4119'],
+    ["js/features/xml-analyzer-explorer.js", '3a4747e02ac24a8a'],
+    ["js/features/xml-analyzer-ids.js", '912cfd6c5449a0b6'],
+    ["js/features/xml-analyzer-insights.js", 'aa1dbdd4d1b477f2'],
+    ["js/features/xml-analyzer-model.js", '51ee8bcca8ed760e'],
+    ["js/features/xml-analyzer-sedo.js", 'fc591b87bddb964e'],
+    ["js/features/xml-analyzer-zip.js", 'acf2ebd75ba41ead'],
+    ["js/features/xml-analyzer.js", 'f3734db007011345'],
+    ["js/history/algorithm-history-bridge.js", '31ca0bb95cd550ca'],
+    ["js/history/entity-edit-history-core.js", 'bd1037b0463bfdaf'],
+    ["js/history/entity-edit-history-idb.js", '9239bff9b6695744'],
+    ["js/history/modal-entity-history-handlers.js", '345783b8ba735bbe'],
+    ["js/history/modal-entity-history.js", 'ad2eb6f1907e0c76'],
+    ["js/history/screenshot-history-backup.js", '72e74b0a50de81b0'],
+    ["js/history/store-record-history.js", 'bbd83306655146c1'],
+    ["js/search-startup.js", '2db6dc45bcc3ebcc'],
+    ["js/services/export.js", '5cc77809a89d7dd2'],
+    ["js/services/http-client.js", '0f84e44ed3639de0'],
+    ["js/services/notification-prefs.js", 'f5a4054308a8202f'],
+    ["js/services/notification.js", '5602d9496c4eab69'],
+    ["js/ui/a11y-keyboard.js", 'e59695f3a83f4a79'],
+    ["js/ui/algorithm-modal-controls.js", '785143c3597a4097'],
+    ["js/ui/app-confirm-modal.js", '0fd73d0ea250e4ec'],
+    ["js/ui/app-toggle.js", '244e2cd9e9cfc5ad'],
+    ["js/ui/appearance-profile.js", '372f297287ecd697'],
+    ["js/ui/background-status-hud.js", 'fbca1924ecdc893a'],
+    ["js/ui/color-picker.js", 'd79084a0b3af7b3f'],
+    ["js/ui/color-settings-engine.js", '69ab23270140adb0'],
+    ["js/ui/critical-confirm.js", '7b99465ff67422b3'],
+    ["js/ui/custom-select.js", '9d89b21d44ece73a'],
+    ["js/ui/customization-studio.js", 'b4fa099acee3b5ec'],
+    ["js/ui/escape-handler.js", '0fcc3b701fe06dfa'],
+    ["js/ui/font-settings.js", 'da27de8d53292b5c'],
+    ["js/ui/form-helpers.js", 'cd0a1b663ac4a541'],
+    ["js/ui/form-modal-autoenhance.js", 'dc1e34dd1789a44b'],
+    ["js/ui/form-modal-kit.js", 'f0c8e5c685ea938b'],
+    ["js/ui/glass-material.js", 'b383bdb59d6cf72b'],
+    ["js/ui/google-script-settings-ui.js", '6125b93541c37eff'],
+    ["js/ui/header-buttons.js", '78b88036054d3394'],
+    ["js/ui/hotkeys-handler.js", '3edfd9d1395f7b3b'],
+    ["js/ui/init.js", '88cb3a45b8f43cb9'],
+    ["js/ui/mobile-shell.js", 'e6e5679b4b9c20bf'],
+    ["js/ui/modal-choreographer.js", '4e85b3a4fc2d8af4'],
+    ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
+    ["js/ui/modal-windows.js", 'ffa322ecbdb45710'],
+    ["js/ui/modals-manager.js", 'e56d19dc0ad151d5'],
+    ["js/ui/motion.js", '038580e98bdfc112'],
+    ["js/ui/notification-settings-ui.js", '7fb68fc8e2ec7d26'],
+    ["js/ui/overlay-scrollbar.js", '3b3048cff881e7ea'],
+    ["js/ui/preview-settings.js", '4bbd947ed86fe9a6'],
+    ["js/ui/screenshot-attachment-field.js", 'd6f9fc6cf51d259f'],
+    ["js/ui/systems-init.js", '44c4712e48840764'],
+    ["js/ui/theme-color-meta.js", 'eee5b4146d7ba892'],
+    ["js/ui/theme-toggle.js", '12735f0738cc83db'],
+    ["js/ui/touch-gestures.js", '66d36d8ef050c3f9'],
+    ["js/ui/ui-customization.js", '13e04fd9b4d7d853'],
+    ["js/ui/ui-settings-modal-init.js", '4e2b67e7ec643590'],
+    ["js/ui/ui-settings-modal.js", 'cb80de639d1f6099'],
+    ["js/ui/ui-settings.js", '9015580df3e9c59f'],
+    ["js/ui/unsaved-changes-registry.js", '05d507ffd18bddf9'],
+    ["js/ui/unsaved-confirm-modal.js", 'b892049be75a1caa'],
+    ["js/ui/view-manager.js", '75be257a36f3cbe4'],
+    ["js/utils/clipboard.js", '6a3bba966be5dc36'],
+    ["js/utils/color.js", '17699350c90d646a'],
+    ["js/utils/content-arrow-scroll-step.js", 'af854fe31f8e9133'],
+    ["js/utils/datetime.js", 'db4b30f7aa56b4a6'],
+    ["js/utils/folder-colors.js", '1703f9b79a628c23'],
+    ["js/utils/helpers.js", 'f5bafa34018cb67c'],
+    ["js/utils/html.js", '6e4c9d3cd4e71753'],
+    ["js/utils/idle-warmup.js", '368691f975b6ba79'],
+    ["js/utils/modal.js", '1d43dc02ec7e4549'],
+    ["js/utils/motion-pref.js", 'd25dc36829d2845b'],
+    ["js/utils/plural.js", 'b714d2631bd8de7c'],
+    ["js/utils/pwa-scope-dir.js", 'e8f903c0746fdd8a'],
+    ["js/utils/sha256.js", '2b3b6c7ba32497d3'],
+    ["js/utils/ui-paint.js", '6bae8ec5d0e98188'],
+    ["js/utils/user-idle.js", '344bd76b173efefd'],
+    ["js/utils/virtual-grid.js", '869fe40dd9a5b1e4'],
+    ["js/vendor-config.js", '05444b600704357b'],
+    ["js/vendor-loader.js", '21a4f56fa3bf3550'],
+    ["manifest.webmanifest", '438e395aacef5fd5'],
+    ["script.js", '24de85f50c57a96d'],
+    ["vendor/driver.js/1.4.0/driver.css", '0a590aef664f0121'],
+    ["vendor/driver.js/1.4.0/driver.js.iife.js", 'd8607e5adcca89b6'],
+    ["vendor/fontawesome/6.4.0/css/all.min.css", '1fed8ed3ff2ee6b3'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-brands-400.ttf", '20c4a58bc9d1d69e'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-brands-400.woff2", '748332090c4b8e20'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-regular-400.ttf", '528d022dce6725f8'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-regular-400.woff2", '8e7e5ea1b15f62ab'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-solid-900.ttf", '67a65763c7f80903'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-solid-900.woff2", '7152a6933ee3d690'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-v4compatibility.ttf", '0515a423f828ce4e'],
+    ["vendor/fontawesome/6.4.0/webfonts/fa-v4compatibility.woff2", '694a17c3d9d6c05f'],
+    ["vendor/sortablejs/1.14.0/Sortable.min.js", '540e5dd53308a809'],
+];
+// </precache-manifest>
 
 /**
  * Каталог приложения: /sw.js → / ; /1cohelp/sw.js → /1cohelp/
- * (см. site/js/utils/pwa-scope-dir.js — держать логику идентичной)
+ * (см. js/utils/pwa-scope-dir.js — держать логику идентичной)
  * @returns {string}
  */
 function serviceWorkerScopeDirPathname() {
@@ -24,67 +423,130 @@ function serviceWorkerScopeDirPathname() {
     return p.replace(/\/[^/]+$/, '/');
 }
 
-/**
- * Ресурс относительно каталога приложения (корректно при деплое под /1cohelp/ и т.п.).
- * @param {string} rel например "index.html", "css/main.css?v=1"
- * @returns {string}
- */
+const SCOPE_DIR = serviceWorkerScopeDirPathname();
+
+/** @param {string} rel путь от каталога приложения → абсолютный URL без query */
 function scopedAsset(rel) {
-    const dir = serviceWorkerScopeDirPathname();
-    const base = new URL(dir, self.location.origin);
-    const trimmed = rel.replace(/^\//, '');
-    return new URL(trimmed, base).href;
+    return new URL(rel.replace(/^\//, ''), new URL(SCOPE_DIR, self.location.origin)).href;
 }
 
-const SHELL_PRECACHE = [
-    scopedAsset(''),
-    scopedAsset('index.html'),
-    scopedAsset(`css/tailwind.generated.css?v=${ASSET_QUERY_VERSION}`),
-    scopedAsset(`css/main.css?v=${MAIN_CSS_QUERY_VERSION}`),
-    scopedAsset(`script.js?v=${ASSET_QUERY_VERSION}`),
-    scopedAsset(`js/entry.js?v=${ASSET_QUERY_VERSION}`),
-    scopedAsset(`js/search-startup.js?v=${ASSET_QUERY_VERSION}`),
-    scopedAsset('js/features/loading-overlay/sphere-renderer.js'),
-    scopedAsset('js/features/loading-overlay/overlay-settings.js'),
-    scopedAsset('js/features/loading-overlay/calm-renderer.js'),
-    scopedAsset('js/features/loading-overlay/nova-renderer.js'),
-    scopedAsset('js/features/loading-overlay/renderer-factory.js'),
-    scopedAsset('js/utils/motion-pref.js'),
-    scopedAsset('js/vendor-config.js'),
-    scopedAsset('js/vendor-loader.js'),
-    scopedAsset('manifest.webmanifest'),
-];
+/** path → hash */
+const MANIFEST = new Map(PRECACHE_MANIFEST);
 
-/**
- * Precache по одному URL: addAll() откатывает весь батч при любой ошибке (MDN).
- * @param {Cache} cache
- * @param {string[]} urls
- * @returns {Promise<{ ok: number, failed: number }>}
- */
-async function precacheShellBestEffort(cache, urls) {
-    let ok = 0;
-    let failed = 0;
-    for (const url of urls) {
-        try {
-            await cache.add(url);
-            ok += 1;
-        } catch (err) {
-            failed += 1;
-            console.warn('[sw] precache skip', url, err);
+/** Короткий отпечаток манифеста (FNV-1a): два деплоя в одну минуту не делят один кэш. */
+function manifestDigest(entries) {
+    let h = 0x811c9dc5;
+    for (const [p, hash] of entries) {
+        const s = p + ':' + hash + ';';
+        for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 0x01000193) >>> 0;
         }
     }
-    if (ok === 0 && urls.length > 0) {
-        console.error(
-            '[sw] precache: ни один shell-ресурс не закэширован; офлайн после первого визита восстановится через SWR.',
+    return h.toString(16).padStart(8, '0');
+}
+
+/** Кэш файлов именно этой версии; другие версии не смешиваются. */
+const CACHE_APP = `copilot-app-${VERSION}-${manifestDigest(PRECACHE_MANIFEST)}`;
+
+/**
+ * Путь файла приложения для запроса (без query), если он в манифесте; иначе null.
+ * Навигация на каталог приложения → index.html.
+ * @param {URL} url
+ * @param {Request} request
+ */
+function manifestPathFor(url, request) {
+    if (url.origin !== self.location.origin || !url.pathname.startsWith(SCOPE_DIR)) return null;
+    let rel = decodeURIComponent(url.pathname.slice(SCOPE_DIR.length));
+    if (rel === '' || rel.endsWith('/')) rel += 'index.html';
+    if (MANIFEST.has(rel)) return rel;
+    if (request.mode === 'navigate' && MANIFEST.has('index.html') && !/\.[a-z0-9]+$/i.test(rel)) {
+        return 'index.html';
+    }
+    return null;
+}
+
+/** @param {ArrayBuffer} buf */
+async function sha256Hex16(buf) {
+    const digest = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(digest))
+        .slice(0, 8)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+}
+
+/** Ответ для кэша: тело + заголовок с хешем (для переноса между версиями). */
+function withHash(body, source, hash) {
+    const headers = new Headers(source.headers);
+    headers.set(HASH_HEADER, hash);
+    return new Response(body, { status: 200, statusText: 'OK', headers });
+}
+
+/** Ищет файл с тем же хешем в кэшах предыдущих версий. */
+async function reuseFromOldCaches(oldCaches, key, hash) {
+    for (const c of oldCaches) {
+        const r = await c.match(key);
+        if (r && r.headers.get(HASH_HEADER) === hash) return r;
+    }
+    return null;
+}
+
+/**
+ * Скачивает файл и проверяет хеш. Сначала — в обход HTTP-кэша браузера; при несовпадении
+ * (CDN ещё отдаёт старую копию) — повтор с уникальным query, который CDN не кэшировал.
+ */
+async function fetchVerified(key, hash) {
+    const attempts = [key, `${key}?__sw=${hash}`, `${key}?__sw=${hash}-${Date.now()}`];
+    let lastError = null;
+    for (const url of attempts) {
+        try {
+            const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const buf = await res.arrayBuffer();
+            const got = await sha256Hex16(buf);
+            if (got === hash) return withHash(buf, res, hash);
+            lastError = new Error(`хеш ${got} ≠ ${hash}`);
+        } catch (err) {
+            lastError = err;
+        }
+    }
+    throw new Error(`[sw] ${key}: ${lastError?.message || lastError}`);
+}
+
+async function installVersion() {
+    const cache = await caches.open(CACHE_APP);
+    const keys = await caches.keys();
+    const oldCaches = await Promise.all(
+        keys.filter((k) => k.startsWith('copilot-app-') && k !== CACHE_APP).map((k) => caches.open(k)),
+    );
+    const entries = [...MANIFEST.entries()];
+    let reused = 0;
+    let downloaded = 0;
+    for (let i = 0; i < entries.length; i += INSTALL_CONCURRENCY) {
+        await Promise.all(
+            entries.slice(i, i + INSTALL_CONCURRENCY).map(async ([path, hash]) => {
+                const key = scopedAsset(path);
+                const have = await cache.match(key);
+                if (have && have.headers.get(HASH_HEADER) === hash) return;
+                const old = await reuseFromOldCaches(oldCaches, key, hash);
+                if (old) {
+                    await cache.put(key, old);
+                    reused += 1;
+                    return;
+                }
+                await cache.put(key, await fetchVerified(key, hash));
+                downloaded += 1;
+            }),
         );
     }
-    return { ok, failed };
+    console.info(
+        `[sw] версия ${VERSION} установлена: ${entries.length} файлов (скачано ${downloaded}, перенесено ${reused})`,
+    );
 }
 
 self.addEventListener('install', (event) => {
-    event.waitUntil(
-        caches.open(CACHE_APP).then((cache) => precacheShellBestEffort(cache, SHELL_PRECACHE)),
-    );
+    // Ошибка → установка не удалась, работает прежняя версия; браузер повторит при следующей проверке.
+    event.waitUntil(installVersion());
 });
 
 self.addEventListener('activate', (event) => {
@@ -92,196 +554,71 @@ self.addEventListener('activate', (event) => {
         (async () => {
             const keys = await caches.keys();
             await Promise.all(
-                keys.map((key) => {
-                    if (key === CACHE_APP) return Promise.resolve();
-                    if (key.startsWith('copilot-app-')) {
-                        return caches.delete(key);
-                    }
-                    if (key.startsWith('copilot-shell-') || key.startsWith('copilot-runtime-')) {
-                        return caches.delete(key);
-                    }
-                    return Promise.resolve();
-                }),
+                keys
+                    .filter(
+                        (k) =>
+                            k !== CACHE_APP &&
+                            k !== CACHE_VENDOR &&
+                            (k.startsWith('copilot-app-') ||
+                                k.startsWith('copilot-shell-') ||
+                                k.startsWith('copilot-runtime-')),
+                    )
+                    .map((k) => caches.delete(k)),
             );
             await self.clients.claim();
         })(),
     );
 });
 
-/**
- * Первый визит: страница загружает ресурсы раньше, чем SW возьмёт её под контроль (clients.claim),
- * и эти запросы идут мимо SW. Страница присылает список уже загруженных URL — докэшируем
- * отсутствующие (повторный запрос обычно отдаётся из HTTP-кэша браузера), чтобы офлайн
- * работал уже со второго запуска.
- * @param {unknown[]} urls
- */
-async function cacheLoadedUrls(urls) {
-    const cache = await caches.open(CACHE_APP);
-    const list = [...new Set(urls)].filter((u) => {
-        try {
-            const url = new URL(String(u));
-            return (
-                url.origin === self.location.origin &&
-                url.pathname !== new URL(self.location.href).pathname
-            );
-        } catch {
-            return false;
-        }
-    });
-    for (let i = 0; i < list.length; i += REVALIDATE_CONCURRENCY) {
-        await Promise.all(
-            list.slice(i, i + REVALIDATE_CONCURRENCY).map(async (u) => {
-                try {
-                    if (await cache.match(u)) return;
-                    const response = await fetch(u, { credentials: 'same-origin' });
-                    if (response && response.ok && response.type === 'basic') {
-                        await cache.put(u, response);
-                    }
-                } catch {
-                    /* best effort */
-                }
-            }),
-        );
-    }
-}
-
 self.addEventListener('message', (event) => {
     const data = event.data;
-    if (data && data.type === 'SKIP_WAITING') {
+    if (!data) return;
+    if (data.type === 'SKIP_WAITING') {
         self.skipWaiting();
-    }
-    if (data && data.type === 'CACHE_URLS' && Array.isArray(data.urls)) {
-        event.waitUntil(cacheLoadedUrls(data.urls));
+    } else if (data.type === 'GET_VERSION') {
+        event.ports?.[0]?.postMessage({ version: VERSION, files: MANIFEST.size });
     }
 });
 
-/**
- * @param {FetchEvent} event
- * @param {Request} request
- * @param {string} cacheName
- * @returns {Promise<Response>}
- */
-const CACHE_MAX_ENTRIES = 400;
-let cachePutsSinceTrim = 0;
-/** Ограничивает рост кэша (старые ?v= варианты, пользовательские файлы): удаляем самые ранние записи. */
-async function trimCacheIfNeeded(cache) {
-    cachePutsSinceTrim += 1;
-    if (cachePutsSinceTrim < 25) return;
-    cachePutsSinceTrim = 0;
-    const keys = await cache.keys();
-    let extra = keys.length - CACHE_MAX_ENTRIES;
-    const shell = new Set(SHELL_PRECACHE.map((u) => new URL(u, self.location.href).pathname));
-    for (let i = 0; i < keys.length && extra > 0; i++) {
-        if (shell.has(new URL(keys[i].url).pathname)) continue; // оболочка приложения не вытесняется
-        await cache.delete(keys[i]);
-        extra -= 1;
-    }
-}
-
-/**
- * Фоновая сверка кэша с сетью (stale-while-revalidate) — отложенная и пакетная.
- * Раньше на каждый из сотен запросов при запуске сразу уходил сетевой запрос + cache.put:
- * это конкурировало с отдачей модулей из кэша и замедляло старт. Теперь URL копятся в очереди
- * и сверяются через REVALIDATE_DELAY_MS после последнего запроса, по REVALIDATE_CONCURRENCY
- * одновременно. Семантика прежняя: свежая копия попадает в кэш и используется со следующей загрузки.
- */
-const REVALIDATE_DELAY_MS = 4000;
-const REVALIDATE_CONCURRENCY = 4;
-/** @type {Map<string, Request>} */
-const revalidateQueue = new Map();
-let revalidateTimer = 0;
-/** @type {Promise<void> | null} */
-let revalidateRun = null;
-let revalidateDone = null;
-
-/** Тот же запрос с условной проверкой у сервера; для навигации RequestInit недопустим — по URL. */
-function freshRequest(request) {
-    return request.mode === 'navigate'
-        ? new Request(request.url, { credentials: 'same-origin', cache: 'no-cache' })
-        : new Request(request, { cache: 'no-cache' });
-}
-
-async function revalidateOne(cache, request) {
-    try {
-        // no-cache: условная проверка у сервера (304 дёшев), а не эвристический HTTP-кэш.
-        // Для навигационного запроса RequestInit недопустим — строим запрос по URL.
-        const response = await fetch(freshRequest(request));
-        if (response && response.ok && response.type === 'basic') {
-            await cache.put(request, response.clone()).catch((err) =>
-                console.warn('[sw] cache.put failed', request.url, err),
-            );
-        }
-    } catch {
-        /* офлайн — оставляем кэш как есть */
-    }
-}
-
-async function drainRevalidateQueue(cacheName) {
-    const cache = await caches.open(cacheName);
-    while (revalidateQueue.size) {
-        const batch = [...revalidateQueue.values()].slice(0, REVALIDATE_CONCURRENCY);
-        batch.forEach((r) => revalidateQueue.delete(r.url));
-        await Promise.all(batch.map((r) => revalidateOne(cache, r)));
-    }
-    cachePutsSinceTrim = 25;
-    await trimCacheIfNeeded(cache).catch(() => {});
-}
-
-/**
- * Поставить URL в очередь сверки. Возвращает промис завершения очереди — для event.waitUntil,
- * чтобы браузер не остановил SW до окончания сверки.
- */
-function scheduleRevalidate(request, cacheName) {
-    revalidateQueue.set(request.url, request);
-    if (!revalidateRun) {
-        revalidateRun = new Promise((resolve) => {
-            revalidateDone = resolve;
-        });
-    }
-    clearTimeout(revalidateTimer);
-    revalidateTimer = setTimeout(() => {
-        const done = revalidateDone;
-        revalidateRun = null;
-        revalidateDone = null;
-        drainRevalidateQueue(cacheName).finally(() => done?.());
-    }, REVALIDATE_DELAY_MS);
-    return revalidateRun;
-}
-
-async function staleWhileRevalidate(event, request, cacheName) {
-    const cache = await caches.open(cacheName);
-    // Точное совпадение — сразу; ignoreSearch (иная ?v=) — только если сети нет, чтобы не смешивать версии файлов.
-    const cached = await cache.match(request);
-    if (cached) {
-        event.waitUntil(scheduleRevalidate(request, cacheName));
-        return cached;
-    }
-    // Промах кэша: файл берём с условной проверкой у сервера (cache: 'no-cache'), а не из
-    // HTTP-кэша браузера. Модули импортируются без ?v=, и GitHub Pages отдаёт их с max-age=600:
-    // без проверки свежий script.js мог получить устаревший модуль (ошибка импорта → запуск висит).
-    const networkResponse = await fetch(freshRequest(request))
-        .then((response) => {
-            if (response && response.ok && response.type === 'basic') {
-                // Ошибка записи в кэш (квота) не должна терять успешный сетевой ответ.
-                return cache
-                    .put(request, response.clone())
-                    .then(() => trimCacheIfNeeded(cache))
-                    .catch((err) => console.warn('[sw] cache.put failed', request.url, err))
-                    .then(() => response);
-            }
-            return response;
-        })
-        .catch(() => undefined);
-    if (networkResponse) {
-        return networkResponse;
-    }
-    const loose = await cache.match(request, { ignoreSearch: true });
-    if (loose) return loose;
-    return new Response('Сеть недоступна и нет копии в кэше.', {
+const offline = () =>
+    new Response('Сеть недоступна и нет копии в кэше.', {
         status: 503,
         statusText: 'Offline',
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
     });
+
+/** Файл приложения — из кэша своей версии; если его там нет (установка прервана) — из сети. */
+async function fromPrecache(path) {
+    const key = scopedAsset(path);
+    const cache = await caches.open(CACHE_APP);
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    try {
+        const res = await fetch(key, { cache: 'no-cache', credentials: 'same-origin' });
+        if (res.ok) {
+            const buf = await res.clone().arrayBuffer();
+            if ((await sha256Hex16(buf)) === MANIFEST.get(path)) {
+                await cache.put(key, withHash(buf, res, MANIFEST.get(path))).catch(() => {});
+            }
+        }
+        return res;
+    } catch {
+        return offline();
+    }
+}
+
+/** vendor/<lib>/<версия>/… — неизменяемые файлы: из кэша, иначе из сети с сохранением. */
+async function vendorCacheFirst(request) {
+    const cache = await caches.open(CACHE_VENDOR);
+    const hit = await cache.match(request, { ignoreSearch: true });
+    if (hit) return hit;
+    try {
+        const res = await fetch(request);
+        if (res.ok && res.type === 'basic') await cache.put(request, res.clone()).catch(() => {});
+        return res;
+    } catch {
+        return offline();
+    }
 }
 
 self.addEventListener('fetch', (event) => {
@@ -290,8 +627,16 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
     if (request.headers.has('range')) return;
-    const swPathname = new URL(self.location.href).pathname;
-    if (url.pathname === swPathname) return;
+    if (url.pathname === new URL(self.location.href).pathname) return;
+    if (url.searchParams.has('__sw')) return; // собственные запросы установки
 
-    event.respondWith(staleWhileRevalidate(event, request, CACHE_APP));
+    const path = manifestPathFor(url, request);
+    if (path) {
+        event.respondWith(fromPrecache(path));
+        return;
+    }
+    if (url.pathname.startsWith(`${SCOPE_DIR}vendor/`)) {
+        event.respondWith(vendorCacheFirst(request));
+    }
+    // Прочее (файлы для скачивания, пользовательские ресурсы) — обычная сеть браузера.
 });

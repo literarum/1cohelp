@@ -302,6 +302,10 @@ export function initModalChoreographer() {
     });
 
     document.addEventListener('click', (event) => {
+        // Действуем только при клике по самому оверлею (корень модалки с id …Modal):
+        // проверка видимости всех модалок на каждый клик стоила синхронного пересчёта стилей.
+        const target = event.target;
+        if (!target || typeof target.id !== 'string' || !target.id.endsWith('Modal')) return;
         const visible = getVisibleModals();
         if (!visible.length) return;
         const top = getTopmostModal(visible);

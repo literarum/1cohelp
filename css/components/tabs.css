@@ -43,9 +43,11 @@
 }
 
 .tab-btn {
+    /* Короткий ease-out: выделение заметно сразу после клика (ease-in-out 0.2s
+       первые ~60 мс почти не менял цвет — вкладка «запаздывала»). */
     transition:
-        color 0.2s ease-in-out,
-        border-color 0.2s ease-in-out;
+        color 0.12s ease-out,
+        border-color 0.12s ease-out;
     position: relative;
     color: var(--color-text-secondary) !important;
 }

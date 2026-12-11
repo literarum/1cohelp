@@ -239,6 +239,21 @@ mw-frame.mw-bar-inside .mw-bar {
 .mw-grip:focus-visible span {
     opacity: 0.9;
 }
+/* Шапка окна — зона перетаскивания: курсор подсказывает, что окно можно переместить сразу. */
+.mw-drag-header {
+    cursor: grab;
+    touch-action: none;
+}
+.mw-drag-header :is(button, a, [role='button'], [role='tab'], [role='switch'], summary, label) {
+    cursor: pointer;
+}
+.mw-drag-header :is(input, textarea, select, [contenteditable='true'], [contenteditable='']) {
+    cursor: auto;
+    touch-action: auto;
+}
+div[role='dialog'].is-fullscreen .mw-drag-header {
+    cursor: auto;
+}
 html.mw-dragging,
 html.mw-dragging * {
     cursor: grabbing !important;
@@ -483,7 +498,7 @@ html.dark .mw-chip-close {
 }
 
 /* Когда открыты только плавающие окна (или окна свёрнуты), страница прокручивается */
-html:has(body.mw-free.modal-open),
+html:has(> body.mw-free.modal-open),
 body.mw-free.modal-open,
 body.mw-free.overflow-hidden {
     overflow: visible !important;

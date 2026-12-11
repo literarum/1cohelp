@@ -5,11 +5,78 @@ import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
 /** Как часто проверять наличие новой версии, пока вкладка открыта. */
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
-/** @type {string|null} предотвращает повторную привязку обработчиков к тому же waiting worker */
-let wiredWaitingScriptUrl = null;
+/**
+ * Окно «тихого» применения: если новая версия готова в первые секунды после запуска
+ * и пользователь ещё ничего не нажал — применяем её сразу (перезагрузка незаметна,
+ * данные не теряются). Позже — только по кнопке в баннере.
+ */
+export const PWA_AUTO_APPLY_WINDOW_MS = 30 * 1000;
+
+/** Сколько ждать controllerchange после SKIP_WAITING, прежде чем перезагрузить принудительно. */
+const APPLY_FALLBACK_RELOAD_MS = 4000;
+
+const bootStartedAt = typeof performance !== 'undefined' ? performance.now() : 0;
+let userInteracted = false;
+/** Эта вкладка сама попросила новую версию активироваться. */
+let selfInitiatedApply = false;
+let reloading = false;
+/** @type {ServiceWorker|null} предотвращает повторную привязку к тому же waiting worker */
+let wiredWaiting = null;
 
 /** Один раз на документ: updatefound / фокус-обновления (дубли при head-register + module). */
 let registrationLifecycleWired = false;
+
+/** @type {ServiceWorkerRegistration|null} */
+let currentRegistration = null;
+
+function markInteracted() {
+    userInteracted = true;
+}
+if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', markInteracted, { capture: true, once: true });
+    window.addEventListener('keydown', markInteracted, { capture: true, once: true });
+}
+
+function reloadOnce() {
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+}
+
+/**
+ * Версия ожидающего SW (сообщение GET_VERSION). Старые SW не отвечают — тогда null.
+ * @param {ServiceWorker} worker
+ * @returns {Promise<string|null>}
+ */
+export function requestWorkerVersion(worker, timeoutMs = 1500) {
+    return new Promise((resolve) => {
+        if (!worker || typeof MessageChannel === 'undefined') {
+            resolve(null);
+            return;
+        }
+        const ch = new MessageChannel();
+        const t = setTimeout(() => resolve(null), timeoutMs);
+        ch.port1.onmessage = (e) => {
+            clearTimeout(t);
+            resolve(e?.data?.version ? String(e.data.version) : null);
+        };
+        try {
+            worker.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
+        } catch {
+            clearTimeout(t);
+            resolve(null);
+        }
+    });
+}
+
+/** '20261211-0519' → '11.12.2026 05:19' (UTC → местное время). */
+function prettyVersion(raw) {
+    const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(String(raw || ''));
+    if (!m) return raw ? String(raw) : '';
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 /**
  * @returns {HTMLElement}
@@ -50,15 +117,41 @@ function ensureUpdateBanner() {
 }
 
 /**
+ * Просит ожидающий SW активироваться и перезагружает страницу, когда он возьмёт управление.
+ * @param {ServiceWorker} waiting
+ */
+function applyWaiting(waiting) {
+    selfInitiatedApply = true;
+    navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, { once: true });
+    try {
+        waiting.postMessage({ type: 'SKIP_WAITING' });
+    } catch {
+        /* no-op */
+    }
+    // Если controllerchange не пришёл (SW уже активен в другой вкладке и т.п.) — всё равно
+    // перезагружаемся: новая версия уже в кэше.
+    setTimeout(reloadOnce, APPLY_FALLBACK_RELOAD_MS);
+}
+
+function shouldAutoApply() {
+    if (userInteracted) return false;
+    const now = typeof performance !== 'undefined' ? performance.now() : Infinity;
+    return now - bootStartedAt <= PWA_AUTO_APPLY_WINDOW_MS;
+}
+
+/**
  * @param {ServiceWorkerRegistration} registration
  */
 function wireWaitingWorker(registration) {
     const waiting = registration.waiting;
-    if (!waiting) return;
+    if (!waiting || !navigator.serviceWorker.controller) return;
+    if (wiredWaiting === waiting) return;
+    wiredWaiting = waiting;
 
-    const wUrl = waiting.scriptURL || '';
-    if (wiredWaitingScriptUrl === wUrl) return;
-    wiredWaitingScriptUrl = wUrl;
+    if (shouldAutoApply()) {
+        applyWaiting(waiting);
+        return;
+    }
 
     const banner = ensureUpdateBanner();
     const text = document.getElementById('pwa-update-banner-text');
@@ -66,39 +159,53 @@ function wireWaitingWorker(registration) {
     const btnDismiss = document.getElementById('pwa-update-dismiss');
     if (!text || !btnApply || !btnDismiss) return;
 
+    text.textContent = 'Доступна новая версия приложения.';
+    btnApply.textContent = 'Обновить';
+    btnApply.disabled = false;
+    btnDismiss.disabled = false;
+    btnDismiss.hidden = false;
     banner.hidden = false;
 
-    const dismiss = () => {
+    requestWorkerVersion(waiting).then((v) => {
+        if (v && wiredWaiting === waiting && !banner.hidden && !btnApply.disabled) {
+            text.textContent = `Доступна новая версия приложения (${prettyVersion(v)}).`;
+        }
+    });
+
+    btnDismiss.onclick = () => {
         banner.hidden = true;
-        // Новый деплой в этой же сессии должен снова показать баннер
-        wiredWaitingScriptUrl = '';
+        // Следующая проверка (фокус / таймер) снова покажет баннер
+        wiredWaiting = null;
     };
 
-    btnDismiss.onclick = dismiss;
-
     btnApply.onclick = () => {
-        waiting.postMessage({ type: 'SKIP_WAITING' });
-        const onControllerChange = () => {
-            navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-            window.location.reload();
-        };
-        navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
         text.textContent = 'Применяем обновление…';
         btnApply.disabled = true;
         btnDismiss.disabled = true;
+        applyWaiting(waiting);
     };
+}
 
-    try {
-        if (typeof window.showNotification === 'function') {
-            window.showNotification(
-                'Доступна новая версия. Нажмите «Обновить» в панели сверху.',
-                'info',
-                8000,
-            );
-        }
-    } catch {
-        /* no-op */
-    }
+/**
+ * Новая версия была активирована из другой вкладки: эта вкладка работает на старом коде,
+ * а файлы уже отдаются новые. Предлагаем перезагрузиться.
+ */
+function showUpdatedElsewhereBanner() {
+    const banner = ensureUpdateBanner();
+    const text = document.getElementById('pwa-update-banner-text');
+    const btnApply = document.getElementById('pwa-update-apply');
+    const btnDismiss = document.getElementById('pwa-update-dismiss');
+    if (!text || !btnApply || !btnDismiss) return;
+    text.textContent = 'Приложение обновлено в другой вкладке.';
+    btnApply.textContent = 'Перезагрузить';
+    btnApply.disabled = false;
+    btnDismiss.disabled = false;
+    btnDismiss.hidden = false;
+    btnApply.onclick = reloadOnce;
+    btnDismiss.onclick = () => {
+        banner.hidden = true;
+    };
+    banner.hidden = false;
 }
 
 /**
@@ -110,11 +217,46 @@ function listenForInstallingWorker(registration) {
         const installing = registration.installing;
         if (!installing) return;
         installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                wireWaitingWorker(registration);
-            }
+            if (installing.state === 'installed') wireWaitingWorker(registration);
         });
     });
+}
+
+/**
+ * Ручная проверка обновления (кнопка в настройках).
+ * @returns {Promise<'unsupported'|'none'|'ready'|'error'>}
+ */
+export async function checkForAppUpdateNow() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return 'unsupported';
+    try {
+        const reg = currentRegistration || (await navigator.serviceWorker.getRegistration());
+        if (!reg) return 'unsupported';
+        await reg.update();
+        // Установка новой версии (загрузка файлов) может занять несколько секунд
+        const installing = reg.installing;
+        if (installing) {
+            await new Promise((resolve) => {
+                const done = () => {
+                    if (installing.state !== 'installing') {
+                        installing.removeEventListener('statechange', done);
+                        resolve();
+                    }
+                };
+                installing.addEventListener('statechange', done);
+                setTimeout(resolve, 60000);
+            });
+        }
+        if (reg.waiting && navigator.serviceWorker.controller) {
+            wiredWaiting = null;
+            userInteracted = true; // пользователь сам нажал — показываем баннер, не перезагружаем
+            wireWaitingWorker(reg);
+            return 'ready';
+        }
+        return 'none';
+    } catch (err) {
+        console.warn('[pwa] update check failed', err);
+        return 'error';
+    }
 }
 
 /**
@@ -187,19 +329,31 @@ export function initPwaShell() {
             ? window.__COPILOT_SW_SCOPE__
             : new URL('./', window.location.href).href;
 
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    if (!window.__COPILOT_PWA_CONTROLLER_WATCH__) {
+        window.__COPILOT_PWA_CONTROLLER_WATCH__ = true;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            // Первая установка SW (страница не была под контролем) — ничего не делаем.
+            if (!hadController || selfInitiatedApply || reloading) return;
+            showUpdatedElsewhereBanner();
+        });
+    }
+
     navigator.serviceWorker
         .register(swUrl, { scope, updateViaCache: 'none' })
         .then((registration) => {
+            if (!registration) return;
+            currentRegistration = registration;
             if (!registrationLifecycleWired) {
                 registrationLifecycleWired = true;
                 listenForInstallingWorker(registration);
             }
-            if (!registration) return;
-            if (registration.waiting && navigator.serviceWorker.controller) {
-                wireWaitingWorker(registration);
-            }
+            if (registration.waiting) wireWaitingWorker(registration);
 
             const check = () => registration.update().catch(() => {});
+            // Сразу после запуска: если вышла новая версия, она успеет установиться
+            // и примениться в окне тихого обновления.
+            check();
             if (!window.__COPILOT_PWA_LIFECYCLE_REFRESH__) {
                 window.__COPILOT_PWA_LIFECYCLE_REFRESH__ = true;
                 document.addEventListener('visibilitychange', () => {
@@ -207,9 +361,7 @@ export function initPwaShell() {
                 });
                 window.addEventListener('focus', check);
                 window.addEventListener('online', check);
-                // Вкладка может часами оставаться открытой и активной без событий фокуса —
-                // тогда новая версия не обнаруживалась. Периодическая проверка (только когда
-                // вкладка видна) — запрос одного sw.js, байт-в-байт сравнение делает браузер.
+                // Вкладка может часами оставаться открытой без событий фокуса.
                 setInterval(() => {
                     if (document.visibilityState === 'visible') check();
                 }, PWA_UPDATE_CHECK_INTERVAL_MS);

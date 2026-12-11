@@ -669,6 +669,25 @@ function onGripKey(e, overlay) {
 const INTERACTIVE =
     'button, a, input, textarea, select, label, summary, [contenteditable=""], [contenteditable="true"], [role="button"], [role="tab"], [role="switch"], [role="slider"], [draggable="true"], .no-drag, .sortable-handle';
 
+/** Шапка окна (первый собственный блок карточки), если она не слишком высокая. */
+function dragHeaderOf(overlay) {
+    const s = st(overlay);
+    const panel = s.panel || findPanel(overlay);
+    if (!panel) return null;
+    const header = Array.from(panel.children).find((c) => !isOwnNode(c));
+    if (!header) return null;
+    return header.getBoundingClientRect().height <= 180 ? header : null;
+}
+
+/**
+ * Помечает шапку окна как зону перетаскивания: курсор-«рука» показывает, что окно можно
+ * переместить сразу, ничего не включая (см. .mw-drag-header в modal-windows.css).
+ */
+function markDragHeader(overlay) {
+    const header = dragHeaderOf(overlay);
+    if (header) header.classList.add('mw-drag-header');
+}
+
 /** Зона перетаскивания: шапка окна (первый блок) или верхние 44px, без кнопок и полей. */
 function isDragZone(overlay, target, clientY) {
     const s = st(overlay);
@@ -799,7 +818,10 @@ function onPanelPointerDown(e) {
     if (!overlay || !state.has(overlay)) return;
     bringToFront(overlay);
     if (e.target.closest('mw-frame')) return;
-    if (e.button !== 0 || e.pointerType === 'touch' || !canWindow(overlay)) return;
+    if (e.button !== 0 || !canWindow(overlay)) return;
+    // Палец (сенсорный ноутбук/планшет в широком режиме) — только за шапку: там touch-action: none,
+    // иначе жест ушёл бы в прокрутку страницы.
+    if (e.pointerType === 'touch' && !e.target.closest('.mw-drag-header')) return;
     // Alt+перетаскивание — за любое место окна (кроме полей ввода), иначе — за шапку.
     const altAnywhere =
         e.altKey &&
@@ -1190,6 +1212,7 @@ function afterShown(overlay, opts = {}) {
     }
     s.shownHandled = true;
     s.panel = findPanel(overlay);
+    markDragHeader(overlay);
     ensureFrame(overlay);
     syncBarState(overlay);
     watchOverlay(overlay);
