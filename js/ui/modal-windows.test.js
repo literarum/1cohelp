@@ -200,6 +200,59 @@ describe('оконный режим модалок', () => {
         expect(list.every((o) => o.classList.contains('hidden') && !mw.isDocked(o))).toBe(true);
     });
 
+    it('кнопка «На весь экран» в шапке окна разворачивает его, а «Вернуть» — обратно в центр', () => {
+        const o = makeModal('hdrMaxModal');
+        const own = document.createElement('button');
+        own.id = 'toggleFullscreenHdrMaxBtn';
+        own.innerHTML = '<i class="fas fa-expand"></i>';
+        const legacy = vi.fn();
+        own.addEventListener('click', legacy);
+        o.querySelector('.border-b').append(own);
+        show(o);
+        expect(o.querySelector('mw-frame .mw-max').hidden).toBe(true);
+        own.click();
+        expect(legacy).not.toHaveBeenCalled();
+        expect(o.classList.contains('is-fullscreen')).toBe(false);
+        expect(o.dataset.mwSnap).toBe('max');
+        expect(own.getAttribute('aria-pressed')).toBe('true');
+        expect(own.querySelector('i').classList.contains('fa-compress')).toBe(true);
+        own.click();
+        expect(o.dataset.mwSnap).toBe('');
+        expect(mw.isFloating(o)).toBe(false);
+        expect(own.querySelector('i').classList.contains('fa-expand')).toBe(true);
+    });
+
+    it('Alt+Shift+стрелки: порядок зон как у Win+стрелок', () => {
+        expect(mw.nextZoneForKey(null, 'ArrowUp')).toBe('max');
+        expect(mw.nextZoneForKey(null, 'ArrowDown')).toBe('minimize');
+        expect(mw.nextZoneForKey('max', 'ArrowDown')).toBe(null);
+        expect(mw.nextZoneForKey(null, 'ArrowLeft')).toBe('left');
+        expect(mw.nextZoneForKey('left', 'ArrowUp')).toBe('tl');
+        expect(mw.nextZoneForKey('tl', 'ArrowRight')).toBe('tr');
+        expect(mw.nextZoneForKey('right', 'ArrowDown')).toBe('br');
+        expect(mw.nextZoneForKey('right', 'ArrowLeft')).toBe(null);
+        expect(mw.nextZoneForKey('bl', 'ArrowDown')).toBe(undefined);
+
+        const o = makeModal('keyModal');
+        show(o);
+        document.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, shiftKey: true, bubbles: true }),
+        );
+        expect(o.dataset.mwSnap).toBe('left');
+    });
+
+    it('«Вернуть окна из дока» показывает последние свёрнутые', async () => {
+        const list = ['retAModal', 'retBModal'].map((id) => makeModal(id));
+        list.forEach(show);
+        mw.minimizeAll();
+        await new Promise((r) => setTimeout(r, 20));
+        const btn = document.querySelector('#mwDock .mw-restore-all');
+        expect(btn.hidden).toBe(false);
+        mw.restoreAll();
+        await new Promise((r) => setTimeout(r, 40));
+        expect(list.every((o) => !mw.isDocked(o) && !o.classList.contains('hidden'))).toBe(true);
+    });
+
     it('когда окон не осталось, «зависшая» блокировка прокрутки страницы снимается', () => {
         document.body.classList.add('modal-open', 'overflow-hidden');
         expect(mw.releaseStaleScrollLock()).toBe(true);

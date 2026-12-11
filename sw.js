@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1658';
+const ASSET_QUERY_VERSION = '20261211-1708';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1658';
-const VERSION = `20261211-1658`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1708';
+const VERSION = `20261211-1708`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -58,7 +58,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/mobile-reading.css", '887158063a8c52c6'],
     ["css/components/mobile.css", 'f6bf818b12b8b7b6'],
     ["css/components/modal-polish.css", '452721bee16d4c93'],
-    ["css/components/modal-windows.css", 'bd686117ffddbc2e'],
+    ["css/components/modal-windows.css", 'a2da1ca7328120a5'],
     ["css/components/modals.css", '30ff5aa2e3e430b3'],
     ["css/components/motion-premium.css", '1a0b9b5dd3bede5d'],
     ["css/components/motion.css", '59fe90f35de6c786'],
@@ -114,7 +114,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'cf1b8fcac84086b5'],
+    ["index.html", 'b3db5ea7123192f5'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -145,7 +145,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", 'ec69a3fc19ac0fd9'],
+    ["js/constants-pwa.js", 'f3d7856ddeb57ebd'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -371,7 +371,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/mobile-shell.js", 'cde1aefdfcc4dd99'],
     ["js/ui/modal-choreographer.js", '4e85b3a4fc2d8af4'],
     ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
-    ["js/ui/modal-windows.js", '7da82a152fb50935'],
+    ["js/ui/modal-windows.js", 'e078aff5ad16a542'],
     ["js/ui/modals-manager.js", 'e56d19dc0ad151d5'],
     ["js/ui/motion.js", '9e27f7472025f119'],
     ["js/ui/notification-settings-ui.js", '7fb68fc8e2ec7d26'],

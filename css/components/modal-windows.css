@@ -59,6 +59,19 @@ html.dark div.mw-floating[role='dialog']:not(#mw-none):not(.mw-front) .mw-panel 
         0 0 0 1px rgba(255, 255, 255, 0.06) !important;
 }
 
+/* Несколько окон на экране — активное окно обведено тонкой рамкой цвета акцента */
+html body.mw-multi div.mw-floating.mw-front[role='dialog']:not(#mw-none) .mw-panel {
+    box-shadow:
+        0 22px 48px -18px rgba(15, 23, 42, 0.38),
+        0 8px 18px -10px rgba(15, 23, 42, 0.22),
+        0 0 0 1.5px color-mix(in srgb, var(--color-primary, #2563eb) 55%, transparent) !important;
+}
+html.dark body.mw-multi div.mw-floating.mw-front[role='dialog']:not(#mw-none) .mw-panel {
+    box-shadow:
+        0 24px 56px -16px rgba(0, 0, 0, 0.7),
+        0 0 0 1.5px color-mix(in srgb, var(--color-primary, #8b5cf6) 60%, transparent) !important;
+}
+
 /* Растягиваем главную прокручиваемую область на высоту окна */
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel > * {
     flex-shrink: 0;
@@ -390,6 +403,20 @@ html.dark .mw-dock {
 }
 html.dark .mw-dock .mw-btn {
     color: #e2e8f0;
+}
+/* «Закрыть все» — отдельно от остальных и с красной подсветкой: действие необратимое */
+.mw-dock .mw-close-all {
+    margin-left: 2px;
+}
+.mw-dock .mw-close-all:hover,
+.mw-dock .mw-close-all:focus-visible {
+    color: #dc2626;
+    background: rgba(220, 38, 38, 0.12);
+}
+html.dark .mw-dock .mw-close-all:hover,
+html.dark .mw-dock .mw-close-all:focus-visible {
+    color: #fca5a5;
+    background: rgba(248, 113, 113, 0.16);
 }
 
 /* Чип — маленькое «окно»: строка заголовка с точками, иконка и название */
