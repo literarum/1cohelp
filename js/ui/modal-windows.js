@@ -14,7 +14,8 @@
  *    Состояние формы при этом сохраняется: окно просто скрыто, а не закрыто.
  *  • «Копия рядом» — для окон с информацией: замороженная копия содержимого в отдельном окне,
  *    чтобы, например, держать две закладки или два алгоритма рядом.
- *  • Больше трёх плавающих окон не бывает: самое давнее неактивное уходит в док.
+ *  • Окон на экране — сколько помещается при удобном для чтения размере (comfortSize): не уместившиеся
+ *    (самые давние неактивные) уходят в док.
  *  • Прилипание как в Windows (PowerToys): окно, подведённое к верхнему краю и задержанное там,
  *    разворачивается на весь экран; к левому/правому краю — занимает половину (в углу — четверть),
  *    а второе открытое окно встаёт в свободную половину. Перед прилипанием показывается подсказка.
@@ -27,9 +28,18 @@
 
 import { motionMs, MOTION_EASE } from '../utils/motion-pref.js';
 
-/** Наименьший удобный размер окна: по нему считается, сколько окон помещается на экране. */
+/** Запасной размер окна для чтения, если шрифт измерить нельзя (тесты, нет вёрстки). */
 export const WINDOW_COMFORT_W = 440;
 export const WINDOW_COMFORT_H = 320;
+/**
+ * Удобное чтение: строка не короче 50 знаков (типографская норма — 45–75) и не меньше 10 строк
+ * текста на виду. Плюс поля окна, шапка с кнопками и нижняя панель.
+ */
+export const READ_CHARS = 50;
+export const READ_LINES = 10;
+const WINDOW_PAD_X = 64; // поля окна слева/справа и полоса прокрутки
+const WINDOW_CHROME_H = 136; // шапка окна и нижняя панель с кнопками
+const READ_SAMPLE = 'Обозначьте клиенту, куда он дозвонился, и уточните суть вопроса';
 const DOCK_H = 48; // высота дока: при нескольких окнах он всегда на экране
 const MIN_W = 320;
 const MIN_H = 200;
@@ -519,11 +529,44 @@ export function bringToFront(overlay) {
  * Сетка окон для рабочей области: сколько колонок и рядов окон удобного размера в неё помещается.
  * Окно приложения шире или выше — помещается больше окон; уже — меньше (не меньше одного).
  */
-export function windowGrid(area = workArea({ withDock: true })) {
-    const cols = Math.max(1, Math.floor((area.w + SNAP_GAP) / (WINDOW_COMFORT_W + SNAP_GAP)));
-    const rows = Math.max(1, Math.floor((area.h + ROW_GAP) / (WINDOW_COMFORT_H + ROW_GAP)));
+export function windowGrid(area = workArea({ withDock: true }), size = comfortSize()) {
+    const cols = Math.max(1, Math.floor((area.w + SNAP_GAP) / (size.w + SNAP_GAP)));
+    const rows = Math.max(1, Math.floor((area.h + ROW_GAP) / (size.h + ROW_GAP)));
     return { cols, rows };
 }
+
+/**
+ * Удобный для чтения размер окна по текущему шрифту приложения: ширина строки в READ_CHARS
+ * знаков текста окна и READ_LINES строк. Шрифт крупнее (настройка «Размер шрифта», масштаб
+ * страницы) — окна больше и помещается их меньше; мельче — наоборот. Считается само.
+ */
+export function comfortSize() {
+    if (typeof document === 'undefined' || !document.body) {
+        return { w: WINDOW_COMFORT_W, h: WINDOW_COMFORT_H };
+    }
+    const root = getComputedStyle(document.documentElement).fontSize;
+    if (comfortCache && comfortCache.key === root) return comfortCache.size;
+    const probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText =
+        'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;' +
+        'font-size:1rem;line-height:1.6;pointer-events:none';
+    probe.textContent = READ_SAMPLE;
+    document.body.append(probe);
+    const rect = probe.getBoundingClientRect();
+    probe.remove();
+    let size = { w: WINDOW_COMFORT_W, h: WINDOW_COMFORT_H };
+    if (rect.width > 0 && rect.height > 0) {
+        const charW = rect.width / READ_SAMPLE.length;
+        size = {
+            w: Math.max(MIN_W, Math.round(charW * READ_CHARS + WINDOW_PAD_X)),
+            h: Math.max(MIN_H, Math.round(rect.height * READ_LINES + WINDOW_CHROME_H)),
+        };
+    }
+    comfortCache = { key: root, size };
+    return size;
+}
+let comfortCache = null;
 
 /** Сколько окон одновременно помещается на экране при текущем размере окна приложения. */
 export function windowCapacity(area) {
@@ -1612,7 +1655,9 @@ export function minimizeModal(overlay, { reason } = {}) {
         a.onfinish = finish;
     } else finish();
     if (reason === 'limit') {
-        announce(`Окно «${titleOf(overlay)}» свёрнуто в док: одновременно открыто не больше трёх окон.`);
+        announce(
+            `Окно «${titleOf(overlay)}» свёрнуто в док: на экране помещается не больше ${windowCapacity()} окон, удобных для чтения.`,
+        );
     } else if (reason === 'link') {
         announce(`Окно «${titleOf(overlay)}» свёрнуто в док внизу: переход по ссылке.`);
     }
@@ -1870,8 +1915,9 @@ function afterShown(overlay, opts = {}) {
             const area = workArea();
             const n = others.length + 1;
             const { cols, rows } = gridFor(n, area);
-            capW = Math.max(WINDOW_COMFORT_W, Math.floor((area.w - SNAP_GAP * (cols - 1)) / cols));
-            capH = Math.max(WINDOW_COMFORT_H, Math.floor((area.h - ROW_GAP * (rows - 1)) / rows));
+            const comfort = comfortSize();
+            capW = Math.max(comfort.w, Math.floor((area.w - SNAP_GAP * (cols - 1)) / cols));
+            capH = Math.max(comfort.h, Math.floor((area.h - ROW_GAP * (rows - 1)) / rows));
         }
         rect = placeNewWindow(
             {
@@ -2076,6 +2122,15 @@ export function initModalWindows() {
         true,
     );
     window.addEventListener('resize', onResizeWindow);
+    // Сменили размер шрифта (настройки) — удобный размер окна другой: пересчитать, сколько окон
+    // помещается, лишние свернуть в док.
+    new MutationObserver(() => {
+        const root = getComputedStyle(document.documentElement).fontSize;
+        if (comfortCache && comfortCache.key !== root) {
+            comfortCache = null;
+            onResizeWindow();
+        }
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
     // Кнопку мыши отпустили вне окна браузера — жест не должен «зависнуть».
     window.addEventListener('blur', () => gesture && onPointerUp());
     document.addEventListener('app:modal-visibility', (e) => {

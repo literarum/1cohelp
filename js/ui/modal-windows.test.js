@@ -97,6 +97,19 @@ describe('оконный режим модалок', () => {
         expect(mw.getModalWindowsSnapshot().floating.length).toBe(cap);
     });
 
+    it('удобный для чтения размер окна задаёт, сколько окон помещается', () => {
+        // В jsdom вёрстки нет — используется запасной размер.
+        expect(mw.comfortSize()).toEqual({ w: mw.WINDOW_COMFORT_W, h: mw.WINDOW_COMFORT_H });
+        const area = { x: 0, y: 0, w: 1424, h: 782 };
+        // Шрифт крупнее — окно для чтения больше, окон помещается меньше.
+        expect(mw.windowGrid(area, { w: 399, h: 341 })).toEqual({ cols: 3, rows: 2 });
+        expect(mw.windowGrid(area, { w: 566, h: 443 })).toEqual({ cols: 2, rows: 1 });
+        expect(mw.windowGrid({ x: 0, y: 0, w: 300, h: 200 }, { w: 399, h: 341 })).toEqual({
+            cols: 1,
+            rows: 1,
+        });
+    });
+
     it('окно приложения стало меньше — не уместившиеся окна уходят в док', async () => {
         const w0 = window.innerWidth;
         const h0 = window.innerHeight;

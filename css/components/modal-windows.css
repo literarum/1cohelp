@@ -100,6 +100,676 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel.mw-selfscroll {
     display: block !important;
 }
 
+/* ---------- Адаптивная вёрстка внутри окна ----------
+ * Классы Tailwind sm:/md:/lg:/xl: считают ширину всего экрана, а окно бывает узким (сетка окон,
+ * половина экрана). В плавающем окне они пересчитываются по ширине самого окна (container queries):
+ * «Горячие клавиши» в узком окне — одна-две колонки, а не четыре. Порядок правил повторяет Tailwind
+ * (базовый класс, затем sm, md, lg, xl), поэтому действует самый крупный подходящий по ширине окна.
+ * Правила сгенерированы по классам, которые встречаются в окнах приложения.
+ */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel {
+    container: mw-win / inline-size;
+}
+/* сетка: колонки */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*=':grid-cols-'] {
+    grid-template-columns: none !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-1[class*=':grid-cols-'] {
+    grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-2[class*=':grid-cols-'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-3[class*=':grid-cols-'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-4[class*=':grid-cols-'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-5[class*=':grid-cols-'] {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-6[class*=':grid-cols-'] {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid-cols-1[class*=':grid-cols-'] {
+        grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid-cols-2[class*=':grid-cols-'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid-cols-3[class*=':grid-cols-'] {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid-cols-4[class*=':grid-cols-'] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid-cols-5[class*=':grid-cols-'] {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid-cols-6[class*=':grid-cols-'] {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid-cols-1[class*=':grid-cols-'] {
+        grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid-cols-2[class*=':grid-cols-'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid-cols-3[class*=':grid-cols-'] {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid-cols-4[class*=':grid-cols-'] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid-cols-5[class*=':grid-cols-'] {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid-cols-6[class*=':grid-cols-'] {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid-cols-1[class*=':grid-cols-'] {
+        grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid-cols-2[class*=':grid-cols-'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid-cols-3[class*=':grid-cols-'] {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid-cols-4[class*=':grid-cols-'] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid-cols-5[class*=':grid-cols-'] {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid-cols-6[class*=':grid-cols-'] {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid-cols-1[class*=':grid-cols-'] {
+        grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid-cols-2[class*=':grid-cols-'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid-cols-3[class*=':grid-cols-'] {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid-cols-4[class*=':grid-cols-'] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid-cols-5[class*=':grid-cols-'] {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid-cols-6[class*=':grid-cols-'] {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    }
+}
+/* сетка: ширина ячейки */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*=':col-span-'] {
+    grid-column: auto !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-1[class*=':col-span-'] {
+    grid-column: span 1 / span 1 !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-2[class*=':col-span-'] {
+    grid-column: span 2 / span 2 !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-3[class*=':col-span-'] {
+    grid-column: span 3 / span 3 !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-4[class*=':col-span-'] {
+    grid-column: span 4 / span 4 !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-5[class*=':col-span-'] {
+    grid-column: span 5 / span 5 !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-6[class*=':col-span-'] {
+    grid-column: span 6 / span 6 !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:col-span-1[class*=':col-span-'] {
+        grid-column: span 1 / span 1 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:col-span-2[class*=':col-span-'] {
+        grid-column: span 2 / span 2 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:col-span-3[class*=':col-span-'] {
+        grid-column: span 3 / span 3 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:col-span-4[class*=':col-span-'] {
+        grid-column: span 4 / span 4 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:col-span-5[class*=':col-span-'] {
+        grid-column: span 5 / span 5 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:col-span-6[class*=':col-span-'] {
+        grid-column: span 6 / span 6 !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:col-span-1[class*=':col-span-'] {
+        grid-column: span 1 / span 1 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:col-span-2[class*=':col-span-'] {
+        grid-column: span 2 / span 2 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:col-span-3[class*=':col-span-'] {
+        grid-column: span 3 / span 3 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:col-span-4[class*=':col-span-'] {
+        grid-column: span 4 / span 4 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:col-span-5[class*=':col-span-'] {
+        grid-column: span 5 / span 5 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:col-span-6[class*=':col-span-'] {
+        grid-column: span 6 / span 6 !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:col-span-1[class*=':col-span-'] {
+        grid-column: span 1 / span 1 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:col-span-2[class*=':col-span-'] {
+        grid-column: span 2 / span 2 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:col-span-3[class*=':col-span-'] {
+        grid-column: span 3 / span 3 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:col-span-4[class*=':col-span-'] {
+        grid-column: span 4 / span 4 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:col-span-5[class*=':col-span-'] {
+        grid-column: span 5 / span 5 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:col-span-6[class*=':col-span-'] {
+        grid-column: span 6 / span 6 !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:col-span-1[class*=':col-span-'] {
+        grid-column: span 1 / span 1 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:col-span-2[class*=':col-span-'] {
+        grid-column: span 2 / span 2 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:col-span-3[class*=':col-span-'] {
+        grid-column: span 3 / span 3 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:col-span-4[class*=':col-span-'] {
+        grid-column: span 4 / span 4 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:col-span-5[class*=':col-span-'] {
+        grid-column: span 5 / span 5 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:col-span-6[class*=':col-span-'] {
+        grid-column: span 6 / span 6 !important;
+    }
+}
+/* направление flex */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel :is([class*=':flex-row'], [class*=':flex-col']) {
+    flex-direction: row !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
+    flex-direction: row !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-col:is([class*=':flex-row'], [class*=':flex-col']) {
+    flex-direction: column !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: row !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-col:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: column !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: row !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-col:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: column !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: row !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-col:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: column !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: row !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-col:is([class*=':flex-row'], [class*=':flex-col']) {
+        flex-direction: column !important;
+    }
+}
+/* перенос flex */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel :is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+    flex-wrap: nowrap !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+    flex-wrap: wrap !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-nowrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+    flex-wrap: nowrap !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: wrap !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-nowrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: nowrap !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: wrap !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-nowrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: nowrap !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: wrap !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-nowrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: nowrap !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: wrap !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-nowrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
+        flex-wrap: nowrap !important;
+    }
+}
+/* flex-1 */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*=':flex-1'] {
+    flex: 0 1 auto !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-1[class*=':flex-1'] {
+    flex: 1 1 0% !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-1[class*=':flex-1'] {
+        flex: 1 1 0% !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-1[class*=':flex-1'] {
+        flex: 1 1 0% !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-1[class*=':flex-1'] {
+        flex: 1 1 0% !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-1[class*=':flex-1'] {
+        flex: 1 1 0% !important;
+    }
+}
+/* выравнивание */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*=':items-'] {
+    align-items: stretch !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-start[class*=':items-'] {
+    align-items: flex-start !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-center[class*=':items-'] {
+    align-items: center !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-end[class*=':items-'] {
+    align-items: flex-end !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-stretch[class*=':items-'] {
+    align-items: stretch !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:items-start[class*=':items-'] {
+        align-items: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:items-center[class*=':items-'] {
+        align-items: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:items-end[class*=':items-'] {
+        align-items: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:items-stretch[class*=':items-'] {
+        align-items: stretch !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:items-start[class*=':items-'] {
+        align-items: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:items-center[class*=':items-'] {
+        align-items: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:items-end[class*=':items-'] {
+        align-items: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:items-stretch[class*=':items-'] {
+        align-items: stretch !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:items-start[class*=':items-'] {
+        align-items: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:items-center[class*=':items-'] {
+        align-items: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:items-end[class*=':items-'] {
+        align-items: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:items-stretch[class*=':items-'] {
+        align-items: stretch !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:items-start[class*=':items-'] {
+        align-items: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:items-center[class*=':items-'] {
+        align-items: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:items-end[class*=':items-'] {
+        align-items: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:items-stretch[class*=':items-'] {
+        align-items: stretch !important;
+    }
+}
+/* распределение */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*=':justify-'] {
+    justify-content: flex-start !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-start[class*=':justify-'] {
+    justify-content: flex-start !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-center[class*=':justify-'] {
+    justify-content: center !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-end[class*=':justify-'] {
+    justify-content: flex-end !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-between[class*=':justify-'] {
+    justify-content: space-between !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:justify-start[class*=':justify-'] {
+        justify-content: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:justify-center[class*=':justify-'] {
+        justify-content: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:justify-end[class*=':justify-'] {
+        justify-content: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:justify-between[class*=':justify-'] {
+        justify-content: space-between !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:justify-start[class*=':justify-'] {
+        justify-content: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:justify-center[class*=':justify-'] {
+        justify-content: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:justify-end[class*=':justify-'] {
+        justify-content: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:justify-between[class*=':justify-'] {
+        justify-content: space-between !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:justify-start[class*=':justify-'] {
+        justify-content: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:justify-center[class*=':justify-'] {
+        justify-content: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:justify-end[class*=':justify-'] {
+        justify-content: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:justify-between[class*=':justify-'] {
+        justify-content: space-between !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:justify-start[class*=':justify-'] {
+        justify-content: flex-start !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:justify-center[class*=':justify-'] {
+        justify-content: center !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:justify-end[class*=':justify-'] {
+        justify-content: flex-end !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:justify-between[class*=':justify-'] {
+        justify-content: space-between !important;
+    }
+}
+/* показ / скрытие */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel :is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: revert !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: none !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: block !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .inline:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: inline !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .inline-block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: inline-block !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: flex !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .inline-flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: inline-flex !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+    display: grid !important;
+}
+@container mw-win (min-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: none !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:inline:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:inline-block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:inline-flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: grid !important;
+    }
+}
+@container mw-win (min-width: 768px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: none !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:inline:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:inline-block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:inline-flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: grid !important;
+    }
+}
+@container mw-win (min-width: 1024px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: none !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:inline:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:inline-block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:inline-flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: grid !important;
+    }
+}
+@container mw-win (min-width: 1280px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: none !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:inline:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:inline-block:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-block !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:inline-flex:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: inline-flex !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
+        display: grid !important;
+    }
+}
+
+/* Узкое окно: жёсткие минимальные ширины (min-w-[280px] и т. п.) не распирают шапку и строки */
+@container mw-win (max-width: 639.98px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*='min-w-['] {
+        min-width: 0 !important;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .employee-extension-field {
+        padding: 0.4rem 0.75rem !important;
+        font-size: 1rem !important;
+        max-width: 100%;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel :is(h1, h2).text-2xl,
+    div.mw-floating[role='dialog']:not(#mw-none) .mw-panel :is(h1, h2).text-3xl {
+        font-size: 1.25rem !important;
+    }
+}
+
+/* Мобильные правила отдельных окон (написаны под ширину экрана) — те же, но по ширине окна */
+@container mw-win (max-width: 640px) {
+    div.mw-floating[role='dialog']:not(#mw-none) .form-modal-head .form-modal-subtitle {
+        display: none;
+    }
+    #customizeUIModal.mw-floating .p-content.border-b > .flex.justify-between {
+        flex-wrap: wrap;
+        row-gap: 0.5rem;
+    }
+    #customizeUIModal.mw-floating .p-content.border-b > .flex.justify-between > .flex {
+        flex: 1 1 100%;
+        order: 2;
+        justify-content: space-between;
+    }
+    #customizeUIModal.mw-floating .employee-extension-field {
+        width: 100%;
+    }
+    #customizeUIModal.mw-floating .settings-modal-footer-actions {
+        grid-template-columns: minmax(0, 1fr);
+        min-width: 0;
+        white-space: normal;
+    }
+    #customizeUIModal.mw-floating .settings-modal-footer-right {
+        order: -1;
+        justify-self: stretch;
+        justify-content: flex-end;
+    }
+    #customizeUIModal.mw-floating .settings-modal-footer-left {
+        justify-self: stretch;
+        flex-wrap: wrap;
+    }
+    :is(#addModal, #editModal).mw-floating .p-content.border-b > .flex.justify-between {
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+    #addModal.mw-floating #addModalTitle,
+    #editModal.mw-floating #editModalTitle {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 1.15rem;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .dx-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    div.mw-floating[role='dialog']:not(#mw-none) .dx-summary__actions .dx-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}
+@container mw-win (max-width: 767px) {
+    #dbMergeModal.mw-floating .db-merge-body,
+    #dbMergeModal.mw-floating .db-merge-conflict-panes {
+        flex-direction: column;
+    }
+    #dbMergeModal.mw-floating .db-merge-aside {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--color-border);
+    }
+    #dbMergeModal.mw-floating .db-merge-vertical-splitter,
+    #dbMergeModal.mw-floating .db-merge-step-badges {
+        display: none;
+    }
+}
+
 /* ---------- Рамка: ручки размера и панель над окном ---------- */
 mw-frame.mw-frame {
     position: fixed;
