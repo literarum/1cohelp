@@ -1,5 +1,7 @@
 'use strict';
 
+import { findPanel } from './modal-windows.js';
+
 /**
  * Единый вид шапок окон: значки и заголовок.
  *
@@ -21,6 +23,10 @@
  *  - значок внутри заголовка скрывается (`win-hicon-src`), его глиф рисует ::before заголовка;
  *  - окну без значка глиф берётся из WINDOW_ICONS (или общий значок окна).
  * Глиф — в CSS-переменных заголовка, поэтому переживает замену текста заголовка (textContent).
+ *
+ * Блок шапки (`win-hblock`) — единые поля 1rem × 1.25rem и разделитель снизу. Шапка всегда во всю
+ * ширину окна: если она стоит внутри блока с отступами (тело формы, карточка с p-1.5), эти отступы
+ * вычисляются и шапка вытягивается к краям отрицательными полями (--win-hblock-il/ir/it).
  */
 
 const HEADER_MAX_H = 160;
@@ -153,6 +159,103 @@ function markTitleIcon(modal, heading) {
     heading.classList.add('has-win-hicon');
 }
 
+const px = (v) => parseFloat(v) || 0;
+
+function hasBox(el) {
+    const cs = getComputedStyle(el);
+    return (
+        px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.paddingLeft) + px(cs.paddingRight) > 0 ||
+        px(cs.borderBottomWidth) > 0
+    );
+}
+
+/** Карточка окна — так же, как её находит оконный режим (сверху вниз, первый непрозрачный блок). */
+function panelOf(modal, from) {
+    let panel = null;
+    try {
+        panel = findPanel(modal);
+    } catch {
+        panel = null;
+    }
+    return panel && panel.contains(from) ? panel : null;
+}
+
+/**
+ * Блок шапки: первый предок заголовка с полями или разделителем. Если это всё тело окна
+ * (выше HEADER_MAX_H), шапка — его дочерний блок с заголовком, а поля тела — «вкладыш».
+ */
+function headerBlockOf(modal, heading) {
+    const panel = panelOf(modal, heading);
+    if (!panel) return null;
+    // Уже размечено на прошлом проходе: поля блока теперь наши, заново не определяем.
+    const marked = heading.closest('.win-hblock');
+    if (marked && panel.contains(marked)) {
+        return {
+            block: marked,
+            panel,
+            inset: marked.classList.contains('win-hblock--inset'),
+            again: true,
+        };
+    }
+    let prev = heading;
+    for (
+        let el = heading.parentElement;
+        el && el !== panel && el !== modal;
+        el = el.parentElement
+    ) {
+        if (hasBox(el)) {
+            if (el.offsetHeight > HEADER_MAX_H) return { block: prev, panel, inset: true };
+            return { block: el, panel, inset: false };
+        }
+        prev = el;
+    }
+    return prev !== heading ? { block: prev, panel, inset: true } : null;
+}
+
+function isSkippable(el) {
+    if (el.classList.contains('modal-sheet-handle') || el.matches('mw-frame, .mw-frame'))
+        return true;
+    const cs = getComputedStyle(el);
+    return cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed';
+}
+
+/** Единые поля шапки; отступы предков до карточки компенсируются отрицательными полями. */
+function markHeaderBlock(modal, heading) {
+    const found = headerBlockOf(modal, heading);
+    if (!found) return;
+    const { block, panel, inset, again } = found;
+    let il = 0;
+    let ir = 0;
+    let it = 0;
+    let atTop = true;
+    let child = block;
+    for (let el = block.parentElement; el; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        il += px(cs.paddingLeft);
+        ir += px(cs.paddingRight);
+        if (atTop) {
+            let first = el.firstElementChild;
+            while (first && first !== child && isSkippable(first)) first = first.nextElementSibling;
+            if (first === child) it += px(cs.paddingTop);
+            else atTop = false;
+        }
+        if (el === panel) break;
+        child = el;
+    }
+    if (!again) {
+        block.classList.add('win-hblock');
+        block.classList.toggle('win-hblock--inset', inset);
+        // Разделитель снизу — у шапок, где его не было (шапка внутри тела формы).
+        block.classList.toggle(
+            'win-hblock--border',
+            px(getComputedStyle(block).borderBottomWidth) === 0,
+        );
+    }
+    block.style.setProperty('--win-hblock-il', `${il}px`);
+    block.style.setProperty('--win-hblock-ir', `${ir}px`);
+    block.style.setProperty('--win-hblock-it', `${atTop ? it : 0}px`);
+}
+
 const CLOSE_ICON = /(^|\s)fa-(times|xmark|close)(\s|$)/;
 const DANGER_ICON = /(^|\s)fa-(trash|trash-alt|trash-can)(\s|$)/;
 
@@ -162,6 +265,7 @@ export function markHeaderIcons(modal) {
     if (heading) {
         heading.classList.add('win-htitle');
         markTitleIcon(modal, heading);
+        if (typeof getComputedStyle === 'function') markHeaderBlock(modal, heading);
     }
     btns.forEach((b) => {
         const icon = b.querySelector('i, svg');

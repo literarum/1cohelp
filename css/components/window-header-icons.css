@@ -226,3 +226,30 @@ html.dark .win-hbtn[id$='ReminderBtn']:hover:not(:disabled) {
     letter-spacing: 0;
     -webkit-font-smoothing: antialiased;
 }
+
+/* ---------- Блок шапки: единые поля, во всю ширину окна ---------- */
+/* По образцу большинства окон: 1rem сверху и снизу, 1.25rem по бокам. Если шапка стоит внутри
+   блока с отступами, JS кладёт их в --win-hblock-il/ir/it и шапка вытягивается к краям окна. */
+:root {
+    --win-hblock-py: 1rem;
+    --win-hblock-px: 1.25rem;
+}
+
+.win-hblock.win-hblock {
+    padding: var(--win-hblock-py) var(--win-hblock-px) !important;
+    margin-left: calc(-1 * var(--win-hblock-il, 0px)) !important;
+    margin-right: calc(-1 * var(--win-hblock-ir, 0px)) !important;
+    margin-top: calc(-1 * var(--win-hblock-it, 0px)) !important;
+}
+
+.win-hblock.win-hblock--inset {
+    margin-bottom: 1rem !important;
+}
+
+.win-hblock.win-hblock--border {
+    border-bottom: 1px solid var(--color-border) !important;
+}
+
+.rq-modal .rq-head {
+    padding: var(--win-hblock-py) var(--win-hblock-px) !important;
+}

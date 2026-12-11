@@ -813,14 +813,13 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
     flex-direction: column;
     background-color: inherit;
 }
+/* Поля и отступы шапки задаёт общее правило шапок (window-header-icons.css, .win-hblock):
+   шапка вытянута к краям окна. Прокручивается карточка (без полей), поэтому шапка закреплена
+   у самого верхнего края. */
 #extLinkModal.mw-floating .ext-link-dialog-header {
     position: sticky;
-    top: calc(-1 * var(--mw-ext-pad));
+    top: 0;
     z-index: 2;
-    margin-top: calc(-1 * var(--mw-ext-pad));
-    padding-top: var(--mw-ext-pad);
-    padding-bottom: 0.75rem;
-    margin-bottom: 0.75rem;
     background-color: inherit;
 }
 #extLinkModal.mw-floating .ext-link-dialog-footer {

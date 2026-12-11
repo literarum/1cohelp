@@ -58,6 +58,22 @@ describe('единые значки в шапках окон', () => {
         o.remove();
     });
 
+    it('блок шапки получает единые поля и вытягивается к краям карточки с отступами', () => {
+        const o = makeModal(`<div class="bg-white" style="padding: 6px 7px">
+            <div class="head" style="padding: 16px 24px"><div><h2>Добавить регламент</h2>
+            <button><i class="fas fa-times"></i></button></div></div>
+            <div class="body">Текст</div></div>`);
+        markHeaderIcons(o);
+        const head = o.querySelector('.head');
+        expect(head.classList.contains('win-hblock')).toBe(true);
+        expect(head.style.getPropertyValue('--win-hblock-il')).toBe('7px');
+        expect(head.style.getPropertyValue('--win-hblock-it')).toBe('6px');
+        // Повторный проход (шапка дорисовывается) ничего не переключает.
+        markHeaderIcons(o);
+        expect(head.classList.contains('win-hblock--border')).toBe(true);
+        o.remove();
+    });
+
     it('«Удалить» помечается как опасное действие', () => {
         const o = makeModal(`<div><h2>Алгоритм</h2>
             <button class="text-red-600"><i class="fas fa-trash"></i></button>
