@@ -55,7 +55,7 @@ body.ac-studio-open #customizeUIModal:not(.hidden) {
     transition: none;
 }
 /* Страница за панелью не блокируется: можно листать и смотреть, как меняется оформление. */
-html:has(body.ac-studio-open),
+html:has(> body.ac-studio-open),
 body.ac-studio-open {
     overflow: auto !important;
 }

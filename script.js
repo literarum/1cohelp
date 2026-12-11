@@ -2832,6 +2832,11 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('click', (event) => {
+    // Только клик по самому оверлею модалки (id …Modal) — без проверки всех модалок на любой клик.
+    const clickTarget = event.target;
+    if (!clickTarget || typeof clickTarget.id !== 'string' || !clickTarget.id.endsWith('Modal')) {
+        return;
+    }
     const visibleModals = getVisibleModals();
     if (!visibleModals.length) {
         return;
@@ -4482,6 +4487,9 @@ console.log('[script.js] Зависимости модуля Client Analytics у
 
 // Делегированный обработчик кликов по вкладкам (для кнопок из HTML, созданных не через createTabButtonElement)
 document.addEventListener('click', (e) => {
+    // Резерв: основной обработчик — делегирование в tabs.js. Раньше срабатывали оба,
+    // и каждый клик по вкладке запускал переключение дважды.
+    if (initTabClickDelegation._isAttached) return;
     const btn = e.target.closest('.tab-btn');
     if (!btn || btn.id === 'moreTabsBtn') return;
     const tabId = (btn.id || '').replace(/Tab$/, '');

@@ -935,7 +935,8 @@
 
 /* Пока идёт проверка или открыт отчёт, стопка тостов не перекрывает интерфейс диагностики */
 body.dx-running .app-toast-stack,
-body:has(#healthReportModal:not(.hidden)[style*="flex"]) .app-toast-stack {
+/* Модалка лежит в body или в #appContent: ограниченная глубина вместо обхода всего DOM. */
+body:has(> #healthReportModal:not(.hidden)[style*="flex"], > * > #healthReportModal:not(.hidden)[style*="flex"]) .app-toast-stack {
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s ease;

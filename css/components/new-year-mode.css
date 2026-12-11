@@ -21,12 +21,26 @@ div#appContent.container {
 html.new-year-mode:is(.ny-fx-garland, .ny-fx-tinsel) div#appContent.container {
     padding-top: max(1.5rem, var(--ny-top-space, 90px));
 }
+/* Статичная (закреплённая) панель: гирлянда закреплена вместе с ней, а место под декор —
+   внутри самой панели (её фон не заходит под гирлянду). Отступ контента под панель
+   пересчитывается автоматически: высоту панели отслеживает ResizeObserver (preview-settings.js). */
+#staticHeaderWrapper.header-sticky {
+    transition: padding-top 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.new-year-mode:is(.ny-fx-garland, .ny-fx-tinsel) #staticHeaderWrapper.header-sticky {
+    padding-top: max(1.5rem, var(--ny-top-space, 90px));
+}
+html.new-year-mode.static-header-on .ny-layer {
+    position: fixed;
+}
 @media (prefers-reduced-motion: reduce) {
-    div#appContent.container {
+    div#appContent.container,
+    #staticHeaderWrapper.header-sticky {
         transition: none;
     }
 }
-html[data-motion='reduce'] div#appContent.container {
+html[data-motion='reduce'] div#appContent.container,
+html[data-motion='reduce'] #staticHeaderWrapper.header-sticky {
     transition: none;
 }
 
@@ -194,6 +208,21 @@ html.new-year-mode:not(.ny-fx-tinsel) .ny-tinsel {
     width: 1.5px;
     border-radius: 1px;
     transform-origin: 50% 0;
+    /* Блеск — сдвиг слоя ::before через transform (композитор), а не background-position:
+       та анимация перерисовывала все нити каждый кадр (~20% главного потока в простое). */
+    overflow: hidden;
+    opacity: 0.85;
+    animation: ny-sway 4.2s ease-in-out infinite alternate;
+    animation-delay: var(--ny-sway-delay, 0s);
+}
+.ny-tinsel__strand::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    /* две плитки градиента; плитка = 220% высоты нити (как прежний background-size) */
+    height: 440%;
     background: linear-gradient(
         180deg,
         rgba(226, 232, 240, 0.95) 0%,
@@ -202,14 +231,13 @@ html.new-year-mode:not(.ny-fx-tinsel) .ny-tinsel {
         rgba(148, 163, 184, 0.5) 70%,
         rgba(226, 232, 240, 0.2) 100%
     );
-    background-size: 100% 220%;
-    opacity: 0.85;
-    animation:
-        ny-sway 4.2s ease-in-out infinite alternate,
-        ny-shimmer 2.4s linear infinite;
-    animation-delay: var(--ny-sway-delay, 0s), var(--ny-shimmer-delay, 0s);
+    background-size: 100% 50%;
+    /* Прежняя скорость (2,64 высоты нити за 2,4 с, вниз), но цикл ровно в одну плитку — без скачка. */
+    animation: ny-shimmer 2s linear infinite;
+    animation-delay: var(--ny-shimmer-delay, 0s);
+    will-change: transform;
 }
-.ny-tinsel__strand[data-tone='gold'] {
+.ny-tinsel__strand[data-tone='gold']::before {
     background-image: linear-gradient(
         180deg,
         rgba(253, 230, 138, 0.95) 0%,
@@ -237,8 +265,8 @@ html:not(.dark) .ny-tinsel__strand {
     to { transform: rotate(3deg); }
 }
 @keyframes ny-shimmer {
-    from { background-position: 0 0; }
-    to { background-position: 0 -220%; }
+    from { transform: translateY(-50%); }
+    to { transform: translateY(0); }
 }
 
 /* ---------- Ёлочные шары на нитях ---------- */
@@ -353,12 +381,14 @@ html.new-year-mode #appBrandTitle::before {
 /* ---------- Доступность / снижение движения ---------- */
 html.new-year-mode--reduced .ny-bulb::after,
 html.new-year-mode--reduced .ny-tinsel__strand,
+html.new-year-mode--reduced .ny-tinsel__strand::before,
 html.new-year-mode--reduced .ny-bauble {
     animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
     .ny-bulb::after,
     .ny-tinsel__strand,
+    .ny-tinsel__strand::before,
     .ny-bauble {
         animation: none !important;
     }

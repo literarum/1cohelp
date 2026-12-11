@@ -469,6 +469,8 @@ export async function applyPreviewSettings(settings, options = {}) {
             disconnectStaticHeaderResizeObserver(staticWrapper);
             staticWrapper.classList.add('header-sticky');
             appContent.classList.add('has-static-header');
+            // Признак на <html>: закреплённый декор (новогодняя гирлянда) ориентируется на него.
+            root.classList.add('static-header-on');
             const updateHeight = () => {
                 if (!appContent.classList.contains('has-static-header')) return;
                 const raw = measureStaticHeaderReservePx(staticWrapper);
@@ -486,11 +488,14 @@ export async function applyPreviewSettings(settings, options = {}) {
             const ro = new ResizeObserver(() => {
                 requestAnimationFrame(updateHeight);
             });
-            ro.observe(staticWrapper);
+            // border-box: изменение padding панели (например, место под новогоднюю гирлянду)
+            // не меняет content-box, и без этого отступ контента не пересчитывался.
+            ro.observe(staticWrapper, { box: 'border-box' });
             staticWrapper._staticHeaderResizeObserver = ro;
         } else {
             staticWrapper.classList.remove('header-sticky');
             appContent.classList.remove('has-static-header');
+            root.classList.remove('static-header-on');
             appContent.style.removeProperty('--static-header-height');
             appContent.style.removeProperty('--static-header-scroll-inset');
             appContent.style.removeProperty('padding-top');

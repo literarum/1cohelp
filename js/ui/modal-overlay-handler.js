@@ -20,6 +20,11 @@ export function initModalOverlayHandler() {
     isHandlerAttached = true;
 
     document.addEventListener('click', (event) => {
+        // Реагируем только на клик по самому оверлею модалки (id …Modal). Раньше видимость
+        // всех модалок проверялась на любой клик — синхронный пересчёт стилей на каждом
+        // переключении вкладки и нажатии кнопки.
+        const target = event.target;
+        if (!target || typeof target.id !== 'string' || !target.id.endsWith('Modal')) return;
         const visibleModals = deps.getVisibleModals?.() ?? [];
         if (!visibleModals.length) {
             return;
