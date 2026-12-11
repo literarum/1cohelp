@@ -82,5 +82,7 @@
 @import url('./components/narrow-layout.css');
 @import url('./components/item-actions.css');
 @import url('./components/search-scope.css');
+/* Телефон: шкала шрифтов и читаемость длинных текстов (после компонентов: задаёт итоговые размеры). */
+@import url('./components/mobile-reading.css');
 /* Shared scrollbar policy overrides per-component legacy styling. */
 @import url('./components/scrollbar.css');

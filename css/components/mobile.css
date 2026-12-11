@@ -644,10 +644,7 @@ html[data-motion='reduce'] .mobile-nav-item i {
         display: none !important;
     }
 
-    /* Панель раздела: один отступ вместо «рамки в рамке» */
-    #appContent .tab-content > .p-content {
-        padding: 0.875rem !important;
-    }
+    /* Панель раздела без второй рамки — css/components/mobile-reading.css */
 }
 
 @media (max-width: 639px) {

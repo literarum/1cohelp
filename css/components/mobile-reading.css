@@ -1,0 +1,273 @@
+/* =================================================================== */
+/*  ТЕЛЕФОН: типографика и читаемость                                  */
+/*                                                                     */
+/*  Базовый размер шрифта приложения — 80 % (12,8 px): на компьютере   */
+/*  это плотный рабочий интерфейс, а на телефоне длинные тексты        */
+/*  получались мелкими (местами 9,6 px), тогда как кнопки и поля —     */
+/*  крупными (44 px, 16 px). Здесь одна шкала для телефона:            */
+/*  крупнее и свободнее текст для чтения, сдержаннее элементы          */
+/*  управления, без «рамки в рамке».                                   */
+/*  Размеры в px умножаются на --ui-font-scale (настройка «Размер      */
+/*  шрифта» / 80 %; ставит preview-settings.js).                       */
+/* =================================================================== */
+
+@media (max-width: 767px) {
+    :root {
+        --m-scale: var(--ui-font-scale, 1);
+        /* Текст для чтения: шаги алгоритмов, закладки, регламенты */
+        --m-read: calc(15.5px * var(--m-scale));
+        --m-read-lh: 1.6;
+        /* Обычный текст интерфейса, подписи карточек */
+        --m-body: calc(14px * var(--m-scale));
+        --m-small: calc(12.5px * var(--m-scale));
+        --m-tiny: calc(11.5px * var(--m-scale));
+        /* Заголовки */
+        --m-h1: calc(21px * var(--m-scale));
+        --m-h2: calc(18px * var(--m-scale));
+        --m-h3: calc(16px * var(--m-scale));
+        /* Элементы управления */
+        --m-ctl-h: 38px;
+        --m-ctl-radius: 10px;
+        --m-card-radius: 14px;
+        --m-gap: 10px;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /*  1. Плоская структура: панель раздела не рисует вторую рамку      */
+    /* ---------------------------------------------------------------- */
+    html body #appContent .tab-content > .p-content {
+        background: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        padding: 0.25rem 0 0 !important;
+    }
+    /* Главная: карточка алгоритма не оборачивает шаги ещё одной рамкой */
+    html body #appContent #mainAlgoCard {
+        background: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /*  2. Заголовки                                                     */
+    /* ---------------------------------------------------------------- */
+    #appContent .tab-content h2 {
+        font-size: var(--m-h1) !important;
+        line-height: 1.25 !important;
+        font-weight: 700;
+        letter-spacing: -0.012em;
+    }
+    /* Длинный заголовок главного алгоритма и вторичные заголовки панелей */
+    #appContent #mainAlgoCard h2,
+    #appContent .tab-content .grid h2 {
+        font-size: var(--m-h2) !important;
+        line-height: 1.3 !important;
+    }
+    #appContent .tab-content .view-item h3 {
+        font-size: calc(15px * var(--m-scale)) !important;
+        line-height: 1.35 !important;
+        font-weight: 600;
+        letter-spacing: -0.005em;
+    }
+    div[role='dialog'] h2 {
+        letter-spacing: -0.01em;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /*  3. Длинные тексты: размер, интерлиньяж, ритм абзацев             */
+    /* ---------------------------------------------------------------- */
+    /* Шаг алгоритма (главная и окно алгоритма) */
+    #appContent .algorithm-step,
+    #algorithmSteps .algorithm-step {
+        padding: 14px 16px !important;
+        border-radius: var(--m-card-radius) !important;
+        margin-bottom: var(--m-gap) !important;
+    }
+    #appContent .algorithm-step h3,
+    #algorithmSteps .algorithm-step h3 {
+        font-size: var(--m-h3) !important;
+        line-height: 1.35 !important;
+        font-weight: 650;
+        letter-spacing: -0.005em;
+        margin-bottom: 6px !important;
+    }
+    #appContent .algorithm-step :is(p, li, div:not(.flex)),
+    #algorithmSteps .algorithm-step :is(p, li, div:not(.flex)),
+    #bookmarkDetailTextContent .bookmark-rich-content,
+    #bookmarkDetailTextContent .bookmark-rich-content :is(p, li, blockquote, td, th),
+    #reglamentDetailContent pre,
+    #reglamentDetailContent :is(p, li) {
+        font-size: var(--m-read) !important;
+        line-height: var(--m-read-lh) !important;
+    }
+    /* Подсказки-ссылки внутри шага («Что делать, если…») — второстепенные */
+    #appContent .algorithm-step p.italic,
+    #appContent .algorithm-step a.text-primary {
+        font-size: var(--m-small) !important;
+        line-height: 1.45 !important;
+    }
+    /* Ритм: между абзацами — половина строки, списки с отступом под маркер */
+    #appContent .algorithm-step :is(p, ul, ol) + :is(p, ul, ol),
+    #bookmarkDetailTextContent :is(p, ul, ol, blockquote) + :is(p, ul, ol, blockquote, h2, h3) {
+        margin-top: 0.5em;
+    }
+    #appContent .algorithm-step :is(ul, ol).list-inside,
+    #algorithmSteps .algorithm-step :is(ul, ol).list-inside {
+        list-style-position: outside;
+        padding-left: 1.2em;
+    }
+    #appContent .algorithm-step li + li,
+    #bookmarkDetailTextContent li + li {
+        margin-top: 0.25em;
+    }
+    /* Пример в шаге — спокойная врезка, а не текст с отступом */
+    #mainAlgorithm .collapsible-body > .mt-2.p-2,
+    #appContent .algorithm-step .example-container,
+    #algorithmSteps .algorithm-step .example-container {
+        margin-top: 10px !important;
+        padding: 10px 12px !important;
+        border-radius: var(--m-ctl-radius);
+        background: color-mix(in srgb, var(--color-primary, #7c3aed) 9%, transparent) !important;
+        border-left: 3px solid color-mix(in srgb, var(--color-primary, #7c3aed) 60%, transparent) !important;
+    }
+    #mainAlgorithm .collapsible-body > .mt-2.p-2 > br:nth-child(2) {
+        display: none;
+    }
+    #mainAlgorithm .collapsible-body > .mt-2.p-2 > :last-child,
+    #appContent .algorithm-step .example-container > :last-child {
+        margin-bottom: 0 !important;
+    }
+    #mainAlgorithm .collapsible-body > .mt-2.p-2 > strong:first-child,
+    #appContent .algorithm-step .example-container > strong:first-child {
+        display: block;
+        font-size: var(--m-tiny);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        opacity: 0.7;
+        margin-bottom: 2px;
+    }
+
+    /* Окна чтения: текст не прижат к краям, заголовок внутри текста крупнее абзаца */
+    #bookmarkDetailTextContent .bookmark-rich-content :is(h1, h2) {
+        font-size: calc(19px * var(--m-scale)) !important;
+        line-height: 1.3 !important;
+        margin: 1.1em 0 0.4em !important;
+    }
+    #bookmarkDetailTextContent .bookmark-rich-content h3 {
+        font-size: calc(17px * var(--m-scale)) !important;
+        line-height: 1.35 !important;
+        margin: 1em 0 0.35em !important;
+    }
+    #bookmarkDetailTextContent .bookmark-rich-content > :is(h1, h2, h3):first-child {
+        margin-top: 0 !important;
+    }
+    #reglamentDetailContent {
+        padding: 16px 18px !important;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /*  4. Карточки списков: подпись и мета без «микротекста»            */
+    /* ---------------------------------------------------------------- */
+    #appContent .tab-content .view-item {
+        border-radius: var(--m-card-radius) !important;
+    }
+    #appContent
+        .tab-content
+        .view-item
+        :is(.bookmark-description, p.text-sm, .text-sm:not(button)) {
+        font-size: var(--m-small) !important;
+        line-height: 1.45 !important;
+    }
+    #appContent
+        .tab-content
+        .view-item
+        :is(.bookmark-meta, .bookmark-meta *, .folder-chip, .text-xs) {
+        font-size: var(--m-tiny) !important;
+        line-height: 1.4 !important;
+    }
+
+    /* Мелкие подписи панели главной («Только заголовки», «Вид: Обычный / Компактный») */
+    #appContent
+        #mainAlgoCard
+        > :not(#mainAlgorithm)
+        :is(span, label, button):not(.bg-primary, .bg-primary *, h2 *),
+    #bookmarksListStatus {
+        font-size: var(--m-small) !important;
+        line-height: 1.3 !important;
+    }
+    #appContent #mainAlgoCard .main-algo-density-btn {
+        min-height: 30px;
+        padding: 4px 10px !important;
+        border-radius: 8px !important;
+    }
+
+    /* «Папки» и «Экспорт всех» на телефоне — только значки (mobile.css) */
+    #appContent #organizeBookmarksBtn,
+    #appContent #exportAllBookmarksToPdfBtn {
+        font-size: 0 !important;
+        padding: 0 !important;
+        width: 40px;
+    }
+
+    /* ---------------------------------------------------------------- */
+    /*  5. Элементы управления: сдержанные и одного размера              */
+    /* ---------------------------------------------------------------- */
+    #appContent
+        .tab-content
+        :is(button, a).bg-primary:not(#bookmarksSortControls > *):not(.view-toggle):not(
+            #organizeBookmarksBtn
+        ),
+    #appContent .tab-content button[class*='bg-emerald']:not(#exportAllBookmarksToPdfBtn) {
+        min-height: var(--m-ctl-h);
+        padding-block: 0 !important;
+        padding-inline: 14px;
+        border-radius: var(--m-ctl-radius) !important;
+        font-size: var(--m-body) !important;
+        font-weight: 600;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: none;
+    }
+    #appContent
+        .tab-content
+        :is(button, a).bg-primary:not(#bookmarksSortControls > *):not(.view-toggle):not(
+            #organizeBookmarksBtn
+        )
+        > i,
+    #appContent .tab-content button[class*='bg-emerald']:not(#exportAllBookmarksToPdfBtn) > i {
+        font-size: 0.95em;
+    }
+    /* Поля раздела: 16px (иначе iOS приближает страницу), но ниже и аккуратнее */
+    #appContent .tab-content input:is([type='text'], [type='search'], :not([type])),
+    #appContent .tab-content select,
+    #appContent .tab-content .cs-trigger {
+        height: 40px !important;
+        min-height: 40px !important;
+        border-radius: var(--m-ctl-radius) !important;
+    }
+    #appContent .tab-content input::placeholder {
+        font-size: var(--m-body);
+    }
+    /* Чипы сортировки и инструментов закладок */
+    #appContent #bookmarksSortControls > button,
+    #appContent .bm-tools-btn,
+    #appContent .bm-tools-input {
+        min-height: 36px !important;
+        height: 36px !important;
+        font-size: var(--m-small) !important;
+        border-radius: 9px !important;
+    }
+
+    /* Глобальный поиск в шапке */
+    #appContent header #searchInput {
+        height: 44px;
+        border-radius: 12px;
+    }
+    #appContent header #searchInput::placeholder {
+        font-size: var(--m-body);
+    }
+}
