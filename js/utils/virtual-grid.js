@@ -406,6 +406,14 @@ export function createVirtualGrid(opts) {
         ro = mo = null;
     }
 
+    /** Точно ставит элемент index к верху области просмотра (оценки высот строк могли ошибаться). */
+    function pinItemToViewTop(index, offsetAbove = 0) {
+        const el = nodes.get(index);
+        if (!el) return;
+        const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
+        scrollByDelta(el.getBoundingClientRect().top - viewTop + offsetAbove);
+    }
+
     function firstVisibleItemIndex() {
         if (!virtual || !rows.length) return 0;
         const m = getViewportMetrics();
@@ -415,9 +423,25 @@ export function createVirtualGrid(opts) {
     }
 
     /** Перестроить раскладку (смена колонок/вида) с сохранением первого видимого элемента. */
+    /** Первый элемент, видимый у верха области просмотра, и его смещение от верха (px). */
+    function visibleAnchor() {
+        const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
+        let best = null;
+        for (const [index, el] of nodes) {
+            const r = el.getBoundingClientRect();
+            if (r.bottom <= viewTop || !r.height) continue;
+            if (!best || index < best.index) best = { index, top: r.top - viewTop };
+        }
+        return best;
+    }
+
     function relayout() {
         if (destroyed) return;
-        const keepIdx = firstVisibleItemIndex();
+        const anchor = visibleAnchor();
+        const keepIdx = anchor ? anchor.index : firstVisibleItemIndex();
+        // Начало списка видно на экране — страницу не двигаем (раньше смена «плитки ↔ список»
+        // подтягивала список к верху окна: прыжок на высоту шапки раздела).
+        const listTopInView = getViewportMetrics().y <= 0;
         const newMode = getViewMode();
         const newCols = newMode === 'list' ? 1 : readColumns(newMode);
         if (newMode === viewMode && newCols === cols && rows.length) {
@@ -440,19 +464,24 @@ export function createVirtualGrid(opts) {
         if (items.length <= eagerThreshold) {
             virtual = false;
             renderAllEager();
+            // Без виртуализации тот же принцип: элемент, который был у верха окна, там и остаётся.
+            if (!listTopInView) pinItemToViewTop(keepIdx, -(anchor ? anchor.top : 0));
             return;
         }
         virtual = true;
         buildRows();
-        // восстанавливаем позицию: строка с keepIdx → к верху окна
         recomputeOffsets();
-        const rowIdx = Math.max(
-            0,
-            rows.findIndex((r) => keepIdx >= r[0] && keepIdx < r[1]),
-        );
         render();
-        const m = getViewportMetrics();
-        scrollByDelta(offsets[rowIdx] - m.y);
+        if (!listTopInView) {
+            // Первый видимый элемент остаётся у верха окна: по оценке высот, затем точно по узлу.
+            const rowIdx = Math.max(
+                0,
+                rows.findIndex((r) => keepIdx >= r[0] && keepIdx < r[1]),
+            );
+            scrollByDelta(offsets[rowIdx] - getViewportMetrics().y);
+            render();
+            pinItemToViewTop(keepIdx, -(anchor ? anchor.top : 0));
+        }
         scheduleRender();
     }
 
@@ -493,7 +522,10 @@ export function createVirtualGrid(opts) {
                 rows.findIndex((r) => keepIdx >= r[0] && keepIdx < r[1]),
             );
             const m = getViewportMetrics();
+            const keepOffset = m.y - offsets[rowIdx];
             scrollByDelta(offsets[rowIdx] - m.y);
+            render();
+            pinItemToViewTop(keepIdx, Math.max(0, keepOffset));
             scheduleRender();
         }
     }

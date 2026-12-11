@@ -1,0 +1,193 @@
+/*
+ * Кнопки действий у элементов разделов (закладки, ссылки 1С, внешние ресурсы, регламенты,
+ * база клиентов): один вид в плитках и в списке.
+ *  - Круглая «призрачная» кнопка 32 px без рамки и тени, как в остальных разделах.
+ *    Раньше в списке закладок и базы клиентов кнопки были в рамках и выбивались из стиля.
+ *  - Видимость: в списке — всегда, в плитках — при наведении или фокусе, на сенсорных
+ *    экранах — всегда. Правило не зависит от того, кто нарисовал элемент.
+ */
+.view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    ) {
+    gap: 2px;
+    align-items: center;
+}
+.view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    )
+    > :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-width: 2rem;
+    height: 2rem;
+    width: auto;
+    margin: 0;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-text-secondary);
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+/* Кнопка только со значком — ровный круг. */
+.view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    )
+    > :is(button, a):not(:has(> span:not(.sr-only))) {
+    width: 2rem;
+    padding: 0;
+}
+.view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    )
+    > :is(button, a):hover {
+    background: color-mix(in srgb, var(--color-text-primary, #111827) 9%, transparent);
+    color: var(--color-text-primary);
+}
+.view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    )
+    > :is([data-action='delete'], .delete-bookmark):hover {
+    background: color-mix(in srgb, #ef4444 12%, transparent);
+    color: #ef4444;
+}
+.view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    )
+    > .toggle-favorite-btn:hover {
+    color: #eab308;
+}
+.view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    )
+    > :is(button, a):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+
+/* В списке кнопки видны всегда (app-polish-followup.css), в плитках — при наведении.
+   На сенсорных экранах наведения нет — видны всегда. */
+@media (hover: none), (pointer: coarse) {
+    .view-item
+        :is(
+            .bookmark-actions,
+            .ext-link-actions,
+            .reglament-actions,
+            .cib-link-actions,
+            .client-analytics-card-actions
+        ) {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+    }
+}
+
+/* ---------------------------------------------------------------- строка списка закладок */
+.bookmark-item .bm-row-icon {
+    flex: none;
+    width: 1.25rem;
+    margin-right: 1rem;
+    text-align: center;
+    color: var(--color-text-secondary);
+    opacity: 0.75;
+}
+.bookmark-item .bm-row-icon.is-note {
+    color: #d97706;
+    opacity: 0.9;
+}
+.bookmark-item .bm-row-tags {
+    display: inline-flex;
+    flex: none;
+    gap: 0.25rem;
+    min-width: 0;
+}
+.bookmark-item .bm-row-tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 8rem;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Плитки: кнопки появляются поверх угла карточки плавающей панелью (подложка с размытием),
+   поэтому длинный заголовок под ними не смешивается со значками. */
+[data-view='cards']
+    > .view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    ) {
+    padding: 2px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-surface-1, #fff) 88%, transparent);
+    box-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.12),
+        0 0 0 0.5px color-mix(in srgb, var(--color-text-primary, #111827) 10%, transparent);
+    -webkit-backdrop-filter: blur(10px) saturate(1.4);
+    backdrop-filter: blur(10px) saturate(1.4);
+}
+html.dark
+    [data-view='cards']
+    > .view-item
+    :is(
+        .bookmark-actions,
+        .ext-link-actions,
+        .reglament-actions,
+        .cib-link-actions,
+        .client-analytics-card-actions
+    ) {
+    background: color-mix(in srgb, var(--color-surface-2, #1f2937) 90%, transparent);
+    box-shadow:
+        0 2px 8px rgba(0, 0, 0, 0.35),
+        0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}

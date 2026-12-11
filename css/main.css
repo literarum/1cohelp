@@ -80,5 +80,6 @@
 @import url('./components/scroll-hygiene.css');
 /* Узкое окно: шапки разделов, главная, настройки. */
 @import url('./components/narrow-layout.css');
+@import url('./components/item-actions.css');
 /* Shared scrollbar policy overrides per-component legacy styling. */
 @import url('./components/scrollbar.css');

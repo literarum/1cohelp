@@ -462,3 +462,99 @@
         flex-basis: 100%;
     }
 }
+
+/* ---------------------------------------------------------------- «При нажатии на карточку» */
+.bm-open-mode {
+    margin: 0.6rem 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.bm-open-mode[hidden] {
+    display: none;
+}
+.bm-open-mode__legend {
+    margin-bottom: 0.35rem;
+    padding: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+/* Сегментированный переключатель: два равных сегмента, выбранный приподнят. */
+.bm-open-mode__seg {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 2px;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--color-text-primary, #111827) 7%, transparent);
+}
+.bm-open-mode__opt {
+    position: relative;
+    display: block;
+    min-width: 0;
+    cursor: pointer;
+}
+.bm-open-mode__opt input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.bm-open-mode__opt span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 8px;
+    color: var(--color-text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+.bm-open-mode__opt span i {
+    font-size: 0.75rem;
+    opacity: 0.8;
+}
+.bm-open-mode__opt:hover span {
+    color: var(--color-text-primary);
+}
+.bm-open-mode__opt input:checked + span {
+    background: var(--color-surface-1, #fff);
+    color: var(--color-text-primary);
+    box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.12),
+        0 0 0 0.5px rgba(0, 0, 0, 0.06);
+}
+.dark .bm-open-mode__opt input:checked + span {
+    background: color-mix(in srgb, var(--color-text-primary, #fff) 16%, transparent);
+}
+.bm-open-mode__opt input:focus-visible + span {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+.bm-open-mode__hint {
+    margin-top: 0.35rem;
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+@media (max-width: 480px) {
+    .bm-open-mode__seg {
+        display: grid;
+        width: 100%;
+    }
+}

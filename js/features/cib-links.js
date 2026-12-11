@@ -483,7 +483,7 @@ export async function renderCibLinks(links) {
             linkElement.className =
                 'cib-link-item view-item group relative border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#374151] rounded-lg shadow-sm transition-shadow duration-200 cursor-pointer';
             linkElement.innerHTML = `
-                <div class="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+                <div class="cib-link-actions absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                     ${buttonsHTML}
                 </div>
                 <div class="p-4 flex flex-col h-full pt-10">

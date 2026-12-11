@@ -524,7 +524,7 @@ export const BOOKMARK_ACTION_FOCUS_VISIBLE_CLASS =
 
 /** Кнопка 32×32 в строке списка закладок. */
 export const BOOKMARK_LIST_ROW_ICON_BUTTON_CLASS =
-    'inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-gray-200/90 bg-white text-gray-500 shadow-sm hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:bg-gray-700 dark:hover:text-gray-100 transition-colors';
+    'inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100 transition-colors';
 
 /** Круглая иконка на карточке закладки (ссылка, архив, правка, удаление). */
 export const BOOKMARK_CARD_ICON_BUTTON_CLASS =
@@ -536,11 +536,9 @@ export const BOOKMARK_CARD_FAVORITE_TOGGLE_CLASS =
 
 /** «Звезда» избранного в строке списка закладок. */
 export const BOOKMARK_LIST_FAVORITE_TOGGLE_CLASS = [
-    'toggle-favorite-btn inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl',
-    'border border-gray-200/90 bg-white text-gray-500 shadow-sm',
-    'hover:border-amber-200/80 hover:bg-amber-50/50 hover:text-yellow-600',
-    'dark:border-gray-600 dark:bg-gray-800',
-    'dark:hover:border-amber-700/50 dark:hover:bg-gray-700 dark:hover:text-yellow-300',
+    'toggle-favorite-btn inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full',
+    'text-gray-500 hover:bg-gray-100 hover:text-yellow-600',
+    'dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-yellow-300',
     'transition-colors',
     BOOKMARK_ACTION_FOCUS_VISIBLE_CLASS,
 ].join(' ');

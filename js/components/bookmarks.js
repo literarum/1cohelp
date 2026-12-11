@@ -2,7 +2,7 @@
 
 import { rankItems } from '../features/smart-search.js';
 import { renderSearchHint } from '../features/search-hint.js';
-import { escapeHtml as escapeHtmlText, linkify, truncateText } from '../utils/html.js';
+import { escapeHtml as escapeHtmlText, truncateText } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { extractRichMediaText } from '../features/search-query-rewrite.js';
 import { bookmarkDescriptionHtml, bookmarkDescriptionState } from '../features/bookmark-rich-text.js';
@@ -316,7 +316,11 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
         }
     }
 
-    bookmarkElement.dataset.opensUrl = String(viewMode === 'cards' && cardClickOpensUrl);
+    // Нажатие на карточку открывает сайт, если у закладки есть URL и не выбрано «показывать текст».
+    // Поведение одинаково в плитках и в списке.
+    const opensSite = cardClickOpensUrl && bookmark.openMode !== 'text';
+    bookmarkElement.dataset.opensUrl = String(opensSite);
+    bookmarkElement.dataset.openMode = opensSite ? 'site' : 'text';
     if (cardClickOpensUrl && fixedUrl) {
         bookmarkElement.dataset.url = fixedUrl;
     }
@@ -374,6 +378,10 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
             : '';
 
     const editDeleteClass = listRow ? listIconBtnFocusedClass : cardIconBtnClass;
+    // Карточка открывает сайт — текст закладки доступен отдельной кнопкой (и наоборот: значок ссылки).
+    const viewTextButtonHTML = opensSite
+        ? `<button type="button" data-action="view-details" class="${editDeleteClass}" title="Показать текст закладки" aria-label="Показать текст закладки"><i class="fas fa-book-open text-sm" aria-hidden="true"></i></button>`
+        : '';
 
     const actionsHTML = `
         <div class="bookmark-actions flex items-center ${listRow ? 'gap-1' : 'gap-0.5'} ${
@@ -383,6 +391,7 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
         }">
             ${!listRow ? '' : folderBadgeHTML}
             ${favButtonHTML}
+            ${viewTextButtonHTML}
             ${screenshotButtonHTML}
             ${externalLinkIconHTML}
             ${archiveButtonHTML}
@@ -403,7 +412,7 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
             ? `<div class="bookmark-tags flex flex-wrap gap-1 mt-1.5" aria-label="Теги">${tagList
                   .map(
                       (t) =>
-                          `<span class="inline-flex items-center rounded-full bg-primary/10 text-primary dark:bg-primary/20 px-2 py-0.5 text-[11px] font-medium">${escapeHtml(t)}</span>`,
+                          `<span class="bm-row-tag" title="${escapeHtml(t)}">${escapeHtml(t)}</span>`,
                   )
                   .join('')}</div>`
             : '';
@@ -442,22 +451,35 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
         bookmarkElement.className =
             'bookmark-item view-item group relative cursor-pointer flex items-center p-content-sm rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors';
 
+        // Строка списка — как в остальных разделах: значок, название с метками, одна строка описания.
+        // Высота строк одинаковая; кнопки действий появляются при наведении (item-actions.css).
         const listIconHTML = bookmark.url
-            ? `<span class="mr-3 flex-shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-200/90 bg-gray-50 text-gray-500 shadow-sm dark:border-gray-600 dark:bg-gray-800/80 dark:text-gray-400" aria-hidden="true" title="Закладка со ссылкой"><i class="fas fa-link text-xs"></i></span>`
-            : `<span class="mr-3 flex-shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-amber-200/80 bg-amber-50/80 text-amber-700 shadow-sm dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-400" aria-hidden="true" title="Текстовая заметка"><i class="fas fa-sticky-note text-xs"></i></span>`;
-
-        const listDescContent = safeDescription
-            ? linkify(truncateText(stripAppLinkTokens(bookmark.description || ''), 70))
-            : bookmark.url
-              ? (() => {
-                    const u = String(bookmark.url).trim();
-                    if (/^https?:\/\//i.test(u)) {
-                        const safeHref = u.replace(/"/g, '&quot;');
-                        return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline truncate inline-block max-w-full" onclick="event.stopPropagation()">${escapeHtml(u)}</a>`;
-                    }
-                    return escapeHtml(u);
-                })()
-              : 'Текстовая заметка';
+            ? '<i class="bm-row-icon fas fa-link" aria-hidden="true" title="Закладка со ссылкой"></i>'
+            : '<i class="bm-row-icon is-note fas fa-sticky-note" aria-hidden="true" title="Текстовая заметка"></i>';
+        const plainDescription = stripAppLinkTokens(bookmark.description || '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        let hostLabel = '';
+        if (cardClickOpensUrl) {
+            try {
+                hostLabel = new URL(fixedUrl).hostname;
+            } catch {
+                hostLabel = fixedUrl;
+            }
+        }
+        const listDescText = plainDescription
+            ? truncateText(plainDescription, 220)
+            : hostLabel || 'Текстовая заметка';
+        const shownTags = tagList.slice(0, 3);
+        const listTagsHTML = shownTags.length
+            ? `<span class="bm-row-tags" aria-label="Теги">${shownTags
+                  .map((t) => `<span class="bm-row-tag" title="${escapeHtml(t)}">${escapeHtml(t)}</span>`)
+                  .join('')}${
+                  tagList.length > shownTags.length
+                      ? `<span class="bm-row-tag" title="${escapeHtml(tagList.slice(3).join(', '))}">+${tagList.length - 3}</span>`
+                      : ''
+              }</span>`
+            : '';
 
         const mainContentHTML = `
             <div class="flex items-center w-full min-w-0">
@@ -465,11 +487,11 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 min-w-0">
                         <h3 class="text-base font-medium text-gray-900 dark:text-gray-100 truncate" title="${safeTitle}">${safeTitle}</h3>
+                        ${listTagsHTML}
                     </div>
-                    <p class="bookmark-description text-sm text-gray-500 dark:text-gray-400 truncate" title="${
-                        safeDescription || (bookmark.url ? escapeHtml(bookmark.url) : '')
-                    }">${listDescContent}</p>
-                    ${tagsChipsHtml ? `<div class="mt-0.5">${tagsChipsHtml}</div>` : ''}
+                    <p class="bookmark-description text-sm text-gray-500 dark:text-gray-400 truncate mt-0.5" title="${escapeHtml(
+                        plainDescription || hostLabel,
+                    )}">${hostLabel && !plainDescription ? '<i class="fas fa-globe mr-1 opacity-60" aria-hidden="true"></i>' : ''}${escapeHtml(listDescText)}</p>
                 </div>
             </div>`;
         bookmarkElement.innerHTML = mainContentHTML + actionsHTML;
@@ -1395,6 +1417,7 @@ export function getCurrentBookmarkFormState(form) {
         descriptionHtml: bookmarkDescriptionState(form).descriptionHtml,
         folder: form.elements.bookmarkFolder.value,
         tags: form.elements.bookmarkTags ? form.elements.bookmarkTags.value.trim() : '',
+        openMode: form.querySelector?.('input[name="bookmarkOpenMode"]:checked')?.value || 'site',
         existingScreenshotIds: (form.dataset.existingScreenshotIds || '')
             .split(',')
             .filter(Boolean)
@@ -2254,7 +2277,6 @@ export async function loadFoldersListInContainer(foldersListElement) {
  */
 export async function handleBookmarkAction(event) {
     const target = event.target;
-    const bookmarksContainer = document.getElementById('bookmarksContainer');
 
     if (target.closest('.toggle-favorite-btn')) {
         return;
@@ -2291,20 +2313,8 @@ export async function handleBookmarkAction(event) {
     let action = button ? button.dataset.action : null;
 
     if (!action && actionTarget.closest('.bookmark-item')) {
-        const currentView =
-            (bookmarksContainer && State?.viewPreferences?.['bookmarksContainer']) ||
-            bookmarksContainer?.dataset.defaultView ||
-            'cards';
-        if (currentView === 'cards') {
-            const opensUrl = bookmarkItem.dataset.opensUrl === 'true';
-            if (opensUrl) {
-                action = 'open-card-url';
-            } else {
-                action = 'view-details';
-            }
-        } else {
-            action = 'view-details';
-        }
+        // Плитки и список ведут себя одинаково: решает настройка закладки (сайт или текст).
+        action = bookmarkItem.dataset.opensUrl === 'true' ? 'open-card-url' : 'view-details';
     }
 
     if (!action) {

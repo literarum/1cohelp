@@ -175,3 +175,168 @@ export function initOverlayScrollbar() {
     installed = { bar, thumb, refresh: render };
     return installed;
 }
+
+/**
+ * Главные области прокрутки окон (форма закладки, просмотр, настройки и т. д.) ведут себя так же,
+ * как окно: системная полоса скрыта (css/components/scrollbar.css), а тонкий бегунок поверх
+ * контента появляется только при прокрутке или у правого края области и гаснет через 1,1 с.
+ * Раньше полоса висела всё время, пока фокус был внутри формы (:focus-within), и сужала поля на 8 px.
+ * Один общий бегунок на все области: слушатели делегированы, на каждое окно ничего не вешается.
+ */
+export const OVERLAY_SCROLL_AREA_SELECTOR =
+    '.mw-scroll, .mw-panel.mw-selfscroll, .modal-content-area, .modal-scroll-cue, [data-overlay-scroll]';
+
+let areasInstalled = null;
+
+export function initOverlayScrollAreas() {
+    if (areasInstalled || typeof document === 'undefined') return areasInstalled;
+    const bar = document.createElement('div');
+    bar.className = 'app-overlay-scrollbar app-overlay-scrollbar--area';
+    bar.setAttribute('aria-hidden', 'true');
+    bar.dataset.visible = 'false';
+    bar.dataset.scrollable = 'false';
+    const thumb = document.createElement('div');
+    thumb.className = 'app-overlay-scrollbar__thumb';
+    bar.appendChild(thumb);
+    document.body.appendChild(bar);
+
+    let area = null;
+    let geo = { scrollable: false, size: 0, offset: 0 };
+    let hideTimer = 0;
+    let raf = 0;
+    let hovering = false;
+    let drag = null;
+    const INSET = 4;
+
+    const areaOf = (node) =>
+        node && node.nodeType === 1 ? node.closest(OVERLAY_SCROLL_AREA_SELECTOR) : null;
+    const hide = () => {
+        bar.dataset.visible = 'false';
+    };
+    const render = () => {
+        raf = 0;
+        const rect = area?.isConnected ? area.getBoundingClientRect() : null;
+        if (!rect || rect.height < 40 || rect.width < 40) {
+            geo = { scrollable: false, size: 0, offset: 0 };
+            bar.dataset.scrollable = 'false';
+            hide();
+            return;
+        }
+        const track = Math.max(0, rect.height - INSET * 2);
+        geo = overlayThumbGeometry({
+            viewport: area.clientHeight,
+            content: area.scrollHeight,
+            scrollTop: area.scrollTop,
+            track,
+        });
+        bar.dataset.scrollable = geo.scrollable ? 'true' : 'false';
+        if (!geo.scrollable) {
+            hide();
+            return;
+        }
+        bar.style.top = `${rect.top + INSET}px`;
+        bar.style.height = `${track}px`;
+        bar.style.left = `${rect.right - 14}px`;
+        thumb.style.height = `${geo.size}px`;
+        thumb.style.transform = `translateY(${geo.offset}px)`;
+    };
+    const schedule = () => {
+        if (!raf) raf = requestAnimationFrame(render);
+    };
+    const show = () => {
+        if (!geo.scrollable) return;
+        bar.dataset.visible = 'true';
+        clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => {
+            if (!hovering && !drag) hide();
+        }, HIDE_DELAY_MS);
+    };
+    const activate = (el) => {
+        if (el === area) return;
+        area = el;
+        hide();
+    };
+
+    document.addEventListener(
+        'scroll',
+        (e) => {
+            const t = e.target;
+            if (!t || t.nodeType !== 1 || !t.matches(OVERLAY_SCROLL_AREA_SELECTOR)) {
+                // Окно с открытой областью сдвинулось (прокрутка страницы) — бегунок за ним.
+                if (area && bar.dataset.visible === 'true') schedule();
+                return;
+            }
+            activate(t);
+            render();
+            show();
+        },
+        { capture: true, passive: true },
+    );
+    window.addEventListener('resize', schedule, { passive: true });
+
+    document.addEventListener(
+        'pointermove',
+        (e) => {
+            if (e.pointerType === 'touch' || drag) return;
+            if (e.target === bar || e.target === thumb) return;
+            const el = areaOf(e.target);
+            let near = false;
+            if (el) {
+                const r = el.getBoundingClientRect();
+                near = r.right - e.clientX <= EDGE_PX && e.clientX <= r.right;
+            }
+            if (near) activate(el);
+            if (near !== hovering) {
+                hovering = near;
+                if (near) render();
+                show();
+            }
+        },
+        { passive: true },
+    );
+    bar.addEventListener('pointerenter', () => {
+        hovering = true;
+        show();
+    });
+    bar.addEventListener('pointerleave', () => {
+        hovering = false;
+        show();
+    });
+
+    thumb.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !area) return;
+        e.preventDefault();
+        e.stopPropagation();
+        drag = { startY: e.clientY, startOffset: geo.offset };
+        bar.dataset.dragging = 'true';
+        thumb.setPointerCapture?.(e.pointerId);
+    });
+    thumb.addEventListener('pointermove', (e) => {
+        if (!drag || !area) return;
+        area.scrollTop = scrollTopForThumbOffset({
+            viewport: area.clientHeight,
+            content: area.scrollHeight,
+            thumbOffset: drag.startOffset + (e.clientY - drag.startY),
+            thumbSize: geo.size,
+            track: parseFloat(bar.style.height) || area.clientHeight,
+        });
+    });
+    const endDrag = (e) => {
+        if (!drag) return;
+        drag = null;
+        bar.dataset.dragging = 'false';
+        thumb.releasePointerCapture?.(e.pointerId);
+        show();
+    };
+    thumb.addEventListener('pointerup', endDrag);
+    thumb.addEventListener('pointercancel', endDrag);
+    bar.addEventListener('pointerdown', (e) => {
+        if (e.target !== bar || e.button !== 0 || !area) return;
+        e.preventDefault();
+        const y = e.clientY - bar.getBoundingClientRect().top;
+        area.scrollBy({ top: (y < geo.offset ? -1 : 1) * area.clientHeight * 0.9, behavior: 'smooth' });
+    });
+
+    areasInstalled = { bar, thumb, refresh: render };
+    return areasInstalled;
+}
