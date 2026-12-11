@@ -81,6 +81,27 @@ describe('initPwaShell: проверка новой версии', () => {
         expect(waiting.postMessage).not.toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     });
 
+    it('«Позже» скрывает плашку (стиль уважает hidden) и не возвращает её при следующей проверке', async () => {
+        const waiting = { postMessage: vi.fn() };
+        const { update } = installSwMock({ waiting });
+        const { initPwaShell } = await loadModule();
+        window.dispatchEvent(new Event('pointerdown'));
+        initPwaShell();
+        await flush();
+        const banner = document.getElementById('pwa-update-banner');
+        expect(getComputedStyle(banner).display).toBe('flex');
+        document.getElementById('pwa-update-dismiss').click();
+        expect(banner.hidden).toBe(true);
+        expect(getComputedStyle(banner).display).toBe('none');
+        const calls = update.mock.calls.length;
+        window.dispatchEvent(new Event('focus'));
+        window.dispatchEvent(new Event('online'));
+        await flush();
+        expect(update.mock.calls.length).toBeGreaterThanOrEqual(calls);
+        expect(banner.hidden).toBe(true);
+        expect(waiting.postMessage).not.toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    });
+
     it('смена controller из другой вкладки показывает «Перезагрузить»', async () => {
         const { listeners } = installSwMock();
         const { initPwaShell } = await loadModule();

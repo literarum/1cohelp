@@ -998,6 +998,8 @@ export function minimizeModal(overlay, { reason } = {}) {
     } else finish();
     if (reason === 'limit') {
         announce(`Окно «${titleOf(overlay)}» свёрнуто в док: одновременно открыто не больше трёх окон.`);
+    } else if (reason === 'link') {
+        announce(`Окно «${titleOf(overlay)}» свёрнуто в док внизу: переход по ссылке.`);
     }
     return true;
 }

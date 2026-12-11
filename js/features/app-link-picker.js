@@ -28,6 +28,7 @@ import {
     detachModal,
     isFloating,
     isWindowableOverlay,
+    minimizeModal,
 } from '../ui/modal-windows.js';
 
 const LINKABLE_TYPES = new Set(APP_LINK_TYPES);
@@ -392,7 +393,12 @@ export async function followAppLink(href, opts = {}) {
     const source = opts.sourceEl?.closest?.('div[role="dialog"].fixed.inset-0');
     if (source && isWindowableOverlay(source)) {
         const targetModal = appLinkTargetModalId(ref);
-        if (targetModal && targetModal === source.id) {
+        if (!targetModal) {
+            // Ссылка ведёт в раздел приложения (вкладка, шаг алгоритма, справочник):
+            // окно-источник сворачивается в док внизу и не закрывает место, куда перешли.
+            // Вернуть его — щелчком по значку в доке.
+            minimizeModal(source, { reason: 'link' });
+        } else if (targetModal === source.id) {
             // То же окно будет переиспользовано — оставляем рядом копию текущего содержимого.
             cloneModalWindow(source);
         } else if (!isFloating(source)) {
