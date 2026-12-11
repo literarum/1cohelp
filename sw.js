@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1902';
+const ASSET_QUERY_VERSION = '20261211-1918';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1902';
-const VERSION = `20261211-1902`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1918';
+const VERSION = `20261211-1918`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -82,7 +82,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/toasts.css", 'c59b9c4c4ccd0f01'],
     ["css/components/training.css", '5a482ec2e70d6cf5'],
     ["css/components/virtual-grid.css", 'c138484833e45d4d'],
-    ["css/components/window-header-icons.css", 'a4faa75c3b244a45'],
+    ["css/components/window-header-icons.css", '926a4948a2095996'],
     ["css/components/xml-analyzer.css", 'acdee6f77a04460a'],
     ["css/inline-styles.css", '653b274a9941e7e9'],
     ["css/layout/copyright.css", '6992187c903152a2'],
@@ -115,7 +115,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '2fbd08e5a9b2d97c'],
+    ["index.html", '457dc2ef06503ae4'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -146,7 +146,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", '88f75aa1c40918cb'],
+    ["js/constants-pwa.js", 'b430d6b0f6c87185'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -390,7 +390,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/unsaved-changes-registry.js", '05d507ffd18bddf9'],
     ["js/ui/unsaved-confirm-modal.js", 'b892049be75a1caa'],
     ["js/ui/view-manager.js", '75be257a36f3cbe4'],
-    ["js/ui/window-header-icons.js", 'c762f6763da87b0a'],
+    ["js/ui/window-header-icons.js", 'fcbb1fdca9cc6bc5'],
     ["js/utils/clipboard.js", '6a3bba966be5dc36'],
     ["js/utils/color.js", '17699350c90d646a'],
     ["js/utils/content-arrow-scroll-step.js", 'af854fe31f8e9133'],

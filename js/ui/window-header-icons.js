@@ -14,6 +14,13 @@
  *
  * Заголовок окна в найденной шапке помечается классом `win-htitle`: размеры заголовков были
  * от 13.4 до 19.2 px и разной насыщенности (600/700) — теперь один размер 1.125rem, вес 600.
+ *
+ * Значок у заголовка — одна плитка (как кнопки шапки, 2.25rem, мягкий фон основного цвета).
+ * Было три варианта: отдельная плитка рядом, мелкий цветной значок внутри заголовка, без значка.
+ *  - отдельная плитка остаётся на месте и получает класс `win-hicon`;
+ *  - значок внутри заголовка скрывается (`win-hicon-src`), его глиф рисует ::before заголовка;
+ *  - окну без значка глиф берётся из WINDOW_ICONS (или общий значок окна).
+ * Глиф — в CSS-переменных заголовка, поэтому переживает замену текста заголовка (textContent).
  */
 
 const HEADER_MAX_H = 160;
@@ -63,13 +70,99 @@ export function findHeaderIconButtons(modal) {
     return findWindowHeader(modal).buttons;
 }
 
+/** Значки окон, у которых в разметке значка нет: те же, что у разделов и кнопок приложения. */
+export const WINDOW_ICONS = Object.freeze({
+    bookmarkDetailModal: 'fa-bookmark',
+    reglamentDetailModal: 'fa-file-alt',
+    algorithmModal: 'fa-list-ol',
+    addModal: 'fa-list-ol',
+    editModal: 'fa-list-ol',
+    customizeUIModal: 'fa-cog',
+    engineeringCockpitModal: 'fa-microchip',
+});
+const FALLBACK_ICON = 'fa-window-maximize';
+
+/** Отдельная плитка-значок перед заголовком (или перед блоком «заголовок + подзаголовок»). */
+function tileBefore(heading, modal) {
+    for (let el = heading, d = 0; el && el !== modal && d < 3; el = el.parentElement, d += 1) {
+        const p = el.previousElementSibling;
+        if (
+            p &&
+            p.tagName !== 'BUTTON' &&
+            !p.textContent.trim() &&
+            p.querySelector('i, svg') &&
+            !p.querySelector('button, input')
+        ) {
+            return p;
+        }
+        if (p) return null; // перед заголовком что-то другое — плитки нет
+    }
+    return null;
+}
+
+/** Глиф значка Font Awesome: символ, шрифт и насыщенность его ::before. */
+function glyphOf(i) {
+    if (typeof getComputedStyle !== 'function') return null;
+    const cs = getComputedStyle(i, '::before');
+    const content = cs && cs.content;
+    if (!content || content === 'none' || content === 'normal' || content === '""') return null;
+    return { content, font: cs.fontFamily, weight: cs.fontWeight };
+}
+
+function glyphOfClass(cls) {
+    const i = document.createElement('i');
+    i.className = `fas ${cls}`;
+    i.setAttribute('aria-hidden', 'true');
+    i.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+    document.body.append(i);
+    const g = glyphOf(i);
+    i.remove();
+    return g;
+}
+
+/** Плитка-значок у заголовка окна (см. описание модуля). */
+function markTitleIcon(modal, heading) {
+    // Плитку модуль может добавить позже (form-modal-kit оборачивает заголовок при показе):
+    // проверяем её на каждом проходе и тогда снимаем нарисованную заголовком.
+    const tile = tileBefore(heading, modal);
+    if (tile) {
+        tile.classList.add('win-hicon');
+        if (heading.classList.contains('has-win-hicon')) {
+            heading.classList.remove('has-win-hicon');
+            ['--win-hicon-glyph', '--win-hicon-font', '--win-hicon-weight'].forEach((k) =>
+                heading.style.removeProperty(k),
+            );
+            heading
+                .querySelectorAll('.win-hicon-src')
+                .forEach((i) => i.classList.remove('win-hicon-src'));
+        }
+        return;
+    }
+    if (heading.classList.contains('has-win-hicon')) return;
+    const inner = heading.querySelector('i, svg');
+    let glyph = null;
+    if (inner && inner.tagName === 'I') {
+        glyph = glyphOf(inner);
+        if (glyph) inner.classList.add('win-hicon-src');
+    }
+    if (!glyph) glyph = glyphOfClass(WINDOW_ICONS[modal.id] || FALLBACK_ICON);
+    if (!glyph) return; // шрифт значков не загружен — оставляем как есть
+    heading.style.setProperty('--win-hicon-glyph', glyph.content);
+    heading.style.setProperty('--win-hicon-font', glyph.font);
+    heading.style.setProperty('--win-hicon-weight', glyph.weight);
+    heading.classList.add('has-win-hicon');
+}
+
 const CLOSE_ICON = /(^|\s)fa-(times|xmark|close)(\s|$)/;
 const DANGER_ICON = /(^|\s)fa-(trash|trash-alt|trash-can)(\s|$)/;
 
 /** Помечает кнопки-значки шапки окна. Можно вызывать повторно: шапка дорисовывается асинхронно. */
 export function markHeaderIcons(modal) {
     const { heading, buttons: btns } = findWindowHeader(modal);
-    if (heading) heading.classList.add('win-htitle');
+    if (heading) {
+        heading.classList.add('win-htitle');
+        markTitleIcon(modal, heading);
+    }
     btns.forEach((b) => {
         const icon = b.querySelector('i, svg');
         const iconCls = icon ? String(icon.getAttribute('class') || '') : '';

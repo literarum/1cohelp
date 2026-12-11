@@ -42,6 +42,22 @@ describe('единые значки в шапках окон', () => {
         o.remove();
     });
 
+    it('плитка-значок перед заголовком получает единый вид, даже если её добавили позже', () => {
+        const o = makeModal(`<div class="head"><div class="text"><h2>Добавить закладку</h2>
+            <p>Поля со * обязательны</p></div>
+            <button><i class="fas fa-times"></i></button></div>`);
+        markHeaderIcons(o);
+        const h2 = o.querySelector('h2');
+        // Модуль форм оборачивает заголовок и ставит плитку уже после показа окна.
+        const tile = document.createElement('span');
+        tile.innerHTML = '<i class="fas fa-bookmark"></i>';
+        h2.parentElement.before(tile);
+        markHeaderIcons(o);
+        expect(tile.classList.contains('win-hicon')).toBe(true);
+        expect(h2.classList.contains('has-win-hicon')).toBe(false);
+        o.remove();
+    });
+
     it('«Удалить» помечается как опасное действие', () => {
         const o = makeModal(`<div><h2>Алгоритм</h2>
             <button class="text-red-600"><i class="fas fa-trash"></i></button>

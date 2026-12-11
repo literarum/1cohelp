@@ -152,3 +152,77 @@ html.dark .win-hbtn[id$='ReminderBtn']:hover:not(:disabled) {
         font-size: var(--m-h2, 1.125rem) !important;
     }
 }
+
+/* ---------- Значок у заголовка: одна плитка для всех окон ---------- */
+/* Размер — как у кнопок шапки; фон — мягкий оттенок основного цвета темы, значок — основной цвет.
+   Отдельные плитки модулей (.win-hicon) и плитка, нарисованная заголовком (::before), одинаковы. */
+:root {
+    --win-hicon-size: var(--win-hbtn-size);
+    --win-hicon-radius: 0.625rem;
+    --win-hicon-font-size: 0.9375rem;
+    --win-hicon-bg: color-mix(in srgb, var(--color-primary) 13%, transparent);
+    --win-hicon-fg: var(--color-primary);
+}
+
+.win-hicon.win-hicon,
+.rq-modal .rq-head .rq-head__icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex: 0 0 auto !important;
+    width: var(--win-hicon-size) !important;
+    height: var(--win-hicon-size) !important;
+    min-width: var(--win-hicon-size) !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: var(--win-hicon-radius) !important;
+    background: var(--win-hicon-bg) !important;
+    box-shadow: none !important;
+    color: var(--win-hicon-fg) !important;
+}
+
+.win-hicon.win-hicon :is(i, svg),
+.rq-modal .rq-head .rq-head__icon :is(i, svg) {
+    font-size: var(--win-hicon-font-size) !important;
+    line-height: 1 !important;
+    color: inherit !important;
+    margin: 0 !important;
+}
+
+/* Значок, который был внутри заголовка, — его глиф рисует плитка ::before */
+.win-htitle.has-win-hicon > :is(i, svg),
+.win-hicon-src {
+    display: none !important;
+}
+
+.win-htitle.has-win-hicon {
+    position: relative !important;
+    display: block !important;
+    min-height: var(--win-hicon-size);
+    padding-left: calc(var(--win-hicon-size) + 0.625rem) !important;
+    align-content: center;
+}
+
+.win-htitle.has-win-hicon::before {
+    content: var(--win-hicon-glyph);
+    content: var(--win-hicon-glyph) / '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--win-hicon-size);
+    height: var(--win-hicon-size);
+    border-radius: var(--win-hicon-radius);
+    background: var(--win-hicon-bg);
+    color: var(--win-hicon-fg);
+    font-family: var(--win-hicon-font);
+    font-weight: var(--win-hicon-weight);
+    font-size: var(--win-hicon-font-size);
+    font-style: normal;
+    line-height: 1;
+    letter-spacing: 0;
+    -webkit-font-smoothing: antialiased;
+}
