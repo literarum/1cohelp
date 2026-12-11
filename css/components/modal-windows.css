@@ -589,6 +589,10 @@ html.dark a[href^='#app/'] {
         opacity 140ms ease,
         transform 160ms ease;
 }
+.al-fab[hidden] {
+    /* display: inline-flex выше перебивал [hidden] из Tailwind — кнопка не пряталась. */
+    display: none;
+}
 .al-fab:hover,
 .al-fab:focus-visible {
     opacity: 1;

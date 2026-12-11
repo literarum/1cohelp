@@ -98,6 +98,26 @@ await check('заметки сохраняются и переживают пе�
     assert(value === 'E2E: ИНН 7707083893', `после перезагрузки: ${JSON.stringify(value)}`);
 });
 
+await check('кнопка «Ссылка» не остаётся на экране после смены раздела', async () => {
+    const p = app.page;
+    await p.evaluate(() => window.setActiveTab('reglaments'));
+    await p.evaluate(() => {
+        const ta = document.createElement('textarea');
+        ta.id = 'e2eAppLinkField';
+        ta.dataset.appLinks = '';
+        ta.style.cssText = 'width:400px;height:80px';
+        document.getElementById('reglamentsContent').prepend(ta);
+    });
+    await p.focus('#e2eAppLinkField');
+    await p.waitForTimeout(300);
+    const shown = () => p.evaluate(() => Boolean(document.querySelector('.al-fab')?.getClientRects().length));
+    assert(await shown(), 'кнопка не появилась у поля');
+    await p.evaluate(() => window.setActiveTab('links'));
+    await p.waitForTimeout(500);
+    assert(!(await shown()), 'кнопка осталась видна в другом разделе');
+    await p.evaluate(() => document.getElementById('e2eAppLinkField')?.remove());
+});
+
 await check('оформление: «Отменить» откатывает, «Сохранить» сохраняет', async () => {
     const p = app.page;
     const primaryOf = (page) =>

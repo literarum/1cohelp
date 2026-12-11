@@ -5,23 +5,6 @@
     min-width: 0;
 }
 
-@media (max-width: 767.98px) {
-    #staticHeaderWrapper header > div > div.header-toolbar-row {
-        flex-direction: column !important;
-        flex-wrap: wrap !important;
-        align-items: stretch !important;
-    }
-
-    #staticHeaderWrapper
-        header
-        > div
-        > div.header-toolbar-row
-        > #topHeaderActions
-        .header-toolbar-cluster-scroll {
-        justify-content: flex-end !important;
-    }
-}
-
 @media (min-width: 768px) {
     #staticHeaderWrapper header > div > div.header-toolbar-row {
         display: grid !important;
@@ -58,10 +41,70 @@
         min-width: max-content;
     }
 }
-/* 768–899 px: логотип над панелью инструментов, иначе правая группа выходит за экран */
-@media (min-width: 768px) and (max-width: 899.98px) {
+/* До 900 px (узкое окно на компьютере, планшет, телефон) — ровная сетка вместо столбика,
+   где одна группа кнопок была прижата влево, а другая вправо:
+     логотип ............ действия
+     быстрые кнопки | поиск на остаток ширины
+   Поиск уходит на свою строку, только когда рядом с кнопками ему не хватает места. */
+@media (max-width: 899.98px) {
     #staticHeaderWrapper header > div:has(> div.header-toolbar-row) {
-        flex-direction: column !important;
-        align-items: stretch !important;
+        display: grid !important;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            'hb-brand hb-brand hb-actions'
+            'hb-tools hb-search hb-search';
+        align-items: center !important;
+        column-gap: 0.75rem;
+        row-gap: 0.625rem;
     }
+    #staticHeaderWrapper header > div:has(> div.header-toolbar-row) > :first-child {
+        grid-area: hb-brand;
+        min-width: 0;
+    }
+    #staticHeaderWrapper header > div > div.header-toolbar-row {
+        display: contents !important;
+    }
+    #staticHeaderWrapper header > div > div.header-toolbar-row > :nth-child(1) {
+        grid-area: hb-tools;
+        min-width: 0;
+    }
+    #staticHeaderWrapper header > div > div.header-toolbar-row > :nth-child(2) {
+        grid-area: hb-search;
+        max-width: none !important;
+        width: 100%;
+        min-width: 0;
+    }
+    #staticHeaderWrapper header > div > div.header-toolbar-row > :nth-child(3) {
+        grid-area: hb-actions;
+        justify-self: end;
+        min-width: 0;
+    }
+    #staticHeaderWrapper header > div > div.header-toolbar-row .header-toolbar-cluster-scroll {
+        justify-content: flex-start !important;
+    }
+}
+@media (max-width: 619.98px) {
+    #staticHeaderWrapper header > div:has(> div.header-toolbar-row) {
+        grid-template-areas:
+            'hb-brand hb-brand hb-actions'
+            'hb-tools hb-tools hb-tools'
+            'hb-search hb-search hb-search';
+    }
+}
+/* Телефон: логотип, быстрые кнопки, поиск и действия — по строке, всё от левого края. */
+@media (max-width: 479.98px) {
+    #staticHeaderWrapper header > div:has(> div.header-toolbar-row) {
+        grid-template-areas:
+            'hb-brand hb-brand hb-brand'
+            'hb-tools hb-tools hb-tools'
+            'hb-search hb-search hb-search'
+            'hb-actions hb-actions hb-actions';
+    }
+    #staticHeaderWrapper header > div > div.header-toolbar-row > :nth-child(3) {
+        justify-self: start;
+        max-width: 100%;
+    }
+}
+#staticHeaderWrapper .app-brand-title {
+    white-space: nowrap;
 }

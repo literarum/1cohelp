@@ -12,11 +12,7 @@ export const SEARCH_GROUPS = Object.freeze([
     { id: 'bookmarks', label: 'Закладки', types: ['bookmark', 'bookmark_note', 'bookmarkFolder'] },
     { id: 'links', label: 'Ссылки и ресурсы', types: ['link', 'extLink', 'extLinkCategory'] },
     { id: 'reglaments', label: 'Регламенты', types: ['reglament'] },
-    {
-        id: 'clients',
-        label: 'Клиенты',
-        types: ['clientAnalyticsRecord', 'blacklistedClient', 'clientNote'],
-    },
+    { id: 'clients', label: 'Клиенты', types: ['blacklistedClient', 'clientNote'] },
     { id: 'reminders', label: 'Напоминания', types: ['reminder'] },
     { id: 'files', label: 'PDF', types: ['pdfAttachment'] },
 ]);

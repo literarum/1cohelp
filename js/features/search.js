@@ -1009,6 +1009,17 @@ function enrichIndexTextFields(textsByField, itemData) {
 /**
  * Добавляет слово в поисковый индекс
  */
+/**
+ * Хранилища, которые не попадают в глобальный поиск (шапка, палитра команд, выбор ссылки).
+ * База клиентов (clientAnalyticsRecords) ищется только внутри своего раздела.
+ */
+export const STORES_EXCLUDED_FROM_GLOBAL_SEARCH = Object.freeze(new Set(['clientAnalyticsRecords']));
+
+/** @param {string|undefined|null} storeName */
+export function isExcludedFromGlobalSearch(storeName) {
+    return storeName != null && STORES_EXCLUDED_FROM_GLOBAL_SEARCH.has(String(storeName));
+}
+
 export async function addToSearchIndex(
     word,
     type,
@@ -1017,6 +1028,7 @@ export async function addToSearchIndex(
     weight = 1,
     originalRefDetails = null,
 ) {
+    if (isExcludedFromGlobalSearch(type)) return Promise.resolve();
     invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
     if (!State.db) {
         console.warn(`[addToSearchIndex V2] DB not ready. Word: ${word}, Type: ${type}, ID: ${id}`);
@@ -1533,6 +1545,7 @@ export async function removeFromSearchIndex(itemId, itemType) {
  * @param {Iterable<string|number>} itemIds
  */
 export async function removeManyFromSearchIndex(itemType, itemIds, opts = {}) {
+    if (isExcludedFromGlobalSearch(itemType)) return; // см. updateSearchIndex
     invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
     if (!State.db) {
         return;
@@ -1686,6 +1699,7 @@ async function removeAnalyticsRecordFromIndexByTokens(oldItemData) {
  * @param {(item: object) => object} [prepare] подготовка записи (например добавить _folderNameForIndex)
  */
 export async function bulkAddToSearchIndex(storeName, items, prepare = null) {
+    if (isExcludedFromGlobalSearch(storeName)) return;
     invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
     if (!State.db || !Array.isArray(items) || items.length === 0) return;
     const batch = new Map();
@@ -1772,6 +1786,9 @@ export async function updateSearchIndex(
     operation,
     oldItemData = null,
 ) {
+    // Хранилища вне глобального поиска в индекс не пишутся; старые записи вычищает пересборка
+    // (SEARCH_INDEX_SCHEMA), а до неё их отсекает выдача — проход по индексу при удалении не нужен.
+    if (isExcludedFromGlobalSearch(storeName)) return;
     invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
     const LOG_PREFIX_USI = `[updateSearchIndex V4 - Google Docs Logic]`;
 
@@ -2283,7 +2300,8 @@ export async function ensureSearchIndexIsBuilt() {
  * Версия состава полей индекса. Увеличивается, когда getTextForItem начинает индексировать
  * новое (подписи к картинкам, телефоны цифрами, группы шагов) — индекс перестраивается один раз.
  */
-const SEARCH_INDEX_SCHEMA = 3;
+// 4: записи базы клиентов (clientAnalyticsRecords) больше не индексируются — пересборка вычищает старые.
+const SEARCH_INDEX_SCHEMA = 4;
 
 export async function checkAndBuildIndex(
     forceRebuild = false,
@@ -2475,7 +2493,6 @@ export async function buildInitialSearchIndex(progressCallback) {
             { name: 'bookmarkFolders', type: 'bookmarkFolders' },
             { name: 'clientData', type: 'clientData' },
             { name: 'blacklistedClients', type: 'blacklistedClients' },
-            { name: 'clientAnalyticsRecords', type: 'clientAnalyticsRecords' },
             { name: 'reminders', type: 'reminders' },
             { name: 'pdfFiles', type: 'pdfFiles' },
             {
@@ -3486,6 +3503,8 @@ function accumulateIndexEntryIntoCandidateMap(
         if (String(ref.id) === 'undefined' || String(ref.id) === '') {
             return;
         }
+        // Старые записи базы клиентов в индексе (до пересборки) в выдачу не попадают.
+        if (isExcludedFromGlobalSearch(ref.store)) return;
         if (ref.store === 'shablony' && (ref.blockIndex === undefined || ref.blockIndex === null)) {
             return;
         }
@@ -4002,7 +4021,8 @@ async function processSearchResults(
     );
 
     const finalDocEntries = Array.from(candidateDocs.values()).filter(
-        (candidate) => candidate.matchedTokens.size > 0,
+        (candidate) =>
+            candidate.matchedTokens.size > 0 && !isExcludedFromGlobalSearch(candidate.ref?.store),
     );
 
     const filteredEntries = applyFieldFilters(finalDocEntries);

@@ -318,10 +318,27 @@ function openForField(field, { removeBefore = 0 } = {}) {
 
 let fab = null;
 let fabField = null;
+/** Следит, не исчезло ли поле (смена вкладки, закрытие окна): blur при этом не приходит. */
+let fabFieldObserver = null;
+
+function unobserveFabField() {
+    fabFieldObserver?.disconnect();
+}
+
+function observeFabField(field) {
+    if (typeof IntersectionObserver !== 'function') return;
+    fabFieldObserver ||= new IntersectionObserver((entries) => {
+        const last = entries[entries.length - 1];
+        if (last && !last.isIntersecting && last.target === fabField) hideFab();
+    });
+    fabFieldObserver.disconnect();
+    fabFieldObserver.observe(field);
+}
 
 function hideFab() {
     if (fab) fab.hidden = true;
     fabField = null;
+    unobserveFabField();
 }
 
 function showFab(field) {
@@ -340,8 +357,8 @@ function showFab(field) {
         document.body.append(fab);
     }
     fabField = field;
+    observeFabField(field);
     placeFab();
-    fab.hidden = false;
 }
 
 function placeFab() {
@@ -432,6 +449,8 @@ export function initAppLinks() {
     document.addEventListener('app:modal-visibility', (e) => {
         if (!e.detail?.shown && fabField && e.detail.modal?.contains(fabField)) hideFab();
     });
+    // Переключение раздела скрывает поле без blur — кнопка не должна оставаться на экране.
+    document.addEventListener('copilot1co:tabShown', placeFab);
     window.addEventListener('scroll', placeFab, { passive: true, capture: true });
     window.addEventListener('resize', placeFab);
 }
