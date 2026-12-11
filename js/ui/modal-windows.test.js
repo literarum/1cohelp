@@ -60,7 +60,8 @@ describe('оконный режим модалок', () => {
     it('при показе к окну добавляется панель управления, «Открепить» делает его немодальным', () => {
         const o = makeModal('cModal');
         show(o);
-        expect(o.querySelector('mw-frame .mw-bar .mw-grip')).not.toBeNull();
+        expect(o.querySelector('mw-frame .mw-bar .mw-max')).not.toBeNull();
+        expect(o.querySelector('mw-frame .mw-bar .mw-grip')).toBeNull();
         expect(mw.detachModal(o, { x: 100, y: 100, w: 500, h: 400 })).toBe(true);
         expect(o.classList.contains('mw-floating')).toBe(true);
         expect(o.getAttribute('aria-modal')).toBe('false');
@@ -131,5 +132,83 @@ describe('оконный режим модалок', () => {
         mw.detachModal(o, { x: 120, y: 90, w: 480, h: 320 });
         const saved = JSON.parse(localStorage.getItem('copilot.modalWindows.v1'));
         expect(saved.iModal).toMatchObject({ w: 480, h: 320 });
+    });
+
+    it('зоны прилипания: верх — развернуть, края — половины, углы — четверти', () => {
+        expect(mw.zoneAt(700, 3, 1400, 900)).toBe('max');
+        expect(mw.zoneAt(2, 450, 1400, 900)).toBe('left');
+        expect(mw.zoneAt(1398, 450, 1400, 900)).toBe('right');
+        expect(mw.zoneAt(2, 20, 1400, 900)).toBe('tl');
+        expect(mw.zoneAt(1398, 890, 1400, 900)).toBe('br');
+        expect(mw.zoneAt(700, 400, 1400, 900)).toBeNull();
+        const area = { x: 8, y: 40, w: 1384, h: 800 };
+        const l = mw.zoneRect('left', area);
+        const r = mw.zoneRect('right', area);
+        expect(l.x).toBe(8);
+        expect(r.x + r.w).toBe(8 + 1384);
+        expect(r.x - (l.x + l.w)).toBe(mw.SNAP_GAP);
+        expect(mw.zoneRect('max', area)).toEqual(area);
+    });
+
+    it('развернуть и вернуть прежний размер; окно у половины тянет второе в свободную', () => {
+        const a = makeModal('snapAModal');
+        show(a);
+        mw.detachModal(a, { x: 100, y: 100, w: 500, h: 400 });
+        expect(mw.toggleMaximize(a)).toBe(true);
+        expect(a.dataset.mwSnap).toBe('max');
+        expect(a.querySelector('.mw-max').getAttribute('aria-pressed')).toBe('true');
+        mw.toggleMaximize(a);
+        expect(a.dataset.mwSnap).toBe('');
+        expect(mw.findPanel(a).style.getPropertyValue('--mw-w')).toBe('500px');
+
+        const b = makeModal('snapBModal');
+        show(b);
+        mw.snapTo(a, 'left', { assist: true });
+        expect(a.dataset.mwSnap).toBe('left');
+        expect(b.dataset.mwSnap).toBe('right');
+    });
+
+    it('новое окно встаёт в свободную половину экрана', () => {
+        const a = makeModal('halfAModal');
+        show(a);
+        mw.snapTo(a, 'right');
+        const b = makeModal('halfBModal');
+        show(b);
+        expect(b.dataset.mwSnap).toBe('left');
+    });
+
+    it('второе окно при открытом центрированном: старое открепляется, новое поверх', () => {
+        const a = makeModal('centerAModal');
+        show(a);
+        expect(mw.isFloating(a)).toBe(false);
+        const b = makeModal('centerBModal');
+        show(b);
+        expect(mw.isFloating(a)).toBe(true);
+        expect(mw.isFloating(b)).toBe(true);
+        expect(Number(b.style.zIndex)).toBeGreaterThan(Number(a.style.zIndex));
+    });
+
+    it('«Свернуть все» и «Закрыть все» в доке', async () => {
+        const list = ['allAModal', 'allBModal'].map((id) => makeModal(id));
+        list.forEach(show);
+        const dock = document.getElementById('mwDock');
+        expect(dock.querySelector('.mw-close-all').hidden).toBe(false);
+        mw.minimizeAll();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(list.every((o) => mw.isDocked(o))).toBe(true);
+        dock.querySelector('.mw-close-all').click();
+        expect(list.every((o) => o.classList.contains('hidden') && !mw.isDocked(o))).toBe(true);
+    });
+
+    it('когда окон не осталось, «зависшая» блокировка прокрутки страницы снимается', () => {
+        document.body.classList.add('modal-open', 'overflow-hidden');
+        expect(mw.releaseStaleScrollLock()).toBe(true);
+        expect(document.body.classList.contains('modal-open')).toBe(false);
+        const o = makeModal('lockModal');
+        o.getClientRects = () => [{}];
+        show(o);
+        document.body.classList.add('modal-open');
+        expect(mw.releaseStaleScrollLock()).toBe(false);
+        expect(document.body.classList.contains('modal-open')).toBe(true);
     });
 });

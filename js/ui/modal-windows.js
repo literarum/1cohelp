@@ -14,6 +14,10 @@
  *  • «Копия рядом» — для окон с информацией: замороженная копия содержимого в отдельном окне,
  *    чтобы, например, держать две закладки или два алгоритма рядом.
  *  • Больше трёх плавающих окон не бывает: самое давнее неактивное уходит в док.
+ *  • Прилипание как в Windows (PowerToys): окно, подведённое к верхнему краю и задержанное там,
+ *    разворачивается на весь экран; к левому/правому краю — занимает половину (в углу — четверть),
+ *    а второе открытое окно встаёт в свободную половину. Перед прилипанием показывается подсказка.
+ *  • Двойной щелчок по шапке и кнопка на панели разворачивают окно / возвращают прежний размер.
  *
  * Не трогаем окна подтверждения (они должны оставаться модальными), палитру команд,
  * просмотрщик изображений и студию оформления (у неё свой режим дока). На сенсорных телефонах
@@ -261,6 +265,50 @@ function rectOfPanel(panel) {
     return { x: r.left, y: r.top, w: r.width, h: r.height };
 }
 
+/**
+ * Положение карточки по раскладке — без transform (анимаций появления, сворачивания, FLIP).
+ * По нему стоит рамка с панелью управления: getBoundingClientRect посреди анимации давал
+ * промежуточную точку, и панель «оставалась» там, где окна уже нет.
+ */
+export function layoutRect(el) {
+    let x = 0;
+    let y = 0;
+    let n = el;
+    while (n) {
+        x += n.offsetLeft || 0;
+        y += n.offsetTop || 0;
+        const op = n.offsetParent;
+        // Нет offsetParent — элемент fixed (окно) или корень: отсчёт уже от области просмотра.
+        if (!op) break;
+        for (let a = n.parentElement; a && a !== op; a = a.parentElement) {
+            x -= a.scrollLeft || 0;
+            y -= a.scrollTop || 0;
+        }
+        x += (op.clientLeft || 0) - (op.scrollLeft || 0);
+        y += (op.clientTop || 0) - (op.scrollTop || 0);
+        n = op;
+    }
+    return { x, y, w: el.offsetWidth || 0, h: el.offsetHeight || 0 };
+}
+
+/**
+ * Анимация окна вместе с его рамкой (панель управления и ручки двигаются как одно целое).
+ * Ключевые кадры одинаковые: рамка и карточка совпадают по размеру и положению.
+ */
+function animateWindow(overlay, keyframes, options) {
+    const s = state.get(overlay);
+    const panel = s?.panel;
+    if (!panel?.animate) return null;
+    const a = panel.animate(keyframes, options);
+    const f = s.frame;
+    if (f?.animate && f.isConnected) {
+        const fa = f.animate(keyframes, options);
+        s.frameAnim?.cancel?.();
+        s.frameAnim = fa;
+    }
+    return a;
+}
+
 // ---------------------------------------------------------------------------
 // Плавающий режим
 // ---------------------------------------------------------------------------
@@ -393,22 +441,26 @@ export function centerModal(overlay) {
     const s = st(overlay);
     if (!s.floating) return;
     const panel = s.panel;
-    const before = panel ? rectOfPanel(panel) : null;
+    const before = s.rect ? { ...s.rect } : panel ? rectOfPanel(panel) : null;
     forgetRect(overlay);
+    s.snap = null;
+    s.preSnapRect = null;
     exitFloating(overlay);
     if (panel && before && motionMs(1)) {
-        const after = rectOfPanel(panel);
-        flip(panel, before, after, 260);
+        const after = layoutRect(panel);
+        syncFrame(overlay, after);
+        flipWindow(overlay, before, after, 260);
     }
 }
 
-function flip(el, from, to, duration) {
-    if (!el.animate || !from || !to || !to.w || !to.h) return null;
+function flipWindow(overlay, from, to, duration) {
+    if (!from || !to || !to.w || !to.h) return null;
     const dx = from.x - to.x;
     const dy = from.y - to.y;
     const sx = from.w / to.w;
     const sy = from.h / to.h;
-    return el.animate(
+    return animateWindow(
+        overlay,
         [
             { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
             { transformOrigin: '0 0', transform: 'none' },
@@ -417,16 +469,17 @@ function flip(el, from, to, duration) {
     );
 }
 
-/** Плавно перевести плавающее окно в новый прямоугольник. */
-function animateTo(overlay, rect, duration = 280) {
+/** Плавно перевести плавающее окно в новый прямоугольник (рамка с панелью — вместе с ним). */
+function animateTo(overlay, rect, duration = 280, { remember = true } = {}) {
     const s = st(overlay);
     if (!s.floating || !s.panel) return;
     const from = s.rect;
     const to = clampRect(rect);
     applyRect(overlay, to);
-    rememberRect(overlay, to);
+    if (remember) rememberRect(overlay, to);
     if (!motionMs(1) || !s.panel.animate || !from) return;
-    s.panel.animate(
+    animateWindow(
+        overlay,
         [
             { left: `${from.x}px`, top: `${from.y}px`, width: `${from.w}px`, height: `${from.h}px` },
             { left: `${to.x}px`, top: `${to.y}px`, width: `${to.w}px`, height: `${to.h}px` },
@@ -506,19 +559,222 @@ function placeNewWindow(size, exclude) {
     return clampRect({ x: best.x, y: best.y, w, h });
 }
 
-/** Разложить плавающие окна рядом колонками. */
+/** Разложить плавающие окна рядом: два — по половинам экрана, больше — колонками. */
 export function tileWindows() {
-    const list = visibleFloating();
+    const list = visibleFloating().sort((a, b) => (st(a).rect?.x || 0) - (st(b).rect?.x || 0));
     if (!list.length) return;
+    if (list.length === 2) {
+        snapTo(list[0], 'left');
+        snapTo(list[1], 'right');
+        return;
+    }
+    const area = workArea();
+    const n = list.length;
+    const w = Math.floor((area.w - SNAP_GAP * (n - 1)) / n);
+    list.forEach((o, i) => {
+        const s = st(o);
+        s.snap = null;
+        s.preSnapRect = null;
+        animateTo(o, { x: area.x + i * (w + SNAP_GAP), y: area.y, w, h: area.h }, 320);
+        syncBarState(o);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Прилипание к краям (как Windows Snap / PowerToys FancyZones)
+// ---------------------------------------------------------------------------
+
+const SNAP_EDGE = 14; // px от края области просмотра, где начинается зона
+const SNAP_CORNER = 96; // высота угловой зоны (четверть экрана)
+const SNAP_HOLD_MS = 160; // задержка у края, после которой появляется подсказка
+export const SNAP_GAP = 8;
+export const SNAP_ZONES = Object.freeze(['max', 'left', 'right', 'tl', 'tr', 'bl', 'br']);
+
+/** Рабочая область для развёрнутых и прилипших окон: под панелью управления, над доком. */
+function workArea() {
     const W = vw();
     const H = vh();
-    const gap = 12;
-    const n = list.length;
-    const w = Math.floor((W - gap * (n + 1)) / n);
-    const h = H - TOP_GAP - 72; // снизу оставляем место доку
-    list.sort((a, b) => (st(a).rect?.x || 0) - (st(b).rect?.x || 0)).forEach((o, i) => {
-        animateTo(o, { x: gap + i * (w + gap), y: TOP_GAP, w, h }, 320);
+    const dockReserve = dock && !dock.hidden ? Math.round(dock.getBoundingClientRect().height) + 22 : 0;
+    return { x: EDGE, y: TOP_GAP, w: W - EDGE * 2, h: Math.max(MIN_H, H - TOP_GAP - EDGE - dockReserve) };
+}
+
+/** Прямоугольник зоны прилипания. */
+export function zoneRect(zone, area = workArea()) {
+    const halfW = Math.floor((area.w - SNAP_GAP) / 2);
+    const halfH = Math.floor((area.h - SNAP_GAP) / 2);
+    const right = area.x + area.w - halfW;
+    const bottom = area.y + area.h - halfH;
+    switch (zone) {
+        case 'left':
+            return { x: area.x, y: area.y, w: halfW, h: area.h };
+        case 'right':
+            return { x: right, y: area.y, w: halfW, h: area.h };
+        case 'tl':
+            return { x: area.x, y: area.y, w: halfW, h: halfH };
+        case 'tr':
+            return { x: right, y: area.y, w: halfW, h: halfH };
+        case 'bl':
+            return { x: area.x, y: bottom, w: halfW, h: halfH };
+        case 'br':
+            return { x: right, y: bottom, w: halfW, h: halfH };
+        default:
+            return { ...area };
+    }
+}
+
+/** Зона под указателем: верхний край — развернуть, боковые — половина, углы — четверть. */
+export function zoneAt(x, y, W = vw(), H = vh()) {
+    const left = x <= SNAP_EDGE;
+    const right = x >= W - SNAP_EDGE;
+    if (left || right) {
+        const side = left ? 'l' : 'r';
+        if (y <= SNAP_CORNER) return `t${side}`;
+        if (y >= H - SNAP_CORNER) return `b${side}`;
+        return left ? 'left' : 'right';
+    }
+    if (y <= SNAP_EDGE) return 'max';
+    return null;
+}
+
+/** Прилепить окно к зоне (с анимацией). Прежний размер запоминается для «Вернуть». */
+export function snapTo(overlay, zone, { pre, assist = false } = {}) {
+    if (!canWindow(overlay) || !isVisible(overlay) || !SNAP_ZONES.includes(zone)) return false;
+    const s = st(overlay);
+    s.panel = s.panel || findPanel(overlay);
+    if (!s.panel) return false;
+    if (!s.floating) enterFloating(overlay, layoutRect(s.panel));
+    if (!s.snap) s.preSnapRect = pre ? { ...pre } : { ...s.rect };
+    s.snap = zone;
+    animateTo(overlay, zoneRect(zone), 320, { remember: false });
+    syncBarState(overlay);
+    if (assist && (zone === 'left' || zone === 'right')) snapAssist(overlay, zone);
+    bringToFront(overlay);
+    return true;
+}
+
+/** Вернуть прилипшему/развёрнутому окну прежний размер и место. */
+export function unsnap(overlay) {
+    const s = state.get(overlay);
+    if (!s?.floating || !s.snap) return false;
+    const pre = s.preSnapRect;
+    s.snap = null;
+    s.preSnapRect = null;
+    if (pre) animateTo(overlay, pre, 300);
+    syncBarState(overlay);
+    return true;
+}
+
+export function toggleMaximize(overlay) {
+    const s = st(overlay);
+    if (s.floating && s.snap === 'max') return unsnap(overlay);
+    return snapTo(overlay, 'max');
+}
+
+/**
+ * Многооконный режим: окно прилипло к половине экрана — второе (последнее активное) окно
+ * встаёт в свободную половину, как «Snap Assist» в Windows.
+ */
+function snapAssist(overlay, zone) {
+    const other = zone === 'left' ? 'right' : 'left';
+    const rest = visibleFloating().filter((o) => o !== overlay);
+    if (!rest.length || rest.some((o) => st(o).snap === other)) return;
+    const partner = rest.sort((a, b) => (st(b).lastActive || 0) - (st(a).lastActive || 0))[0];
+    snapTo(partner, other);
+}
+
+/** Свободная половина экрана, если одна уже занята прилипшим окном. */
+function freeHalf(exclude) {
+    const snaps = visibleFloating()
+        .filter((o) => o !== exclude)
+        .map((o) => st(o).snap);
+    if (snaps.includes('left') && !snaps.includes('right')) return 'right';
+    if (snaps.includes('right') && !snaps.includes('left')) return 'left';
+    return null;
+}
+
+/** После изменения размеров экрана или появления дока прилипшие окна подстраиваются под зону. */
+function refitSnapped(animate = false) {
+    visibleFloating().forEach((o) => {
+        const s = st(o);
+        if (!s.snap) return;
+        const r = zoneRect(s.snap);
+        if (animate) animateTo(o, r, 220, { remember: false });
+        else applyRect(o, clampRect(r));
     });
+}
+
+let preview = null;
+
+function showSnapPreview(zone, fromRect, z) {
+    const to = zoneRect(zone);
+    if (!preview || !preview.isConnected) {
+        preview = document.createElement('div');
+        preview.className = 'mw-snap-preview';
+        preview.setAttribute('aria-hidden', 'true');
+        document.body.append(preview);
+        preview._rect = fromRect;
+    }
+    const from = preview._rect || fromRect;
+    preview.dataset.zone = zone;
+    preview.style.zIndex = String(z);
+    preview.style.left = `${to.x}px`;
+    preview.style.top = `${to.y}px`;
+    preview.style.width = `${to.w}px`;
+    preview.style.height = `${to.h}px`;
+    preview.classList.add('is-on');
+    if (preview.animate && motionMs(1) && from) {
+        preview.getAnimations().forEach((a) => a.cancel());
+        preview.animate(
+            [
+                {
+                    left: `${from.x}px`,
+                    top: `${from.y}px`,
+                    width: `${from.w}px`,
+                    height: `${from.h}px`,
+                    opacity: preview._shown ? 1 : 0,
+                },
+                { left: `${to.x}px`, top: `${to.y}px`, width: `${to.w}px`, height: `${to.h}px`, opacity: 1 },
+            ],
+            { duration: motionMs(200), easing: EASE },
+        );
+    }
+    preview._rect = to;
+    preview._shown = true;
+}
+
+function hideSnapPreview() {
+    const p = preview;
+    preview = null;
+    if (!p) return;
+    const done = () => p.remove();
+    if (p.animate && motionMs(1) && p._shown) {
+        p.getAnimations().forEach((a) => a.cancel());
+        const a = p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motionMs(140), easing: EASE_IN });
+        a.onfinish = done;
+        setTimeout(done, 400);
+    } else done();
+}
+
+/** Во время перетаскивания: зона под указателем, подсказка — после короткой задержки у края. */
+function trackSnapZone(g, x, y) {
+    const zone = zoneAt(x, y);
+    if (zone === g.zone) return;
+    g.zone = zone;
+    g.zoneReady = false;
+    clearTimeout(g.zoneTimer);
+    if (!zone) {
+        hideSnapPreview();
+        return;
+    }
+    const arm = () => {
+        if (gesture !== g || g.zone !== zone) return;
+        g.zoneReady = true;
+        const z = Z_BASE + stack.length + 1;
+        g.overlay.style.zIndex = String(z + 1);
+        showSnapPreview(zone, st(g.overlay).rect, z);
+    };
+    if (preview) arm();
+    else g.zoneTimer = setTimeout(arm, SNAP_HOLD_MS);
 }
 
 // ---------------------------------------------------------------------------
@@ -560,15 +816,9 @@ function ensureFrame(overlay) {
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', 'Управление окном');
 
-    const grip = document.createElement('button');
-    grip.type = 'button';
-    grip.className = 'mw-grip';
-    grip.title = 'Перетащите, чтобы переместить окно. Стрелки — сдвиг, Shift+стрелки — размер';
-    grip.setAttribute('aria-label', 'Переместить окно (стрелки — сдвиг, Shift+стрелки — размер)');
-    grip.innerHTML = '<span></span><span></span><span></span>';
-    grip.addEventListener('pointerdown', (e) => startDrag(e, overlay, true));
-    grip.addEventListener('keydown', (e) => onGripKey(e, overlay));
-    grip.addEventListener('dblclick', () => toggleCenter(overlay));
+    // Отдельная «ручка» не нужна: окно перетаскивается за шапку. С клавиатуры — стрелки
+    // (сдвиг) и Shift+стрелки (размер), пока фокус на панели управления.
+    bar.addEventListener('keydown', (e) => onGripKey(e, overlay));
 
     const detach = button('mw-detach', 'fa-up-right-from-square', 'Открепить окно — можно работать с приложением рядом', () =>
         toggleCenter(overlay),
@@ -576,8 +826,9 @@ function ensureFrame(overlay) {
     const copy = button('mw-copy', 'fa-clone', 'Копия рядом — закрепить содержимое в отдельном окне', () =>
         cloneModalWindow(overlay),
     );
+    const max = button('mw-max', 'fa-expand', 'Развернуть на весь экран', () => toggleMaximize(overlay));
     const min = button('mw-min', 'fa-minus', 'Свернуть в док', () => minimizeModal(overlay));
-    bar.append(grip, detach, copy, min);
+    bar.append(detach, copy, max, min);
     if (overlay.hasAttribute('data-mw-clone')) {
         copy.remove();
         detach.remove();
@@ -607,12 +858,23 @@ function syncBarState(overlay) {
     }
     const copy = s.bar.querySelector('.mw-copy');
     if (copy) copy.hidden = !INFO_IDS.has(overlay.id);
+    const max = s.bar.querySelector('.mw-max');
+    if (max) {
+        const on = s.floating && s.snap === 'max';
+        const label = on ? 'Вернуть прежний размер окна' : 'Развернуть на весь экран';
+        max.title = label;
+        max.setAttribute('aria-label', label);
+        max.setAttribute('aria-pressed', on ? 'true' : 'false');
+        max.querySelector('i').className = `fas ${on ? 'fa-compress' : 'fa-expand'}`;
+    }
+    overlay.classList.toggle('mw-snapped', !!(s.floating && s.snap));
+    overlay.dataset.mwSnap = s.floating && s.snap ? s.snap : '';
 }
 
 function syncFrame(overlay, rect) {
     const s = state.get(overlay);
     if (!s?.frame || !s.panel) return;
-    const r = rect || rectOfPanel(s.panel);
+    const r = rect || (s.floating && s.rect ? s.rect : layoutRect(s.panel));
     const f = s.frame;
     f.style.left = `${r.x}px`;
     f.style.top = `${r.y}px`;
@@ -765,12 +1027,27 @@ function onPointerMove(e) {
             g.moved = true;
             document.documentElement.classList.add(g.kind === 'drag' ? 'mw-dragging' : 'mw-resizing');
             if (!isFloating(g.overlay)) enterFloating(g.overlay, g.startRect);
+            const s = st(g.overlay);
+            if (s.snap) {
+                if (g.kind === 'drag') {
+                    // Как в Windows: прилипшее окно, которое потянули, возвращает прежний размер
+                    // и остаётся «под пальцем» в той же доле ширины.
+                    const r0 = g.startRect;
+                    const pre = s.preSnapRect || { w: Math.min(r0.w, 720), h: Math.min(r0.h, 560) };
+                    const ratio = r0.w ? (g.startX - r0.x) / r0.w : 0.5;
+                    g.startRect = { x: g.startX - ratio * pre.w, y: r0.y, w: pre.w, h: pre.h };
+                }
+                s.snap = null;
+                s.preSnapRect = null;
+                syncBarState(g.overlay);
+            }
         }
         const r0 = g.startRect;
         let r;
         if (g.kind === 'drag') {
             r = { x: r0.x + dx, y: r0.y + dy, w: r0.w, h: r0.h };
             r = snap(r);
+            trackSnapZone(g, lastMove.clientX, lastMove.clientY);
         } else {
             r = { ...r0 };
             if (g.dir.includes('e')) r.w = Math.max(MIN_W, r0.w + dx);
@@ -802,12 +1079,21 @@ function snap(r) {
 
 function onPointerUp() {
     window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
     const g = gesture;
     gesture = null;
     lastMove = null;
     document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
     if (!g) return;
-    if (g.moved && isFloating(g.overlay)) rememberRect(g.overlay, st(g.overlay).rect);
+    clearTimeout(g.zoneTimer);
+    const zone = g.zone && g.zoneReady ? g.zone : null;
+    hideSnapPreview();
+    restack();
+    if (zone && isFloating(g.overlay)) {
+        snapTo(g.overlay, zone, { pre: g.startRect, assist: true });
+    } else if (g.moved && isFloating(g.overlay)) rememberRect(g.overlay, st(g.overlay).rect);
+    scheduleScrollGuard();
 }
 
 function onPanelPointerDown(e) {
@@ -833,7 +1119,8 @@ function onPanelDblClick(e) {
     if (!overlay || !state.has(overlay) || !canWindow(overlay)) return;
     if (!isDragZone(overlay, e.target, e.clientY)) return;
     if (window.getSelection) window.getSelection()?.removeAllRanges();
-    toggleCenter(overlay);
+    // Как у окон Windows: двойной щелчок по шапке — развернуть / вернуть прежний размер.
+    toggleMaximize(overlay);
 }
 
 // ---------------------------------------------------------------------------
@@ -854,19 +1141,71 @@ function ensureDock() {
     tools.className = 'mw-dock-tools';
     tools.append(
         button('mw-tile', 'fa-table-columns', 'Разложить окна рядом', () => tileWindows()),
+        button('mw-min-all', 'fa-window-minimize', 'Свернуть все окна в док', () => minimizeAll()),
+        button('mw-close-all', 'fa-xmark', 'Закрыть все окна', () => closeAllWindows()),
     );
     dock.append(chips, tools);
     document.body.append(dock);
     return dock;
 }
 
+/** Окна на экране (плавающие и обычное центрированное), которыми управляет оконный режим. */
+function windowsOnScreen() {
+    return Array.from(state.keys()).filter(
+        (o) => isVisible(o) && !isDocked(o) && !state.get(o).minimizing && canWindow(o),
+    );
+}
+
+/** Свернуть все окна в док. */
+export function minimizeAll() {
+    windowsOnScreen().forEach((o, i) => {
+        if (i === 0) minimizeModal(o);
+        else setTimeout(() => minimizeModal(o), motionMs(60) * i);
+    });
+}
+
+/**
+ * Закрыть все окна (и свёрнутые тоже) их штатными кнопками закрытия — проверки окон
+ * («есть несохранённые изменения») срабатывают как обычно.
+ */
+export function closeAllWindows() {
+    const list = [...windowsOnScreen(), ...getDockedOverlays()];
+    list.forEach((o) => {
+        if (!o.isConnected) return;
+        if (isDocked(o)) {
+            closeDocked(o);
+            return;
+        }
+        if (o.hasAttribute('data-mw-clone')) {
+            closeCloneWindow(o);
+            return;
+        }
+        const btn = findCloseButton(o);
+        if (btn) btn.click();
+        else o.classList.add('hidden');
+    });
+    scheduleScrollGuard();
+}
+
 function syncDockUi() {
     const d = ensureDock();
     const chips = d.querySelector('.mw-dock-chips');
-    const hasChips = chips.children.length > 0;
+    const chipCount = chips.children.length;
+    const hasChips = chipCount > 0;
     const floatingCount = visibleFloating().length;
-    d.querySelector('.mw-dock-tools').hidden = floatingCount < 2;
-    const show = hasChips || floatingCount >= 2;
+    const onScreen = windowsOnScreen().length;
+    const total = onScreen + chipCount;
+    const tools = d.querySelector('.mw-dock-tools');
+    tools.hidden = total < 2;
+    tools.querySelector('.mw-tile').hidden = floatingCount < 2;
+    tools.querySelector('.mw-min-all').hidden = onScreen < 1;
+    const closeAll = tools.querySelector('.mw-close-all');
+    closeAll.hidden = total < 2;
+    const closeLabel = `Закрыть все окна (${total})`;
+    closeAll.title = closeLabel;
+    closeAll.setAttribute('aria-label', closeLabel);
+    const show = hasChips || total >= 2;
+    const wasHidden = d.hidden;
     if (show && d.hidden) {
         d.hidden = false;
         if (motionMs(1) && d.animate)
@@ -881,6 +1220,8 @@ function syncDockUi() {
         d.hidden = true;
     }
     d.classList.toggle('mw-dock--tools-only', !hasChips);
+    // Док появился или исчез — прилипшие окна подстраиваются, чтобы он не закрывал их низ.
+    if (wasHidden !== d.hidden) refitSnapped(true);
 }
 
 function makeChip(overlay) {
@@ -944,7 +1285,7 @@ export function minimizeModal(overlay, { reason } = {}) {
     s.dockedFloating = s.floating;
     s.dockedRect = s.floating ? { ...s.rect } : null;
     syncDockUi();
-    const from = rectOfPanel(s.panel);
+    const from = s.floating && s.rect ? { ...s.rect } : layoutRect(s.panel);
     const cr = chip.getBoundingClientRect();
     const finish = () => {
         overlay.dataset.mwDocked = '1';
@@ -960,7 +1301,10 @@ export function minimizeModal(overlay, { reason } = {}) {
         }
         overlay.classList.add('hidden');
         s.panel.getAnimations?.().forEach((a) => a.cancel());
+        s.frame?.getAnimations?.().forEach((a) => a.cancel());
         overlay.getAnimations?.().forEach((a) => a.cancel());
+        s.minimizing = false;
+        scheduleScrollGuard();
         syncDockUi();
         syncFreeScroll();
         if (chip.animate && motionMs(1))
@@ -976,7 +1320,9 @@ export function minimizeModal(overlay, { reason } = {}) {
     if (motionMs(1) && s.panel.animate && from.w && from.h) {
         const dx = cr.left - from.x;
         const dy = cr.top - from.y;
-        const a = s.panel.animate(
+        s.minimizing = true;
+        const a = animateWindow(
+            overlay,
             [
                 { transformOrigin: '0 0', transform: 'none', opacity: 1 },
                 {
@@ -1022,9 +1368,11 @@ export function restoreModal(overlay) {
     removeChip(overlay);
     const panel = s.panel || findPanel(overlay);
     if (panel && chipRect && motionMs(1) && panel.animate) {
-        const to = rectOfPanel(panel);
+        const to = s.floating && s.rect ? { ...s.rect } : layoutRect(panel);
+        syncFrame(overlay, to);
         if (to.w && to.h) {
-            panel.animate(
+            animateWindow(
+                overlay,
                 [
                     {
                         transformOrigin: '0 0',
@@ -1060,6 +1408,7 @@ function closeDocked(overlay) {
     const btn = findCloseButton(overlay);
     if (btn) btn.click();
     else overlay.classList.add('hidden');
+    scheduleScrollGuard();
 }
 
 const CLOSE_SELECTORS = [
@@ -1180,9 +1529,11 @@ function closeCloneWindow(overlay) {
         restack();
         syncDockUi();
         syncFreeScroll();
+        scheduleScrollGuard();
     };
     if (panel && motionMs(1) && panel.animate) {
-        panel.animate(
+        animateWindow(
+            overlay,
             [
                 { opacity: 1, transform: 'scale(1)' },
                 { opacity: 0, transform: 'scale(0.96)' },
@@ -1220,10 +1571,27 @@ function afterShown(overlay, opts = {}) {
         followFor(overlay, 420);
         return;
     }
+    // Уже открыто окно по центру (модальное) — оно становится окном на своём месте, а новое
+    // встаёт рядом поверх. Раньше новое окно открывалось центрированным под старым и его не было видно.
+    if (!s.restoring && !overlay.hasAttribute('data-mw-clone')) {
+        windowsOnScreen()
+            .filter((o) => o !== overlay && !isFloating(o) && !o.classList.contains('is-fullscreen'))
+            .forEach((o) => detachModal(o));
+    }
     const others = visibleFloating().filter((o) => o !== overlay);
     let rect = null;
+    const half = !s.restoring && others.length ? freeHalf(overlay) : null;
     if (s.restoring && s.dockedFloating && s.dockedRect) rect = s.dockedRect;
-    else if (memory[overlay.id]) rect = memory[overlay.id];
+    else if (half) {
+        // Одна половина экрана занята прилипшим окном — новое окно встаёт во вторую.
+        const natural = layoutRect(s.panel);
+        enterFloating(overlay, zoneRect(half), { animateBackdrop: false });
+        s.preSnapRect = clampRect({ ...placeNewWindow({ w: natural.w || 640, h: natural.h || 480 }, overlay) });
+        s.snap = half;
+        syncBarState(overlay);
+        followFor(overlay, 420);
+        return;
+    } else if (memory[overlay.id]) rect = memory[overlay.id];
     else if (others.length || overlay.hasAttribute('data-mw-clone')) {
         const natural = opts.size || rectOfPanel(s.panel);
         const capW = Math.max(420, Math.round(vw() * 0.48));
@@ -1238,6 +1606,12 @@ function afterShown(overlay, opts = {}) {
     if (rect) enterFloating(overlay, rect, { animateBackdrop: false });
     else bringToFront(overlay);
     followFor(overlay, 420);
+    // Событие «окно показано» иногда приходит до того, как окно стало видимым:
+    // режим прокрутки пересчитываем, когда оно уже на экране.
+    requestAnimationFrame(() => {
+        syncFreeScroll();
+        syncDockUi();
+    });
 }
 
 function afterHidden(overlay) {
@@ -1246,7 +1620,9 @@ function afterHidden(overlay) {
     s.shownHandled = false;
     if (isDocked(overlay)) return;
     if (s.floating) {
-        rememberRect(overlay, s.rect);
+        rememberRect(overlay, s.snap && s.preSnapRect ? s.preSnapRect : s.rect);
+        s.snap = null;
+        s.preSnapRect = null;
         exitFloating(overlay);
     }
     if (s.chip) removeChip(overlay, false);
@@ -1256,13 +1632,29 @@ function afterHidden(overlay) {
     }
     syncFreeScroll();
     syncDockUi();
+    scheduleScrollGuard();
 }
 
 function watchOverlay(overlay) {
     const s = st(overlay);
     if (s.observer) return;
     let wasFs = overlay.classList.contains('is-fullscreen');
+    let wasHidden = overlay.classList.contains('hidden');
     s.observer = new MutationObserver(() => {
+        // Показ/скрытие отслеживаем сами: не каждый модуль сообщает о закрытии окна событием,
+        // и без этого окно при следующем открытии не настраивалось (прокрутка, панель, место).
+        const hidden = overlay.classList.contains('hidden');
+        if (hidden !== wasHidden) {
+            wasHidden = hidden;
+            if (hidden && !isDocked(overlay) && !s.minimizing && s.shownHandled) afterHidden(overlay);
+            else if (!hidden && !s.shownHandled && !s.restoring) afterShown(overlay);
+            if (!hidden) {
+                // Окно стало видимым на деле (событие «показано» могло прийти раньше).
+                syncFreeScroll();
+                syncDockUi();
+                syncFrame(overlay);
+            } else scheduleScrollGuard();
+        }
         const fs = overlay.classList.contains('is-fullscreen');
         if (fs === wasFs) return;
         wasFs = fs;
@@ -1290,8 +1682,12 @@ function watchOverlay(overlay) {
 
 /** Если все видимые окна плавающие — страница прокручивается как обычно. */
 function syncFreeScroll() {
+    // Видимость — по факту (display/visibility), а не только по классу .hidden: часть окон
+    // скрывается иначе, и «невидимое открытое» окно держало страницу замороженной.
     const open = Array.from(document.querySelectorAll('div[role="dialog"].fixed.inset-0')).filter(
-        (o) => !o.classList.contains('hidden') && o.id !== 'commandPaletteModal',
+        (o) =>
+            o.id !== 'commandPaletteModal' &&
+            (isShownOverlay(o) || (isFloating(o) && !o.classList.contains('hidden'))),
     );
     // Свёрнутое в док окно не держит страницу «замороженной».
     const free =
@@ -1300,12 +1696,60 @@ function syncFreeScroll() {
     document.body.classList.toggle('mw-free', free);
 }
 
+/**
+ * Страховка прокрутки страницы. Окна сами ставят body.modal-open / overflow-hidden и снимают их
+ * только если «других окон нет». При нескольких окнах (закрыли одно, пока было видно другое;
+ * свернули в док; закрыли копию) класс оставался, и после закрытия последнего окна страница
+ * не прокручивалась до перезагрузки. Когда видимых окон не осталось — снимаем блокировку.
+ */
+let guardTimer = 0;
+export function scheduleScrollGuard() {
+    if (guardTimer) return;
+    // Два кадра: окно, которое закрывается с анимацией, успевает получить .hidden.
+    guardTimer = setTimeout(() => {
+        guardTimer = 0;
+        releaseStaleScrollLock();
+    }, 60);
+}
+
+function isShownOverlay(el) {
+    if (el.classList.contains('hidden') || !el.isConnected) return false;
+    if (!el.getClientRects().length) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+}
+
+export function releaseStaleScrollLock() {
+    if (typeof document === 'undefined' || !document.body) return false;
+    const open = Array.from(
+        document.querySelectorAll('div[role="dialog"].fixed.inset-0, [id$="Modal"], dialog[open]'),
+    ).some((el) => isShownOverlay(el));
+    if (!gesture) document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
+    syncFreeScroll();
+    if (open) return false;
+    const b = document.body;
+    const de = document.documentElement;
+    const locked =
+        b.classList.contains('modal-open') ||
+        b.classList.contains('overflow-hidden') ||
+        b.style.overflow === 'hidden' ||
+        de.style.overflow === 'hidden';
+    if (!locked) return false;
+    b.classList.remove('modal-open', 'overflow-hidden');
+    if (b.style.overflow === 'hidden') b.style.overflow = '';
+    if (de.style.overflow === 'hidden') de.style.overflow = '';
+    return true;
+}
+
 function onResizeWindow() {
     if (isMobileNow()) {
         visibleFloating().forEach((o) => exitFloating(o));
         return;
     }
-    visibleFloating().forEach((o) => applyRect(o, clampRect(st(o).rect)));
+    visibleFloating().forEach((o) => {
+        const s = st(o);
+        applyRect(o, clampRect(s.snap ? zoneRect(s.snap) : s.rect));
+    });
     state.forEach((s, o) => {
         if (isVisible(o) && !s.floating) syncFrame(o);
     });
@@ -1343,13 +1787,20 @@ export function initModalWindows() {
         true,
     );
     window.addEventListener('resize', onResizeWindow);
+    // Кнопку мыши отпустили вне окна браузера — жест не должен «зависнуть».
+    window.addEventListener('blur', () => gesture && onPointerUp());
+    document.addEventListener('app:modal-visibility', (e) => {
+        if (e.detail && !e.detail.shown) scheduleScrollGuard();
+    });
     // Удалённые из DOM окна (динамические модалки) — убрать из стека и дока.
     new MutationObserver((records) => {
         if (typeof document === 'undefined') return; // окружение уже разрушено (тесты)
         let dirty = false;
         for (const r of records) {
             r.removedNodes.forEach((n) => {
-                if (n && n.nodeType === 1 && state.has(n)) {
+                // Окно сняли и сразу вставили обратно (некоторые модули так «переоткрывают» окно) —
+                // это то же окно: состояние (плавающее, место, прилипание) сохраняем.
+                if (n && n.nodeType === 1 && state.has(n) && !n.isConnected) {
                     if (state.get(n).chip) removeChip(n, false);
                     stack = stack.filter((o) => o !== n);
                     state.delete(n);
@@ -1361,6 +1812,7 @@ export function initModalWindows() {
             restack();
             syncDockUi();
             syncFreeScroll();
+            scheduleScrollGuard();
         }
     }).observe(document.body, { childList: true });
     // Окна, уже открытые к моменту запуска.
