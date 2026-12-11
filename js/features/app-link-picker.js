@@ -397,7 +397,9 @@ export async function followAppLink(href, opts = {}) {
             // Ссылка ведёт в раздел приложения (вкладка, шаг алгоритма, справочник):
             // окно-источник сворачивается в док внизу и не закрывает место, куда перешли.
             // Вернуть его — щелчком по значку в доке.
-            minimizeModal(source, { reason: 'link' });
+            // На телефоне дока нет (окна только на весь экран): окно закрывается,
+            // иначе оно так и останется поверх раздела, куда ведёт ссылка.
+            if (!minimizeModal(source, { reason: 'link' })) closeLinkSource(source);
         } else if (targetModal === source.id) {
             // То же окно будет переиспользовано — оставляем рядом копию текущего содержимого.
             cloneModalWindow(source);
@@ -407,6 +409,27 @@ export async function followAppLink(href, opts = {}) {
     }
     const search = await getSearch();
     return search.openAppLinkTarget(ref, { label: opts.label || '' });
+}
+
+const LINK_SOURCE_CLOSE_SELECTOR = [
+    '.close-modal-btn-hook',
+    '.close-detail-modal',
+    '.close-modal-btn',
+    '.close-modal',
+    '[data-close]',
+    'button[aria-label^="Закрыть"]',
+    'button[title^="Закрыть"]',
+].join(',');
+
+/** Закрыть окно-источник его собственной кнопкой «Закрыть» (со всей логикой закрытия). */
+function closeLinkSource(source) {
+    if (!source || source.classList.contains('hidden')) return false;
+    const btn = Array.from(source.querySelectorAll(LINK_SOURCE_CLOSE_SELECTOR)).find(
+        (b) => !b.disabled && b.getClientRects().length > 0,
+    );
+    if (!btn) return false;
+    btn.click();
+    return true;
 }
 
 function onDocumentClick(e) {

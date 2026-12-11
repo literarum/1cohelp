@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1457';
+const ASSET_QUERY_VERSION = '20261211-1509';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1457';
-const VERSION = `20261211-1457`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1509';
+const VERSION = `20261211-1509`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -55,7 +55,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/item-actions.css", '7fb47d17a4e478f2'],
     ["css/components/layout-repair.css", 'fb444e7095b0e332'],
     ["css/components/lightbox.css", 'a285d025b0db260d'],
-    ["css/components/mobile.css", '975a6bb8f4775548'],
+    ["css/components/mobile.css", '000bf0a390be8b0b'],
     ["css/components/modal-polish.css", '452721bee16d4c93'],
     ["css/components/modal-windows.css", '52db81e6a1a7e608'],
     ["css/components/modals.css", '30ff5aa2e3e430b3'],
@@ -113,7 +113,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '05d25956a2866a1f'],
+    ["index.html", '0e3943d1b3d5986b'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -144,7 +144,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", '8b9629a332faf0da'],
+    ["js/constants-pwa.js", '1c930d5b57b7d535'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -155,7 +155,7 @@ const PRECACHE_MANIFEST = [
     ["js/entry.js", 'a7faef0a2234e186'],
     ["js/features/algorithm-step-execution.js", '529e97e9caaa4a7a'],
     ["js/features/algorithms-pdf-export.js", '0c3701eb60376912'],
-    ["js/features/app-link-picker.js", '99b20c89b5368d3d'],
+    ["js/features/app-link-picker.js", 'c4c5a6ec187d6c57'],
     ["js/features/app-links.js", '6e22eaee19dde9f3'],
     ["js/features/app-reload.js", 'b5a01edf10264b05'],
     ["js/features/appeal-archive.js", '839dd9f44bf7c54f'],
@@ -367,7 +367,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/header-buttons.js", '78b88036054d3394'],
     ["js/ui/hotkeys-handler.js", '3edfd9d1395f7b3b'],
     ["js/ui/init.js", '88cb3a45b8f43cb9'],
-    ["js/ui/mobile-shell.js", 'e6e5679b4b9c20bf'],
+    ["js/ui/mobile-shell.js", 'cde1aefdfcc4dd99'],
     ["js/ui/modal-choreographer.js", '4e85b3a4fc2d8af4'],
     ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
     ["js/ui/modal-windows.js", 'b6447d1a8bbf4098'],

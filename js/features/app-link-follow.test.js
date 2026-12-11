@@ -41,4 +41,19 @@ describe('переход по внутренней ссылке из окна', 
         await followAppLink('#app/bookmark/-/5', { sourceEl: link });
         expect(mw.minimizeModal).not.toHaveBeenCalled();
     });
+    it('на телефоне (дока нет) — окно-источник закрывается своей кнопкой', async () => {
+        mw.minimizeModal.mockReturnValueOnce(false);
+        const modal = document.getElementById('bookmarkDetailModal');
+        modal.insertAdjacentHTML(
+            'beforeend',
+            '<button type="button" class="close-modal-btn-hook">×</button>',
+        );
+        const btn = modal.querySelector('button');
+        btn.getClientRects = () => [{ width: 10, height: 10 }];
+        const onClose = vi.fn();
+        btn.addEventListener('click', onClose);
+        await followAppLink('#app/section_link/reglaments/reglaments', { sourceEl: link });
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(openAppLinkTarget).toHaveBeenCalled();
+    });
 });

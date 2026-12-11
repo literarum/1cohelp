@@ -632,3 +632,113 @@ html[data-motion='reduce'] .mobile-nav-item i {
         display: none !important;
     }
 }
+
+/* ------------------------------------------------------------------ */
+/*  Телефон: компактная шапка и панели разделов                        */
+/* ------------------------------------------------------------------ */
+@media (max-width: 767px) {
+    /* Второй ряд значков шапки (команды, экспорт, слияние, импорт, перезагрузка, справка,
+       настройки) повторяет плитки шторки «Ещё» — на телефоне он только отнимал высоту.
+       Кнопки остаются в DOM: шторка нажимает именно их. */
+    body.has-mobile-nav #topHeaderActions {
+        display: none !important;
+    }
+
+    /* Панель раздела: один отступ вместо «рамки в рамке» */
+    #appContent .tab-content > .p-content {
+        padding: 0.875rem !important;
+    }
+}
+
+@media (max-width: 639px) {
+    /* Закладки: заголовок слева, действия одной строкой */
+    #bookmarksContent .p-content > .flex:first-child {
+        align-items: stretch;
+        gap: 0.625rem;
+    }
+    #bookmarksContent .bookmarks-header-actions {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        width: 100%;
+    }
+    #bookmarksContent .bookmarks-header-actions > * {
+        flex: 0 0 auto;
+    }
+    /* «Папки» и «Экспорт всех» — значками (подписи в aria-label и title) */
+    #organizeBookmarksBtn,
+    #exportAllBookmarksToPdfBtn {
+        font-size: 0;
+        width: 42px;
+        height: 42px;
+        padding: 0;
+        justify-content: center;
+    }
+    #organizeBookmarksBtn > i,
+    #exportAllBookmarksToPdfBtn > i {
+        font-size: 1.0625rem;
+        margin: 0;
+    }
+    #bookmarksContent #addBookmarkBtn {
+        flex: 1 1 auto;
+        height: 42px;
+        justify-content: center;
+    }
+
+    /* Фильтры: поиск на всю ширину, ниже папка и сортировка в одну строку */
+    #bookmarksContent .bookmarks-filter-row {
+        gap: 0.5rem;
+    }
+    #bookmarksContent .bookmarks-filter-row > .w-40 {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+    }
+    #bookmarksSortControls {
+        gap: 0.375rem;
+    }
+    #bookmarksSortControls .bookmarks-sort-btn {
+        padding-inline: 0.5rem;
+    }
+    /* Пустое место под стрелку у неактивной сортировки — только у активной кнопки */
+    #bookmarksSortControls .sort-icon.opacity-0 {
+        display: none;
+    }
+
+    /* Инструменты (выбрать, дубликаты, сохранённые фильтры) — одна строка с прокруткой */
+    #bookmarksToolsRow {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        margin-inline: -0.25rem;
+        padding: 0.125rem 0.25rem;
+    }
+    #bookmarksToolsRow::-webkit-scrollbar {
+        display: none;
+    }
+    #bookmarksToolsRow > * {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+    #bookmarksToolsRow > select {
+        max-width: 13rem;
+    }
+    /* Ввод названия фильтра — отдельной строкой во всю ширину */
+    #bookmarksToolsRow:has(> .bm-tools-inline) {
+        flex-wrap: wrap;
+    }
+    #bookmarksToolsRow > .bm-tools-inline {
+        flex: 1 0 100%;
+    }
+}
+
+/* Сенсорные экраны: кнопки действий карточек видны всегда (наведения нет) и из-за увеличенных
+   целей нажатия выше, чем на компьютере, — они наезжали на заголовок. Место под них сверху
+   карточки (только плитки; в режиме списка кнопки стоят в строке). */
+@media (hover: none), (pointer: coarse) {
+    #appContent :not([data-view='list']) > :is(.bookmark-item, .ext-link-item, .favorite-item) > .flex-grow.pt-10,
+    #appContent :not([data-view='list']) > .cib-link-item > .p-4.pt-10,
+    #appContent :not([data-view='list']) > .reglament-item .pt-10 {
+        padding-top: calc(var(--tap-min, 44px) + 2px) !important;
+    }
+}
