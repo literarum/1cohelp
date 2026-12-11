@@ -32,6 +32,7 @@ export const ACTION_TILES = Object.freeze([
     { id: 'customizeUIBtn', icon: 'fa-sliders-h', label: 'Настройки' },
     { id: 'exportDataBtn', icon: 'fa-file-export', label: 'Экспорт' },
     { id: 'importDataBtn', icon: 'fa-file-import', label: 'Импорт' },
+    { id: 'mergeDataBtn', icon: 'fa-code-merge', label: 'Слияние' },
     { id: 'showHotkeysBtn', icon: 'fa-question-circle', label: 'Справка' },
     { id: 'forceReloadBtn', icon: 'fa-sync-alt', label: 'Перезагрузка' },
 ]);

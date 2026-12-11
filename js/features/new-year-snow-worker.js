@@ -43,6 +43,7 @@ self.onmessage = (e) => {
             canvas = m.canvas;
             ctx = canvas.getContext('2d');
             dark = !!m.dark;
+            field.setDark(dark);
             resize(m.w, m.h, m.dpr);
             self.postMessage({ type: 'ready', ok: !!ctx, count: field.count });
             break;
@@ -52,6 +53,8 @@ self.onmessage = (e) => {
             break;
         case 'theme':
             dark = !!m.dark;
+            field.setDark(dark);
+            self.postMessage({ type: 'count', count: field.count });
             break;
         case 'start':
             if (running || !ctx) return;

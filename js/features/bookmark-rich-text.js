@@ -28,7 +28,13 @@ export const BOOKMARK_SIZES = { 1: 10, 2: 13, 3: 16, 4: 18, 5: 24, 6: 32, 7: 48 
  * а резервные копии, слияние, удаление закладки и проверка целостности продолжают работать
  * со скриншотами по прежним правилам (они остаются в bookmark.screenshotIds).
  */
-export const FIGURE_ALIGNS = ['left', 'center', 'right', 'wide'];
+/** row — «рядом»: соседние изображения в одну строку (ширины делят строку). */
+export const FIGURE_ALIGNS = ['left', 'center', 'right', 'wide', 'row'];
+/** Поворот по часовой стрелке, градусы. */
+export const FIGURE_ROTATIONS = [0, 90, 180, 270];
+export const FIGURE_FLIPS = ['', 'h', 'v', 'hv'];
+/** Оформление рамки: '' — стандартное (скругление и тонкий контур), none — без рамки, shadow — с тенью. */
+export const FIGURE_FRAMES = ['', 'none', 'shadow'];
 export const FIGURE_MIN_WIDTH = 15;
 const SHOT_ID_RE = /^[1-9]\d{0,12}$/;
 const SHOT_TEMP_RE = /^t[a-z0-9]{6,32}$/;
@@ -63,6 +69,9 @@ export function readFigureModel(el) {
     const align = el.getAttribute('data-align');
     const width = Number(el.getAttribute('data-width'));
     const ratio = Number(el.getAttribute('data-ratio'));
+    const rotate = Number(el.getAttribute('data-rotate'));
+    const flip = el.getAttribute('data-flip') || '';
+    const frame = el.getAttribute('data-frame') || '';
     const caption = Array.from(el.children).find((c) => c.tagName === 'FIGCAPTION');
     return {
         shot: SHOT_ID_RE.test(shot || '') ? Number(shot) : null,
@@ -74,6 +83,9 @@ export function readFigureModel(el) {
                 : 100,
         crop: parseFigureCrop(el.getAttribute('data-crop')),
         ratio: Number.isFinite(ratio) && ratio >= 0.02 && ratio <= 50 ? round4(ratio) : null,
+        rotate: FIGURE_ROTATIONS.includes(rotate) ? rotate : 0,
+        flip: FIGURE_FLIPS.includes(flip) ? flip : '',
+        frame: FIGURE_FRAMES.includes(frame) ? frame : '',
         alt: plainText(el.getAttribute('data-alt'), 300),
         caption: caption ? plainText(caption.textContent, 500) : null,
     };
@@ -93,6 +105,10 @@ export function buildFigureElement(model) {
     const crop = formatFigureCrop(model.crop);
     if (crop) fig.setAttribute('data-crop', crop);
     if (model.ratio) fig.setAttribute('data-ratio', String(round4(model.ratio)));
+    if (FIGURE_ROTATIONS.includes(model.rotate) && model.rotate)
+        fig.setAttribute('data-rotate', String(model.rotate));
+    if (FIGURE_FLIPS.includes(model.flip) && model.flip) fig.setAttribute('data-flip', model.flip);
+    if (FIGURE_FRAMES.includes(model.frame) && model.frame) fig.setAttribute('data-frame', model.frame);
     if (model.alt) fig.setAttribute('data-alt', model.alt);
     if (model.caption) {
         const cap = document.createElement('figcaption');

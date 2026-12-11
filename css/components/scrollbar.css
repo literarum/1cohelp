@@ -85,6 +85,17 @@
         width: 0 !important;
         height: 0 !important;
     }
+
+    /* Главные области прокрутки окон: тоже бегунок поверх контента (initOverlayScrollAreas),
+       без постоянной полосы при фокусе в форме и без сужения полей. */
+    html :is(.mw-scroll, .mw-panel.mw-selfscroll, .modal-content-area, .modal-scroll-cue, [data-overlay-scroll]) {
+        scrollbar-width: none !important;
+    }
+    html :is(.mw-scroll, .mw-panel.mw-selfscroll, .modal-content-area, .modal-scroll-cue, [data-overlay-scroll])::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
 }
 
 /* Бегунок окна поверх контента (создаётся js/ui/overlay-scrollbar.js). */
@@ -102,6 +113,13 @@
 .app-overlay-scrollbar[data-visible='true'] {
     opacity: 1;
     pointer-events: auto;
+}
+.app-overlay-scrollbar--area {
+    top: 0;
+    bottom: auto;
+    right: auto;
+    left: 0;
+    height: 0;
 }
 .app-overlay-scrollbar[data-scrollable='false'] {
     display: none;

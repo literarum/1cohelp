@@ -138,6 +138,20 @@ export async function ensureBookmarkModal() {
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkUrl">URL (опционально)</label>
                             <input type="url" id="bookmarkUrl" name="bookmarkUrl" placeholder="https://example.com"
                                 class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                            <fieldset id="bookmarkOpenModeField" class="bm-open-mode" hidden>
+                                <legend class="bm-open-mode__legend">При нажатии на карточку</legend>
+                                <div class="bm-open-mode__seg">
+                                    <label class="bm-open-mode__opt">
+                                        <input type="radio" name="bookmarkOpenMode" value="site" checked>
+                                        <span><i class="fas fa-external-link-alt" aria-hidden="true"></i> Открыть сайт</span>
+                                    </label>
+                                    <label class="bm-open-mode__opt">
+                                        <input type="radio" name="bookmarkOpenMode" value="text">
+                                        <span><i class="fas fa-book-open" aria-hidden="true"></i> Показать текст закладки</span>
+                                    </label>
+                                </div>
+                                <p class="bm-open-mode__hint" id="bookmarkOpenModeHint" aria-live="polite"></p>
+                            </fieldset>
                         </div>
                         <div class="mb-4">
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkDescription">Описание <span class="text-red-500" id="bookmarkDescriptionRequiredIndicator" style="display:none;">*</span></label>
@@ -370,6 +384,40 @@ export async function ensureBookmarkModal() {
     return elements;
 }
 
+/** Подсказка под переключателем: что произойдёт по нажатию на карточку. */
+const OPEN_MODE_HINTS = {
+    site: 'Сайт откроется в новой вкладке. Текст закладки — кнопкой с книгой на карточке.',
+    text: 'Откроется текст закладки. Сайт — кнопкой со стрелкой на карточке.',
+};
+
+/** Переключатель «что открывать по нажатию на карточку» виден, только когда указан URL. */
+export function syncBookmarkOpenModeField(form) {
+    const field = form?.querySelector?.('#bookmarkOpenModeField');
+    if (!field) return;
+    const hasUrl = !!form.elements.bookmarkUrl?.value.trim();
+    field.hidden = !hasUrl;
+    const mode = form.querySelector('input[name="bookmarkOpenMode"]:checked')?.value || 'site';
+    const hint = field.querySelector('#bookmarkOpenModeHint');
+    if (hint) hint.textContent = OPEN_MODE_HINTS[mode] || OPEN_MODE_HINTS.site;
+}
+
+export function setBookmarkOpenMode(form, mode) {
+    const value = mode === 'text' ? 'text' : 'site';
+    form?.querySelectorAll?.('input[name="bookmarkOpenMode"]').forEach((r) => {
+        r.checked = r.value === value;
+    });
+    syncBookmarkOpenModeField(form);
+}
+
+function wireBookmarkOpenMode(form) {
+    if (!form || form.dataset.openModeWired === '1') return;
+    form.dataset.openModeWired = '1';
+    form.elements.bookmarkUrl?.addEventListener('input', () => syncBookmarkOpenModeField(form));
+    form.querySelectorAll('input[name="bookmarkOpenMode"]').forEach((r) =>
+        r.addEventListener('change', () => syncBookmarkOpenModeField(form)),
+    );
+}
+
 export async function showAddBookmarkModal(bookmarkToEditId = null) {
     const LOG_PREFIX = '[showAddBookmarkModal_V2]';
     console.log(
@@ -405,6 +453,8 @@ export async function showAddBookmarkModal(bookmarkToEditId = null) {
 
     form.reset();
     form._bookmarkEditor?.setContent();
+    wireBookmarkOpenMode(form);
+    setBookmarkOpenMode(form, 'site');
     idInput.value = '';
     if (thumbsContainer) {
         thumbsContainer.querySelectorAll('img[data-object-url]').forEach((im) => {
@@ -456,6 +506,7 @@ export async function showAddBookmarkModal(bookmarkToEditId = null) {
             idInput.value = bookmark.id;
             titleInput.value = bookmark.title || '';
             urlInput.value = bookmark.url || '';
+            setBookmarkOpenMode(form, bookmark.openMode === 'text' ? 'text' : 'site');
             descriptionInput.value = bookmark.description || '';
             form._bookmarkEditor?.setContent(bookmark);
             folderSelect.value = bookmark.folder || '';

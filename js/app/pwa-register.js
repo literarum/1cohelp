@@ -29,6 +29,12 @@ let registrationLifecycleWired = false;
 /** @type {ServiceWorkerRegistration|null} */
 let currentRegistration = null;
 
+/** «Позже»: та же версия не предлагается снова раньше этого срока. */
+export const PWA_DISMISS_SNOOZE_MS = 60 * 60 * 1000;
+/** @type {ServiceWorker|null} */
+let snoozedWaiting = null;
+let snoozedUntil = 0;
+
 function markInteracted() {
     userInteracted = true;
 }
@@ -89,13 +95,21 @@ function ensureUpdateBanner() {
     el.setAttribute('role', 'status');
     el.setAttribute('aria-live', 'polite');
     el.hidden = true;
+    // display задаётся стилем с учётом [hidden]: inline display:flex перебивал атрибут
+    // hidden, и кнопка «Позже» не скрывала плашку.
+    if (!document.getElementById('pwa-update-banner-style')) {
+        const style = document.createElement('style');
+        style.id = 'pwa-update-banner-style';
+        style.textContent =
+            '#pwa-update-banner{display:flex}#pwa-update-banner[hidden]{display:none!important}';
+        document.head.appendChild(style);
+    }
     el.style.cssText = [
         'position:fixed',
         'top:0',
         'left:0',
         'right:0',
         'z-index:200000',
-        'display:flex',
         'align-items:center',
         'justify-content:center',
         'gap:12px',
@@ -146,6 +160,7 @@ function wireWaitingWorker(registration) {
     const waiting = registration.waiting;
     if (!waiting || !navigator.serviceWorker.controller) return;
     if (wiredWaiting === waiting) return;
+    if (snoozedWaiting === waiting && Date.now() < snoozedUntil) return;
     wiredWaiting = waiting;
 
     if (shouldAutoApply()) {
@@ -174,7 +189,10 @@ function wireWaitingWorker(registration) {
 
     btnDismiss.onclick = () => {
         banner.hidden = true;
-        // Следующая проверка (фокус / таймер) снова покажет баннер
+        // Та же версия вернётся не раньше чем через час (проверки по фокусу/таймеру
+        // раньше показывали плашку сразу снова); более новая — как обычно.
+        snoozedWaiting = waiting;
+        snoozedUntil = Date.now() + PWA_DISMISS_SNOOZE_MS;
         wiredWaiting = null;
     };
 

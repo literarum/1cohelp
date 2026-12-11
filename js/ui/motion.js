@@ -1,6 +1,6 @@
 'use strict';
 
-import { isReducedMotion, isRichMotion } from '../utils/motion-pref.js';
+import { isReducedMotion, isRichMotion, MOTION_EASE } from '../utils/motion-pref.js';
 import { waitForUiPaint } from '../utils/ui-paint.js';
 
 const sectionAnimations = new WeakMap();
@@ -12,9 +12,32 @@ export function cancelSectionEntrance(panel) {
 
 /** Селектор карточек раздела (алгоритмы, закладки, ссылки, регламенты, избранное…). */
 export const SECTION_CARD_SELECTOR = '[data-section-id] > .view-item';
-const EASE_OUT = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const EASE_OUT = MOTION_EASE.out;
+
+/**
+ * Короткое «покачивание» поля при ошибке ввода — одно на всё приложение.
+ * В режиме «минимум движения» не выполняется (ошибку показывает текст/обводка).
+ * @param {Element | null | undefined} el
+ */
+export function animateShake(el) {
+    if (!el || typeof el.animate !== 'function' || isReducedMotion()) return null;
+    return el.animate(
+        [
+            { transform: 'translateX(0)' },
+            { transform: 'translateX(-4px)' },
+            { transform: 'translateX(4px)' },
+            { transform: 'translateX(0)' },
+        ],
+        { duration: 280, easing: MOTION_EASE.standard },
+    );
+}
 /** Уже показанные с анимацией элементы — повторно не «прыгают» при дорисовке. */
 let animatedItems = new WeakSet();
+/**
+ * Карточки виртуальной сетки (база клиентов и др.) анимирует сама сетка (vg-enter):
+ * второй проход отсюда давал «двойное» появление с рывком через ~0,4 с.
+ */
+const ownsEntrance = (el) => !!el.parentElement?.classList?.contains('vg-container');
 
 /**
  * Вход в раздел. Один владелец анимаций на панель; показ панели никогда не задерживается.
@@ -43,7 +66,9 @@ export function animateSectionEntrance(panel) {
     if (rich) {
         const allCards = [...panel.querySelectorAll(SECTION_CARD_SELECTOR)];
         allCards.forEach((el) => animatedItems.add(el));
-        allCards.slice(0, 16).forEach((el, i) => {
+        allCards
+            .filter((el) => !ownsEntrance(el))
+            .slice(0, 16).forEach((el, i) => {
             if (typeof el.animate !== 'function') return;
             animations.push(
                 el.animate([{ transform: 'translateY(8px)' }, { transform: 'none' }], {
@@ -92,6 +117,7 @@ export function animateFreshItems(root, opts = {}) {
     for (const el of root.querySelectorAll(selector)) {
         if (animatedItems.has(el)) continue;
         animatedItems.add(el);
+        if (ownsEntrance(el)) continue;
         if (n >= limit || typeof el.animate !== 'function') continue;
         el.animate(
             [

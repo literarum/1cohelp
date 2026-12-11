@@ -21,7 +21,12 @@ import {
     buildFigureElement,
     readFigureModel,
 } from './bookmark-rich-text.js';
-import { FIGURE_SELECTOR, figureKey, layoutFigure } from './bookmark-inline-images.js';
+import {
+    FIGURE_SELECTOR,
+    figureKey,
+    layoutFigure,
+    orientImageBlob,
+} from './bookmark-inline-images.js';
 import { openBookmarkImageCrop } from './bookmark-image-crop.js';
 
 const TEXT_BLOCK = /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE)$/;
@@ -165,6 +170,17 @@ export function attachBookmarkInlineImages(ctx) {
         while (n && n.parentNode !== editable) n = n.parentNode;
         return n && n.parentNode === editable ? n : null;
     };
+    const isRowFigure = (el) =>
+        !!el && el.tagName === 'FIGURE' && el.getAttribute('data-align') === 'row';
+    /** Соседние изображения «рядом» (подряд, без текста между ними), включая fig. */
+    function rowGroupOf(fig) {
+        const group = [fig];
+        for (let el = fig.previousElementSibling; isRowFigure(el); el = el.previousElementSibling)
+            group.unshift(el);
+        for (let el = fig.nextElementSibling; isRowFigure(el); el = el.nextElementSibling)
+            group.push(el);
+        return group;
+    }
     const slot = () => {
         const p = make('p');
         p.dataset.bmSlot = '1';
@@ -177,9 +193,20 @@ export function attachBookmarkInlineImages(ctx) {
             editable.querySelectorAll(':scope > p[data-bm-slot]').forEach((p) => {
                 if (isEmptyBlock(p)) p.remove();
             });
+        // «Рядом»: между соседними изображениями группы пустых строк быть не должно, иначе они
+        // встанут друг под другом. Строка остаётся только перед группой и после неё.
+        editable.querySelectorAll(':scope > p[data-bm-slot]').forEach((p) => {
+            if (
+                isRowFigure(p.previousElementSibling) &&
+                isRowFigure(p.nextElementSibling) &&
+                isEmptyBlock(p)
+            )
+                p.remove();
+        });
         for (const fig of editable.querySelectorAll(':scope > figure')) {
             const next = fig.nextElementSibling;
-            if (!next || next.tagName === 'FIGURE') fig.after(slot());
+            if (!next || (next.tagName === 'FIGURE' && !(isRowFigure(fig) && isRowFigure(next))))
+                fig.after(slot());
             if (!fig.previousElementSibling) fig.before(slot());
         }
     }
@@ -382,15 +409,19 @@ export function attachBookmarkInlineImages(ctx) {
     hud.setAttribute('aria-label', 'Настройки изображения');
     hud.hidden = true;
     const hudRow = make('div', 'bm-fig-hud-row');
+    // Второй ряд — редкие операции (поворот, отражение, рамка…): панель остаётся
+    // узкой и не перекрывает соседние изображения, пока пользователь не попросит «Ещё».
+    const moreRow = make('div', 'bm-fig-hud-row bm-fig-hud-row--more');
+    moreRow.hidden = true;
     const altRow = make('div', 'bm-fig-hud-alt');
     altRow.hidden = true;
-    hud.append(hudRow, altRow);
+    hud.append(hudRow, moreRow, altRow);
     const hudButtons = {};
-    const hudGroup = (label) => {
+    const hudGroup = (label, row = hudRow) => {
         const g = make('div', 'bm-fig-hud-group');
         g.setAttribute('role', 'group');
         g.setAttribute('aria-label', label);
-        hudRow.append(g);
+        row.append(g);
         return g;
     };
     const hudButton = (g, id, label, content, fn) => {
@@ -414,6 +445,7 @@ export function attachBookmarkInlineImages(ctx) {
     hudButton(alignG, 'align-center', 'По центру', 'fa-align-center', (f) => setAlign(f, 'center'));
     hudButton(alignG, 'align-right', 'Справа, текст обтекает слева', 'fa-align-right', (f) => setAlign(f, 'right'));
     hudButton(alignG, 'align-wide', 'Во всю ширину', 'fa-arrows-alt-h', (f) => setAlign(f, 'wide'));
+    hudButton(alignG, 'align-row', 'Рядом с соседним изображением (в одну строку)', 'fa-table-columns', (f) => setAlign(f, 'row'));
     const sizeG = hudGroup('Размер');
     for (const p of SIZE_PRESETS)
         hudButton(sizeG, `size-${p}`, `Ширина ${p} %`, `${p}%`, (f) => setWidth(f, p));
@@ -421,13 +453,32 @@ export function attachBookmarkInlineImages(ctx) {
     hudButton(editG, 'crop', 'Кадрировать', 'fa-crop-alt', (f) => crop(f));
     hudButton(editG, 'caption', 'Подпись под изображением', 'fa-closed-captioning', (f) => toggleCaption(f));
     hudButton(editG, 'alt', 'Описание для экранного диктора (alt)', 'fa-universal-access', () => toggleAlt());
-    hudButton(editG, 'replace', 'Заменить изображение', 'fa-sync-alt', (f) => pickFiles((files) => replace(f, files[0]), false));
     const moveG = hudGroup('Порядок и просмотр');
     hudButton(moveG, 'up', 'Переместить выше (Alt+↑)', 'fa-arrow-up', (f) => move(f, -1));
     hudButton(moveG, 'down', 'Переместить ниже (Alt+↓)', 'fa-arrow-down', (f) => move(f, 1));
     hudButton(moveG, 'view', 'Открыть в полноэкранном просмотре', 'fa-search-plus', (f) => view(f));
     const delG = hudGroup('Удаление');
     hudButton(delG, 'delete', 'Удалить изображение (Delete)', 'fa-trash-alt', (f) => remove(f)).classList.add('is-danger');
+    hudButton(delG, 'more', 'Ещё: поворот, отражение, рамка, дублирование', 'fa-ellipsis-h', () => toggleMore());
+    hudButtons.more.setAttribute('aria-expanded', 'false');
+    hudButtons.more.setAttribute('aria-controls', (moreRow.id = `bm-fig-more-${Math.random().toString(36).slice(2, 8)}`));
+
+    const turnG = hudGroup('Поворот и отражение', moreRow);
+    hudButton(turnG, 'rotate-left', 'Повернуть влево на 90°', 'fa-rotate-left', (f) => rotate(f, -90));
+    hudButton(turnG, 'rotate-right', 'Повернуть вправо на 90°', 'fa-rotate-right', (f) => rotate(f, 90));
+    hudButton(turnG, 'flip-h', 'Отразить по горизонтали', 'fa-left-right', (f) => flip(f, 'h'));
+    hudButton(turnG, 'flip-v', 'Отразить по вертикали', 'fa-up-down', (f) => flip(f, 'v'));
+    const extraG = hudGroup('Оформление и копии', moreRow);
+    hudButton(extraG, 'frame', 'Рамка: стандартная → без рамки → с тенью', 'fa-vector-square', (f) => cycleFrame(f));
+    hudButton(extraG, 'duplicate', 'Дублировать изображение', 'fa-clone', (f) => duplicate(f));
+    hudButton(extraG, 'replace', 'Заменить изображение', 'fa-sync-alt', (f) => pickFiles((files) => replace(f, files[0]), false));
+    hudButton(extraG, 'reset', 'Сбросить кадр, поворот, отражение и размер', 'fa-wand-magic-sparkles', (f) => resetFigure(f));
+    function toggleMore(force) {
+        const open = typeof force === 'boolean' ? force : moreRow.hidden;
+        moreRow.hidden = !open;
+        hudButtons.more.setAttribute('aria-expanded', String(open));
+        positionHud();
+    }
 
     const altInput = make('input', 'bm-fig-hud-input');
     altInput.type = 'text';
@@ -475,8 +526,19 @@ export function attachBookmarkInlineImages(ctx) {
     function syncHudState() {
         if (!selected) return;
         const m = readFigureModel(selected);
-        for (const a of ['left', 'center', 'right', 'wide'])
+        for (const a of ['left', 'center', 'right', 'wide', 'row'])
             hudButtons[`align-${a}`].setAttribute('aria-pressed', String(m.align === a));
+        hudButtons['flip-h'].setAttribute('aria-pressed', String(m.flip.includes('h')));
+        hudButtons['flip-v'].setAttribute('aria-pressed', String(m.flip.includes('v')));
+        hudButtons.frame.setAttribute('aria-pressed', String(!!m.frame));
+        hudButtons.frame.title =
+            m.frame === 'none'
+                ? 'Рамка: сейчас без рамки (нажмите — с тенью)'
+                : m.frame === 'shadow'
+                  ? 'Рамка: сейчас с тенью (нажмите — стандартная)'
+                  : 'Рамка: сейчас стандартная (нажмите — без рамки)';
+        hudButtons.reset.disabled =
+            !m.crop && !m.rotate && !m.flip && !m.frame && (m.align === 'wide' || m.width === 100);
         for (const p of SIZE_PRESETS) {
             hudButtons[`size-${p}`].setAttribute('aria-pressed', String(m.align !== 'wide' && m.width === p));
             hudButtons[`size-${p}`].disabled = m.align === 'wide' && p !== 100;
@@ -525,13 +587,101 @@ export function attachBookmarkInlineImages(ctx) {
         if (message) say(message);
     }
     function setAlign(fig, align) {
+        const wasRow = readFigureModel(fig).align === 'row';
+        const oldGroup = wasRow ? rowGroupOf(fig).filter((f) => f !== fig) : [];
         if (align === 'center' || align === 'wide') fig.removeAttribute('data-align');
         if (align !== 'center') fig.setAttribute('data-align', align);
         if (align === 'wide') fig.removeAttribute('data-width');
         else if ((align === 'left' || align === 'right') && readFigureModel(fig).width > 60)
             fig.setAttribute('data-width', '50'); // обтекание имеет смысл, если рядом остаётся место для текста
+        if (align === 'row') {
+            // Соседнее изображение (через пустую строку) тоже встаёт «рядом»; ширины делятся поровну.
+            const neighbour = (el) => {
+                while (el && el.tagName !== 'FIGURE' && isEmptyBlock(el)) el = el[dir];
+                return el;
+            };
+            let dir = 'previousElementSibling';
+            const prev = neighbour(fig.previousElementSibling);
+            dir = 'nextElementSibling';
+            const next = neighbour(fig.nextElementSibling);
+            const join = prev?.matches?.(FIGURE_SELECTOR) ? prev : next?.matches?.(FIGURE_SELECTOR) ? next : null;
+            if (join && !isRowFigure(join)) join.setAttribute('data-align', 'row');
+            ensureSlots({ cleanup: true });
+            balanceRow(fig);
+            figures().forEach((f) => layoutFigure(f));
+            const n = rowGroupOf(fig).length;
+            afterChange(
+                fig,
+                n > 1
+                    ? `Изображения рядом: ${n} в строке.`
+                    : 'Изображение «рядом»: следующее изображение встанет в ту же строку.',
+            );
+            return;
+        }
+        if (oldGroup.length) {
+            ensureSlots();
+            balanceRow(oldGroup[0]);
+            oldGroup.forEach((f) => layoutFigure(f));
+        }
         const names = { left: 'слева с обтеканием', center: 'по центру', right: 'справа с обтеканием', wide: 'во всю ширину' };
         afterChange(fig, `Изображение ${names[align]}.`);
+    }
+    /** Ширины группы «рядом» поровну (2 — по 50 %, 3 — по 33 %, …), одиночное — 50 %. */
+    function balanceRow(fig) {
+        const group = rowGroupOf(fig);
+        const w = Math.max(FIGURE_MIN_WIDTH, Math.floor(100 / Math.max(2, group.length)));
+        for (const f of group) f.setAttribute('data-width', String(w));
+    }
+    function rotate(fig, delta) {
+        const m = readFigureModel(fig);
+        const next = (((m.rotate + delta) % 360) + 360) % 360;
+        if (next) fig.setAttribute('data-rotate', String(next));
+        else fig.removeAttribute('data-rotate');
+        if (!m.ratio && fig._bmNaturalRatio)
+            fig.setAttribute('data-ratio', String(Math.round(fig._bmNaturalRatio * 10000) / 10000));
+        afterChange(fig, next ? `Изображение повёрнуто: ${next}°.` : 'Поворот сброшен.');
+    }
+    function flip(fig, axis) {
+        const m = readFigureModel(fig);
+        const set = new Set(m.flip.split('').filter(Boolean));
+        if (set.has(axis)) set.delete(axis);
+        else set.add(axis);
+        const value = ['h', 'v'].filter((a) => set.has(a)).join('');
+        if (value) fig.setAttribute('data-flip', value);
+        else fig.removeAttribute('data-flip');
+        afterChange(
+            fig,
+            set.has(axis)
+                ? `Изображение отражено ${axis === 'h' ? 'по горизонтали' : 'по вертикали'}.`
+                : 'Отражение снято.',
+        );
+    }
+    function cycleFrame(fig) {
+        const order = ['', 'none', 'shadow'];
+        const next = order[(order.indexOf(readFigureModel(fig).frame) + 1) % order.length];
+        if (next) fig.setAttribute('data-frame', next);
+        else fig.removeAttribute('data-frame');
+        afterChange(fig, { '': 'Рамка стандартная.', none: 'Без рамки.', shadow: 'Рамка с тенью.' }[next]);
+    }
+    function duplicate(fig) {
+        const copy = buildFigureElement(readFigureModel(fig));
+        if (!copy) return;
+        fig.after(copy);
+        decorate(copy);
+        if (fig._bmNaturalRatio) copy._bmNaturalRatio = fig._bmNaturalRatio;
+        ensureSlots();
+        if (isRowFigure(copy)) balanceRow(copy);
+        figures().forEach((f) => layoutFigure(f));
+        commit('op');
+        refreshGallery();
+        select(copy);
+        say('Изображение продублировано.');
+    }
+    function resetFigure(fig) {
+        for (const a of ['data-crop', 'data-rotate', 'data-flip', 'data-frame']) fig.removeAttribute(a);
+        if (readFigureModel(fig).align === 'row') balanceRow(fig);
+        else fig.removeAttribute('data-width');
+        afterChange(fig, 'Изображение возвращено к исходному виду.');
     }
     function setWidth(fig, width) {
         const w = Math.round(Math.max(FIGURE_MIN_WIDTH, Math.min(100, width)));
@@ -609,16 +759,22 @@ export function attachBookmarkInlineImages(ctx) {
         } else fig.removeAttribute('data-crop');
         afterChange(fig, result ? 'Кадр применён. Исходное изображение сохранено.' : 'Кадрирование сброшено.');
     }
-    function view(fig) {
+    async function view(fig) {
         const list = figures();
-        const blobs = [];
+        const pending = [];
         let index = 0;
         for (const f of list) {
             const entry = registry.get(figureKey(f));
             if (!entry) continue;
-            if (f === fig) index = blobs.length;
-            blobs.push(entry.blob);
+            if (f === fig) index = pending.length;
+            const m = readFigureModel(f);
+            pending.push(
+                m.rotate || m.flip
+                    ? orientImageBlob(entry.blob, m.rotate, m.flip).catch(() => entry.blob)
+                    : entry.blob,
+            );
         }
+        const blobs = await Promise.all(pending);
         const open = typeof window !== 'undefined' ? window.openLightbox : null;
         if (typeof open === 'function' && blobs.length) open(blobs, index);
         else say('Просмотр изображений сейчас недоступен.');

@@ -436,6 +436,9 @@ export async function applyPreviewSettings(settings, options = {}) {
     const fontSizePercent = Number.isFinite(settings?.fontSize) ? settings.fontSize : 80;
     root.style.setProperty('--root-font-size', `${fontSizePercent}%`);
     root.style.fontSize = `${fontSizePercent}%`;
+    // Множитель относительно стандартных 80 %: мобильная шкала шрифтов (mobile-reading.css)
+    // задана в пикселях и масштабируется вслед за настройкой «Размер шрифта».
+    root.style.setProperty('--ui-font-scale', String(Math.round((fontSizePercent / 80) * 1000) / 1000));
 
     const radiusRaw = settings?.borderRadius;
     const hasUnit = typeof radiusRaw === 'string' && /[a-z%]+$/i.test(radiusRaw.trim());

@@ -41,6 +41,19 @@ describe('new-year-snow-core', () => {
         field.frame(ctx, 16, false);
         expect(ctx.stroke).toHaveBeenCalledTimes(field.count);
         field.resize(320, 568);
+        expect(field.count).toBe(48);
+        field.setDark(true);
         expect(field.count).toBe(24);
+    });
+
+    it('в светлой теме снега вдвое больше, чем в тёмной', () => {
+        expect(snowflakeCountFor(1440, 900, false)).toBe(185);
+        expect(snowflakeCountFor(1440, 900, true)).toBe(93);
+        expect(snowflakeCountFor(3840, 2160, false)).toBe(280);
+        const field = createSnowField();
+        field.resize(1440, 900);
+        const dark = field.count;
+        field.frame(fakeCtx(), 16, false);
+        expect(field.count).toBeGreaterThanOrEqual(2 * dark - 1);
     });
 });

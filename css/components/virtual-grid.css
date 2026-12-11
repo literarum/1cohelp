@@ -6,7 +6,8 @@
 }
 
 .vg-container > .vg-enter {
-    animation: vg-enter-kf 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    /* Тот же ритм, что у входа карточек разделов (js/ui/motion.js): 260 мс, --ease-out. */
+    animation: vg-enter-kf 260ms var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) backwards;
     animation-delay: var(--vg-delay, 0ms);
 }
 

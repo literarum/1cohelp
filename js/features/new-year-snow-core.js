@@ -8,13 +8,17 @@
  */
 
 /**
- * Количество снежинок по площади экрана (плотность ≈ 1 на 14 000 px², максимум 140).
+ * Количество снежинок по площади экрана.
+ * Тёмная тема: ≈ 1 на 14 000 px², от 24 до 140.
+ * Светлая: на белом фоне снежинка заметна хуже, поэтому её вдвое плотнее (≈ 1 на 7 000 px², от 48 до 280).
  * @param {number} w
  * @param {number} h
+ * @param {boolean} [dark=true]
  */
-export function snowflakeCountFor(w, h) {
+export function snowflakeCountFor(w, h, dark = true) {
     if (!(w > 0) || !(h > 0)) return 0;
-    return Math.max(24, Math.min(140, Math.round((w * h) / 14000)));
+    if (dark) return Math.max(24, Math.min(140, Math.round((w * h) / 14000)));
+    return Math.max(48, Math.min(280, Math.round((w * h) / 7000)));
 }
 
 /** Поле снежинок: состояние + шаг симуляции с отрисовкой в 2D-контекст. */
@@ -24,6 +28,12 @@ export function createSnowField() {
     let h = 0;
     let last = 0;
     let windPhase = Math.random() * Math.PI * 2;
+    let dark = true;
+    const fit = () => {
+        const target = snowflakeCountFor(w, h, dark);
+        if (flakes.length > target) flakes.length = target;
+        while (flakes.length < target) flakes.push(spawn(false));
+    };
 
     const spawn = (atTop) => {
         const depth = Math.random(); // 0 — далеко, 1 — близко
@@ -44,9 +54,13 @@ export function createSnowField() {
         resize(width, height) {
             w = width;
             h = height;
-            const target = snowflakeCountFor(w, h);
-            if (flakes.length > target) flakes.length = target;
-            while (flakes.length < target) flakes.push(spawn(false));
+            fit();
+        },
+        /** Тема меняет плотность снега (в светлой — вдвое больше снежинок). */
+        setDark(value) {
+            if (dark === !!value) return;
+            dark = !!value;
+            fit();
         },
         /** Сбросить отсчёт времени (после паузы снег не «прыгает»). */
         resetClock() {
@@ -61,13 +75,14 @@ export function createSnowField() {
          * @param {number} now — время кадра, мс
          * @param {boolean} dark — тёмная тема
          */
-        frame(ctx, now, dark) {
+        frame(ctx, now, isDark) {
+            if (isDark !== undefined && !!isDark !== dark) this.setDark(isDark);
             const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
             last = now;
             windPhase += dt * 0.15;
             const wind = Math.sin(windPhase) * 12;
             ctx.clearRect(0, 0, w, h);
-            ctx.fillStyle = dark ? '#ffffff' : '#dbe7ff';
+            ctx.fillStyle = dark ? '#ffffff' : '#c7d6f5';
             for (const f of flakes) {
                 f.phase += dt * f.freq;
                 f.y += f.vy * dt;
@@ -75,15 +90,16 @@ export function createSnowField() {
                 if (f.y > h + 8) Object.assign(f, spawn(true));
                 if (f.x > w + 8) f.x = -8;
                 else if (f.x < -8) f.x = w + 8;
-                ctx.globalAlpha = dark ? f.alpha : Math.min(1, f.alpha + 0.25);
+                ctx.globalAlpha = dark ? f.alpha : Math.min(1, f.alpha + 0.3);
                 ctx.beginPath();
-                ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                // На светлом фоне мелкие снежинки теряются — рисуем их чуть крупнее.
+                ctx.arc(f.x, f.y, dark ? f.r : f.r * 1.25 + 0.3, 0, Math.PI * 2);
                 ctx.fill();
                 if (!dark) {
                     // На светлом фоне снежинке нужен лёгкий контур, иначе она не видна.
-                    ctx.globalAlpha *= 0.35;
-                    ctx.strokeStyle = '#7c93c3';
-                    ctx.lineWidth = 0.6;
+                    ctx.globalAlpha *= 0.55;
+                    ctx.strokeStyle = '#5d7bb8';
+                    ctx.lineWidth = 0.7;
                     ctx.stroke();
                 }
             }

@@ -208,6 +208,9 @@ export async function handleBookmarkFormSubmit(event) {
     };
     if (tagsList.length > 0) newDataBase.tags = tagsList;
     else delete newDataBase.tags;
+    // Что открывать по нажатию на карточку: по умолчанию сайт; «текст» хранится только при наличии URL.
+    const openModeValue = form.querySelector?.('input[name="bookmarkOpenMode"]:checked')?.value;
+    if (url && openModeValue === 'text') newDataBase.openMode = 'text';
 
     let transaction;
     let saveSuccessful = false;

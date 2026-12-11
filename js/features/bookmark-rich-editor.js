@@ -499,9 +499,9 @@ export function mountBookmarkRichEditor(form) {
         ['Жирный (Ctrl+B)', 'fa-bold', 'bold'],
         ['Курсив (Ctrl+I)', 'fa-italic', 'italic'],
         ['Подчёркнутый (Ctrl+U)', 'fa-underline', 'underline'],
-        ['Зачёркнутый', 'fa-strikethrough', 'strikeThrough'],
-        ['Нижний индекс', 'fa-subscript', 'subscript'],
-        ['Верхний индекс', 'fa-superscript', 'superscript'],
+        ['Зачёркнутый (Ctrl+Shift+X)', 'fa-strikethrough', 'strikeThrough'],
+        ['Нижний индекс (Ctrl+,)', 'fa-subscript', 'subscript'],
+        ['Верхний индекс (Ctrl+.)', 'fa-superscript', 'superscript'],
     ])
         button(
             label,
@@ -516,12 +516,12 @@ export function mountBookmarkRichEditor(form) {
     colorPanel('Цвет текста', 'fa-font', 'foreColor', colors);
     colorPanel('Цвет выделения', 'fa-highlighter', 'hiliteColor', colors);
     for (const [label, icon, name] of [
-        ['По левому краю', 'fa-align-left', 'justifyLeft'],
-        ['По центру', 'fa-align-center', 'justifyCenter'],
-        ['По правому краю', 'fa-align-right', 'justifyRight'],
-        ['По ширине', 'fa-align-justify', 'justifyFull'],
-        ['Маркированный список', 'fa-list-ul', 'insertUnorderedList'],
-        ['Нумерованный список', 'fa-list-ol', 'insertOrderedList'],
+        ['По левому краю (Ctrl+Shift+L)', 'fa-align-left', 'justifyLeft'],
+        ['По центру (Ctrl+Shift+E)', 'fa-align-center', 'justifyCenter'],
+        ['По правому краю (Ctrl+Shift+R)', 'fa-align-right', 'justifyRight'],
+        ['По ширине (Ctrl+Shift+J)', 'fa-align-justify', 'justifyFull'],
+        ['Маркированный список (Ctrl+Shift+8 или «- » в начале строки)', 'fa-list-ul', 'insertUnorderedList'],
+        ['Нумерованный список (Ctrl+Shift+7 или «1. » в начале строки)', 'fa-list-ol', 'insertOrderedList'],
         ['Уменьшить отступ', 'fa-outdent', 'outdent'],
         ['Увеличить отступ', 'fa-indent', 'indent'],
     ])
@@ -963,8 +963,71 @@ export function mountBookmarkRichEditor(form) {
             refresh();
         },
     });
+    // Быстрое форматирование при наборе, как в Notes/Notion: маркер в начале
+    // абзаца и пробел превращают абзац в список, заголовок или цитату.
+    const AUTOFORMAT = [
+        [/^[-*•]$/, ['insertUnorderedList']],
+        [/^1[.)]$/, ['insertOrderedList']],
+        [/^#$/, ['formatBlock', 'h2']],
+        [/^##$/, ['formatBlock', 'h3']],
+        [/^###$/, ['formatBlock', 'h4']],
+        [/^>$/, ['formatBlock', 'blockquote']],
+    ];
+    const BLOCK_TAGS = /^(P|DIV|H[1-6]|LI|BLOCKQUOTE|PRE|TD|TH|FIGCAPTION)$/;
+    const tryAutoformat = () => {
+        const selection = document.getSelection();
+        if (!selection?.rangeCount || !selection.isCollapsed) return false;
+        const node = selection.anchorNode;
+        const offset = selection.anchorOffset;
+        if (!node || node.nodeType !== 3 || !editable.contains(node)) return false;
+        const block = node.parentElement?.closest('p,div,h2,h3,h4,li,blockquote,pre,td,th,figcaption');
+        // Только обычный абзац: внутри списка, заголовка, таблицы и кода маркеры — это текст.
+        if (block && block !== editable && !/^(P|DIV)$/.test(block.tagName)) return false;
+        if (block && block !== editable && block.closest('li,td,th,pre,figure')) return false;
+        const prev = node.previousSibling;
+        if (prev && !(prev.nodeName === 'BR' || BLOCK_TAGS.test(prev.nodeName))) return false;
+        const typed = node.data.slice(0, offset);
+        if (!/[ \u00a0]$/.test(typed)) return false;
+        const marker = typed.slice(0, -1);
+        const rule = AUTOFORMAT.find(([re]) => re.test(marker));
+        if (!rule) return false;
+        const cut = document.createRange();
+        cut.setStart(node, 0);
+        cut.setEnd(node, offset);
+        selection.removeAllRanges();
+        selection.addRange(cut);
+        document.execCommand('delete');
+        remember();
+        command(...rule[1]);
+        status.textContent = 'Применено быстрое форматирование. Отменить — Ctrl+Z.';
+        return true;
+    };
+    // Enter на пустой строке цитаты выводит из неё в обычный абзац (как в Notes),
+    // а не плодит бесконечные пустые строки цитаты.
+    const exitEmptyQuote = () => {
+        const selection = document.getSelection();
+        if (!selection?.rangeCount || !selection.isCollapsed) return false;
+        const at = selection.anchorNode;
+        const el = at?.nodeType === 1 ? at : at?.parentElement;
+        const quote = el?.closest('blockquote');
+        if (!quote || !editable.contains(quote) || quote.textContent.replace(/\u200b/g, '').trim()) return false;
+        if (quote.querySelector('img,figure,table')) return false;
+        const paragraph = document.createElement('p');
+        paragraph.append(document.createElement('br'));
+        quote.replaceWith(paragraph);
+        const caret = document.createRange();
+        caret.setStart(paragraph, 0);
+        caret.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(caret);
+        remember();
+        sync();
+        refresh();
+        return true;
+    };
     const TYPING = /^(insertText|insertCompositionText|insertReplacementText|deleteContent|deleteWord|deleteSoftLine|deleteHardLine)/;
     editable.addEventListener('input', (event) => {
+        if (event.inputType === 'insertText' && event.data === ' ' && tryAutoformat()) return;
         sync(true, TYPING.test(event.inputType || '') ? 'typing' : 'op');
         refresh();
     });
@@ -1009,8 +1072,40 @@ export function mountBookmarkRichEditor(form) {
             return;
         }
         if (images.handleKeydown(event)) return;
-        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && exitEmptyQuote()) {
+            event.preventDefault();
+            return;
+        }
+        if (!(event.ctrlKey || event.metaKey)) return;
+        // Фокус в поле: живое выделение точнее сохранённого (selectionchange
+        // приходит асинхронно и после быстрого Shift+стрелки ещё не успел).
+        remember();
+        // Ctrl+Alt+0…3 — обычный текст и заголовки (как в Google Документах).
+        if (event.altKey) {
+            const heading = { Digit0: 'p', Digit1: 'h2', Digit2: 'h3', Digit3: 'h4' }[event.code];
+            if (heading && !event.shiftKey) {
+                event.preventDefault();
+                command('formatBlock', heading);
+            }
+            return;
+        }
         const key = event.key.toLowerCase();
+        if (event.shiftKey) {
+            const shifted = {
+                KeyX: 'strikeThrough',
+                Digit7: 'insertOrderedList',
+                Digit8: 'insertUnorderedList',
+                KeyL: 'justifyLeft',
+                KeyE: 'justifyCenter',
+                KeyR: 'justifyRight',
+                KeyJ: 'justifyFull',
+            }[event.code];
+            if (shifted) {
+                event.preventDefault();
+                command(shifted);
+                return;
+            }
+        }
         // По физической клавише: работает и в русской раскладке.
         if (event.code === 'KeyZ' && !event.shiftKey) {
             event.preventDefault();
@@ -1027,10 +1122,22 @@ export function mountBookmarkRichEditor(form) {
             resetAllToPlain();
             return;
         }
-        const commands = { b: 'bold', i: 'italic', u: 'underline' };
-        if (commands[key]) {
+        // По физической клавише, чтобы Ctrl+B/I/U работали и в русской раскладке.
+        const commands = { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline' };
+        if (commands[event.code] && !event.shiftKey) {
             event.preventDefault();
-            command(commands[key]);
+            command(commands[event.code]);
+            return;
+        }
+        if (event.code === 'Period' && !event.shiftKey) {
+            event.preventDefault();
+            command('superscript');
+            return;
+        }
+        if (event.code === 'Comma' && !event.shiftKey) {
+            event.preventDefault();
+            command('subscript');
+            return;
         }
         if (event.code === 'KeyK' && event.shiftKey) {
             event.preventDefault();

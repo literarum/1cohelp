@@ -10,7 +10,7 @@ import {
     resolveBookmarkInlineTempShots,
     parseFigureCrop,
 } from './bookmark-rich-text.js';
-import { hydrateBookmarkFigures, layoutFigure } from './bookmark-inline-images.js';
+import { figureGeometry, hydrateBookmarkFigures, layoutFigure } from './bookmark-inline-images.js';
 import { fitAspect, resizeRect } from './bookmark-image-crop.js';
 import { mountBookmarkRichEditor, trimEmptyEdges } from './bookmark-rich-editor.js';
 import { State } from '../app/state.js';
@@ -135,7 +135,7 @@ describe('view hydration', () => {
         expect(a.querySelector('.bm-fig-frame').style.aspectRatio).toBe('1');
         expect(b.querySelector('.is-missing')).not.toBeNull();
         a.querySelector('.bm-fig-frame').click();
-        expect(openLightbox).toHaveBeenCalledWith([blob], 0);
+        await vi.waitFor(() => expect(openLightbox).toHaveBeenCalledWith([blob], 0));
     });
     it('layout without crop leaves the image in normal flow', () => {
         const fig = document.createElement('figure');
@@ -337,5 +337,46 @@ describe('save transaction with inline images', () => {
         expect(bookmark.screenshotIds).toEqual([shots[0].id]);
         expect(bookmark.descriptionHtml).toBe(`<figure data-shot="${shots[0].id}" data-ratio="1.7778"></figure>`);
         expect(bookmark.description).toBeNull();
+    });
+
+    describe('поворот и отражение', () => {
+        it('90°: рамка становится «портретной», изображение вращается вокруг центра рамки', () => {
+            const g = figureGeometry({ ratio: 2, rotate: 90 });
+            expect(g.frameRatio).toBe(0.5);
+            expect(g.img).toEqual({ width: 200, height: 50, left: -50, top: 25, originX: 50, originY: 50 });
+            expect(g.transform).toBe('rotate(90deg)');
+        });
+        it('кадр + 270° + отражение: центр рамки в координатах изображения', () => {
+            const g = figureGeometry({ ratio: 2, crop: { x: 0.5, y: 0, w: 0.5, h: 1 }, rotate: 270, flip: 'h' });
+            expect(g.frameRatio).toBe(1);
+            expect(g.img.left).toBe(-100);
+            expect(g.img.originX).toBe(75);
+            expect(g.transform).toBe('rotate(270deg) scale(-1, 1)');
+        });
+        it('модель и разметка: поворот, отражение, рамка, «рядом» сохраняются; мусор отбрасывается', () => {
+            const html = sanitizeBookmarkHtml(
+                '<figure data-shot="5" data-align="row" data-width="50" data-rotate="90" data-flip="hv" data-frame="shadow"></figure>' +
+                    '<figure data-shot="6" data-rotate="45" data-flip="x" data-frame="neon"></figure>',
+            );
+            expect(html).toContain('data-align="row"');
+            expect(html).toContain('data-rotate="90"');
+            expect(html).toContain('data-flip="hv"');
+            expect(html).toContain('data-frame="shadow"');
+            expect(html).not.toContain('data-rotate="45"');
+            expect(html).not.toContain('neon');
+            expect(html).not.toContain('data-flip="x"');
+        });
+        it('layoutFigure применяет поворот к изображению', () => {
+            const fig = document.createElement('figure');
+            fig.setAttribute('data-shot', '1');
+            fig.setAttribute('data-ratio', '2');
+            fig.setAttribute('data-rotate', '180');
+            fig.setAttribute('data-flip', 'v');
+            fig.innerHTML = '<div class="bm-fig-frame"><img></div>';
+            layoutFigure(fig);
+            const img = fig.querySelector('img');
+            expect(img.style.transform).toBe('rotate(180deg) scale(1, -1)');
+            expect(fig.querySelector('.bm-fig-frame').style.aspectRatio).toBe('2');
+        });
     });
 });

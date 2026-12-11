@@ -1,7 +1,11 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 
-vi.mock('../utils/motion-pref.js', () => ({ isReducedMotion: () => true }));
+vi.mock('../utils/motion-pref.js', () => ({
+    isReducedMotion: () => true,
+    motionMs: () => 0,
+    MOTION_EASE: { out: 'ease-out', in: 'ease-in', standard: 'ease', emphasized: 'ease-out' },
+}));
 
 let mw;
 
@@ -56,7 +60,8 @@ describe('оконный режим модалок', () => {
     it('при показе к окну добавляется панель управления, «Открепить» делает его немодальным', () => {
         const o = makeModal('cModal');
         show(o);
-        expect(o.querySelector('mw-frame .mw-bar .mw-grip')).not.toBeNull();
+        expect(o.querySelector('mw-frame .mw-bar .mw-max')).not.toBeNull();
+        expect(o.querySelector('mw-frame .mw-bar .mw-grip')).toBeNull();
         expect(mw.detachModal(o, { x: 100, y: 100, w: 500, h: 400 })).toBe(true);
         expect(o.classList.contains('mw-floating')).toBe(true);
         expect(o.getAttribute('aria-modal')).toBe('false');
@@ -76,15 +81,54 @@ describe('оконный режим модалок', () => {
         expect(Number(b.style.zIndex)).toBeGreaterThan(Number(a.style.zIndex));
     });
 
-    it('не больше трёх плавающих окон: самое давнее уходит в док', () => {
-        const list = ['f1Modal', 'f2Modal', 'f3Modal', 'f4Modal'].map((id) => makeModal(id));
+    it('окон столько, сколько помещается по размеру экрана; лишние уходят в док', () => {
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 1424, h: 812 })).toBe(6);
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 1904, h: 1000 })).toBe(8);
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 2544, h: 1340 })).toBe(15);
+        expect(mw.windowCapacity({ x: 0, y: 0, w: 600, h: 300 })).toBe(1);
+        const cap = mw.windowCapacity();
+        const list = Array.from({ length: cap + 1 }, (_, i) => makeModal(`f${i}Modal`));
         show(list[0]);
         mw.detachModal(list[0], { x: 20, y: 60, w: 400, h: 300 });
         list.slice(1).forEach(show);
         expect(mw.isDocked(list[0])).toBe(true);
         expect(list[0].classList.contains('hidden')).toBe(true);
         expect(document.querySelectorAll('#mwDock .mw-chip').length).toBe(1);
+        expect(mw.getModalWindowsSnapshot().floating.length).toBe(cap);
+    });
+
+    it('удобный для чтения размер окна задаёт, сколько окон помещается', () => {
+        // В jsdom вёрстки нет — используется запасной размер.
+        expect(mw.comfortSize()).toEqual({ w: mw.WINDOW_COMFORT_W, h: mw.WINDOW_COMFORT_H });
+        const area = { x: 0, y: 0, w: 1424, h: 782 };
+        // Шрифт крупнее — окно для чтения больше, окон помещается меньше.
+        expect(mw.windowGrid(area, { w: 399, h: 341 })).toEqual({ cols: 3, rows: 2 });
+        expect(mw.windowGrid(area, { w: 566, h: 443 })).toEqual({ cols: 2, rows: 1 });
+        expect(mw.windowGrid({ x: 0, y: 0, w: 300, h: 200 }, { w: 399, h: 341 })).toEqual({
+            cols: 1,
+            rows: 1,
+        });
+    });
+
+    it('окно приложения стало меньше — не уместившиеся окна уходят в док', async () => {
+        const w0 = window.innerWidth;
+        const h0 = window.innerHeight;
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+        const list = ['r1Modal', 'r2Modal', 'r3Modal'].map((id) => makeModal(id));
+        show(list[0]);
+        mw.detachModal(list[0], { x: 20, y: 60, w: 400, h: 300 });
+        list.slice(1).forEach(show);
         expect(mw.getModalWindowsSnapshot().floating.length).toBe(3);
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 560 });
+        window.dispatchEvent(new Event('resize'));
+        await new Promise((r) => setTimeout(r, 320));
+        expect(mw.getModalWindowsSnapshot().floating.length).toBe(mw.windowCapacity());
+        expect(list.filter((o) => mw.isDocked(o)).length).toBe(3 - mw.windowCapacity());
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: w0 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: h0 });
+        window.dispatchEvent(new Event('resize'));
     });
 
     it('свернуть и развернуть из дока: состояние окна сохраняется', () => {
@@ -121,11 +165,184 @@ describe('оконный режим модалок', () => {
         expect(mw.isFloating(o)).toBe(true);
     });
 
+    it('копия окна: пустой подвал без кнопок убран, ссылки-действия стали текстом', () => {
+        const o = makeModal('kModal');
+        const panel = o.querySelector('.bg-white');
+        panel.insertAdjacentHTML(
+            'beforeend',
+            '<p class="kept">Файлы <a href="#" class="act">отсутствуют</a> <a href="https://e.x">сайт</a></p>' +
+                '<div class="foot p-4 border-t"><button type="button">Закрыть</button></div>',
+        );
+        show(o);
+        const copy = mw.cloneModalWindow(o);
+        const cp = copy.querySelector('.mw-clone-panel');
+        expect(cp.querySelector('.foot')).toBeNull();
+        expect(cp.querySelector('.act')).toBeNull();
+        expect(cp.querySelector('.kept').textContent).toContain('отсутствуют');
+        expect(cp.querySelector('a[href="https://e.x"]')).not.toBeNull();
+        // Первым блоком остаётся шапка окна, метка «Копия» — в конце.
+        expect(cp.firstElementChild.classList.contains('mw-clone-badge')).toBe(false);
+    });
+
+    it('слой окна задан с приоритетом: правило «#id { z-index: … !important }» не держит его поверх активного', () => {
+        const a = makeModal('zaModal');
+        const b = makeModal('zbModal');
+        show(a);
+        show(b);
+        mw.detachModal(a, { x: 10, y: 50, w: 400, h: 300 });
+        mw.detachModal(b, { x: 500, y: 50, w: 400, h: 300 });
+        mw.bringToFront(a);
+        expect(a.style.getPropertyPriority('z-index')).toBe('important');
+        expect(Number(a.style.zIndex)).toBeGreaterThan(Number(b.style.zIndex));
+    });
+
     it('положение плавающего окна запоминается', () => {
         const o = makeModal('iModal');
         show(o);
         mw.detachModal(o, { x: 120, y: 90, w: 480, h: 320 });
         const saved = JSON.parse(localStorage.getItem('copilot.modalWindows.v1'));
         expect(saved.iModal).toMatchObject({ w: 480, h: 320 });
+    });
+
+    it('зоны прилипания: верх — развернуть, края — половины, углы — четверти', () => {
+        expect(mw.zoneAt(700, 3, 1400, 900)).toBe('max');
+        expect(mw.zoneAt(2, 450, 1400, 900)).toBe('left');
+        expect(mw.zoneAt(1398, 450, 1400, 900)).toBe('right');
+        expect(mw.zoneAt(2, 20, 1400, 900)).toBe('tl');
+        expect(mw.zoneAt(1398, 890, 1400, 900)).toBe('br');
+        expect(mw.zoneAt(700, 400, 1400, 900)).toBeNull();
+        const area = { x: 8, y: 40, w: 1384, h: 800 };
+        const l = mw.zoneRect('left', area);
+        const r = mw.zoneRect('right', area);
+        expect(l.x).toBe(8);
+        expect(r.x + r.w).toBe(8 + 1384);
+        expect(r.x - (l.x + l.w)).toBe(mw.SNAP_GAP);
+        expect(mw.zoneRect('max', area)).toEqual(area);
+    });
+
+    it('развернуть и вернуть прежний размер; окно у половины тянет второе в свободную', () => {
+        const a = makeModal('snapAModal');
+        show(a);
+        mw.detachModal(a, { x: 100, y: 100, w: 500, h: 400 });
+        expect(mw.toggleMaximize(a)).toBe(true);
+        expect(a.dataset.mwSnap).toBe('max');
+        expect(a.querySelector('.mw-max').getAttribute('aria-pressed')).toBe('true');
+        mw.toggleMaximize(a);
+        expect(a.dataset.mwSnap).toBe('');
+        expect(mw.findPanel(a).style.getPropertyValue('--mw-w')).toBe('500px');
+
+        const b = makeModal('snapBModal');
+        show(b);
+        mw.snapTo(a, 'left', { assist: true });
+        expect(a.dataset.mwSnap).toBe('left');
+        expect(b.dataset.mwSnap).toBe('right');
+    });
+
+    it('новое окно встаёт в свободную половину экрана', () => {
+        const a = makeModal('halfAModal');
+        show(a);
+        mw.snapTo(a, 'right');
+        const b = makeModal('halfBModal');
+        show(b);
+        expect(b.dataset.mwSnap).toBe('left');
+    });
+
+    it('второе окно при открытом центрированном: старое открепляется, новое поверх', () => {
+        const a = makeModal('centerAModal');
+        show(a);
+        expect(mw.isFloating(a)).toBe(false);
+        const b = makeModal('centerBModal');
+        show(b);
+        expect(mw.isFloating(a)).toBe(true);
+        expect(mw.isFloating(b)).toBe(true);
+        expect(Number(b.style.zIndex)).toBeGreaterThan(Number(a.style.zIndex));
+    });
+
+    it('«Свернуть все» и «Закрыть все» в доке', async () => {
+        const list = ['allAModal', 'allBModal'].map((id) => makeModal(id));
+        list.forEach(show);
+        const dock = document.getElementById('mwDock');
+        expect(dock.querySelector('.mw-close-all').hidden).toBe(false);
+        mw.minimizeAll();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(list.every((o) => mw.isDocked(o))).toBe(true);
+        dock.querySelector('.mw-close-all').click();
+        expect(list.every((o) => o.classList.contains('hidden') && !mw.isDocked(o))).toBe(true);
+    });
+
+    it('кнопка «На весь экран» в шапке окна разворачивает его, а «Вернуть» — обратно в центр', () => {
+        const o = makeModal('hdrMaxModal');
+        const own = document.createElement('button');
+        own.id = 'toggleFullscreenHdrMaxBtn';
+        own.innerHTML = '<i class="fas fa-expand"></i>';
+        own.getClientRects = () => [{}]; // в jsdom нет раскладки: кнопка «видима»
+        const legacy = vi.fn();
+        own.addEventListener('click', legacy);
+        o.querySelector('.border-b').append(own);
+        show(o);
+        expect(o.querySelector('mw-frame .mw-max').hidden).toBe(true);
+        own.click();
+        expect(legacy).not.toHaveBeenCalled();
+        expect(o.classList.contains('is-fullscreen')).toBe(false);
+        expect(o.dataset.mwSnap).toBe('max');
+        expect(own.getAttribute('aria-pressed')).toBe('true');
+        expect(own.querySelector('i').classList.contains('fa-compress')).toBe(true);
+        own.click();
+        expect(o.dataset.mwSnap).toBe('');
+        expect(mw.isFloating(o)).toBe(false);
+        expect(own.querySelector('i').classList.contains('fa-expand')).toBe(true);
+    });
+
+    it('кнопка в шапке скрыта — разворачивает кнопка на панели', () => {
+        const o = makeModal('hdrHiddenModal');
+        const own = document.createElement('button');
+        own.id = 'toggleFullscreenHdrHiddenBtn';
+        own.className = 'hidden';
+        o.querySelector('.border-b').append(own);
+        show(o);
+        expect(o.querySelector('mw-frame .mw-max').hidden).toBe(false);
+    });
+
+    it('Alt+Shift+стрелки: порядок зон как у Win+стрелок', () => {
+        expect(mw.nextZoneForKey(null, 'ArrowUp')).toBe('max');
+        expect(mw.nextZoneForKey(null, 'ArrowDown')).toBe('minimize');
+        expect(mw.nextZoneForKey('max', 'ArrowDown')).toBe(null);
+        expect(mw.nextZoneForKey(null, 'ArrowLeft')).toBe('left');
+        expect(mw.nextZoneForKey('left', 'ArrowUp')).toBe('tl');
+        expect(mw.nextZoneForKey('tl', 'ArrowRight')).toBe('tr');
+        expect(mw.nextZoneForKey('right', 'ArrowDown')).toBe('br');
+        expect(mw.nextZoneForKey('right', 'ArrowLeft')).toBe(null);
+        expect(mw.nextZoneForKey('bl', 'ArrowDown')).toBe(undefined);
+
+        const o = makeModal('keyModal');
+        show(o);
+        document.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, shiftKey: true, bubbles: true }),
+        );
+        expect(o.dataset.mwSnap).toBe('left');
+    });
+
+    it('«Вернуть окна из дока» показывает последние свёрнутые', async () => {
+        const list = ['retAModal', 'retBModal'].map((id) => makeModal(id));
+        list.forEach(show);
+        mw.minimizeAll();
+        await new Promise((r) => setTimeout(r, 20));
+        const btn = document.querySelector('#mwDock .mw-restore-all');
+        expect(btn.hidden).toBe(false);
+        mw.restoreAll();
+        await new Promise((r) => setTimeout(r, 40));
+        expect(list.every((o) => !mw.isDocked(o) && !o.classList.contains('hidden'))).toBe(true);
+    });
+
+    it('когда окон не осталось, «зависшая» блокировка прокрутки страницы снимается', () => {
+        document.body.classList.add('modal-open', 'overflow-hidden');
+        expect(mw.releaseStaleScrollLock()).toBe(true);
+        expect(document.body.classList.contains('modal-open')).toBe(false);
+        const o = makeModal('lockModal');
+        o.getClientRects = () => [{}];
+        show(o);
+        document.body.classList.add('modal-open');
+        expect(mw.releaseStaleScrollLock()).toBe(false);
+        expect(document.body.classList.contains('modal-open')).toBe(true);
     });
 });

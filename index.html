@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261211-1217"></script>
+        <script src="js/search-startup.js?v=20261211-1933"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261211-1217"></script>
-        <script src="js/vendor-loader.js?v=20261211-1217"></script>
+        <script src="js/vendor-config.js?v=20261211-1933"></script>
+        <script src="js/vendor-loader.js?v=20261211-1933"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261211-1217"
+            href="css/tailwind.generated.css?v=20261211-1933"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261211-1217" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261211-1217" />
+        <link rel="stylesheet" href="css/main.css?v=20261211-1933" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261211-1933" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -1196,62 +1196,114 @@
 
                     <div
                         id="advancedSearchOptions"
-                        class="hidden bg-gray-100 dark:bg-gray-800 p-3 rounded-lg mb-3"
+                        class="hidden search-scope-panel mb-3"
                         role="region"
                         aria-labelledby="advancedSearchOptionsLabel"
                     >
-                        <div class="flex flex-nowrap items-center gap-x-4 gap-y-0">
-                            <span
-                                id="advancedSearchOptionsLabel"
-                                class="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap flex-shrink-0"
-                                >Искать по:</span
-                            >
-                            <div class="flex flex-nowrap items-center gap-x-4 gap-y-0 min-w-0">
-                                <label class="inline-flex items-center whitespace-nowrap flex-shrink-0">
+                        <div class="search-scope-row" role="group" aria-labelledby="advancedSearchOptionsLabel">
+                            <span id="advancedSearchOptionsLabel" class="search-scope-label">Искать по:</span>
+                            <div class="search-scope-chips">
+                                <label class="search-scope-chip">
                                     <input
                                         type="checkbox"
                                         checked
-                                        class="search-field search-field-filter form-checkbox text-primary focus:ring-primary"
+                                        class="search-field search-field-filter"
                                         value="title"
                                     />
-                                    <span class="ml-2 text-gray-700 dark:text-gray-300"
-                                        >Заголовок</span
-                                    >
+                                    <span>Заголовок</span>
                                 </label>
-                                <label class="inline-flex items-center whitespace-nowrap flex-shrink-0">
+                                <label class="search-scope-chip">
                                     <input
                                         type="checkbox"
                                         checked
-                                        class="search-field search-field-filter form-checkbox text-primary focus:ring-primary"
+                                        class="search-field search-field-filter"
                                         value="description"
                                     />
-                                    <span class="ml-2 text-gray-700 dark:text-gray-300"
-                                        >Описание/Содержимое</span
-                                    >
+                                    <span>Описание/Содержимое</span>
                                 </label>
-                                <label class="inline-flex items-center whitespace-nowrap flex-shrink-0">
+                                <label class="search-scope-chip">
                                     <input
                                         type="checkbox"
                                         checked
-                                        class="search-field search-field-filter form-checkbox text-primary focus:ring-primary"
+                                        class="search-field search-field-filter"
                                         value="steps"
                                     />
-                                    <span class="ml-2 text-gray-700 dark:text-gray-300"
-                                        >Шаги</span
-                                    >
+                                    <span>Шаги</span>
                                 </label>
-                                <label class="inline-flex items-center whitespace-nowrap flex-shrink-0">
+                                <label class="search-scope-chip">
                                     <input
                                         type="checkbox"
                                         checked
-                                        class="search-field search-field-filter form-checkbox text-primary focus:ring-primary"
+                                        class="search-field search-field-filter"
                                         value="tags"
                                     />
-                                    <span class="ml-2 text-gray-700 dark:text-gray-300"
-                                        >Теги</span
-                                    >
+                                    <span>Теги</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input
+                                        type="checkbox"
+                                        checked
+                                        class="search-field search-field-filter"
+                                        value="url"
+                                    />
+                                    <span>Ссылки (URL)</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input
+                                        type="checkbox"
+                                        checked
+                                        class="search-field search-field-filter"
+                                        value="category"
+                                    />
+                                    <span>Папки и категории</span>
                                 </label>
                             </div>
+                        </div>
+                        <div class="search-scope-row" role="group" aria-labelledby="searchSourcesLabel">
+                            <span id="searchSourcesLabel" class="search-scope-label">Где искать:</span>
+                            <div class="search-scope-chips">
+                                <label class="search-scope-chip">
+                                    <input type="checkbox" checked class="search-source-filter" value="algorithms" />
+                                    <span><i class="fas fa-sitemap" aria-hidden="true"></i>Алгоритмы</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input type="checkbox" checked class="search-source-filter" value="bookmarks" />
+                                    <span><i class="fas fa-bookmark" aria-hidden="true"></i>Закладки</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input type="checkbox" checked class="search-source-filter" value="reglaments" />
+                                    <span><i class="fas fa-file-alt" aria-hidden="true"></i>Регламенты</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input type="checkbox" checked class="search-source-filter" value="links" />
+                                    <span><i class="fas fa-link" aria-hidden="true"></i>Ссылки и ресурсы</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input type="checkbox" checked class="search-source-filter" value="files" />
+                                    <span><i class="fas fa-file-pdf" aria-hidden="true"></i>PDF-файлы</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input type="checkbox" checked class="search-source-filter" value="reminders" />
+                                    <span><i class="fas fa-bell" aria-hidden="true"></i>Напоминания</span>
+                                </label>
+                                <label class="search-scope-chip">
+                                    <input type="checkbox" checked class="search-source-filter" value="other" />
+                                    <span><i class="fas fa-ellipsis-h" aria-hidden="true"></i>Прочее</span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="search-scope-row search-scope-row--footer">
+                            <label class="search-scope-switch">
+                                <input type="checkbox" id="searchExactPhrase" />
+                                <span>Точная фраза</span>
+                            </label>
+                            <span class="search-scope-help"
+                                >Подсказка: <code>"слова подряд"</code> — точная фраза,
+                                <code>-слово</code> — исключить, <code>#тег</code> — по тегу</span
+                            >
+                            <button type="button" class="search-scope-reset" id="searchScopeReset">
+                                Сбросить
+                            </button>
                         </div>
                     </div>
                 </header>
@@ -1965,12 +2017,18 @@
                             </div>
                             <button
                                 id="organizeBookmarksBtn"
+                                type="button"
+                                aria-label="Управление папками"
+                                title="Управление папками"
                                 class="px-3 py-1.5 bg-primary hover:bg-secondary text-white rounded-md transition flex items-center"
                             >
                                 <i class="fas fa-folder mr-2"></i>Управление папками
                             </button>
                             <button
                                 id="exportAllBookmarksToPdfBtn"
+                                type="button"
+                                aria-label="Экспорт всех закладок в PDF"
+                                title="Экспорт всех закладок в PDF"
                                 class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md transition flex items-center"
                             >
                                 <i class="far fa-file-pdf mr-2"></i>Экспорт всех
@@ -5388,7 +5446,7 @@
                             <button
                                 type="button"
                                 id="reminderArchiveClearBtn"
-                                class="flex-shrink-0 px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm transition"
+                                class="flex-shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <i class="fas fa-trash-alt mr-1" aria-hidden="true"></i>Очистить архив
                             </button>
@@ -5711,6 +5769,23 @@
                                     <li>
                                         <code class="hotkey-code">Esc</code> — Закрыть окно /
                                         очистить поиск.
+                                    </li>
+                                    <li>
+                                        <code class="hotkey-code">Alt + Shift + ↑</code> —
+                                        Развернуть активное окно (из половины — в четверть).
+                                    </li>
+                                    <li>
+                                        <code class="hotkey-code">Alt + Shift + ← / →</code> —
+                                        Окно к левой / правой половине экрана.
+                                    </li>
+                                    <li>
+                                        <code class="hotkey-code">Alt + Shift + ↓</code> — Вернуть
+                                        прежний размер / свернуть в док.
+                                    </li>
+                                    <li>
+                                        Перетащить окно к верхнему краю — на весь экран, к боковому
+                                        — половина, в угол — четверть. Двойной щелчок по шапке —
+                                        развернуть / вернуть.
                                     </li>
                                 </ul>
                             </section>
@@ -6239,7 +6314,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261211-1217"></script>
-        <script type="module" src="./js/entry.js?v=20261211-1217"></script>
+        <script type="module" src="./script.js?v=20261211-1933"></script>
+        <script type="module" src="./js/entry.js?v=20261211-1933"></script>
     </body>
 </html>

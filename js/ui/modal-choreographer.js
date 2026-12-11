@@ -20,6 +20,7 @@ import {
     getTopmostModal,
     syncBodyScrollLockAfterModalClose,
 } from './modals-manager.js';
+import { scheduleHeaderIcons } from './window-header-icons.js';
 
 export const BACKDROP_CLOSABLE_IDS = Object.freeze([
     'algorithmModal',
@@ -76,8 +77,19 @@ export function normalizeDialogOverlay(el) {
         el.setAttribute('role', 'dialog');
         if (!el.hasAttribute('aria-modal')) el.setAttribute('aria-modal', 'true');
         if (!el.hasAttribute('aria-labelledby') && !el.hasAttribute('aria-label')) {
-            const h = el.querySelector('h1[id], h2[id], h3[id]');
-            if (h) el.setAttribute('aria-labelledby', h.id);
+            // Первый заголовок самого окна, а не вложенного диалога (например, подтверждения
+            // «Безвозвратное удаление» внутри корзины): иначе окно называлось бы его именем.
+            const h =
+                Array.from(el.querySelectorAll('h1, h2, h3')).find(
+                    (x) => x.closest('[role="dialog"], [role="alertdialog"]') === el,
+                ) || el.querySelector('h1[id], h2[id], h3[id]');
+            if (h) {
+                if (!h.id) {
+                    const id = `${el.id}Title`;
+                    if (!document.getElementById(id)) h.id = id;
+                }
+                if (h.id) el.setAttribute('aria-labelledby', h.id);
+            }
         }
     }
     return el;
@@ -227,6 +239,7 @@ function popBackEntry(modal) {
 function onShown(modal) {
     announceVisibility(modal, true);
     ensureSheetHandle(modal);
+    scheduleHeaderIcons(modal);
     pushBackEntry(modal);
     if (modal.id === 'appCustomizationModal') return; // у студии свой режим (док справа)
     if (!modal._focusTrapActive) {

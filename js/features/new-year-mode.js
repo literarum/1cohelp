@@ -181,7 +181,7 @@ function createWorkerSnow(canvas) {
     };
     const s0 = size();
     applyCssSize(s0);
-    count = snowflakeCountFor(s0.w, s0.h);
+    count = snowflakeCountFor(s0.w, s0.h, lastDark);
     worker.postMessage({ type: 'init', canvas: offscreen, dark: lastDark, ...s0 }, [offscreen]);
 
     const onVisibility = () => {

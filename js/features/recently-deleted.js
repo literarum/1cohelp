@@ -113,7 +113,7 @@ function ensureModal() {
                 <button
                     type="button"
                     id="clearRecentlyDeletedBtn"
-                    class="px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-md transition"
+                    class="shrink-0 inline-flex items-center whitespace-nowrap px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <i class="fas fa-trash-alt mr-1"></i>Очистить корзину
                 </button>
@@ -199,6 +199,9 @@ function getEntryTitle(entry) {
 function renderList(entries) {
     const list = document.getElementById('recentlyDeletedList');
     if (!list) return;
+    // Пустая корзина — очищать нечего, кнопка неактивна.
+    const clearBtn = document.getElementById('clearRecentlyDeletedBtn');
+    if (clearBtn) clearBtn.disabled = !Array.isArray(entries) || entries.length === 0;
     if (!Array.isArray(entries) || entries.length === 0) {
         list.innerHTML = `
             <div class="text-center py-10 text-gray-500 dark:text-gray-400">

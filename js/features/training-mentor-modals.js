@@ -14,6 +14,7 @@ import {
 import { mountTrainingRichEditor } from './training-rich-editor.js';
 import { newMentorPackId } from './training-mentor-packs.js';
 import { mountTrainingModal, closeTrainingModal } from './training-ui-modals.js';
+import { animateShake } from '../ui/motion.js';
 
 /**
  * @typedef {import('./training-mentor-packs.js').MentorQuizPack} MentorQuizPack
@@ -281,15 +282,7 @@ export function openMentorQuizPackEditorModal(p) {
     renderQuizQuestions(quizBox, draft.questions.length ? draft.questions : []);
 
     const shake = (/** @type {HTMLElement | null} */ el) =>
-        el?.animate(
-            [
-                { transform: 'translateX(0)' },
-                { transform: 'translateX(-4px)' },
-                { transform: 'translateX(4px)' },
-                { transform: 'translateX(0)' },
-            ],
-            { duration: 280 },
-        );
+        animateShake(el);
 
     wrap.querySelector('#mqAddQ')?.addEventListener('click', () => {
         const cur = readQuizFromDom(quizBox);
