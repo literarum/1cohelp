@@ -165,6 +165,37 @@ describe('оконный режим модалок', () => {
         expect(mw.isFloating(o)).toBe(true);
     });
 
+    it('копия окна: пустой подвал без кнопок убран, ссылки-действия стали текстом', () => {
+        const o = makeModal('kModal');
+        const panel = o.querySelector('.bg-white');
+        panel.insertAdjacentHTML(
+            'beforeend',
+            '<p class="kept">Файлы <a href="#" class="act">отсутствуют</a> <a href="https://e.x">сайт</a></p>' +
+                '<div class="foot p-4 border-t"><button type="button">Закрыть</button></div>',
+        );
+        show(o);
+        const copy = mw.cloneModalWindow(o);
+        const cp = copy.querySelector('.mw-clone-panel');
+        expect(cp.querySelector('.foot')).toBeNull();
+        expect(cp.querySelector('.act')).toBeNull();
+        expect(cp.querySelector('.kept').textContent).toContain('отсутствуют');
+        expect(cp.querySelector('a[href="https://e.x"]')).not.toBeNull();
+        // Первым блоком остаётся шапка окна, метка «Копия» — в конце.
+        expect(cp.firstElementChild.classList.contains('mw-clone-badge')).toBe(false);
+    });
+
+    it('слой окна задан с приоритетом: правило «#id { z-index: … !important }» не держит его поверх активного', () => {
+        const a = makeModal('zaModal');
+        const b = makeModal('zbModal');
+        show(a);
+        show(b);
+        mw.detachModal(a, { x: 10, y: 50, w: 400, h: 300 });
+        mw.detachModal(b, { x: 500, y: 50, w: 400, h: 300 });
+        mw.bringToFront(a);
+        expect(a.style.getPropertyPriority('z-index')).toBe('important');
+        expect(Number(a.style.zIndex)).toBeGreaterThan(Number(b.style.zIndex));
+    });
+
     it('положение плавающего окна запоминается', () => {
         const o = makeModal('iModal');
         show(o);
@@ -244,6 +275,7 @@ describe('оконный режим модалок', () => {
         const own = document.createElement('button');
         own.id = 'toggleFullscreenHdrMaxBtn';
         own.innerHTML = '<i class="fas fa-expand"></i>';
+        own.getClientRects = () => [{}]; // в jsdom нет раскладки: кнопка «видима»
         const legacy = vi.fn();
         own.addEventListener('click', legacy);
         o.querySelector('.border-b').append(own);
@@ -259,6 +291,16 @@ describe('оконный режим модалок', () => {
         expect(o.dataset.mwSnap).toBe('');
         expect(mw.isFloating(o)).toBe(false);
         expect(own.querySelector('i').classList.contains('fa-expand')).toBe(true);
+    });
+
+    it('кнопка в шапке скрыта — разворачивает кнопка на панели', () => {
+        const o = makeModal('hdrHiddenModal');
+        const own = document.createElement('button');
+        own.id = 'toggleFullscreenHdrHiddenBtn';
+        own.className = 'hidden';
+        o.querySelector('.border-b').append(own);
+        show(o);
+        expect(o.querySelector('mw-frame .mw-max').hidden).toBe(false);
     });
 
     it('Alt+Shift+стрелки: порядок зон как у Win+стрелок', () => {

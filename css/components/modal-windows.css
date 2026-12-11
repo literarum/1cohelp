@@ -87,6 +87,16 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain {
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain > * {
     flex-shrink: 0;
 }
+/* Строчная раскладка (боковая панель + рабочая область) остаётся строкой: колонки растягиваются
+   по высоте окна, рабочая область занимает остаток ширины */
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain.mw-chain-row {
+    flex-direction: row !important;
+    align-items: stretch !important;
+}
+div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain-row > :is(.mw-chain, .mw-scroll) {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+}
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-scroll,
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .mw-chain > .mw-scroll {
     flex: 1 1 auto !important;
@@ -746,6 +756,12 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
         line-height: 1.3;
         overflow-wrap: anywhere;
     }
+    :is(#addModal, #editModal).mw-floating .p-content.border-b > .flex.justify-between > :last-child {
+        display: flex;
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
     div.mw-floating[role='dialog']:not(#mw-none) .dx-tiles {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -754,20 +770,74 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
         justify-content: center;
     }
 }
-@container mw-win (max-width: 767px) {
-    #dbMergeModal.mw-floating .db-merge-body,
-    #dbMergeModal.mw-floating .db-merge-conflict-panes {
-        flex-direction: column;
+/* «Горячие клавиши» — текст в столбцах: в узком окне две колонки по ~25 знаков читать тяжело */
+@container mw-win (max-width: 560px) {
+    div#hotkeysModal.mw-floating .mw-panel .grid.grid-cols-2[class*=':grid-cols-'] {
+        grid-template-columns: minmax(0, 1fr) !important;
     }
+}
+@container mw-win (max-width: 767px) {
+    div#dbMergeModal.mw-floating[role='dialog']:not(#mw-none) .mw-panel .db-merge-body,
+    #dbMergeModal.mw-floating .db-merge-conflict-panes {
+        flex-direction: column !important;
+    }
+    /* Колонки встали друг под другом: параметры слияния — сверху, со своей прокруткой и не выше
+       двух пятых окна, иначе они забирали всю высоту и рабочая область сжималась до полоски. */
     #dbMergeModal.mw-floating .db-merge-aside {
-        width: 100%;
+        width: 100% !important;
+        flex: 0 1 auto;
+        max-height: 40%;
+        min-height: 5.5rem;
         border-right: none;
         border-bottom: 1px solid var(--color-border);
+    }
+    #dbMergeModal.mw-floating .db-merge-main {
+        flex: 1 1 auto;
+        min-height: 12rem;
     }
     #dbMergeModal.mw-floating .db-merge-vertical-splitter,
     #dbMergeModal.mw-floating .db-merge-step-badges {
         display: none;
     }
+}
+
+/* «Внешний ресурс»: окно прокручивается целиком, кнопки были внутри формы — в небольшом окне их
+   приходилось докручивать, в большом под ними оставалась пустота. В окне шапка закреплена сверху,
+   кнопки — снизу (фон наследуется от окна, поэтому подходит к любой теме). */
+#extLinkModal.mw-floating {
+    --mw-ext-pad: clamp(1rem, 3vw, 2rem);
+}
+#extLinkModal.mw-floating .ext-link-dialog-body {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: inherit;
+}
+#extLinkModal.mw-floating #extLinkForm {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    background-color: inherit;
+}
+#extLinkModal.mw-floating .ext-link-dialog-header {
+    position: sticky;
+    top: calc(-1 * var(--mw-ext-pad));
+    z-index: 2;
+    margin-top: calc(-1 * var(--mw-ext-pad));
+    padding-top: var(--mw-ext-pad);
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.75rem;
+    background-color: inherit;
+}
+#extLinkModal.mw-floating .ext-link-dialog-footer {
+    position: sticky;
+    bottom: calc(-1 * var(--mw-ext-pad));
+    z-index: 2;
+    margin-top: auto;
+    margin-bottom: calc(-1 * var(--mw-ext-pad));
+    padding-top: 0.875rem;
+    padding-bottom: var(--mw-ext-pad);
+    background-color: inherit;
 }
 
 /* ---------- Рамка: ручки размера и панель над окном ---------- */
@@ -988,10 +1058,11 @@ div.mw-floating.mw-snapped[role='dialog']:not(#mw-none) .mw-panel {
 
 /* ---------- Копия окна ---------- */
 .mw-clone-badge {
+    /* В правом верхнем углу — на месте кнопок шапки, которых в копии нет;
+       так метка не перекрывает текст внизу окна. */
     position: absolute;
-    left: 50%;
-    bottom: 10px;
-    transform: translateX(-50%);
+    top: 14px;
+    right: 14px;
     z-index: 2;
     padding: 2px 10px;
     border-radius: 999px;

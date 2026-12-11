@@ -1215,9 +1215,16 @@ html.dark #dbMergeModal .db-merge-history-item {
     }
 
     #dbMergeModal .db-merge-aside {
-        width: 100%;
+        width: 100% !important;
+        flex: 0 1 auto;
+        max-height: 40%;
+        min-height: 5.5rem;
         border-right: none;
         border-bottom: 1px solid var(--color-border);
+    }
+    #dbMergeModal .db-merge-main {
+        flex: 1 1 auto;
+        min-height: 12rem;
     }
 
     #dbMergeModal .db-merge-vertical-splitter {

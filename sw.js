@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261211-1807';
+const ASSET_QUERY_VERSION = '20261211-1838';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261211-1807';
-const VERSION = `20261211-1807`;
+const MAIN_CSS_QUERY_VERSION = '20261211-1838';
+const VERSION = `20261211-1838`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -43,7 +43,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/color-picker.css", '23c501ac694cb785'],
     ["css/components/custom-select.css", '3c094fa1dadff2b4'],
     ["css/components/customization-studio.css", 'c2e1ff0146ea03ed'],
-    ["css/components/db-merge-modal.css", '762eeefed54a005f'],
+    ["css/components/db-merge-modal.css", 'b1f9e4c44dc3b6f7'],
     ["css/components/diagnostics.css", '632105e62bf23265'],
     ["css/components/engineering-cockpit.css", '683af5775f1557c8'],
     ["css/components/folders-examples.css", 'adef47ef029aeb81'],
@@ -58,7 +58,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/mobile-reading.css", '887158063a8c52c6'],
     ["css/components/mobile.css", 'f6bf818b12b8b7b6'],
     ["css/components/modal-polish.css", '452721bee16d4c93'],
-    ["css/components/modal-windows.css", '2610e82996d8dc56'],
+    ["css/components/modal-windows.css", 'c4d47d63266f7112'],
     ["css/components/modals.css", '30ff5aa2e3e430b3'],
     ["css/components/motion-premium.css", '1a0b9b5dd3bede5d'],
     ["css/components/motion.css", '59fe90f35de6c786'],
@@ -114,7 +114,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'd2e19d25be5faa2c'],
+    ["index.html", 'd5e84d9b4ea4d38c'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -145,7 +145,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", 'a395ff2b897e5293'],
+    ["js/constants-pwa.js", '683c20df9d00417c'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -277,7 +277,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/pdf-attachments.js", '16291768590d9974'],
     ["js/features/platform-health-probes.js", '7af0f4aa7cf879a4'],
     ["js/features/privacy.js", '196ec4f3272fb702'],
-    ["js/features/recently-deleted.js", '2ba2421f073d20a3'],
+    ["js/features/recently-deleted.js", '7e4e72bd96378126'],
     ["js/features/requisites-check.js", '7a7997458b3cdf15'],
     ["js/features/requisites-scan.js", '9f47e1d2adc2432c'],
     ["js/features/runtime-fetch-intercept.js", '1b8203b482df40d8'],
@@ -369,9 +369,9 @@ const PRECACHE_MANIFEST = [
     ["js/ui/hotkeys-handler.js", '3edfd9d1395f7b3b'],
     ["js/ui/init.js", '88cb3a45b8f43cb9'],
     ["js/ui/mobile-shell.js", 'cde1aefdfcc4dd99'],
-    ["js/ui/modal-choreographer.js", '4e85b3a4fc2d8af4'],
+    ["js/ui/modal-choreographer.js", '6eae58330f1e9a0f'],
     ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
-    ["js/ui/modal-windows.js", 'e703a1fa9d356939'],
+    ["js/ui/modal-windows.js", '3e9ae1ad32b60d6e'],
     ["js/ui/modals-manager.js", 'e56d19dc0ad151d5'],
     ["js/ui/motion.js", '9e27f7472025f119'],
     ["js/ui/notification-settings-ui.js", '7fb68fc8e2ec7d26'],

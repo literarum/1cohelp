@@ -14,6 +14,20 @@ describe('окна без role="dialog" получают роль диалога
         expect(o.getAttribute('aria-labelledby')).toBe('bdTitle');
     });
 
+    it('имя окна — его заголовок, а не заголовок вложенного подтверждения', () => {
+        const o = document.createElement('div');
+        o.id = 'trashModal';
+        o.className = 'fixed inset-0 hidden';
+        o.innerHTML =
+            '<div><h2>Недавно удаленные</h2>' +
+            '<div role="dialog"><h3 id="trashConfirmTitle">Безвозвратное удаление</h3></div></div>';
+        document.body.append(o);
+        normalizeDialogOverlay(o);
+        expect(o.getAttribute('aria-labelledby')).toBe('trashModalTitle');
+        expect(document.getElementById('trashModalTitle').textContent).toBe('Недавно удаленные');
+        o.remove();
+    });
+
     it('чужие элементы и уже размеченные окна не трогаем', () => {
         const a = document.createElement('div');
         a.id = 'toastBox';

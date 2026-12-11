@@ -226,8 +226,12 @@ export function findPanel(overlay) {
 
 function titleOf(overlay) {
     const labelled = overlay.getAttribute('aria-labelledby');
-    const byId = labelled && document.getElementById(labelled.split(/\s+/)[0]);
-    const fromHeading = overlay.querySelector('h1, h2, h3');
+    const own = (el) => el && el.closest('[role="dialog"], [role="alertdialog"]') === overlay;
+    const byIdEl = labelled && document.getElementById(labelled.split(/\s+/)[0]);
+    // Заголовок вложенного диалога (подтверждение внутри окна) — не имя окна.
+    const byId = byIdEl && (!overlay.contains(byIdEl) || own(byIdEl)) ? byIdEl : null;
+    const heads = Array.from(overlay.querySelectorAll('h1, h2, h3'));
+    const fromHeading = heads.find(own) || heads[0];
     const text =
         (byId?.textContent || '').trim() ||
         (fromHeading?.textContent || '').trim() ||
@@ -347,10 +351,19 @@ function prepareFlexChain(overlay, panel) {
     s.chain = [];
     s.scroll = best;
     if (best) {
+        // Направление читаем до пометки: строчная раскладка (боковая панель + рабочая область,
+        // как в «Слиянии баз») остаётся строкой — иначе рабочая область уезжала под панель,
+        // за край окна, и окно выглядело пустым, без кнопок.
+        const rows = [];
         for (let el = best.parentElement; el && el !== panel; el = el.parentElement) {
-            el.classList.add('mw-chain');
+            const cs = getComputedStyle(el);
+            rows.push(/flex/.test(cs.display) && cs.flexDirection.startsWith('row'));
             s.chain.push(el);
         }
+        s.chain.forEach((el, i) => {
+            el.classList.add('mw-chain');
+            if (rows[i]) el.classList.add('mw-chain-row');
+        });
         best.classList.add('mw-scroll');
     } else {
         panel.classList.add('mw-selfscroll');
@@ -359,7 +372,7 @@ function prepareFlexChain(overlay, panel) {
 
 function releaseFlexChain(overlay) {
     const s = st(overlay);
-    s.chain.forEach((el) => el.classList.remove('mw-chain'));
+    s.chain.forEach((el) => el.classList.remove('mw-chain', 'mw-chain-row'));
     s.scroll?.classList.remove('mw-scroll');
     s.panel?.classList.remove('mw-selfscroll');
     s.chain = [];
@@ -503,10 +516,28 @@ function animateTo(overlay, rect, duration = 280, { remember = true } = {}) {
     );
 }
 
+/**
+ * Нижний слой плавающих окон. Открытое на весь экран окно (не плавающее, например настройки)
+ * лежит на своём слое (z-index 90): окно, открытое из него, должно встать выше, а не под ним.
+ */
+let zBase = Z_BASE;
+function stackBase() {
+    let base = Z_BASE;
+    document.querySelectorAll('div[role="dialog"].is-fullscreen').forEach((o) => {
+        if (stack.includes(o) || o.classList.contains('hidden')) return;
+        const z = parseInt(getComputedStyle(o).zIndex, 10);
+        if (Number.isFinite(z) && z >= base) base = z + 1;
+    });
+    return base;
+}
+
 function restack() {
     stack = stack.filter((o) => o.isConnected);
+    zBase = stackBase();
     stack.forEach((o, i) => {
-        o.style.zIndex = String(Z_BASE + i);
+        // important: у некоторых окон слой задан правилом «#id { z-index: … !important }»
+        // (корзина поверх полноэкранных настроек) — без этого они висели бы поверх активного окна.
+        o.style.setProperty('z-index', String(zBase + i), 'important');
         o.classList.toggle('mw-front', i === stack.length - 1);
     });
 }
@@ -607,17 +638,28 @@ function placeNewWindow(size, exclude) {
         { x: Math.round((W - w) / 2), y: y0 },
     ];
     // Ячейки сетки окон: когда окон много, новое встаёт в свободную ячейку, а не поверх.
+    // Сетка — для нынешнего числа окон (та же, по которой afterShown ограничил размер окна),
+    // плюс наибольшая сетка, которая помещается на экране.
     const area = workArea();
-    const { cols, rows } = windowGrid(area);
-    for (let r = 0; r < rows; r += 1) {
-        for (let c = 0; c < cols; c += 1) {
-            candidates.push({
-                x: Math.round(area.x + (c * (area.w + SNAP_GAP)) / cols),
-                y: Math.round(area.y + (r * (area.h + ROW_GAP)) / rows),
-            });
+    const grids = [gridFor(others.length + 1, area), windowGrid(area)];
+    grids.forEach(({ cols, rows }) => {
+        for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
+                candidates.push({
+                    x: Math.round(area.x + (c * (area.w + SNAP_GAP)) / cols),
+                    y: Math.round(area.y + (r * (area.h + ROW_GAP)) / rows),
+                });
+            }
         }
-    }
+    });
     if (front) candidates.push({ x: front.x + 32, y: front.y + 32 });
+    // Окно целиком на экране: ячейка у правого/нижнего края не должна выталкивать его за край.
+    const maxX = Math.max(area.x, area.x + area.w - w);
+    const maxY = Math.max(area.y, area.y + area.h - h);
+    candidates.forEach((c) => {
+        c.x = Math.min(Math.max(c.x, area.x), maxX);
+        c.y = Math.min(Math.max(c.y, area.y), maxY);
+    });
     const overlap = (c) =>
         others.reduce((sum, r) => {
             const ox = Math.max(0, Math.min(c.x + w, r.x + r.w) - Math.max(c.x, r.x));
@@ -633,8 +675,11 @@ function placeNewWindow(size, exclude) {
             bestScore = score;
         }
     }
+    // Свободного места нет: новое окно закрыло бы заметную часть других (см. afterShown).
+    placeCrowded = bestScore > w * h * 0.25;
     return clampRect({ x: best.x, y: best.y, w, h });
 }
+let placeCrowded = false;
 
 /** Разложить плавающие окна рядом: два — по половинам экрана, больше — колонками. */
 export function tileWindows() {
@@ -918,8 +963,8 @@ function trackSnapZone(g, x, y) {
     const arm = () => {
         if (gesture !== g || g.zone !== zone) return;
         g.zoneReady = true;
-        const z = Z_BASE + stack.length + 1;
-        g.overlay.style.zIndex = String(z + 1);
+        const z = zBase + stack.length + 1;
+        g.overlay.style.setProperty('z-index', String(z + 1), 'important');
         showSnapPreview(zone, st(g.overlay).rect, z);
     };
     if (preview) arm();
@@ -1047,7 +1092,14 @@ function syncBarState(overlay) {
     // У окна своя кнопка «На весь экран» в шапке (рядом с «Закрыть», как в Windows) — она и
     // разворачивает окно; вторая такая же кнопка на панели сверху не нужна.
     const own = headerMaxButton(overlay);
-    const ownActive = !!own && canWindow(overlay) && !overlay.classList.contains('is-fullscreen');
+    // Кнопка в шапке есть в разметке, но скрыта (например, в «Машинном отделении») — тогда
+    // разворачивает кнопка на панели, иначе развернуть окно было бы нечем.
+    const ownShown =
+        !!own &&
+        !own.hidden &&
+        !own.classList.contains('hidden') &&
+        (!isVisible(overlay) || own.getClientRects().length > 0);
+    const ownActive = ownShown && canWindow(overlay) && !overlay.classList.contains('is-fullscreen');
     if (ownActive) setMax(own);
     const max = s.bar.querySelector('.mw-max');
     if (max) {
@@ -1791,15 +1843,43 @@ export function cloneModalWindow(overlay) {
             /* ignore */
         }
     });
+    // Пары «элемент оригинала — элемент копии» до любых правок: структура ещё совпадает.
+    const srcAll = panel.querySelectorAll('*');
+    const copyAll = copy.querySelectorAll('*');
+    const pairs =
+        srcAll.length === copyAll.length ? Array.from(copyAll, (c, i) => [srcAll[i], c]) : [];
+    // Ссылки-действия (href="#", javascript:) в копии ничего не делают — оставляем только текст.
+    copy.querySelectorAll('a[href="#"], a[href^="javascript:" i], a:not([href])').forEach((a) => {
+        const span = document.createElement('span');
+        span.append(...a.childNodes);
+        a.replaceWith(span);
+    });
+    const emptied = new Set();
     copy.querySelectorAll('button, input, select, textarea, mw-frame, .modal-sheet-handle').forEach(
-        (el) => el.remove(),
+        (el) => {
+            if (el.parentElement) emptied.add(el.parentElement);
+            el.remove();
+        },
     );
+    // Контейнеры, в которых были только кнопки (подвал, панель действий), в копии пусты:
+    // убираем их вместе с отступами и разделителями, чтобы не оставалось пустых полос.
+    const isBlank = (el) =>
+        !el.textContent.trim() && !el.querySelector('img, svg, canvas, video, iframe, hr, table');
+    emptied.forEach((el) => {
+        let cur = el;
+        // Копия ещё не в документе, поэтому проверяем принадлежность через contains.
+        while (cur && cur !== copy && copy.contains(cur) && isBlank(cur)) {
+            const up = cur.parentElement;
+            cur.remove();
+            cur = up;
+        }
+    });
     copy.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
     copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
     copy.removeAttribute('id');
     copy.classList.remove('mw-panel', 'mw-selfscroll');
     copy.querySelectorAll('.mw-chain, .mw-scroll').forEach((el) =>
-        el.classList.remove('mw-chain', 'mw-scroll'),
+        el.classList.remove('mw-chain', 'mw-chain-row', 'mw-scroll'),
     );
     ['--mw-x', '--mw-y', '--mw-w', '--mw-h'].forEach((k) => copy.style.removeProperty(k));
     copy.classList.add('mw-clone-panel');
@@ -1816,7 +1896,8 @@ export function cloneModalWindow(overlay) {
     const badge = document.createElement('div');
     badge.className = 'mw-clone-badge';
     badge.innerHTML = '<i class="fas fa-clone" aria-hidden="true"></i> Копия';
-    copy.prepend(badge);
+    // В конец: первым блоком карточки должна оставаться шапка — за неё окно перетаскивают.
+    copy.append(badge);
     shell.append(copy);
 
     const srcState = st(overlay);
@@ -1829,8 +1910,65 @@ export function cloneModalWindow(overlay) {
     shell._mwPanel = copy;
     shell.classList.remove('hidden');
     afterShown(shell, { size: { w: srcRect.w, h: srcRect.h } });
+    freezeIdStyles(panel, copy, pairs);
     tileWindows();
     return shell;
+}
+
+/** Свойства, которые копия берёт у оригинала, если они разошлись (см. freezeIdStyles). */
+const CLONE_STYLE_PROPS = [
+    'display',
+    'margin-top',
+    'margin-right',
+    'margin-bottom',
+    'margin-left',
+    'padding-top',
+    'padding-right',
+    'padding-bottom',
+    'padding-left',
+    'border-top-width',
+    'border-right-width',
+    'border-bottom-width',
+    'border-left-width',
+    'border-top-color',
+    'border-right-color',
+    'border-bottom-color',
+    'border-left-color',
+    'background-color',
+    'color',
+    'font-size',
+    'font-weight',
+    'line-height',
+    'row-gap',
+    'column-gap',
+];
+
+/**
+ * В копии нет id (иначе getElementById мог бы найти её вместо оригинала), поэтому стили
+ * вида «#bookmarkDetailModal #…Container …» к ней не применяются и вёрстка расходится
+ * (лишние отступы, другие фоны). Сравниваем вычисленные стили при одинаковой ширине окон
+ * (чтобы не захватить различия от container-запросов) и переносим расхождения в копию.
+ */
+function freezeIdStyles(panel, copy, pairs) {
+    if (!pairs.length || typeof getComputedStyle !== 'function') return;
+    const width = panel.getBoundingClientRect().width;
+    const prevW = copy.style.getPropertyValue('--mw-w');
+    if (width) copy.style.setProperty('--mw-w', `${Math.round(width)}px`);
+    try {
+        pairs.forEach(([src, el]) => {
+            if (!src.isConnected || !copy.contains(el)) return;
+            const a = getComputedStyle(src);
+            const b = getComputedStyle(el);
+            CLONE_STYLE_PROPS.forEach((p) => {
+                const v = a.getPropertyValue(p);
+                if (v && v !== b.getPropertyValue(p)) el.style.setProperty(p, v);
+            });
+        });
+    } catch {
+        /* копия остаётся без подстройки — это лишь косметика */
+    }
+    if (prevW) copy.style.setProperty('--mw-w', prevW);
+    else copy.style.removeProperty('--mw-w');
 }
 
 function closeCloneWindow(overlay) {
@@ -1894,6 +2032,7 @@ function afterShown(overlay, opts = {}) {
     }
     const others = visibleFloating().filter((o) => o !== overlay);
     let rect = null;
+    let crowded = false;
     const half = !s.restoring && others.length ? freeHalf(overlay) : null;
     if (s.restoring && s.dockedFloating && s.dockedRect) rect = s.dockedRect;
     else if (half) {
@@ -1926,9 +2065,16 @@ function afterShown(overlay, opts = {}) {
             },
             overlay,
         );
+        // Третье и следующие окна, которым не нашлось свободного места, не ложатся стопкой
+        // друг на друга: все окна раскладываются сеткой, где каждое читается целиком.
+        crowded = placeCrowded && others.length >= 2 && !overlay.hasAttribute('data-mw-clone');
     }
     if (rect) enterFloating(overlay, rect, { animateBackdrop: false });
     else bringToFront(overlay);
+    if (crowded) {
+        tileWindows();
+        bringToFront(overlay);
+    }
     followFor(overlay, 420);
     // Событие «окно показано» иногда приходит до того, как окно стало видимым:
     // режим прокрутки пересчитываем, когда оно уже на экране.
@@ -1998,6 +2144,9 @@ function watchOverlay(overlay) {
     overlay.addEventListener('scroll', () => syncFrame(overlay), { passive: true });
     if (typeof ResizeObserver === 'function' && s.panel) {
         const ro = new ResizeObserver(() => {
+            // Содержимое окна перестроилось (вход, другой режим) — кнопка «на весь экран» в шапке
+            // могла появиться или исчезнуть: панель управления подстраивается.
+            syncBarState(overlay);
             if (!isFloating(overlay)) syncFrame(overlay);
         });
         ro.observe(s.panel);
