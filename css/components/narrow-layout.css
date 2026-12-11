@@ -1,0 +1,158 @@
+/*
+ * Узкое окно (ноутбук с окном в пол-экрана, планшет, телефон).
+ * Принципы: заголовки в одну строку, подписи кнопок не переносятся внутри кнопки,
+ * группа действий при нехватке места целиком уходит на следующую строку и остаётся
+ * прижатой к правому краю, как в широком окне. Колонки складываются в одну раньше,
+ * чем становятся слишком узкими для текста.
+ */
+
+/* ---------- Шапки разделов: «Заголовок ........ действия» ---------- */
+#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 1rem;
+    row-gap: 0.75rem;
+}
+/* Блок заголовка не сжимается в столбик: если рядом не хватает места, действия уходят ниже. */
+#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > :first-child {
+    flex: 1 1 auto;
+    min-width: min(100%, 16rem);
+}
+#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > h2 {
+    margin: 0;
+}
+#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+    min-width: 0;
+}
+/* space-x-* добавляет margin-left соседям — при переносе строк он сбивал выравнивание */
+#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > div:last-child > * {
+    margin-inline: 0 !important;
+}
+#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) button {
+    white-space: nowrap;
+}
+
+/* ---------- Главная: алгоритм и заметки ---------- */
+/* Две колонки — только когда каждой хватает места (≈ 440 px и больше). */
+@media (max-width: 959.98px) {
+    #mainContent > .p-content > .grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+/* «Редактировать» при переносе остаётся справа, а не уезжает под переключатели влево. */
+#editMainBtn {
+    margin-left: auto;
+    white-space: nowrap;
+}
+#mainAlgoToolbar {
+    row-gap: 0.375rem;
+}
+/* ---------- Совсем узко (телефон, окно в треть экрана) ---------- */
+@media (max-width: 599.98px) {
+    /* Заголовок раздела над действиями, действия — во всю ширину, начиная слева */
+    #appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > div:last-child {
+        justify-content: flex-start;
+        margin-left: 0;
+        width: 100%;
+    }
+}
+
+/* ---------- Плитки категорий (регламенты и др.) ---------- */
+/* До 768 px подпись центрировалась, а значок оставался слева — выравнивание как в широком окне. */
+@media (max-width: 767.98px) {
+    #appContent .category-content-wrapper {
+        align-items: stretch;
+        text-align: left;
+    }
+    #appContent .category-header-info {
+        justify-content: flex-start;
+    }
+    #appContent .category-header-info .category-title {
+        text-align: left;
+    }
+}
+
+/* ---------- База клиентов: фильтры ровной сеткой ---------- */
+/* Колонки равной ширины вместо «как поместится»: поля не обрезаются («Все ка…»)
+   и стоят ровными рядами на любой ширине. */
+@media (max-width: 899.98px) {
+    #clientAnalyticsOrgToolbar > div.flex.flex-wrap.items-end {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+        align-items: end;
+    }
+    #clientAnalyticsOrgToolbar > div.flex.flex-wrap.items-end > * {
+        min-width: 0;
+    }
+}
+
+/* ---------- Таблица типов СЭДО: код типа не разрывается по цифрам ---------- */
+#sedoTypesContent table td:first-child,
+#sedoTypesContent table th:first-child {
+    white-space: nowrap;
+}
+/* Слова в ячейках не разрываются посередине («Страховател-ь») — колонка расширяется. */
+#sedoTypesContent table :is(td, th) {
+    word-break: normal;
+    overflow-wrap: normal;
+}
+
+/* ---------- Окно «Настройки» в узком окне ---------- */
+@media (max-width: 767.98px) {
+    /* Строка 1: «Настройки» … [развернуть] [закрыть]; строка 2: добавочный во всю ширину */
+    #customizeUIModal .modal-inner-container > .p-content.border-b:not(.settings-modal-footer) > .flex {
+        flex-wrap: wrap;
+        align-items: center;
+        row-gap: 0.75rem;
+    }
+    #customizeUIModal .modal-inner-container > .p-content.border-b:not(.settings-modal-footer) > .flex > h2 {
+        flex: 1 1 auto;
+    }
+    #customizeUIModal .modal-inner-container > .p-content.border-b:not(.settings-modal-footer) > .flex > .flex {
+        display: contents;
+    }
+    #customizeUIModal .modal-inner-container > .p-content.border-b:not(.settings-modal-footer) > .flex > .flex > .relative {
+        order: 3;
+        flex: 1 0 100%;
+    }
+    /* Подвал как в macOS: опасные действия слева, «Отмена / Сохранить» справа — одной строкой,
+       пока помещается; иначе основная пара сверху справа. */
+    #customizeUIModal .settings-modal-footer .settings-modal-footer-actions {
+        display: flex;
+        flex-wrap: wrap-reverse;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.625rem 0.75rem;
+    }
+    #customizeUIModal .settings-modal-footer .settings-modal-footer-right {
+        order: 0;
+        margin-left: auto;
+        justify-content: flex-end;
+    }
+}
+@media (max-width: 479.98px) {
+    /* Телефон: кнопки во всю ширину, основная пара сверху */
+    #customizeUIModal .settings-modal-footer .settings-modal-footer-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+    #customizeUIModal .settings-modal-footer .settings-modal-footer-right,
+    #customizeUIModal .settings-modal-footer .settings-modal-footer-left {
+        margin-left: 0;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+    }
+    #customizeUIModal .settings-modal-footer .settings-modal-footer-left {
+        grid-auto-flow: row;
+    }
+}
