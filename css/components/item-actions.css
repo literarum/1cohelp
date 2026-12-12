@@ -102,7 +102,7 @@
         .client-analytics-card-actions
     )
     > :is(button, a):focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 

@@ -10,6 +10,7 @@ import {
     deactivateModalFocus,
     enhanceModalAccessibility,
 } from '../ui/modals-manager.js';
+import { ui } from '../ui/kit/recipes.js';
 
 let State = null;
 let showNotification = null;
@@ -69,16 +70,16 @@ export function ensureExtLinkModal() {
         modal = document.createElement('div');
         modal.id = modalId;
         modal.className =
-            'fixed inset-0 bg-black bg-opacity-50 hidden z-50 p-4 flex items-center justify-center';
+            ui('overlay');
         modal.innerHTML = `
                                     <div class="ext-link-dialog bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full">
                                     <div class="ext-link-dialog-body">
                                     <div class="ext-link-dialog-header">
                                     <h2 class="text-xl font-bold" id="extLinkModalTitle">Заголовок окна</h2>
                                     <div class="ext-link-dialog-actions flex items-center gap-1">
-                                    <button type="button" id="extLinkModalUndoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
-                                    <button type="button" id="extLinkModalRedoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
-                                    <button class="close-modal bg-transparent p-2 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-700 transition-colors" title="Закрыть">
+                                    <button type="button" id="extLinkModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
+                                    <button type="button" id="extLinkModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
+                                    <button class="${ui('btn ghost icon', 'close-modal')}" title="Закрыть">
                                     <i class="fas fa-times text-xl"></i>
                                     </button>
                                     </div>
@@ -87,25 +88,25 @@ export function ensureExtLinkModal() {
                                     <input type="hidden" id="extLinkId">
                                     <div class="mb-4">
                                     <label class="block text-sm font-medium mb-1" for="extLinkTitle">Название</label>
-                                    <input type="text" id="extLinkTitle" name="extLinkTitle" required class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                    <input type="text" id="extLinkTitle" name="extLinkTitle" required class="${ui('field muted', 'w-full text-base')}">
                                     </div>
                                     <div class="mb-4">
                                     <label class="block text-sm font-medium mb-1" for="extLinkUrl">URL</label>
-                                    <input type="url" id="extLinkUrl" name="extLinkUrl" required placeholder="https://example.com" class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                    <input type="url" id="extLinkUrl" name="extLinkUrl" required placeholder="https://example.com" class="${ui('field muted', 'w-full text-base')}">
                                     </div>
                                     <div class="mb-4">
                                     <label class="block text-sm font-medium mb-1" for="extLinkDescription">Описание (опционально)</label>
-                                    <textarea id="extLinkDescription" name="extLinkDescription" rows="3" class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base"></textarea>
+                                    <textarea id="extLinkDescription" name="extLinkDescription" rows="3" class="${ui('field muted', 'w-full text-base')}"></textarea>
                                     </div>
                                     <div class="mb-4">
                                     <label class="block text-sm font-medium mb-1" for="extLinkCategory">Категория</label>
-                                    <select id="extLinkCategory" name="extLinkCategory" class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                    <select id="extLinkCategory" name="extLinkCategory" class="${ui('field muted', 'w-full text-base')}">
                                     <option value="">Без категории</option>
                                     </select>
                                     </div>
                                     <div class="ext-link-dialog-footer flex justify-end mt-6">
-                                    <button type="button" class="cancel-modal px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-md transition mr-2">Отмена</button>
-                                    <button type="submit" id="saveExtLinkBtn" class="px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md transition">Сохранить</button>
+                                    <button type="button" class="${ui('btn neutral', 'cancel-modal mr-2')}">Отмена</button>
+                                    <button type="submit" id="saveExtLinkBtn" class="${ui('btn')}">Сохранить</button>
                                     </div>
                                     </form>
                                     </div>

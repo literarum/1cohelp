@@ -38,19 +38,19 @@
 .edit-step .step-body {
     overflow: hidden;
     transition:
-        max-height 0.35s ease-in-out,
-        opacity 0.3s ease-in-out,
-        padding-top 0.35s ease-in-out,
-        padding-bottom 0.35s ease-in-out,
-        margin-top 0.35s ease-in-out,
-        border-top-width 0.35s ease-in-out;
+        max-height var(--motion-slow) var(--ease-standard),
+        opacity var(--motion-slow) var(--ease-standard),
+        padding-top var(--motion-slow) var(--ease-standard),
+        padding-bottom var(--motion-slow) var(--ease-standard),
+        margin-top var(--motion-slow) var(--ease-standard),
+        border-top-width var(--motion-slow) var(--ease-standard);
     max-height: 2000px;
     opacity: 1;
     padding-top: 0.5rem;
 }
 
 .edit-step .step-toggle-icon {
-    transition: transform 0.3s ease-in-out;
+    transition: transform var(--motion-slow) var(--ease-standard);
 }
 
 .edit-step.is-collapsed .step-body {
@@ -82,11 +82,11 @@
 .algorithm-step.collapsible .collapsible-body {
     overflow: hidden;
     transition:
-        max-height 0.35s cubic-bezier(0.22, 0.61, 0.36, 1),
-        opacity 0.3s ease-in-out,
-        padding-top 0.35s ease-in-out,
-        padding-bottom 0.35s ease-in-out,
-        margin-top 0.35s ease-in-out;
+        max-height var(--motion-slow) var(--ease-out),
+        opacity var(--motion-slow) var(--ease-standard),
+        padding-top var(--motion-slow) var(--ease-standard),
+        padding-bottom var(--motion-slow) var(--ease-standard),
+        margin-top var(--motion-slow) var(--ease-standard);
     max-height: 2000px;
     opacity: 1;
 }
@@ -133,8 +133,8 @@
     padding-bottom: 0;
     margin-top: 0;
     transition:
-        max-height 0.3s ease,
-        opacity 0.2s ease;
+        max-height var(--motion-slow) var(--ease-standard),
+        opacity var(--motion-base) var(--ease-standard);
 }
 #mainAlgorithm .algorithm-step.headers-only-step.is-expanded .collapsible-body {
     max-height: 2000px;
@@ -152,9 +152,9 @@
     overflow: hidden;
     background: var(--color-surface-2);
     transition:
-        box-shadow 0.2s ease,
-        background-color 0.2s ease,
-        border-color 0.2s ease;
+        box-shadow var(--motion-base) var(--ease-standard),
+        background-color var(--motion-base) var(--ease-standard),
+        border-color var(--motion-base) var(--ease-standard);
 }
 .main-algo-group:hover {
     background-color: var(--color-hover-subtle);
@@ -187,7 +187,7 @@ html.dark .main-algo-group:hover .main-algo-group-header {
     border-radius: inherit;
     border-top-left-radius: inherit;
     border-top-right-radius: inherit;
-    transition: background-color 0.2s ease;
+    transition: background-color var(--motion-base) var(--ease-standard);
 }
 /* При закрытой группе — скругление нижних углов заголовка */
 .main-algo-group.is-closed .main-algo-group-header {
@@ -200,7 +200,7 @@ html.dark .main-algo-group-header {
     color: var(--color-text-primary);
 }
 .main-algo-group-header .fa-chevron-down {
-    transition: transform 0.2s ease;
+    transition: transform var(--motion-base) var(--ease-standard);
 }
 .main-algo-group.is-closed .main-algo-group-header .fa-chevron-down {
     transform: rotate(-90deg);
@@ -208,7 +208,7 @@ html.dark .main-algo-group-header {
 .main-algo-group-body {
     overflow: hidden;
     max-height: 5000px;
-    transition: max-height 0.3s ease;
+    transition: max-height var(--motion-slow) var(--ease-standard);
 }
 .main-algo-group.is-closed .main-algo-group-body {
     max-height: 0 !important;
@@ -226,7 +226,7 @@ html.dark .main-algo-group-header {
 .edit-main-algo-group-block .edit-main-algo-group-steps {
     overflow: hidden;
     max-height: 5000px;
-    transition: max-height 0.25s ease;
+    transition: max-height var(--motion-base) var(--ease-standard);
 }
 .edit-main-algo-group-block.edit-main-algo-group-block-closed .edit-main-algo-group-steps {
     max-height: 0;
@@ -244,7 +244,7 @@ html.dark .main-algo-group-header {
 /* Редактор: переименование группы прямо в заголовке блока */
 .edit-main-algo-group-title-input {
     cursor: text;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
 .edit-main-algo-group-title-input:focus {
     background-color: var(--color-surface, #fff);

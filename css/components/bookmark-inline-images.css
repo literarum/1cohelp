@@ -91,7 +91,7 @@
     cursor: zoom-in;
 }
 .bm-fig-frame[role='button']:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 3px;
 }
 .bm-fig-frame.is-missing {
@@ -297,11 +297,11 @@ figure.is-resizing > .bm-fig-badge {
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 .bm-fig-hud-btn:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 .bm-fig-hud-btn:disabled {
-    opacity: 0.35;
+    opacity: var(--ui-disabled-opacity);
     cursor: default;
 }
 .bm-fig-hud-btn.is-danger:hover {
@@ -550,7 +550,7 @@ figure.is-resizing > .bm-fig-badge {
 }
 .bm-segment:focus-visible,
 .bm-btn:focus-visible {
-    outline: 2px solid #0a84ff;
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 .bm-crop-size {

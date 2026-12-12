@@ -18,6 +18,7 @@ import { stepNeedsNoInnHelpLink } from './main-algo-inn-link.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { animateFreshItems } from '../ui/motion.js';
 import { resolveAdditionalInfo, createAdditionalInfoElement } from './step-additional-info.js';
+import { Segmented } from '../ui/kit/segmented.js';
 
 // ============================================================================
 // КОМПОНЕНТ ГЛАВНОГО АЛГОРИТМА
@@ -709,10 +710,8 @@ function initMainAlgoToolbar(viewPref) {
 
     headersOnlyCheckbox.checked = !!viewPref.headersOnly;
     if (densityNormalBtn && densityCompactBtn) {
-        densityNormalBtn.classList.toggle('bg-primary', viewPref.density === 'normal');
-        densityNormalBtn.classList.toggle('text-white', viewPref.density === 'normal');
-        densityCompactBtn.classList.toggle('bg-primary', viewPref.density === 'compact');
-        densityCompactBtn.classList.toggle('text-white', viewPref.density === 'compact');
+        Segmented.mark(densityNormalBtn, viewPref.density === 'normal');
+        Segmented.mark(densityCompactBtn, viewPref.density === 'compact');
     }
 
     if (_mainAlgoToolbarInited) return;
@@ -732,24 +731,16 @@ function initMainAlgoToolbar(viewPref) {
         densityNormalBtn.addEventListener('click', async () => {
             await saveMainAlgoDensity('normal');
             if (mainAlgoCard) mainAlgoCard.classList.remove('main-algo-density-compact');
-            if (densityNormalBtn) {
-                densityNormalBtn.classList.add('bg-primary', 'text-white');
-            }
-            if (densityCompactBtn) {
-                densityCompactBtn.classList.remove('bg-primary', 'text-white');
-            }
+            Segmented.mark(densityNormalBtn, true);
+            Segmented.mark(densityCompactBtn, false);
         });
     }
     if (densityCompactBtn) {
         densityCompactBtn.addEventListener('click', async () => {
             await saveMainAlgoDensity('compact');
             if (mainAlgoCard) mainAlgoCard.classList.add('main-algo-density-compact');
-            if (densityNormalBtn) {
-                densityNormalBtn.classList.remove('bg-primary', 'text-white');
-            }
-            if (densityCompactBtn) {
-                densityCompactBtn.classList.add('bg-primary', 'text-white');
-            }
+            Segmented.mark(densityNormalBtn, false);
+            Segmented.mark(densityCompactBtn, true);
         });
     }
 }

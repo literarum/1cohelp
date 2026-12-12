@@ -15,6 +15,7 @@ import { mountTrainingRichEditor } from './training-rich-editor.js';
 import { newMentorPackId } from './training-mentor-packs.js';
 import { mountTrainingModal, closeTrainingModal } from './training-ui-modals.js';
 import { animateShake } from '../ui/motion.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /**
  * @typedef {import('./training-mentor-packs.js').MentorQuizPack} MentorQuizPack
@@ -141,8 +142,7 @@ function renderQuizQuestions(quizQuestionsEl, items) {
         head.innerHTML = `<span class="text-xs font-medium text-gray-600 dark:text-gray-400">Вопрос ${idx + 1}</span>`;
         const rm = document.createElement('button');
         rm.type = 'button';
-        rm.className =
-            'training-modal-step-icon training-modal-danger-icon p-1.5 rounded-lg text-red-600';
+        rm.className = ui('btn danger-soft icon-sm soft', 'training-modal-step-icon training-modal-danger-icon');
         rm.setAttribute('aria-label', 'Удалить вопрос');
         rm.innerHTML = '<i class="fas fa-trash-alt text-xs" aria-hidden="true"></i>';
         rm.addEventListener('click', () => {
@@ -241,12 +241,12 @@ export function openMentorQuizPackEditorModal(p) {
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="mqTitle">Название теста</label>
             <textarea id="mqTitle" rows="2" maxlength="500"
-                class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm training-modal-field-resize resize-y min-h-[2.75rem] max-h-[20vh]"></textarea>
+                class="${ui('field inset smooth', 'w-full text-sm training-modal-field-resize resize-y min-h-[2.75rem] max-h-[20vh]')}"></textarea>
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="mqSubtitle">Подзаголовок (необязательно)</label>
             <textarea id="mqSubtitle" rows="2" maxlength="500"
-                class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm training-modal-field-resize resize-y min-h-[2.5rem] max-h-[16vh]"></textarea>
+                class="${ui('field inset smooth', 'w-full text-sm training-modal-field-resize resize-y min-h-[2.5rem] max-h-[16vh]')}"></textarea>
         </div>
         <div>
             <span id="mqInstrLabel" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Инструкция для ученика</span>
@@ -256,13 +256,13 @@ export function openMentorQuizPackEditorModal(p) {
         <div class="rounded-xl border border-gray-200 dark:border-gray-600 p-3 bg-gray-50/80 dark:bg-gray-900/40">
             <div class="flex items-center justify-between gap-2 mb-2">
                 <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">Вопросы</span>
-                <button type="button" id="mqAddQ" class="text-sm px-3 py-1.5 rounded-lg bg-primary text-white font-medium">+ Вопрос</button>
+                <button type="button" id="mqAddQ" class="${ui('btn sm soft', 'text-sm font-medium')}">+ Вопрос</button>
             </div>
             <div id="mqQuestions" class="space-y-3 max-h-[min(40vh,480px)] overflow-y-auto pr-1"></div>
         </div>
         <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-600">
-            <button type="button" id="mqCancel" class="px-4 py-2 rounded-xl border border-gray-300 dark:border-gray-600 text-sm">Закрыть</button>
-            <button type="button" id="mqSave" class="px-4 py-2 rounded-xl bg-violet-600 text-white text-sm font-medium">Сохранить пакет</button>
+            <button type="button" id="mqCancel" class="${ui('btn secondary smooth', 'text-sm')}">Закрыть</button>
+            <button type="button" id="mqSave" class="${ui('btn smooth', 'text-sm font-medium')}">Сохранить пакет</button>
         </div>`;
 
     const titleEl = /** @type {HTMLTextAreaElement} */ (wrap.querySelector('#mqTitle'));

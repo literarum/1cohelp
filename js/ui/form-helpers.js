@@ -1,5 +1,7 @@
 'use strict';
 
+import { Field } from './kit/field.js';
+
 /**
  * Общие помощники форм добавления/редактирования записей:
  * нормализация ввода (URL, ИНН, телефон), инлайн-ошибки, счётчики символов, Ctrl+Enter.
@@ -84,62 +86,32 @@ export function formatPhoneRu(raw) {
     return `+7 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 8)}-${d.slice(8, 10)}`;
 }
 
+/*
+ * Ошибки и счётчик полей — через UI-ядро (js/ui/kit/field.js). Функции оставлены для
+ * существующих вызовов; новый код может работать с Field напрямую.
+ */
+
 /** Показать инлайн-ошибку под полем (role=alert, aria-invalid, связь aria-describedby). */
 export function setFieldError(input, message) {
     if (!input) return;
-    clearFieldError(input);
-    const id = (input.id || input.name || 'field') + 'Error';
-    const p = document.createElement('p');
-    p.className = 'form-field-error';
-    p.id = id;
-    p.setAttribute('role', 'alert');
-    p.textContent = message;
-    input.insertAdjacentElement('afterend', p);
-    input.classList.add('form-field-invalid');
-    input.setAttribute('aria-invalid', 'true');
-    const prev = input.getAttribute('aria-describedby');
-    input.dataset.prevDescribedby = prev || '';
-    input.setAttribute('aria-describedby', prev ? `${prev} ${id}` : id);
+    Field.of(input).error(message);
 }
 
 export function clearFieldError(input) {
     if (!input) return;
-    const next = input.nextElementSibling;
-    if (next && next.classList.contains('form-field-error')) next.remove();
-    input.classList.remove('form-field-invalid');
-    input.removeAttribute('aria-invalid');
-    if ('prevDescribedby' in input.dataset) {
-        if (input.dataset.prevDescribedby) {
-            input.setAttribute('aria-describedby', input.dataset.prevDescribedby);
-        } else input.removeAttribute('aria-describedby');
-        delete input.dataset.prevDescribedby;
-    }
+    Field.of(input).clearError();
 }
 
 /** Очищать ошибку поля при вводе (идемпотентно). */
 export function autoClearErrorOnInput(input) {
-    if (!input || input._autoClearErr) return;
-    input._autoClearErr = true;
-    input.addEventListener('input', () => clearFieldError(input));
+    if (!input) return;
+    Field.of(input).autoClear();
 }
 
 /** Счётчик символов под полем с maxlength (идемпотентно). */
 export function attachCharCounter(input, max) {
     if (!input) return;
-    const limit = max || Number(input.getAttribute('maxlength')) || 0;
-    if (!limit || input._charCounter) return;
-    const c = document.createElement('div');
-    c.className = 'form-char-counter';
-    c.setAttribute('aria-hidden', 'true');
-    input.insertAdjacentElement('afterend', c);
-    input._charCounter = c;
-    const update = () => {
-        const n = input.value.length;
-        c.textContent = `${n} / ${limit}`;
-        c.classList.toggle('is-near-limit', n >= limit * 0.9);
-    };
-    input.addEventListener('input', update);
-    update();
+    Field.of(input).counter(max);
 }
 
 /**

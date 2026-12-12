@@ -46,8 +46,8 @@
     /* Короткий ease-out: выделение заметно сразу после клика (ease-in-out 0.2s
        первые ~60 мс почти не менял цвет — вкладка «запаздывала»). */
     transition:
-        color 0.12s ease-out,
-        border-color 0.12s ease-out;
+        color var(--motion-fast) var(--ease-out),
+        border-color var(--motion-fast) var(--ease-out);
     position: relative;
     color: var(--color-text-secondary) !important;
 }

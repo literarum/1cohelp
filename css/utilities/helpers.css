@@ -12,5 +12,5 @@
 #appContent.content-fading-in {
     opacity: 1;
     visibility: visible;
-    transition: opacity 0.6s ease-in;
+    transition: opacity var(--motion-slower) var(--ease-in);
 }

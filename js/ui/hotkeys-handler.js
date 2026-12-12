@@ -250,7 +250,7 @@ export function setupHotkeys() {
                 message,
                 confirmText: 'Перезагрузить',
                 cancelText: 'Отмена',
-                confirmClass: 'bg-primary hover:bg-secondary text-white',
+                tone: 'primary',
             }).then((ok) => {
                 if (ok) window.location.reload();
             });

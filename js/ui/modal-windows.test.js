@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 
-vi.mock('../utils/motion-pref.js', () => ({
+vi.mock('../utils/motion-pref.js', async (importOriginal) => ({
+    ...(await importOriginal()),
     isReducedMotion: () => true,
+    getMotionLevel: () => 'reduce',
     motionMs: () => 0,
-    MOTION_EASE: { out: 'ease-out', in: 'ease-in', standard: 'ease', emphasized: 'ease-out' },
 }));
 
 let mw;

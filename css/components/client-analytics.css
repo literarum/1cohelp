@@ -123,14 +123,14 @@ html.dark #clientAnalyticsContent .client-analytics-files-panel {
 }
 
 #clientAnalyticsContent .client-analytics-files-toggle-btn:focus-visible {
-    outline: 2px solid var(--color-primary, #2563eb);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 
 #clientAnalyticsContent .client-analytics-files-toggle-icon {
     font-size: 0.7rem;
     color: var(--color-text-secondary, #6b7280);
-    transition: transform 160ms ease;
+    transition: transform var(--motion-fast) var(--ease-standard);
 }
 
 #clientAnalyticsContent

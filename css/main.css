@@ -86,5 +86,8 @@
 @import url('./components/mobile-reading.css');
 /* Единые значки в шапках окон — после стилей модулей, чтобы перекрыть их кнопки. */
 @import url('./components/window-header-icons.css');
+
+/* UI-ядро: общие состояния кнопок, полей, плиток (js/ui/kit) */
+@import url('./components/ui-kit.css');
 /* Shared scrollbar policy overrides per-component legacy styling. */
 @import url('./components/scrollbar.css');

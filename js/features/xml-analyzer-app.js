@@ -4,6 +4,7 @@ import { buildFindings, collectRequisites } from './xml-analyzer-insights.js';
 import { analyzeBlob, base64ToBytes, findSignatures } from './xml-analyzer-crypto.js';
 import { createExplorerView, fmtSize, h } from './xml-analyzer-explorer.js';
 import { normalizeSedoPayload, renderSedoReport, renderStructuredValue } from './xml-analyzer-sedo.js';
+import { ui } from '../ui/kit/recipes.js';
 
 const XML_ANALYZER_ID_MAP = {
     'data-input': 'xmlAnalyzerDataInput',
@@ -1055,8 +1056,7 @@ class ReportAnalyzerApp {
 
         const closeButton = document.createElement('button');
         closeButton.innerHTML = '×';
-        closeButton.className =
-            'absolute top-1 right-2 text-white font-bold text-xl hover:text-gray-200';
+        closeButton.className = ui('btn plain none', 'absolute top-1 right-2 font-bold text-xl');
         closeButton.onclick = () => {
             notificationElement.classList.add('opacity-0', 'scale-90');
             setTimeout(() => notificationElement.remove(), 300);

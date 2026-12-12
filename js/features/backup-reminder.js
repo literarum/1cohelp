@@ -369,7 +369,7 @@ function _presentBackupReminderToast(opts = {}) {
                             'Вы действительно хотите отключить напоминания о резервном копировании? Включить уведомления можно в настройках приложения.',
                         confirmText: 'Да, выключить',
                         cancelText: 'Нет, продолжить получать',
-                        confirmClass: 'bg-primary hover:bg-secondary text-white',
+                        tone: 'primary',
                     });
                     if (!ok) return;
                     writeDeferUntilMs(null);

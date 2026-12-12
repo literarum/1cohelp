@@ -10,8 +10,8 @@ html {
     min-height: 100%;
     overflow-y: auto;
     transition:
-        background-color 0.45s ease-out,
-        color 0.45s ease-out;
+        background-color var(--motion-slower) var(--ease-out),
+        color var(--motion-slower) var(--ease-out);
 }
 
 body {
@@ -22,8 +22,8 @@ body {
     overflow-y: auto;
     overflow-x: hidden;
     transition:
-        background-color 0.45s ease-out,
-        color 0.45s ease-out;
+        background-color var(--motion-slower) var(--ease-out),
+        color var(--motion-slower) var(--ease-out);
 }
 
 /* Во время переключения темы отключаем все transition */
@@ -34,22 +34,28 @@ html.theme-switching *::after {
     animation: none !important;
 }
 
-#appContent,
-#appContent .bg-white,
-#appContent [class*='dark:bg-'],
-header,
-.tab-btn,
-.algorithm-step,
-.edit-step,
-.modal-overlay,
-[class*='bg-gray-100'],
-[class*='bg-gray-50'],
-[class*='dark:bg-gray-700'],
-[class*='dark:bg-gray-800'] {
+/* Плавная смена цветов при наведении и смене акцента — общей быстрой шкалой.
+   :where() — нулевая специфичность: раньше правило (1,1,0) перебивало собственные переходы
+   компонентов (появление меню, подъём карточек, Tailwind .transition) и растягивало
+   наведение до ~0,5 с. Смена светлой/тёмной темы мгновенная (html.theme-switching выше). */
+:where(
+        #appContent,
+        #appContent .bg-white,
+        #appContent [class*='dark:bg-'],
+        header,
+        .tab-btn,
+        .algorithm-step,
+        .edit-step,
+        .modal-overlay,
+        [class*='bg-gray-100'],
+        [class*='bg-gray-50'],
+        [class*='dark:bg-gray-700'],
+        [class*='dark:bg-gray-800']
+    ) {
     transition:
-        background-color 0.45s ease-out,
-        color 0.45s ease-out,
-        border-color 0.45s ease-out;
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard);
 }
 
 /* Основной контейнер приложения: центрирование и ограничение ширины (как container + max-w-7xl); safe area и адаптивные отступы */

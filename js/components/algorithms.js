@@ -13,6 +13,7 @@ import {
     buildAdditionalInfoFields,
     additionalInfoPlainParts,
 } from './step-additional-info.js';
+import { ui } from '../ui/kit/recipes.js';
 
 // ============================================================================
 // КОМПОНЕНТ РАБОТЫ С АЛГОРИТМАМИ
@@ -415,7 +416,7 @@ export function createStepElementHTML(stepNumber, isMainAlgorithm, includeScreen
         ? `
         <div class="mt-2">
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Группа</label>
-            <select class="step-group-id w-full max-w-xs px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm">
+            <select class="${ui('field', 'step-group-id w-full max-w-xs text-sm')}">
                 <option value="">Без группы</option>
             </select>
         </div>
@@ -434,7 +435,7 @@ export function createStepElementHTML(stepNumber, isMainAlgorithm, includeScreen
         <div class="step-phone-numbers-block hidden mt-3 border-t border-gray-200 dark:border-gray-600 pt-3">
             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Телефонные номера</label>
             <div class="step-phone-numbers-list space-y-2 mb-2"></div>
-            <button type="button" class="step-add-phone-btn px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-100 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 transition">
+            <button type="button" class="${ui('btn secondary', 'step-add-phone-btn')}">
                 <i class="fas fa-plus mr-2"></i>Добавить номер
             </button>
         </div>
@@ -449,7 +450,7 @@ export function createStepElementHTML(stepNumber, isMainAlgorithm, includeScreen
                 <span class="step-title-preview text-sm text-gray-800 dark:text-gray-200 truncate font-medium"></span>
             </div>
             <div class="flex items-center flex-shrink-0">
-                <button type="button" class="delete-step text-red-500 hover:text-red-700 transition-colors duration-150 p-1 ml-2" aria-label="Удалить шаг ${stepNumber}">
+                <button type="button" class="${ui('btn danger-soft icon-xs', 'delete-step ml-2')}" aria-label="Удалить шаг ${stepNumber}">
                     <i class="fas fa-trash fa-fw" aria-hidden="true"></i>
                 </button>
                 <i class="fas fa-chevron-down step-toggle-icon ml-2 text-gray-500 dark:text-gray-400 transition-transform"></i>

@@ -582,7 +582,7 @@ export async function performForcedBackup(options = {}) {
                 messageIsHtml: true,
                 confirmText: 'Сделать бэкап',
                 cancelText: 'Без бэкапа',
-                confirmClass: 'bg-amber-600 hover:bg-amber-700 text-white',
+                tone: 'warning',
                 returnAction: true,
             });
         } finally {

@@ -1,3 +1,4 @@
+import { Spinner } from '../ui/kit/feedback.js';
 /**
  * Background Image Module
  * Управление пользовательским фоновым изображением
@@ -175,7 +176,7 @@ export function setupBackgroundImageControls() {
                   message: 'Вы уверены, что хотите удалить фоновое изображение?',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : confirm('Вы уверены, что хотите удалить фоновое изображение?');
         if (confirmed) {
@@ -211,7 +212,7 @@ export function setupBackgroundImageControls() {
         }
 
         uploadBtn.disabled = true;
-        uploadBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Обработка...';
+        uploadBtn.innerHTML = `${Spinner.html({ class: 'mr-2' })}Обработка...`;
 
         try {
             const processedBlob = await deps.processImageFile(file);

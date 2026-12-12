@@ -7,6 +7,7 @@
 import { isRichTextMeaningfullyEmpty, normalizeQuizItem } from './training-user-curriculum.js';
 import { mountTrainingRichEditor } from './training-rich-editor.js';
 import { animateShake } from '../ui/motion.js';
+import { ui } from '../ui/kit/recipes.js';
 
 let activeOverlay = null;
 let keydownTrap = null;
@@ -98,12 +99,12 @@ export function mountTrainingModal(opts) {
         <div class="flex items-center gap-1 shrink-0">
             ${
                 showUr
-                    ? `<button type="button" id="trainingModalUndoBtn" class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40" aria-label="Отменить" title="Отменить (Ctrl+Z)"><i class="fas fa-undo" aria-hidden="true"></i></button>
-            <button type="button" id="trainingModalRedoBtn" class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40" aria-label="Вернуть" title="Вернуть (Ctrl+Shift+Z)"><i class="fas fa-redo" aria-hidden="true"></i></button>`
+                    ? `<button type="button" id="trainingModalUndoBtn" class="${ui('btn ghost icon soft')}" aria-label="Отменить" title="Отменить (Ctrl+Z)"><i class="fas fa-undo" aria-hidden="true"></i></button>
+            <button type="button" id="trainingModalRedoBtn" class="${ui('btn ghost icon soft')}" aria-label="Вернуть" title="Вернуть (Ctrl+Shift+Z)"><i class="fas fa-redo" aria-hidden="true"></i></button>`
                     : ''
             }
-            ${showFs ? `<button type="button" id="trainingModalFsBtn" class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Развернуть на весь экран" title="Развернуть на весь экран"><i class="fas fa-expand" aria-hidden="true"></i></button>` : ''}
-            <button type="button" class="training-modal-close p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Закрыть">
+            ${showFs ? `<button type="button" id="trainingModalFsBtn" class="${ui('btn ghost icon soft')}" aria-label="Развернуть на весь экран" title="Развернуть на весь экран"><i class="fas fa-expand" aria-hidden="true"></i></button>` : ''}
+            <button type="button" class="${ui('btn ghost icon soft', 'training-modal-close')}" aria-label="Закрыть">
                 <i class="fas fa-times" aria-hidden="true"></i>
             </button>
         </div>`;
@@ -164,10 +165,10 @@ export function openTrainingPickModal(p) {
     wrap.innerHTML = `
         <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-2" for="trainingPickFilter">Поиск</label>
         <input id="trainingPickFilter" type="search" autocomplete="off"
-            class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm mb-3"
+            class="${ui('field inset smooth', 'w-full text-sm mb-3')}"
             placeholder="Начните вводить название…" />
         <ul id="trainingPickList" class="space-y-1 max-h-[50vh] overflow-y-auto pr-1"></ul>
-        <p id="trainingPickEmpty" class="text-sm text-gray-500 py-6 text-center hidden">Ничего не найдено</p>`;
+        <p id="trainingPickEmpty" class="${ui('empty', 'hidden text-sm')}">Ничего не найдено</p>`;
 
     const listEl = /** @type {HTMLUListElement} */ (wrap.querySelector('#trainingPickList'));
     const filterEl = /** @type {HTMLInputElement} */ (wrap.querySelector('#trainingPickFilter'));
@@ -214,12 +215,12 @@ export function openTrainingManualCardModal(p) {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="tcFront">Вопрос / термин</label>
-        <textarea id="tcFront" rows="3" class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm mb-4"></textarea>
+        <textarea id="tcFront" rows="3" class="${ui('field inset smooth', 'w-full text-sm mb-4')}"></textarea>
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="tcBack">Ответ</label>
-        <textarea id="tcBack" rows="4" class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm mb-4"></textarea>
+        <textarea id="tcBack" rows="4" class="${ui('field inset smooth', 'w-full text-sm mb-4')}"></textarea>
         <div class="flex justify-end gap-2 pt-2">
-            <button type="button" id="tcCancel" class="px-4 py-2 rounded-xl border border-gray-300 dark:border-gray-600 text-sm">Отмена</button>
-            <button type="button" id="tcSave" class="px-4 py-2 rounded-xl bg-primary text-white text-sm font-medium">Сохранить карточку</button>
+            <button type="button" id="tcCancel" class="${ui('btn secondary smooth', 'text-sm')}">Отмена</button>
+            <button type="button" id="tcSave" class="${ui('btn smooth', 'text-sm font-medium')}">Сохранить карточку</button>
         </div>`;
 
     mountTrainingModal({ title: 'Новая карточка', bodyEl: wrap });
@@ -245,12 +246,12 @@ export function openTrainingWeakNoteModal(p) {
     wrap.innerHTML = `
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="twNote">Как не повторить ошибку</label>
         <textarea id="twNote" rows="4" maxlength="800"
-            class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm mb-2"
+            class="${ui('field inset smooth', 'w-full text-sm mb-2')}"
             placeholder="Коротко: триггер, проверка, эскалация…"></textarea>
         <p class="text-xs text-gray-500 mb-4">До 800 символов.</p>
         <div class="flex justify-end gap-2">
-            <button type="button" id="twCancel" class="px-4 py-2 rounded-xl border border-gray-300 dark:border-gray-600 text-sm">Отмена</button>
-            <button type="button" id="twSave" class="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-medium">Сохранить в слабые места</button>
+            <button type="button" id="twCancel" class="${ui('btn secondary smooth', 'text-sm')}">Отмена</button>
+            <button type="button" id="twSave" class="${ui('btn warning smooth', 'text-sm font-medium')}">Сохранить в слабые места</button>
         </div>`;
 
     mountTrainingModal({ title: 'Слабое место', subtitle: 'Зафиксируйте урок', bodyEl: wrap });
@@ -307,27 +308,27 @@ export function openUserCurriculumEditorModal(p) {
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="uctTitle">Название модуля</label>
             <textarea id="uctTitle" rows="2" maxlength="500"
-                class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm training-modal-field-resize resize-y min-h-[2.75rem] max-h-[30vh]"></textarea>
+                class="${ui('field inset smooth', 'w-full text-sm training-modal-field-resize resize-y min-h-[2.75rem] max-h-[30vh]')}"></textarea>
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="uctSubtitle">Подзаголовок (необязательно)</label>
             <textarea id="uctSubtitle" rows="2" maxlength="500"
-                class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm training-modal-field-resize resize-y min-h-[2.5rem] max-h-[24vh]"></textarea>
+                class="${ui('field inset smooth', 'w-full text-sm training-modal-field-resize resize-y min-h-[2.5rem] max-h-[24vh]')}"></textarea>
         </div>
         <div class="rounded-xl border border-gray-200 dark:border-gray-600 p-3 bg-gray-50/80 dark:bg-gray-900/40">
             <div class="flex items-center justify-between gap-2 mb-2">
                 <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">Шаги учебника</span>
-                <button type="button" id="uctAddStep" class="text-sm px-3 py-1.5 rounded-lg bg-primary text-white font-medium">Добавить шаг</button>
+                <button type="button" id="uctAddStep" class="${ui('btn sm soft', 'text-sm font-medium')}">Добавить шаг</button>
             </div>
             <ul id="uctStepList" class="hidden space-y-2 list-none max-h-[min(28vh,420px)] min-h-[120px] resize-y overflow-y-auto pr-1 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg p-1" aria-label="Список шагов модуля"></ul>
-            <p id="uctStepEmpty" class="text-sm text-gray-500 py-3 text-center">Пока нет шагов — добавьте первый.</p>
+            <p id="uctStepEmpty" class="${ui('empty inline')}">Пока нет шагов — добавьте первый.</p>
         </div>
         </div>
         <div id="uctStepEditor" class="training-user-editor-step-panel hidden rounded-xl border border-primary/30 dark:border-primary/40 p-4 space-y-3 bg-white dark:bg-gray-800/90">
             <p class="text-sm font-semibold text-gray-800 dark:text-gray-100" id="uctStepEditorTitle">Новый шаг</p>
             <div>
                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1" for="uctStepTitle">Заголовок шага</label>
-                <input id="uctStepTitle" type="text" maxlength="500" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm" />
+                <input id="uctStepTitle" type="text" maxlength="500" class="${ui('field soft', 'w-full text-sm')}" />
             </div>
             <div>
                 <span id="uctStepBodyLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Текст шага</span>
@@ -336,27 +337,27 @@ export function openUserCurriculumEditorModal(p) {
             </div>
             <div class="border-t border-gray-200 dark:border-gray-600 pt-3 space-y-2">
                 <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
-                    <input type="checkbox" id="uctHasQuiz" class="rounded border-gray-400" />
+                    <input type="checkbox" id="uctHasQuiz" class="${ui('check')}" />
                     Мини-квиз для этого шага
                 </label>
                 <div id="uctQuizBox" class="hidden space-y-3">
                     <div id="uctQuizQuestions" class="space-y-3"></div>
-                    <button type="button" id="uctQuizAddQ" class="text-xs px-2 py-1 rounded border border-gray-400 dark:border-gray-500">+ Вопрос</button>
+                    <button type="button" id="uctQuizAddQ" class="${ui('btn secondary xs', 'text-xs')}">+ Вопрос</button>
                 </div>
             </div>
             <div class="flex justify-end gap-2 pt-2">
-                <button type="button" id="uctStepCancel" class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm">Отмена</button>
-                <button type="button" id="uctStepSave" class="px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium">Сохранить шаг</button>
+                <button type="button" id="uctStepCancel" class="${ui('btn secondary none soft', 'text-sm px-3 py-2')}">Отмена</button>
+                <button type="button" id="uctStepSave" class="${ui('btn none soft', 'text-sm font-medium px-3 py-2')}">Сохранить шаг</button>
             </div>
         </div>
         <div class="training-user-editor-blur-when-step">
         <div class="flex flex-wrap justify-between gap-2 pt-2 border-t border-gray-200 dark:border-gray-600">
             <div class="flex flex-wrap gap-2 items-center">
-                <button type="button" id="uctDeleteTrack" class="px-3 py-2 rounded-xl text-sm text-red-600 bg-red-500/10 dark:bg-red-950/25 hover:bg-red-500/15 dark:hover:bg-red-950/40 hidden">Удалить модуль</button>
+                <button type="button" id="uctDeleteTrack" class="${ui('btn danger-soft none smooth', 'text-sm hidden px-3 py-2')}">Удалить модуль</button>
             </div>
             <div class="flex gap-2 ml-auto">
-                <button type="button" id="uctCancelAll" class="px-4 py-2 rounded-xl border border-gray-300 dark:border-gray-600 text-sm">Закрыть</button>
-                <button type="button" id="uctSaveTrack" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-medium">Сохранить модуль</button>
+                <button type="button" id="uctCancelAll" class="${ui('btn secondary smooth', 'text-sm')}">Закрыть</button>
+                <button type="button" id="uctSaveTrack" class="${ui('btn success smooth', 'text-sm font-medium')}">Сохранить модуль</button>
             </div>
         </div>
         </div>`;
@@ -556,8 +557,7 @@ export function openUserCurriculumEditorModal(p) {
             head.innerHTML = `<span class="text-xs font-medium text-gray-600 dark:text-gray-400">Вопрос ${idx + 1}</span>`;
             const rm = document.createElement('button');
             rm.type = 'button';
-            rm.className =
-                'training-modal-step-icon training-modal-danger-icon p-1.5 rounded-lg text-red-600';
+            rm.className = ui('btn danger-soft icon-sm soft', 'training-modal-step-icon training-modal-danger-icon');
             rm.setAttribute('aria-label', 'Удалить вопрос');
             rm.innerHTML = '<i class="fas fa-trash-alt text-xs" aria-hidden="true"></i>';
             rm.addEventListener('click', () => {
@@ -705,10 +705,10 @@ export function openUserCurriculumEditorModal(p) {
                 'flex flex-wrap items-center gap-2 p-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600';
             li.innerHTML = `
                 <span class="flex-1 min-w-0 text-sm font-medium text-gray-900 dark:text-gray-100 truncate">${escapeModalHtml(s.title)}</span>
-                <button type="button" data-idx="${i}" data-act="up" class="training-modal-step-move text-primary text-xs px-2 py-1 rounded-lg" aria-label="Выше">↑</button>
-                <button type="button" data-idx="${i}" data-act="down" class="training-modal-step-move text-primary text-xs px-2 py-1 rounded-lg" aria-label="Ниже">↓</button>
-                <button type="button" data-idx="${i}" data-act="edit" class="training-modal-step-icon p-1.5 rounded-lg text-primary" aria-label="Изменить"><i class="fas fa-pen text-xs" aria-hidden="true"></i></button>
-                <button type="button" data-idx="${i}" data-act="del" class="training-modal-step-icon training-modal-danger-icon p-1.5 rounded-lg text-red-600" aria-label="Удалить шаг"><i class="fas fa-trash-alt text-xs" aria-hidden="true"></i></button>`;
+                <button type="button" data-idx="${i}" data-act="up" class="${ui('btn link xs soft', 'training-modal-step-move text-xs')}" aria-label="Выше">↑</button>
+                <button type="button" data-idx="${i}" data-act="down" class="${ui('btn link xs soft', 'training-modal-step-move text-xs')}" aria-label="Ниже">↓</button>
+                <button type="button" data-idx="${i}" data-act="edit" class="${ui('btn link icon-sm soft', 'training-modal-step-icon')}" aria-label="Изменить"><i class="fas fa-pen text-xs" aria-hidden="true"></i></button>
+                <button type="button" data-idx="${i}" data-act="del" class="${ui('btn danger-soft icon-sm soft', 'training-modal-step-icon training-modal-danger-icon')}" aria-label="Удалить шаг"><i class="fas fa-trash-alt text-xs" aria-hidden="true"></i></button>`;
             listEl.appendChild(li);
         });
     }

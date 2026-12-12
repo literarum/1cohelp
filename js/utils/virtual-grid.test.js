@@ -76,3 +76,88 @@ describe('virtual-grid: скрытый контейнер строит толь�
         grid.destroy();
     });
 });
+
+describe('virtual-grid: ResizeObserver не меняет DOM внутри колбэка', () => {
+    const origRO = globalThis.ResizeObserver;
+    const origRAF = globalThis.requestAnimationFrame;
+    afterEach(() => {
+        globalThis.ResizeObserver = origRO;
+        globalThis.requestAnimationFrame = origRAF;
+        document.body.replaceChildren();
+    });
+
+    it('показ скрытой вкладки: окно уточняется в ближайшем кадре, а не в колбэке (иначе «ResizeObserver loop»)', () => {
+        let fire = () => {};
+        globalThis.ResizeObserver = class {
+            constructor(cb) {
+                fire = cb;
+            }
+            observe() {}
+            disconnect() {}
+        };
+        const queue = [];
+        globalThis.requestAnimationFrame = (cb) => {
+            queue.push(cb);
+            return queue.length;
+        };
+        const flush = () => {
+            while (queue.length) queue.shift()(performance.now());
+        };
+        const container = document.createElement('div');
+        container.dataset.view = 'list';
+        document.body.appendChild(container);
+        let width = 900;
+        Object.defineProperty(container, 'clientWidth', { get: () => width });
+        const onRender = vi.fn();
+        const grid = createVirtualGrid({
+            container,
+            onRender,
+            renderItem: (item) => {
+                const el = document.createElement('div');
+                el.textContent = String(item);
+                return el;
+            },
+        });
+        grid.setItems(Array.from({ length: 400 }, (_, i) => i));
+        flush();
+        width = 0; // вкладку скрыли
+        fire();
+        flush();
+        width = 900; // показали
+        onRender.mockClear();
+        const mo = new MutationObserver(() => {});
+        mo.observe(container, { childList: true, attributes: true });
+        fire();
+        expect(mo.takeRecords()).toHaveLength(0); // в колбэке — ни одной правки DOM
+        expect(onRender).not.toHaveBeenCalled();
+        expect(queue.length).toBe(1);
+        fire(); // повторные уведомления в том же кадре склеиваются
+        expect(queue.length).toBe(1);
+        flush();
+        expect(onRender).toHaveBeenCalled();
+        mo.disconnect();
+        grid.destroy();
+    });
+
+    it('destroy отменяет отложенную обработку', () => {
+        let fire = () => {};
+        globalThis.ResizeObserver = class {
+            constructor(cb) {
+                fire = cb;
+            }
+            observe() {}
+            disconnect() {}
+        };
+        const cancelled = [];
+        const origCancel = globalThis.cancelAnimationFrame;
+        globalThis.requestAnimationFrame = () => 42;
+        globalThis.cancelAnimationFrame = (id) => cancelled.push(id);
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const grid = createVirtualGrid({ container, renderItem: () => document.createElement('div') });
+        fire();
+        grid.destroy();
+        expect(cancelled).toContain(42);
+        globalThis.cancelAnimationFrame = origCancel;
+    });
+});

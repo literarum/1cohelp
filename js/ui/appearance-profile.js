@@ -213,7 +213,7 @@ function buildSection() {
                     title: 'Сбросить всё оформление?',
                     message: 'Предпросмотр темы, цветов, скруглений, плотности и шрифтов вернётся к исходным. Нажмите «Сохранить», чтобы оставить сброс. Данные (закладки, заметки и т. д.) не затрагиваются.',
                     confirmText: 'Сбросить',
-                    confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                    tone: 'danger',
                 });
                 if (ok) await applyAndReload({ appearance: null, fonts: { ...FONT_DEFAULTS }, replace: true, sessionToken });
             }

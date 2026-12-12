@@ -16,6 +16,8 @@ import {
     bookmarkInlineTempKeys,
     resolveBookmarkInlineTempShots,
 } from './bookmark-rich-text.js';
+import { EmptyState } from '../ui/kit/feedback.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 // ============================================================================
 // BOOKMARKS FORM SUBMIT (вынос из script.js)
@@ -88,7 +90,7 @@ export async function handleBookmarkFormSubmit(event) {
         console.warn('[handleBookmarkFormSubmit] flush PDF renames:', flushPdfErr);
     }
 
-    saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Сохранение...';
+    saveButton.innerHTML = `${Spinner.html({ class: 'mr-1' })} Сохранение...`;
 
     const id = form.elements.bookmarkId.value;
     const title = form.elements.bookmarkTitle.value.trim();
@@ -508,7 +510,7 @@ export async function handleBookmarkFormSubmit(event) {
         }
         delete form._tempPdfFiles;
         const pdfListEl = form.querySelector('#bookmarkPdfList');
-        if (pdfListEl) pdfListEl.innerHTML = '<li class="text-gray-500">Нет файлов</li>';
+        if (pdfListEl) pdfListEl.innerHTML = EmptyState.html({ title: 'Нет файлов', place: 'inline', tag: 'li' });
         State.initialBookmarkFormState = null;
 
         if (typeof loadBookmarks === 'function') await loadBookmarks();

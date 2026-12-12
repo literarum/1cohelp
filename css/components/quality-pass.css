@@ -20,7 +20,7 @@ html.dark .tab-btn.tab-active svg {
 
 /* --- Видимый фокус клавиатуры для всех интерактивных элементов --- */
 :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], summary, label[tabindex]):focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 

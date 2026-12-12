@@ -17,6 +17,7 @@ import {
     markClientNotesSaved,
     setClientNotesSaveStatus,
 } from './client-data.js';
+import { ui } from '../ui/kit/recipes.js';
 
 let State = null;
 let debounce = null;
@@ -411,8 +412,7 @@ export async function initClientDataSystem() {
             const exportTextBtn = document.createElement('button');
             exportTextBtn.id = 'exportTextBtn';
             exportTextBtn.innerHTML = `<i class="fas fa-save"></i>`;
-            exportTextBtn.className =
-                'w-8 h-8 flex items-center justify-center rounded-md bg-primary hover:bg-secondary text-white transition text-sm shrink-0';
+            exportTextBtn.className = ui('btn none', 'w-8 h-8 flex items-center justify-center text-sm shrink-0');
             exportTextBtn.title = 'Сохранить заметки как .txt файл';
             exportTextBtn.addEventListener('click', exportClientDataToTxt);
             buttonContainer.appendChild(exportTextBtn);

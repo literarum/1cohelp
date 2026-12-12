@@ -41,6 +41,7 @@ import { createVirtualLogView } from './engineering-cockpit-logview.js';
 import { bindEngineeringCockpitScrollNav } from './engineering-cockpit-scroll-nav.js';
 import { getRuntimeTelemetrySupportSnapshot } from './runtime-telemetry-observers.js';
 import { getRuntimeFetchInterceptMeta } from './runtime-fetch-intercept.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 /** Буфер можно держать большим: список логов виртуализирован и не рисует всё сразу. */
 const LOG_BUFFER_LIMIT = 3000;
@@ -716,7 +717,7 @@ function bindUi() {
             if (!btn || btn.disabled) return;
             btn.disabled = true;
             btn.innerHTML =
-                '<i class="fas fa-spinner fa-spin mr-1" aria-hidden="true"></i>Прогон...';
+                `${Spinner.html({ class: 'mr-1' })}Прогон...`;
             try {
                 if (
                     typeof window !== 'undefined' &&

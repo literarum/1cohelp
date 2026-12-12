@@ -269,8 +269,8 @@ body.custom-background-active
     color: var(--color-text-on-primary) !important;
     box-shadow: none !important;
     transition:
-        background-color 0.2s ease-in-out,
-        color 0.2s ease-in-out;
+        background-color var(--motion-base) var(--ease-standard),
+        color var(--motion-base) var(--ease-standard);
 }
 
 /* Правило-гарант для иконок и вложенных элементов. */
@@ -300,7 +300,7 @@ body.custom-background-active
     )
     > * {
     color: var(--color-text-on-primary) !important;
-    transition: color 0.2s ease-in-out;
+    transition: color var(--motion-base) var(--ease-standard);
 }
 
 body.custom-background-active
@@ -342,7 +342,7 @@ body.custom-background-active
 }
 #clearClientDataBtn:hover {
     background-color: var(--color-hover-subtle) !important;
-    transition: background-color ease 0.3s;
+    transition: background-color var(--ease-standard) var(--motion-slow);
 }
 
 /* Primary: Сохранить .txt */
@@ -351,7 +351,7 @@ body.custom-background-active
     color: var(--color-text-on-primary) !important;
     border: none !important; /* гасим border-b из классов */
     box-shadow: none !important;
-    transition: background-color ease 0.3s;
+    transition: background-color var(--ease-standard) var(--motion-slow);
 }
 #exportTextBtn > * {
     color: var(--color-text-on-primary) !important;
@@ -362,12 +362,12 @@ body.custom-background-active
 
 #resetUiBtn {
     background-color: var(--color-red-hover-bg);
-    transition: background-color ease 0.3s;
+    transition: background-color var(--ease-standard) var(--motion-slow);
 }
 
 #resetUiBtn:hover {
     background-color: var(--color-red-bg-subtle);
-    transition: background-color ease 0.3s;
+    transition: background-color var(--ease-standard) var(--motion-slow);
 }
 
 #clearAllDataBtn {
@@ -375,16 +375,16 @@ body.custom-background-active
     padding: 0 1rem;
     border: 1px solid var(--color-red-text);
     transition:
-        background-color ease 0.3s,
-        border-color ease 0.3s;
+        background-color var(--ease-standard) var(--motion-slow),
+        border-color var(--ease-standard) var(--motion-slow);
 }
 
 #clearAllDataBtn:hover {
     background-color: var(--color-red-solid);
     border-color: var(--color-red-text);
     transition:
-        background-color ease 0.3s,
-        border-color ease 0.3s;
+        background-color var(--ease-standard) var(--motion-slow),
+        border-color var(--ease-standard) var(--motion-slow);
 }
 
 #confirmAndClearDataBtn {
@@ -560,8 +560,8 @@ body.custom-background-active #appContent a {
     text-underline-offset: 3px;
     text-decoration-color: var(--color-primary) !important;
     transition:
-        color 0.2s ease-in-out,
-        text-decoration-color 0.2s ease-in-out;
+        color var(--motion-base) var(--ease-standard),
+        text-decoration-color var(--motion-base) var(--ease-standard);
 }
 
 body.custom-background-active #appContent a:hover {

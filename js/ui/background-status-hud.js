@@ -1,6 +1,7 @@
 'use strict';
 
 import { getRuntimeHubIssuesForHealth } from '../features/runtime-issue-hub.js';
+import { duration as motionDuration, transition as motionTransition } from './motion-engine.js';
 
 /** Заголовок основной карточки HUD (единый источник для UI и тестов). */
 export const BG_HUD_MAIN_HEADINGS = Object.freeze({
@@ -68,7 +69,7 @@ export function initBackgroundStatusHUD() {
       border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
       padding: 12px 14px; backdrop-filter: saturate(1.1) blur(2px);
       position: relative;
-      transition: transform 0.3s ease-out;
+      transition: transform var(--motion-slow, 320ms) var(--ease-out, ease-out);
     }
     #bg-status-hud .hud-title { display:flex; align-items:center; gap:8px; flex-wrap: nowrap;
       font-weight:600; font-size:14px; margin-bottom:8px; padding-right: 36px; }
@@ -88,7 +89,7 @@ export function initBackgroundStatusHUD() {
         color-mix(in srgb, var(--color-primary, #2563eb) 95%, #fff 5%),
         color-mix(in srgb, var(--color-primary, #2563eb) 80%, #fff 20%)
       );
-      transition: width .28s ease, background .3s ease, animation .3s ease;
+      transition: width var(--motion-base, 220ms) var(--ease-out, ease-out), background var(--motion-slow, 320ms) var(--ease-standard, ease);
       background-size: 24px 24px;
       animation: hud-stripes 2.2s linear infinite;
     }
@@ -210,7 +211,7 @@ export function initBackgroundStatusHUD() {
       border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
       padding: 12px 14px; backdrop-filter: saturate(1.1) blur(2px);
       position: relative;
-      transition: transform 0.3s ease-out;
+      transition: transform var(--motion-slow, 320ms) var(--ease-out, ease-out);
       display: flex; align-items: center; gap: 10px;
       color: var(--color-text-primary, #111);
     }
@@ -470,9 +471,10 @@ export function initBackgroundStatusHUD() {
             if (onDone) onDone();
             return;
         }
-        const duration = 300;
+        // Уход влево — как исчезновение во всём приложении: короче появления, с ускорением.
+        const duration = motionDuration('slow');
         cardsToAnimate.forEach((el) => {
-            el.style.transition = `transform ${duration}ms ease-out`;
+            el.style.transition = motionTransition('transform', 'slow', 'in');
             el.style.transform = 'translateX(calc(-100% - 32px))';
         });
         let ended = 0;
@@ -485,7 +487,11 @@ export function initBackgroundStatusHUD() {
             if (onDone) onDone();
         };
         cardsToAnimate.forEach((el) => el.addEventListener('transitionend', onEnd));
-        const fallback = setTimeout(onEnd, duration + 50);
+        // В режиме «Минимум» перехода нет (transitionend не придёт) — завершаем по таймеру.
+        const fallback = setTimeout(() => {
+            ended = cardsToAnimate.length - 1;
+            onEnd();
+        }, duration + 50);
     }
 
     function updateTitle() {

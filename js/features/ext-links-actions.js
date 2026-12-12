@@ -171,7 +171,7 @@ export async function handleExtLinkAction(event) {
                           message: deleteMessage,
                           confirmText: 'Удалить',
                           cancelText: 'Отмена',
-                          confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                          tone: 'danger',
                       })
                     : confirm(deleteMessage);
                 if (confirmed) {

@@ -45,8 +45,8 @@
     line-height: 1 !important;
     cursor: pointer;
     transition:
-        background-color 0.15s ease,
-        color 0.15s ease;
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
 }
 
 .win-hbtn[hidden] {
@@ -95,7 +95,7 @@
 }
 
 .win-hbtn:disabled {
-    opacity: 0.45 !important;
+    opacity: var(--ui-disabled-opacity) !important;
     cursor: not-allowed;
 }
 

@@ -1,5 +1,7 @@
 'use strict';
 
+import { ui } from './kit/recipes.js';
+
 /**
  * Модуль инициализации UI компонентов
  * Вынесено из script.js
@@ -113,8 +115,8 @@ export function initCollapseAllButtons(container, stepsContainerSelector) {
     }
 
     controlsContainer.innerHTML = `
-        <button type="button" class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-600 rounded hover:bg-gray-300 dark:hover:bg-gray-500 text-gray-900 dark:text-gray-100" data-action="collapse-all">Свернуть все</button>
-        <button type="button" class="px-2 py-1 text-xs bg-gray-200 dark:bg-gray-600 rounded hover:bg-gray-300 dark:hover:bg-gray-500 text-gray-900 dark:text-gray-100" data-action="expand-all">Развернуть все</button>
+        <button type="button" class="${ui('btn neutral xs', 'text-xs')}" data-action="collapse-all">Свернуть все</button>
+        <button type="button" class="${ui('btn neutral xs', 'text-xs')}" data-action="expand-all">Развернуть все</button>
     `;
 
     controlsContainer.addEventListener('click', (event) => {

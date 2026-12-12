@@ -8,6 +8,7 @@ import {
     DEFAULT_BORDER_RADIUS_SLIDER_PERCENT,
 } from '../config.js';
 import { resolveHexForCustomizationTarget } from './color-picker.js';
+import { ui } from './kit/recipes.js';
 
 /**
  * Модуль работы с модальным окном настроек UI
@@ -58,7 +59,7 @@ export function createPanelItemElement(id, name, isVisible = true) {
                                 <i class="fas fa-grip-lines mr-2 text-gray-400"></i>
                                 <span class="flex-grow">${name}</span>
                                 <div class="ml-auto flex items-center flex-shrink-0">
-                                    <button class="toggle-visibility p-1 text-gray-500 hover:text-primary mr-1" title="${titleText}">
+                                    <button class="${ui('btn accent icon-xs', 'toggle-visibility mr-1')}" title="${titleText}">
                                         <i class="fas ${eyeClass}"></i>
                                     </button>
                                 </div>`;

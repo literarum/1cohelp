@@ -61,6 +61,7 @@ import {
     openUserCurriculumEditorModal,
 } from './training-ui-modals.js';
 import { openMentorQuizPackEditorModal } from './training-mentor-modals.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /** @type {{ showNotification?: function, showAppConfirm?: function }} */
 let deps = {};
@@ -247,7 +248,7 @@ async function openUserCurriculumEditorFlow(trackId) {
                                     'Содержимое модуля будет удалено. Прогресс по шагам в общей статистике может сохраниться.',
                                 confirmText: 'Удалить',
                                 cancelText: 'Отмена',
-                                confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                                tone: 'danger',
                             })
                           : window.confirm('Удалить модуль?');
                   if (!confirmed) return;
@@ -345,7 +346,7 @@ async function confirmDeleteUserTrack(trackId) {
                   message: 'Удалить пользовательский учебный модуль?',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : window.confirm('Удалить пользовательский учебный модуль?');
     if (!confirmed) return;
@@ -375,7 +376,7 @@ async function confirmHideBuiltinTrack(trackId) {
                       'Стандартный модуль скроется из раздела «Учебник». Локальный прогресс по шагам сохранится. Продолжить?',
                   confirmText: 'Убрать',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-amber-600 hover:bg-amber-700 text-white',
+                  tone: 'warning',
               })
             : window.confirm('Убрать стандартный модуль из списка?');
     if (!confirmed) return;
@@ -1133,7 +1134,7 @@ async function deleteWeakSpot(id) {
                   message: 'Убрать эту отметку из списка слабых мест?',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : window.confirm('Удалить эту отметку из слабых мест?');
     if (!confirmed) return;
@@ -1279,7 +1280,7 @@ async function handleMentorDeletePack(packId) {
                   message: 'Локальная копия пакета будет удалена с этого устройства.',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : window.confirm('Удалить квиз-пакет?');
     if (!confirmed) return;
@@ -1568,11 +1569,11 @@ function renderTrainingTrackSection(progress, track) {
                         ${quizBlock}
                         </div>
                         <div class="mt-3 flex flex-wrap items-center gap-2">
-                        <button type="button" data-training-quiz-trainer data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-95 disabled:opacity-40" ${!tp.acknowledged[sid] ? 'disabled' : ''} title="По одному вопросу, с разбором каждого ответа"><i class="fas fa-play mr-1.5" aria-hidden="true"></i>${quizPassed ? 'Повторить в тренажёре' : 'Пройти в тренажёре'}</button>
-                        <button type="button" data-training-quiz-check class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700/50 disabled:opacity-40" ${checkQuizDisabled ? 'disabled' : ''}>Проверить ответы</button>
+                        <button type="button" data-training-quiz-trainer data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" class="${ui('btn soft', 'text-sm font-medium')}" ${!tp.acknowledged[sid] ? 'disabled' : ''} title="По одному вопросу, с разбором каждого ответа"><i class="fas fa-play mr-1.5" aria-hidden="true"></i>${quizPassed ? 'Повторить в тренажёре' : 'Пройти в тренажёре'}</button>
+                        <button type="button" data-training-quiz-check class="${ui('btn secondary soft', 'text-sm font-medium')}" ${checkQuizDisabled ? 'disabled' : ''}>Проверить ответы</button>
                         ${
                             quizPassed
-                                ? `<button type="button" data-training-quiz-retake data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700/50">Пройти квиз повторно</button>`
+                                ? `<button type="button" data-training-quiz-retake data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" class="${ui('btn secondary soft', 'text-sm')}">Пройти квиз повторно</button>`
                                 : ''
                         }
                         </div>
@@ -1589,7 +1590,7 @@ function renderTrainingTrackSection(progress, track) {
                             ${
                                 !locked
                                     ? `<div class="mt-4 flex flex-wrap gap-2">
-                                <button type="button" class="training-ack-btn px-4 py-2 rounded-xl text-primary text-sm font-medium disabled:opacity-40" data-training-ack data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" ${ackDisabled ? 'disabled' : ''}>${tp.acknowledged[sid] ? 'Прочитано' : 'Прочитал / понял'}</button>
+                                <button type="button" class="${ui('btn link smooth', 'training-ack-btn text-sm font-medium')}" data-training-ack data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}" ${ackDisabled ? 'disabled' : ''}>${tp.acknowledged[sid] ? 'Прочитано' : 'Прочитал / понял'}</button>
                                 <button type="button" class="training-weak-mark-btn px-3 py-2 rounded-xl text-sm text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/20" data-training-mark-weak data-track="${escapeHtml(track.id)}" data-step="${escapeHtml(sid)}">Ошибся здесь</button>
                             </div>`
                                     : ''
@@ -1605,8 +1606,8 @@ function renderTrainingTrackSection(progress, track) {
 
     const userActions = String(track.id).startsWith('user-')
         ? `<div class="flex items-center gap-1 shrink-0">
-                <button type="button" class="training-icon-btn text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60" data-training-user-edit data-track-id="${escapeHtml(track.id)}" aria-label="Изменить модуль" title="Изменить"><i class="fas fa-pen text-sm" aria-hidden="true"></i></button>
-                <button type="button" class="training-icon-btn text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30" data-training-user-delete data-track-id="${escapeHtml(track.id)}" aria-label="Удалить модуль" title="Удалить"><i class="fas fa-trash-alt text-sm" aria-hidden="true"></i></button>
+                <button type="button" class="${ui('btn ghost none', 'training-icon-btn')}" data-training-user-edit data-track-id="${escapeHtml(track.id)}" aria-label="Изменить модуль" title="Изменить"><i class="fas fa-pen text-sm" aria-hidden="true"></i></button>
+                <button type="button" class="${ui('btn danger-soft none', 'training-icon-btn')}" data-training-user-delete data-track-id="${escapeHtml(track.id)}" aria-label="Удалить модуль" title="Удалить"><i class="fas fa-trash-alt text-sm" aria-hidden="true"></i></button>
             </div>`
         : '';
 
@@ -1615,7 +1616,7 @@ function renderTrainingTrackSection(progress, track) {
         : '';
 
     const builtinEditBtn = !String(track.id).startsWith('user-')
-        ? `<button type="button" class="training-icon-btn shrink-0 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/60" data-training-builtin-edit data-track-id="${escapeHtml(track.id)}" aria-label="Настроить стандартный модуль" title="Настроить"><i class="fas fa-sliders-h text-sm" aria-hidden="true"></i></button>`
+        ? `<button type="button" class="${ui('btn ghost none', 'training-icon-btn shrink-0')}" data-training-builtin-edit data-track-id="${escapeHtml(track.id)}" aria-label="Настроить стандартный модуль" title="Настроить"><i class="fas fa-sliders-h text-sm" aria-hidden="true"></i></button>`
         : '';
 
     const tstats = computeTrackStats(progress, track);
@@ -1655,7 +1656,7 @@ function renderTextbook(progress, userTracks) {
     const toolbar = `
         <div class="training-user-toolbar flex flex-wrap items-center justify-between gap-3 mb-6">
             <h3 class="text-lg font-bold text-gray-900 dark:text-gray-50 tracking-tight">Мои учебные модули</h3>
-            <button type="button" data-training-user-new-module class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow-sm hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
+            <button type="button" data-training-user-new-module class="${ui('btn success lg smooth', 'inline-flex items-center justify-center gap-2 text-sm font-semibold')}">
                 <i class="fas fa-plus" aria-hidden="true"></i> Новый модуль
             </button>
         </div>`;
@@ -1821,7 +1822,7 @@ function renderSrsPanel(view) {
         <div class="mb-5 flex flex-wrap items-end gap-4">
             <div class="flex flex-col gap-1">
                 <label for="trainingSrsPreset" class="text-xs font-medium text-gray-600 dark:text-gray-300">Интервалы повторения</label>
-                <select id="trainingSrsPreset" class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                <select id="trainingSrsPreset" class="${ui('field soft', 'text-sm')}">
                     <option value="gentle">Мягче — помнить 85 % (реже показы)</option>
                     <option value="balanced">Сбалансировано — помнить 90 %</option>
                     <option value="intensive">Интенсивнее — помнить 95 % (чаще показы)</option>
@@ -1829,7 +1830,7 @@ function renderSrsPanel(view) {
             </div>
             <div class="flex flex-col gap-1">
                 <label for="trainingSrsNewPerDay" class="text-xs font-medium text-gray-600 dark:text-gray-300">Новых карточек в день</label>
-                <input id="trainingSrsNewPerDay" type="number" min="0" max="200" step="1" value="${view ? view.newPerDay : 10}" class="w-28 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                <input id="trainingSrsNewPerDay" type="number" min="0" max="200" step="1" value="${view ? view.newPerDay : 10}" class="${ui('field soft', 'w-28 text-sm')}">
             </div>
         </div>`;
     if (!view) {
@@ -1876,9 +1877,9 @@ function renderSrsPanel(view) {
         <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-8 text-center text-gray-500">
             <p class="mb-4">${done ? '🎉 На сейчас всё повторено. Загляните позже или добавьте новые карточки.' : 'В колоде пока нет карточек. Добавьте из регламента, закладки или вручную.'}</p>
             <div class="flex flex-wrap justify-center gap-2">
-                <button type="button" class="px-4 py-2 rounded-xl bg-primary text-white text-sm" data-training-import-reglament>Из регламента</button>
+                <button type="button" class="${ui('btn smooth', 'text-sm')}" data-training-import-reglament>Из регламента</button>
                 <button type="button" class="px-4 py-2 rounded-xl bg-gray-700 text-white text-sm" data-training-import-bookmark>Из закладки</button>
-                <button type="button" class="px-4 py-2 rounded-xl bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-white text-sm" data-training-add-card>Вручную</button>
+                <button type="button" class="${ui('btn neutral smooth', 'text-sm')}" data-training-add-card>Вручную</button>
             </div>
         </div>`;
     }
@@ -1901,9 +1902,9 @@ function renderSrsPanel(view) {
             ${gradeBtn('easy', 'Легко', '4', 'bg-sky-600/90')}
         </div>
         <div class="mt-6 pt-4 border-t border-gray-200 dark:border-gray-600 flex flex-wrap gap-2 justify-center">
-            <button type="button" class="px-3 py-1.5 rounded-xl text-xs bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100" data-training-import-reglament>+ Регламент</button>
-            <button type="button" class="px-3 py-1.5 rounded-xl text-xs bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100" data-training-import-bookmark>+ Закладка</button>
-            <button type="button" class="px-3 py-1.5 rounded-xl text-xs bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100" data-training-add-card>+ Вручную</button>
+            <button type="button" class="${ui('btn subtle sm smooth', 'text-xs')}" data-training-import-reglament>+ Регламент</button>
+            <button type="button" class="${ui('btn subtle sm smooth', 'text-xs')}" data-training-import-bookmark>+ Закладка</button>
+            <button type="button" class="${ui('btn subtle sm smooth', 'text-xs')}" data-training-add-card>+ Вручную</button>
         </div>
     </div>`;
 }
@@ -1926,7 +1927,7 @@ function renderWeakPanel(weakList) {
                     <p class="text-sm text-gray-600 dark:text-gray-400">${escapeHtml(w.note || '')}</p>
                     <p class="text-xs text-gray-400 mt-1">${escapeHtml(w.createdAt || '')}</p>
                 </div>
-                <button type="button" class="training-icon-btn text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 shrink-0" data-weak-delete data-id="${w.id}" aria-label="Удалить запись" title="Удалить"><i class="fas fa-trash-alt text-sm" aria-hidden="true"></i></button>
+                <button type="button" class="${ui('btn danger-soft none', 'training-icon-btn shrink-0')}" data-weak-delete data-id="${w.id}" aria-label="Удалить запись" title="Удалить"><i class="fas fa-trash-alt text-sm" aria-hidden="true"></i></button>
             </li>`;
         })
         .join('');

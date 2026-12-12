@@ -254,7 +254,7 @@ html.dark .app-screenshot-field > label {
     font-size: 0.875rem !important;
     font-weight: 500;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
 .app-screenshot-field .app-screenshot-field__add-btn:hover {
     border-color: #d1d5db;
@@ -287,7 +287,7 @@ html.dark .app-screenshot-field .app-screenshot-field__add-btn:hover {
     background: rgba(255, 255, 255, 0.6) !important;
     box-shadow: none;
     cursor: pointer;
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+    transition: border-color var(--motion-base) var(--ease-standard), background-color var(--motion-base) var(--ease-standard);
 }
 html.dark .app-screenshot-field .app-screenshot-field__dropzone {
     border-color: rgba(75, 85, 99, 0.6) !important;
@@ -318,7 +318,7 @@ html.dark .app-screenshot-field .app-screenshot-field__dropzone:not(:has(*))::af
     background-color: color-mix(in srgb, var(--color-primary, #9933ff) 9%, transparent) !important;
 }
 .app-screenshot-field .app-screenshot-field__dropzone:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 @media (max-width: 520px) {
@@ -355,7 +355,7 @@ html.dark .folder-chip {
     display: flex; align-items: center; justify-content: center; width: 1.65rem; height: 1.65rem; border-radius: 9999px;
     background: var(--fc); color: #fff; font-size: 0.7rem;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 .fc-swatch:hover .fc-swatch__dot { transform: scale(1.12); }
 .fc-swatch > input[type='radio']:checked + .fc-swatch__dot {
@@ -363,7 +363,7 @@ html.dark .folder-chip {
     box-shadow: 0 0 0 2px var(--color-surface, #fff), 0 0 0 4px var(--fc);
 }
 html.dark .fc-swatch > input[type='radio']:checked + .fc-swatch__dot { box-shadow: 0 0 0 2px #1f2937, 0 0 0 4px var(--fc); }
-.fc-swatch > input[type='radio']:focus-visible + .fc-swatch__dot { outline: 2px solid var(--color-primary, #8b5cf6); outline-offset: 3px; }
+.fc-swatch > input[type='radio']:focus-visible + .fc-swatch__dot { outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color); outline-offset: 3px; }
 .fc-swatch--custom .fc-swatch__dot { background: conic-gradient(from 0deg, #ef4444, #f59e0b, #22c55e, #06b6d4, #6366f1, #d946ef, #ef4444); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
 .fc-swatch--custom > input[type='radio']:checked + .fc-swatch__dot { background: var(--fc); }
 /* нативный выбор цвета лежит поверх точки, но под радио: клик по «пипетке» открывает палитру ОС */
@@ -379,10 +379,10 @@ html.dark .fc-swatch > input[type='radio']:checked + .fc-swatch__dot { box-shado
     border: 1px solid var(--color-border, rgba(128, 128, 128, 0.4));
     background: color-mix(in srgb, var(--color-primary, #9933ff) 5%, transparent);
     color: inherit; cursor: pointer;
-    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
 }
 .appearance-profile-section .ap-card:hover { border-color: var(--color-primary, #9933ff); background: color-mix(in srgb, var(--color-primary, #9933ff) 12%, transparent); }
-.appearance-profile-section .ap-card:focus-visible { outline: 2px solid var(--color-primary, #9933ff); outline-offset: 2px; }
+.appearance-profile-section .ap-card:focus-visible { outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color); outline-offset: 2px; }
 .appearance-profile-section .ap-card__icon {
     flex: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 0.6rem;
     background: color-mix(in srgb, var(--color-primary, #9933ff) 18%, transparent); color: var(--color-primary, #9933ff);
@@ -408,12 +408,12 @@ header.mb-4 { margin-bottom: calc(1rem * var(--density-scale, 1)); }
 /* ===== Кнопки шапки следуют акцентному цвету (item 6) ===== */
 header :is(#showRemindersHeaderBtn, #toggleAdvancedSearch) > i,
 header :is(#showRemindersHeaderBtn, #toggleAdvancedSearch) > svg { color: var(--color-primary, #9933ff); }
-header button:not(.tab-btn):not(#showFavoritesHeaderBtn) { transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease; }
+header button:not(.tab-btn):not(#showFavoritesHeaderBtn) { transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
 header button:not(.tab-btn):hover {
     background-color: color-mix(in srgb, var(--color-primary, #9933ff) 16%, transparent);
     color: var(--color-primary, #9933ff);
 }
-header button:not(.tab-btn):focus-visible { outline: 2px solid var(--color-primary, #9933ff); outline-offset: 2px; }
+header button:not(.tab-btn):focus-visible { outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color); outline-offset: 2px; }
 header .tab-btn:not(.tab-active):hover { color: var(--color-primary, #9933ff); border-bottom-color: color-mix(in srgb, var(--color-primary, #9933ff) 55%, transparent); }
 
 /* Логотип «1СО» красится акцентом так же, как «Copilot» (перебиваем html.dark #appContent .font-bold:not(.text-primary)) */
@@ -549,8 +549,8 @@ header .tab-btn { margin-inline: 0.0625rem; }
 }
 
 /* ---------- Контраст мелкого акцентного текста в тёмной теме (WCAG ≥ 4.5:1) ----------
-   Фиолетовый акцент на тёмных поверхностях давал ~3:1 для 11–12 px текста. */
-html.dark #clientAnalyticsRecordCount,
+   Фиолетовый акцент на тёмных поверхностях давал ~3:1 для 11–12 px текста.
+   (#clientAnalyticsRecordCount — теперь метка ядра `chip primary`, контраст в ui-kit.css.) */
 html.dark #resetFontBtn,
 html.dark .xa-tab-active {
     color: color-mix(in srgb, var(--color-primary, #9933ff) 62%, #ffffff) !important;

@@ -17,6 +17,9 @@ import {
 } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
+import { ui } from '../ui/kit/recipes.js';
+import { EmptyState } from '../ui/kit/feedback.js';
+import { Collection } from '../ui/kit/collection.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setCibLinksDependencies)
@@ -288,8 +291,11 @@ export async function loadCibLinks() {
         return;
     }
 
-    linksContainer.innerHTML =
-        '<div class="col-span-full text-center py-6 text-gray-500">Загрузка ссылок...</div>';
+    // Уже показанные ссылки не стираем: Collection.render обновит их по ключу.
+    if (!Collection.of(linksContainer).items.length) {
+        linksContainer.innerHTML =
+            '<div class="col-span-full text-center py-6 text-gray-500">Загрузка ссылок...</div>';
+    }
 
     try {
         let links = await getAllFromIndexedDB('links');
@@ -409,17 +415,6 @@ export async function renderCibLinks(links) {
         linksContainer.dataset.defaultView ||
         'cards';
 
-    linksContainer.innerHTML = '';
-
-    if (!links || links.length === 0) {
-        linksContainer.innerHTML =
-            '<div class="col-span-full text-center py-6 text-gray-500">Нет сохраненных ссылок 1С. Нажмите "Добавить ссылку".</div>';
-        deps.applyCurrentView?.('linksContainer');
-        return;
-    }
-
-    const fragment = document.createDocumentFragment();
-
     function linkValueHtml(linkUrl) {
         const raw = String(linkUrl || '').trim();
         if (/^https?:\/\//i.test(raw)) {
@@ -438,24 +433,20 @@ export async function renderCibLinks(links) {
         return `<code class="text-xs text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded break-all inline-block w-full">${escapeHtml(raw)}</code>`;
     }
 
-    links.forEach((link) => {
-        if (!link || typeof link.id === 'undefined') {
-            console.warn('Пропуск невалидной ссылки 1С при рендеринге:', link);
-            return;
-        }
-
-        const linkElement = document.createElement('div');
+    /** Заполняет карточку/строку ссылки (и новую, и уже показанную). */
+    function fillLinkElement(linkElement, link) {
         linkElement.dataset.id = link.id;
         if (link.link) linkElement.dataset.linkValue = link.link;
+        else delete linkElement.dataset.linkValue;
 
         const buttonsHTML = `
-            <button data-action="copy" class="copy-cib-link p-1.5 text-gray-500 hover:text-primary rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Копировать ссылку">
+            <button data-action="copy" class="${ui('btn accent icon-sm round', 'copy-cib-link')}" title="Копировать ссылку">
                 <i class="fas fa-copy fa-fw"></i>
             </button>
-            <button data-action="edit" class="edit-cib-link p-1.5 text-gray-500 hover:text-primary rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Редактировать">
+            <button data-action="edit" class="${ui('btn accent icon-sm round', 'edit-cib-link')}" title="Редактировать">
                 <i class="fas fa-edit fa-fw"></i>
             </button>
-            <button data-action="delete" class="delete-cib-link p-1.5 text-gray-500 hover:text-red-500 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Удалить">
+            <button data-action="delete" class="${ui('btn ghost-danger icon-sm round', 'delete-cib-link')}" title="Удалить">
                 <i class="fas fa-trash fa-fw"></i>
             </button>
         `;
@@ -494,10 +485,25 @@ export async function renderCibLinks(links) {
             `;
         }
 
-        fragment.appendChild(linkElement);
+    }
+
+    const validLinks = (links || []).filter((link) => {
+        if (link && typeof link.id !== 'undefined') return true;
+        console.warn('Пропуск невалидной ссылки 1С при рендеринге:', link);
+        return false;
     });
 
-    linksContainer.appendChild(fragment);
+    Collection.of(linksContainer).render(validLinks, {
+        key: (link) => link.id,
+        create: (link) => {
+            const el = document.createElement('div');
+            fillLinkElement(el, link);
+            return el;
+        },
+        update: fillLinkElement,
+        empty: () =>
+            EmptyState.create({ title: 'Нет сохраненных ссылок 1С. Нажмите «Добавить ссылку».' }),
+    });
 
     deps.applyCurrentView?.('linksContainer');
 }
@@ -651,7 +657,7 @@ export async function deleteCibLink(linkId, linkTitle) {
               message: `Вы уверены, что хотите удалить ссылку «${title}»?`,
               confirmText: 'Удалить',
               cancelText: 'Отмена',
-              confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+              tone: 'danger',
           })
         : confirm(`Вы уверены, что хотите удалить ссылку "${title}"?`);
     if (confirmed) {

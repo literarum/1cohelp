@@ -11,6 +11,8 @@ import {
 import { SHABLONY_DOC_ID } from '../constants.js';
 import { NotificationService } from '../services/notification.js';
 import { createBackgroundPoller, DEFAULT_POLL_INTERVAL_MS } from './background-poller.js';
+import { ui } from '../ui/kit/recipes.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 // ============================================================================
 // GOOGLE DOCS INTEGRATION
@@ -1668,7 +1670,7 @@ export async function loadAndRenderGoogleDoc(docId, targetContainerId, force = f
     const hasRendered = Boolean(docContainer.querySelector('.shablony-block'));
     if (!hasRendered) {
         docContainer.innerHTML =
-            '<div class="text-center text-gray-500"><i class="fas fa-spinner fa-spin mr-2"></i>Загрузка данных из Google-дока...</div>';
+            `<div class="text-center text-gray-500">${Spinner.html({ class: 'mr-2' })}Загрузка данных из Google-дока...</div>`;
     }
 
     const hudId = `gdoc-${targetContainerId}`;
@@ -1838,14 +1840,14 @@ export function initGoogleDocSections() {
                              <button type="button" id="gdocs-connection-chip" class="gdocs-chip" data-state="unknown" aria-live="polite">
                                  <span class="gdocs-chip__dot" aria-hidden="true"></span><span class="gdocs-chip__text">Google Docs: ожидание</span>
                              </button>
-                             <button id="force-refresh-${section.id}-btn" class="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors" title="Принудительно обновить данные с сервера">
+                             <button id="force-refresh-${section.id}-btn" class="${ui('btn sm', 'text-sm')}" title="Принудительно обновить данные с сервера">
                                  <i class="fas fa-sync-alt mr-2"></i>Обновить<span class="update-timestamp ml-1"></span>
                              </button>
                          </div>
                     </div>
                     <div class="relative mb-4 flex-shrink-0">
-                        <input type="text" id="${section.id}-search-input" aria-label="Поиск по разделу" placeholder="Поиск по разделу..." class="w-full pl-4 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary text-gray-900 dark:text-gray-100">
-                        <button type="button" id="${section.id}-search-clear-btn" aria-label="Очистить поиск по шаблонам" class="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hidden" title="Очистить поиск">
+                        <input type="text" id="${section.id}-search-input" aria-label="Поиск по разделу" placeholder="Поиск по разделу..." class="${ui('field none', 'w-full pl-4 pr-10 py-2')}">
+                        <button type="button" id="${section.id}-search-clear-btn" aria-label="Очистить поиск по шаблонам" class="${ui('btn plain none', 'absolute inset-y-0 right-0 hidden px-3')}" title="Очистить поиск">
                             <i class="fas fa-times"></i>
                         </button>
                     </div>

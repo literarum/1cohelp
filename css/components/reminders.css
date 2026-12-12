@@ -2,8 +2,8 @@
 
 #remindersContent .reminder-card {
     transition:
-        box-shadow 0.15s ease,
-        border-color 0.15s ease;
+        box-shadow var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard);
 }
 
 #showRemindersHeaderBtn.has-pending-reminders {
@@ -30,7 +30,7 @@ html.dark #showRemindersHeaderBtn .reminders-header-badge {
 .reminder-card--focus {
     outline: 2px solid var(--color-primary, #7c3aed);
     outline-offset: 3px;
-    animation: reminder-focus-pulse 1.2s ease-out 2;
+    animation: reminder-focus-pulse 1.2s var(--ease-out) 2;
 }
 @keyframes reminder-focus-pulse {
     0% {
