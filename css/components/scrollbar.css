@@ -108,7 +108,7 @@
     z-index: 2147483000;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.35s ease;
+    transition: opacity var(--motion-slow) var(--ease-standard);
 }
 .app-overlay-scrollbar[data-visible='true'] {
     opacity: 1;
@@ -133,9 +133,9 @@
     background: var(--app-scrollbar-thumb, rgba(107, 114, 128, 0.55));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-surface-1, #fff) 35%, transparent);
     transition:
-        width 0.15s ease,
-        right 0.15s ease,
-        background-color 0.15s ease;
+        width var(--motion-fast) var(--ease-standard),
+        right var(--motion-fast) var(--ease-standard),
+        background-color var(--motion-fast) var(--ease-standard);
     cursor: default;
     touch-action: none;
 }

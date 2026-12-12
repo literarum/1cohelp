@@ -99,7 +99,7 @@
         0 12px 32px rgba(0, 0, 0, 0.22),
         0 2px 6px rgba(0, 0, 0, 0.12);
     transform-origin: calc(100% - var(--bf-arrow-right, 1rem)) 0;
-    animation: bookmark-popover-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    animation: bookmark-popover-in var(--motion-fast) var(--ease-spring);
 }
 .bookmark-format-popover[hidden] {
     display: none;
@@ -203,7 +203,7 @@
     color: var(--color-text-primary);
     background: transparent;
     transform: none !important;
-    transition: background-color 120ms;
+    transition: background-color var(--motion-fast);
 }
 .bookmark-format-button:hover,
 .bookmark-format-button[aria-pressed='true'],
@@ -521,9 +521,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     transition:
-        background-color 0.15s ease,
-        color 0.15s ease,
-        box-shadow 0.15s ease;
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard);
 }
 .bm-open-mode__opt span i {
     font-size: 0.75rem;

@@ -129,7 +129,7 @@
     font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s, transform 0.12s;
+    transition: background-color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
 }
 .ns-btn:hover {
     border-color: var(--color-primary, #9933ff);
@@ -183,7 +183,7 @@
     font: inherit;
     font-size: 0.75rem;
     cursor: pointer;
-    transition: border-color 0.15s, background-color 0.15s;
+    transition: border-color var(--motion-fast), background-color var(--motion-fast);
 }
 .ns-pos:hover {
     border-color: color-mix(in srgb, var(--color-primary, #9933ff) 60%, transparent);

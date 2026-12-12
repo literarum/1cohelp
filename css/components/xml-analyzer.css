@@ -20,7 +20,7 @@
     color: var(--xa-text);
     min-width: 0;
     container: xml-result / inline-size;
-    animation: xa-fade-in 220ms ease-out both;
+    animation: xa-fade-in var(--motion-base) var(--ease-out) both;
 }
 html.dark .xa-result {
     --xa-ok: #4ade80;
@@ -91,7 +91,7 @@ html.dark .xa-result {
 }
 .xa-chip-btn {
     cursor: pointer;
-    transition: background-color 120ms, transform 120ms;
+    transition: background-color var(--motion-fast), transform var(--motion-fast);
 }
 .xa-chip-btn:hover {
     background: var(--color-hover-subtle, rgba(0, 0, 0, 0.06));
@@ -116,7 +116,7 @@ html.dark .xa-result {
     background: var(--xa-card);
     color: var(--xa-text);
     cursor: pointer;
-    transition: background-color 120ms, border-color 120ms, transform 120ms;
+    transition: background-color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
 }
 .xa-btn:hover:not(:disabled) {
     background: var(--color-hover-subtle, rgba(0, 0, 0, 0.06));
@@ -172,7 +172,7 @@ html.dark .xa-result {
     border-radius: 0.45rem;
     min-height: 2.75rem;
     cursor: pointer;
-    transition: color 140ms, border-color 140ms, background-color 140ms;
+    transition: color var(--motion-fast), border-color var(--motion-fast), background-color var(--motion-fast);
 }
 .xa-tab:hover {
     color: var(--xa-text);
@@ -199,7 +199,7 @@ html.dark .xa-result {
     color: var(--color-text-on-primary, #fff);
 }
 .xa-panel {
-    animation: xa-fade-in 200ms ease-out both;
+    animation: xa-fade-in var(--motion-base) var(--ease-out) both;
 }
 .xa-panel[hidden] {
     display: none;
@@ -221,7 +221,7 @@ html.dark .xa-result {
     border-radius: 0.85rem;
     padding: 0.85rem 1rem;
     min-width: 0;
-    animation: xa-fade-in 240ms ease-out both;
+    animation: xa-fade-in var(--motion-base) var(--ease-out) both;
     margin-bottom: 0.9rem;
 }
 .xa-grid > .xa-card {
@@ -621,7 +621,7 @@ html.dark .xa-result {
     cursor: pointer;
     white-space: nowrap;
     border-left: 3px solid transparent;
-    transition: background-color 90ms;
+    transition: background-color var(--motion-instant);
 }
 .xa-row:hover {
     background: var(--color-hover-subtle, rgba(0, 0, 0, 0.05));
@@ -1056,7 +1056,7 @@ html.dark .xa-result {
     width: 0;
     background: var(--color-primary, #9933ff);
     border-radius: 999px;
-    transition: width 120ms linear;
+    transition: width var(--motion-fast) linear;
 }
 .xa-progress-text {
     font-size: 0.875rem;
@@ -1079,7 +1079,7 @@ html.dark .xa-result {
     background: var(--color-surface-2, #fff);
     font-size: 0.8125rem;
     cursor: pointer;
-    transition: background-color 120ms, border-color 120ms;
+    transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
 .xa-doc-chip:hover {
     border-color: var(--color-primary, #9933ff);
@@ -1276,7 +1276,7 @@ html.dark .xa-result {
 .xa-cert-property-section { border: 1px solid var(--color-border); border-radius: 0.65rem; overflow: hidden; }
 .xa-cert-property-section > summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.8rem 1rem; background: var(--color-surface-1); font-weight: 600; cursor: pointer; list-style: none; }
 .xa-cert-property-section > summary::-webkit-details-marker { display: none; }
-.xa-cert-property-section > summary::after { content: '⌄'; flex-shrink: 0; transition: rotate 120ms; }
+.xa-cert-property-section > summary::after { content: '⌄'; flex-shrink: 0; transition: rotate var(--motion-fast); }
 .xa-cert-property-section[open] > summary::after { rotate: 180deg; }
 .xa-cert-property-content { padding: 0.25rem 1rem; }
 

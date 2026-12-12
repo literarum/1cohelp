@@ -27,6 +27,7 @@
  */
 
 import { motionMs, MOTION_EASE } from '../utils/motion-pref.js';
+import { duration as motionDuration, easing as motionEasing } from './motion-engine.js';
 
 /** Запасной размер окна для чтения, если шрифт измерить нельзя (тесты, нет вёрстки). */
 export const WINDOW_COMFORT_W = 440;
@@ -419,7 +420,7 @@ function enterFloating(overlay, rect, { animateBackdrop = true } = {}) {
         fade.className = 'mw-backdrop-fade';
         fade.style.backgroundColor = prevBg;
         overlay.prepend(fade);
-        const a = fade.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: motionMs(220), easing: EASE });
+        const a = fade.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: motionDuration('base'), easing: EASE });
         if (a) a.onfinish = () => fade.remove();
         else fade.remove();
         setTimeout(() => fade.remove(), 400);
@@ -477,7 +478,7 @@ export function centerModal(overlay) {
     if (panel && before && motionMs(1)) {
         const after = layoutRect(panel);
         syncFrame(overlay, after);
-        flipWindow(overlay, before, after, 260);
+        flipWindow(overlay, before, after, 'slow');
     }
 }
 
@@ -493,12 +494,12 @@ function flipWindow(overlay, from, to, duration) {
             { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
             { transformOrigin: '0 0', transform: 'none' },
         ],
-        { duration: motionMs(duration), easing: EASE },
+        { duration: motionDuration(duration), easing: EASE },
     );
 }
 
 /** Плавно перевести плавающее окно в новый прямоугольник (рамка с панелью — вместе с ним). */
-function animateTo(overlay, rect, duration = 280, { remember = true } = {}) {
+function animateTo(overlay, rect, duration = 'slow', { remember = true } = {}) {
     const s = st(overlay);
     if (!s.floating || !s.panel) return;
     const from = s.rect;
@@ -512,7 +513,7 @@ function animateTo(overlay, rect, duration = 280, { remember = true } = {}) {
             { left: `${from.x}px`, top: `${from.y}px`, width: `${from.w}px`, height: `${from.h}px` },
             { left: `${to.x}px`, top: `${to.y}px`, width: `${to.w}px`, height: `${to.h}px` },
         ],
-        { duration: motionMs(duration), easing: EASE },
+        { duration: motionDuration(duration), easing: EASE },
     );
 }
 
@@ -703,7 +704,7 @@ export function tileWindows() {
             const s = st(o);
             s.snap = null;
             s.preSnapRect = null;
-            animateTo(o, { x: area.x + i * step, y: area.y + i * step, w: cw, h: ch }, 320);
+            animateTo(o, { x: area.x + i * step, y: area.y + i * step, w: cw, h: ch }, 'slow');
             syncBarState(o);
         });
         bringToFront(list[n - 1]);
@@ -727,11 +728,11 @@ export function tileWindows() {
         animateTo(
             o,
             { x: area.x + col * (cw + SNAP_GAP), y: area.y + row * (h + ROW_GAP), w: cw, h },
-            320,
+            'slow',
         );
         syncBarState(o);
     });
-    refreshBars(motionMs(340) + 20);
+    refreshBars(motionDuration('slow') + 40);
 }
 
 /** Сетка для n окон: рядов столько, сколько нужно, колонки — поровну, но не больше, чем помещается. */
@@ -812,9 +813,9 @@ export function snapTo(overlay, zone, { pre, assist = false } = {}) {
     if (!s.floating) enterFloating(overlay, layoutRect(s.panel));
     if (!s.snap) s.preSnapRect = pre ? { ...pre } : { ...s.rect };
     s.snap = zone;
-    animateTo(overlay, zoneRect(zone), 320, { remember: false });
+    animateTo(overlay, zoneRect(zone), 'slow', { remember: false });
     syncBarState(overlay);
-    refreshBars(motionMs(340) + 20);
+    refreshBars(motionDuration('slow') + 40);
     if (assist && (zone === 'left' || zone === 'right')) snapAssist(overlay, zone);
     bringToFront(overlay);
     return true;
@@ -835,7 +836,7 @@ export function unsnap(overlay) {
         syncBarState(overlay);
         return true;
     }
-    if (pre) animateTo(overlay, pre, 300);
+    if (pre) animateTo(overlay, pre, 'slow');
     syncBarState(overlay);
     return true;
 }
@@ -892,7 +893,7 @@ function refitSnapped(animate = false) {
         const s = st(o);
         if (!s.snap) return;
         const r = zoneRect(s.snap);
-        if (animate) animateTo(o, r, 220, { remember: false });
+        if (animate) animateTo(o, r, 'base', { remember: false });
         else applyRect(o, clampRect(r));
     });
 }
@@ -929,7 +930,7 @@ function showSnapPreview(zone, fromRect, z) {
                 },
                 { left: `${to.x}px`, top: `${to.y}px`, width: `${to.w}px`, height: `${to.h}px`, opacity: 1 },
             ],
-            { duration: motionMs(200), easing: EASE },
+            { duration: motionDuration('base'), easing: EASE },
         );
     }
     preview._rect = to;
@@ -943,7 +944,7 @@ function hideSnapPreview() {
     const done = () => p.remove();
     if (p.animate && motionMs(1) && p._shown) {
         p.getAnimations().forEach((a) => a.cancel());
-        const a = p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motionMs(140), easing: EASE_IN });
+        const a = p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motionDuration('fast'), easing: EASE_IN });
         a.onfinish = done;
         setTimeout(done, 400);
     } else done();
@@ -1357,7 +1358,7 @@ function onPointerUp() {
     if (zone && isFloating(g.overlay)) {
         snapTo(g.overlay, zone, { pre: g.startRect, assist: true });
     } else if (g.moved && isFloating(g.overlay)) rememberRect(g.overlay, st(g.overlay).rect);
-    refreshBars(motionMs(340) + 20);
+    refreshBars(motionDuration('slow') + 40);
     scheduleScrollGuard();
 }
 
@@ -1575,7 +1576,7 @@ function syncDockUi() {
                     { opacity: 0, transform: 'translate(-50%, 16px) scale(0.96)' },
                     { opacity: 1, transform: 'translate(-50%, 0) scale(1)' },
                 ],
-                { duration: motionMs(240), easing: EASE },
+                { duration: motionDuration('base'), easing: motionEasing('emphasized') },
             );
     } else if (!show && !d.hidden) {
         d.hidden = true;
@@ -1632,7 +1633,7 @@ function removeChip(overlay, animate = true) {
                 { opacity: 1, transform: 'scale(1)' },
                 { opacity: 0, transform: 'scale(0.9)' },
             ],
-            { duration: motionMs(160), easing: EASE_IN },
+            { duration: motionDuration('fast'), easing: EASE_IN },
         ).onfinish = done;
     } else done();
 }
@@ -1678,7 +1679,7 @@ export function minimizeModal(overlay, { reason } = {}) {
                     { transform: 'scale(1.06)' },
                     { transform: 'scale(1)' },
                 ],
-                { duration: motionMs(260), easing: EASE },
+                { duration: motionDuration('base'), easing: motionEasing('spring') },
             );
     };
     if (motionMs(1) && s.panel.animate && from.w && from.h) {
@@ -1695,11 +1696,11 @@ export function minimizeModal(overlay, { reason } = {}) {
                     opacity: 0,
                 },
             ],
-            { duration: motionMs(300), easing: 'cubic-bezier(0.5, 0, 0.75, 0)', fill: 'forwards' },
+            { duration: motionDuration('slow'), easing: EASE_IN, fill: 'forwards' },
         );
         if (!s.floating && overlay.animate) {
             overlay.animate([{ opacity: 1 }, { opacity: 0 }], {
-                duration: motionMs(300),
+                duration: motionDuration('slow'),
                 easing: EASE_IN,
                 fill: 'forwards',
             });
@@ -1747,7 +1748,7 @@ export function restoreModal(overlay) {
                     },
                     { transformOrigin: '0 0', transform: 'none', opacity: 1 },
                 ],
-                { duration: motionMs(340), easing: EASE },
+                { duration: motionDuration('slow'), easing: motionEasing('emphasized') },
             );
         }
     }
@@ -1990,7 +1991,7 @@ function closeCloneWindow(overlay) {
                 { opacity: 1, transform: 'scale(1)' },
                 { opacity: 0, transform: 'scale(0.96)' },
             ],
-            { duration: motionMs(170), easing: EASE_IN, fill: 'forwards' },
+            { duration: motionDuration('fast'), easing: EASE_IN, fill: 'forwards' },
         ).onfinish = done;
     } else done();
 }

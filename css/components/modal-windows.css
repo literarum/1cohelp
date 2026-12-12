@@ -40,7 +40,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel {
         0 22px 48px -18px rgba(15, 23, 42, 0.38),
         0 8px 18px -10px rgba(15, 23, 42, 0.22),
         0 0 0 1px rgba(15, 23, 42, 0.08) !important;
-    transition: box-shadow 200ms ease;
+    transition: box-shadow var(--motion-base) var(--ease-standard);
 }
 html.dark div.mw-floating[role='dialog']:not(#mw-none) .mw-panel {
     box-shadow:
@@ -910,7 +910,7 @@ div[role='dialog'].is-fullscreen > mw-frame {
     border-bottom: 2px solid rgba(100, 116, 139, 0.45);
     border-bottom-right-radius: 3px;
     opacity: 0;
-    transition: opacity 160ms ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
 }
 div[role='dialog']:hover > mw-frame .mw-h-se::after,
 .mw-floating > mw-frame .mw-h-se::after {
@@ -938,8 +938,8 @@ div[role='dialog']:hover > mw-frame .mw-h-se::after,
     -webkit-backdrop-filter: saturate(160%) blur(14px);
     opacity: 0.78;
     transition:
-        opacity 160ms ease,
-        transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        opacity var(--motion-fast) var(--ease-standard),
+        transform var(--motion-base) var(--ease-out);
 }
 html.dark .mw-bar {
     background: rgba(30, 41, 59, 0.86);
@@ -993,8 +993,8 @@ html.mw-resizing * {
     font-size: 11px;
     opacity: 0.8;
     transition:
-        background-color 140ms ease,
-        opacity 140ms ease;
+        background-color var(--motion-fast) var(--ease-standard),
+        opacity var(--motion-fast) var(--ease-standard);
 }
 .mw-btn:hover,
 .mw-btn:focus-visible {
@@ -1160,8 +1160,8 @@ html.dark .mw-dock .mw-close-all:focus-visible {
     border: 1px solid rgba(15, 23, 42, 0.1);
     box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.25);
     transition:
-        transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-        box-shadow 180ms ease;
+        transform var(--motion-fast) var(--ease-out),
+        box-shadow var(--motion-fast) var(--ease-standard);
 }
 html.dark .mw-chip {
     background: #1f2937;
@@ -1307,8 +1307,8 @@ a[href^='#app/'] {
     border-radius: 4px;
     cursor: pointer;
     transition:
-        background-color 140ms ease,
-        text-decoration-color 140ms ease;
+        background-color var(--motion-fast) var(--ease-standard),
+        text-decoration-color var(--motion-fast) var(--ease-standard);
 }
 a.app-link::before,
 a[href^='#app/']::before {
@@ -1351,8 +1351,8 @@ html.dark a[href^='#app/'] {
     box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.35);
     opacity: 0.88;
     transition:
-        opacity 140ms ease,
-        transform 160ms ease;
+        opacity var(--motion-fast) var(--ease-standard),
+        transform var(--motion-fast) var(--ease-standard);
 }
 .al-fab[hidden] {
     /* display: inline-flex выше перебивал [hidden] из Tailwind — кнопка не пряталась. */

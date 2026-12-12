@@ -269,7 +269,7 @@ html.birthday-mode .app-brand-title__letters-so {
     transform-origin: center center;
     animation-name: birthday-confetti-sway;
     animation-duration: var(--bc-sway-dur, 2.4s);
-    animation-timing-function: ease-in-out;
+    animation-timing-function: var(--ease-standard);
     animation-iteration-count: infinite;
     animation-direction: alternate;
     animation-fill-mode: backwards;
@@ -298,7 +298,7 @@ html.birthday-mode .app-brand-title__letters-so {
     .birthday-confetti-host .birthday-confetti {
         opacity: 0.42;
         animation-duration: calc(var(--bc-sway-dur, 2.4s) * 2.8);
-        animation-timing-function: ease-out;
+        animation-timing-function: var(--ease-out);
         animation-fill-mode: backwards;
         --bc-sway: 6px;
         --bc-sway-neg: -6px;
@@ -315,7 +315,7 @@ html.birthday-mode--reduced .birthday-confetti-host {
 html.birthday-mode--reduced .birthday-confetti-host .birthday-confetti {
     opacity: 0.38;
     animation-duration: calc(var(--bc-sway-dur, 2.4s) * 2.8);
-    animation-timing-function: ease-out;
+    animation-timing-function: var(--ease-out);
     animation-fill-mode: backwards;
     --bc-sway: 6px;
     --bc-sway-neg: -6px;
@@ -379,7 +379,7 @@ html.birthday-mode.birthday-mode--reduced
     .birthday-confetti {
     opacity: 0.38;
     animation-duration: calc(var(--bc-sway-dur, 2.4s) * 2.8);
-    animation-timing-function: ease-out;
+    animation-timing-function: var(--ease-out);
     animation-fill-mode: backwards;
     --bc-sway: 6px;
     --bc-sway-neg: -6px;

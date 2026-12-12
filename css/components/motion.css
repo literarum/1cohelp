@@ -5,15 +5,124 @@
 /*  (hidden-логика modals-manager не затрагивается).                   */
 /* =================================================================== */
 :root {
-    --motion-instant: 90ms;
-    --motion-fast: 140ms;
-    --motion-base: 220ms;
-    --motion-slow: 360ms;
-    --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
-    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-    --ease-in: cubic-bezier(0.4, 0, 1, 1);
+    /* Длительности (совпадают с MOTION_DURATION в js/utils/motion-pref.js) */
+    --motion-instant: 90ms; /* отклик на нажатие */
+    --motion-fast: 150ms; /* наведение, цвет, исчезновение мелких поверхностей */
+    --motion-base: 220ms; /* появление меню, подсказок, тостов, карточек */
+    --motion-slow: 320ms; /* окна, панели, вход в раздел */
+    --motion-slower: 480ms; /* акценты: успех, раскрытие больших блоков */
+    /* Кривые (совпадают с MOTION_EASE) */
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* смена состояния на месте */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* появление: мягкое торможение */
+    --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15); /* исчезновение: уход с ускорением */
+    --ease-emph: cubic-bezier(0.05, 0.7, 0.1, 1); /* крупные появления */
+    --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1); /* лёгкий перелёт */
+    /* Сдвиги и масштаб (MOTION_DISTANCE, MOTION_SCALE_FROM) */
+    --motion-distance-sm: 4px;
+    --motion-distance: 8px;
+    --motion-distance-lg: 16px;
+    --motion-scale-from: 0.97;
     --motion-lift: -1px;
     --motion-press-scale: 0.97;
+}
+
+/* «Спокойные» анимации: те же правила, но короче и без сдвигов, масштаба и перелётов.
+   Все переходы, написанные на токенах, становятся спокойными автоматически. */
+html[data-motion='calm'] {
+    --motion-instant: 70ms;
+    --motion-fast: 120ms;
+    --motion-base: 160ms;
+    --motion-slow: 200ms;
+    --motion-slower: 240ms;
+    --ease-emph: var(--ease-out);
+    --ease-spring: var(--ease-out);
+    --motion-distance-sm: 0px;
+    --motion-distance: 0px;
+    --motion-distance-lg: 0px;
+    --motion-scale-from: 1;
+    --motion-lift: 0px;
+    --motion-press-scale: 1;
+}
+
+/* ---------- Утилиты Tailwind на общих токенах ----------
+   В разметке ~300 элементов с transition / transition-colors / duration-200 / ease-out:
+   их длительности и кривые теперь те же, что у остального приложения. */
+.transition,
+.transition-all,
+.transition-colors,
+.transition-opacity,
+.transition-shadow,
+.transition-transform,
+.transition-\[border-color\2c box-shadow\],
+.transition-\[max-height\],
+.transition-\[width\] {
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-standard);
+}
+.duration-100 {
+    transition-duration: var(--motion-instant);
+}
+.duration-150 {
+    transition-duration: var(--motion-fast);
+}
+.duration-200 {
+    transition-duration: var(--motion-base);
+}
+.duration-300 {
+    transition-duration: var(--motion-slow);
+}
+.ease-out {
+    transition-timing-function: var(--ease-out);
+}
+.ease-in {
+    transition-timing-function: var(--ease-in);
+}
+.ease-in-out {
+    transition-timing-function: var(--ease-standard);
+}
+
+/* ---------- Всплывающие поверхности: одно появление на всё приложение ----------
+   Меню, выпадающие списки, результаты поиска, подсказки: проявление со сдвигом 4px вниз
+   и лёгким масштабом. @starting-style срабатывает при любом способе показа (класс hidden,
+   атрибут hidden, style.display), поэтому JS-модулям ничего делать не нужно. Исчезновение —
+   короче и через прозрачность (для тех, что прячутся классом .hidden).
+   Специфичность (1,1,1) с запасом: правила компонентов с id (#appContent …) не должны затирать
+   переход, иначе меню снова появляются рывком. Цвета при наведении — та же шкала, что везде. */
+html :is(.motion-surface, #searchResults, #moreTabsDropdown, .snp-popup, .search-scope-panel):not(.motion-static) {
+    transform-origin: top center;
+    transition:
+        opacity var(--motion-base) var(--ease-out),
+        transform var(--motion-base) var(--ease-out),
+        display var(--motion-base) allow-discrete,
+        overlay var(--motion-base) allow-discrete,
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard);
+}
+@starting-style {
+    html :is(.motion-surface, #searchResults, #moreTabsDropdown, .snp-popup, .search-scope-panel):not(.motion-static) {
+        opacity: 0;
+        transform: translateY(calc(var(--motion-distance-sm) * -1))
+            scale(calc(1 - (1 - var(--motion-scale-from)) * 0.6));
+    }
+}
+/* Подсказка графиков следует за курсором через transform: анимируется только прозрачность. */
+html .ca-viz-tooltip:not(.motion-static) {
+    transition:
+        opacity var(--motion-fast) var(--ease-out),
+        display var(--motion-fast) allow-discrete;
+}
+@starting-style {
+    html .ca-viz-tooltip:not(.motion-static) {
+        opacity: 0;
+    }
+}
+html :is(.motion-surface, #searchResults, #moreTabsDropdown):not(.motion-static).hidden {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-distance-sm) * -0.5));
+    pointer-events: none;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-in);
 }
 
 @keyframes motion-fade-in {
@@ -69,13 +178,17 @@
 div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) {
     animation: motion-fade-in var(--motion-base) var(--ease-out) backwards;
 }
-div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) > div > div:not(.modal-transition),
-div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) > div:not(.flex):not(.modal-transition):not(.hidden) {
+/* Карточка окна анимируется целиком при любой разметке: «подложка → обёртка → карточка»
+   и «подложка → карточка». Раньше во втором случае пружину получали шапка, тело и подвал
+   по отдельности, а белая карточка появлялась рывком (окна закладок, аналитики и др.). */
+div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) > div:not([class*='bg-']):not([class*='rounded']) > div:not(.modal-transition),
+div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) > div:is([class*='bg-white'], [class*='rounded'], .modal-inner-container):not(.modal-transition):not(.hidden) {
     animation: motion-pop-in var(--motion-base) var(--ease-out) backwards;
 }
 /* Мобильные: окно «выезжает» снизу как bottom-sheet */
 @media (max-width: 640px) {
-    div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) > div > div:not(.modal-transition) {
+    div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) > div:not([class*='bg-']):not([class*='rounded']) > div:not(.modal-transition),
+    div[role='dialog'].fixed.inset-0:not(.hidden):not(.timer-return-to-client-modal) > div:is([class*='bg-white'], [class*='rounded'], .modal-inner-container):not(.modal-transition):not(.hidden) {
         animation-name: motion-sheet-in;
     }
 }
@@ -156,7 +269,7 @@ html.dark .motion-skeleton::after {
 /* ---------- Успешное сохранение на кнопке (js: flashButtonSuccess) ---------- */
 .motion-save-success {
     position: relative;
-    animation: motion-save-pop 0.5s var(--ease-out);
+    animation: motion-save-pop var(--motion-slower) var(--ease-out);
 }
 .motion-save-success::after {
     content: '\2713';
@@ -185,7 +298,7 @@ html.dark .motion-skeleton::after {
 
 /* ---------- Инлайн-ошибка поля: лёгкая «встряска» ---------- */
 .motion-field-shake {
-    animation: motion-field-shake 0.32s var(--ease-standard);
+    animation: motion-field-shake var(--motion-slow) var(--ease-standard);
 }
 @keyframes motion-field-shake {
     20%, 60% { transform: translateX(-3px); }

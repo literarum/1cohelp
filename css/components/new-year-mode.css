@@ -16,7 +16,7 @@ html.new-year-mode.dark {
    опускается ниже декора (величину считает new-year-mode.js → --ny-top-space).
    Переход задан и без режима, чтобы при выключении содержимое так же плавно поднималось. */
 div#appContent.container {
-    transition: padding-top 650ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: padding-top var(--motion-slower) var(--ease-out);
 }
 html.new-year-mode:is(.ny-fx-garland, .ny-fx-tinsel) div#appContent.container {
     padding-top: max(1.5rem, var(--ny-top-space, 90px));
@@ -25,7 +25,7 @@ html.new-year-mode:is(.ny-fx-garland, .ny-fx-tinsel) div#appContent.container {
    внутри самой панели (её фон не заходит под гирлянду). Отступ контента под панель
    пересчитывается автоматически: высоту панели отслеживает ResizeObserver (preview-settings.js). */
 #staticHeaderWrapper.header-sticky {
-    transition: padding-top 650ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: padding-top var(--motion-slower) var(--ease-out);
 }
 html.new-year-mode:is(.ny-fx-garland, .ny-fx-tinsel) #staticHeaderWrapper.header-sticky {
     padding-top: max(1.5rem, var(--ny-top-space, 90px));

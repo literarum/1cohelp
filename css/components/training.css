@@ -11,9 +11,9 @@
     background: rgba(255, 255, 255, 0.6);
     border: 1px solid rgba(209, 213, 219, 0.9);
     transition:
-        background 0.15s ease,
-        border-color 0.15s ease,
-        color 0.15s ease;
+        background var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
 }
 
 .dark .training-seg {
@@ -96,8 +96,8 @@
     border-radius: 0.5rem;
     border: 1px solid transparent;
     transition:
-        background 0.12s ease,
-        border-color 0.12s ease;
+        background var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard);
 }
 
 .training-quiz-opt:has(input:checked) {
@@ -132,8 +132,8 @@
     opacity: 0.62;
     filter: saturate(0.78) brightness(0.97);
     transition:
-        opacity 0.28s ease,
-        filter 0.28s ease;
+        opacity var(--motion-slow) var(--ease-standard),
+        filter var(--motion-slow) var(--ease-standard);
     pointer-events: none;
     user-select: none;
 }
@@ -197,8 +197,8 @@
     border: 1px solid transparent;
     background: transparent;
     transition:
-        background 0.15s ease,
-        color 0.15s ease;
+        background var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
 }
 
 .training-icon-btn:focus-visible {
@@ -211,10 +211,10 @@
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary, #9933ff) 35%, transparent);
     cursor: pointer;
     transition:
-        background-color 0.18s ease,
-        box-shadow 0.18s ease,
-        color 0.18s ease,
-        transform 0.18s ease;
+        background-color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard),
+        transform var(--motion-fast) var(--ease-standard);
 }
 
 .training-ack-btn:hover:not(:disabled) {
@@ -299,8 +299,8 @@
 /* Редактор модуля: в режиме шага верх и низ размыты, фокус на панели шага */
 .training-user-editor-blur-when-step {
     transition:
-        filter 0.32s ease,
-        opacity 0.32s ease;
+        filter var(--motion-slow) var(--ease-standard),
+        opacity var(--motion-slow) var(--ease-standard);
 }
 
 .training-user-editor--step-focus .training-user-editor-blur-when-step {
@@ -325,7 +325,7 @@
 
 /* Модальные окна обучения */
 .training-modal-overlay {
-    animation: training-modal-in 0.2s ease-out;
+    animation: training-modal-in var(--motion-base) var(--ease-out);
 }
 
 .training-modal-overlay.training-modal-overlay--fullscreen {
@@ -358,7 +358,7 @@
 }
 
 .training-modal-panel {
-    animation: training-panel-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: training-panel-in var(--motion-base) var(--ease-out);
 }
 
 @keyframes training-panel-in {
@@ -418,9 +418,9 @@
     color: rgb(55 65 81);
     cursor: pointer;
     transition:
-        background 0.12s ease,
-        border-color 0.12s ease,
-        color 0.12s ease;
+        background var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
 }
 
 .dark .training-rich-toolbar-btn {
@@ -501,11 +501,11 @@
 
 .training-mentor-panel .training-mentor-btn {
     transition:
-        transform 0.2s ease,
-        box-shadow 0.2s ease,
-        filter 0.2s ease,
-        border-color 0.2s ease,
-        background-color 0.2s ease;
+        transform var(--motion-base) var(--ease-standard),
+        box-shadow var(--motion-base) var(--ease-standard),
+        filter var(--motion-base) var(--ease-standard),
+        border-color var(--motion-base) var(--ease-standard),
+        background-color var(--motion-base) var(--ease-standard);
 }
 
 .training-mentor-panel .training-mentor-btn--primary {
@@ -531,7 +531,7 @@
 }
 
 .training-mentor-panel .training-mentor-btn--primary .fa-plus {
-    transition: transform 0.2s ease;
+    transition: transform var(--motion-base) var(--ease-standard);
 }
 
 .training-mentor-panel .training-mentor-btn--primary:hover .fa-plus {
@@ -566,7 +566,7 @@
 }
 
 .training-mentor-panel .training-mentor-btn--secondary .fa-file-import {
-    transition: transform 0.2s ease;
+    transition: transform var(--motion-base) var(--ease-standard);
 }
 
 .training-mentor-panel .training-mentor-btn--secondary:hover .fa-file-import {
@@ -590,7 +590,7 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     /* Тень на stage, не filter на inner — иначе WebKit/Blink «сплющивают» preserve-3d и ломают flip */
-    transition: box-shadow 0.24s ease;
+    transition: box-shadow var(--motion-base) var(--ease-standard);
 }
 
 .training-srs-flip__stage:focus-visible {
@@ -642,14 +642,14 @@
         .training-srs-flip__stage:hover
         .training-srs-flip__inner {
         transform: rotateY(9deg) translateZ(14px);
-        transition-duration: 0.24s;
+        transition-duration: var(--motion-base);
     }
 
     .training-srs-flip.training-srs-flip--revealed
         .training-srs-flip__stage:hover
         .training-srs-flip__inner {
         transform: rotateY(171deg) translateZ(14px);
-        transition-duration: 0.24s;
+        transition-duration: var(--motion-base);
     }
 }
 
@@ -682,19 +682,19 @@
     .training-srs-flip__stage:focus-visible
     .training-srs-flip__inner {
     transform: rotateY(9deg) translateZ(14px);
-    transition-duration: 0.24s;
+    transition-duration: var(--motion-base);
 }
 
 .training-srs-flip.training-srs-flip--revealed
     .training-srs-flip__stage:focus-visible
     .training-srs-flip__inner {
     transform: rotateY(171deg) translateZ(14px);
-    transition-duration: 0.24s;
+    transition-duration: var(--motion-base);
 }
 
 /* :active вне (hover: hover) — иначе на touch нет отклика при нажатии */
 .training-srs-flip__stage:active .training-srs-flip__inner {
-    transition-duration: 0.1s;
+    transition-duration: var(--motion-instant);
 }
 
 .training-srs-flip:not(.training-srs-flip--revealed)
@@ -801,10 +801,10 @@ html.dark .training-srs-stat--new .training-srs-stat__value { color: #60a5fa; }
 html.dark .training-srs-stat--mature .training-srs-stat__value { color: #34d399; }
 .training-srs-forecast { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 84px; margin-bottom: 14px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(128, 128, 128, 0.2); }
 .training-srs-forecast__col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; height: 100%; font-size: 0.65rem; }
-.training-srs-forecast__bar { width: 100%; max-width: 28px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #8b5cf6, #6366f1); transition: height 0.4s ease; }
+.training-srs-forecast__bar { width: 100%; max-width: 28px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #8b5cf6, #6366f1); transition: height var(--motion-slow) var(--ease-standard); }
 .training-srs-forecast__n { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .training-srs-forecast__d { opacity: 0.6; white-space: nowrap; }
-.training-srs-grade { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; transition: transform 0.12s ease, filter 0.12s ease; }
+.training-srs-grade { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; transition: transform var(--motion-fast) var(--ease-standard), filter var(--motion-fast) var(--ease-standard); }
 .training-srs-grade:hover { transform: translateY(-1px); filter: brightness(1.08); }
 .training-srs-grade:active { transform: translateY(0); }
 .training-srs-grade__hint { font-size: 0.68rem; opacity: 0.85; }
@@ -817,18 +817,18 @@ html.dark .training-srs-stat--mature .training-srs-stat__value { color: #34d399;
 .training-overview__main { flex: 1 1 260px; min-width: 0; }
 .training-overview__title { font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; }
 .training-overview__bar { height: 8px; border-radius: 999px; background: rgba(128, 128, 128, 0.25); overflow: hidden; }
-.training-overview__bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #22c55e); transition: width 0.5s ease; }
-.training-overview__continue { padding: 8px 16px; border-radius: 10px; font-size: 0.85rem; font-weight: 600; color: #fff; background: #7c3aed; border: 0; cursor: pointer; transition: filter 0.15s ease, transform 0.15s ease; }
+.training-overview__bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #22c55e); transition: width var(--motion-slower) var(--ease-standard); }
+.training-overview__continue { padding: 8px 16px; border-radius: 10px; font-size: 0.85rem; font-weight: 600; color: #fff; background: #7c3aed; border: 0; cursor: pointer; transition: filter var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard); }
 .training-overview__continue:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
 .training-overview__continue:disabled { opacity: 0.4; cursor: default; }
 .training-filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.training-filter-chip { padding: 5px 12px; font-size: 0.8rem; border-radius: 999px; border: 1px solid rgba(128, 128, 128, 0.4); background: transparent; color: inherit; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.training-filter-chip { padding: 5px 12px; font-size: 0.8rem; border-radius: 999px; border: 1px solid rgba(128, 128, 128, 0.4); background: transparent; color: inherit; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
 .training-filter-chip:hover { background: rgba(139, 92, 246, 0.12); }
 .training-filter-chip.is-active { border-color: #8b5cf6; background: rgba(139, 92, 246, 0.2); font-weight: 600; }
 .training-filter-count { opacity: 0.6; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .training-track-details > summary { list-style: none; cursor: pointer; }
 .training-track-details > summary::-webkit-details-marker { display: none; }
-.training-track-chevron { font-size: 0.75rem; opacity: 0.6; transition: transform 0.2s ease; }
+.training-track-chevron { font-size: 0.75rem; opacity: 0.6; transition: transform var(--motion-base) var(--ease-standard); }
 .training-track-details[open] .training-track-chevron { transform: rotate(90deg); }
 .training-track-badge { padding: 1px 8px; font-size: 0.7rem; border-radius: 999px; font-weight: 600; }
 .training-track-badge--new { background: rgba(128, 128, 128, 0.2); }
@@ -836,7 +836,7 @@ html.dark .training-srs-stat--mature .training-srs-stat__value { color: #34d399;
 .training-track-badge--done { background: rgba(34, 197, 94, 0.22); color: #15803d; }
 html.dark .training-track-badge--progress { color: #fbbf24; }
 html.dark .training-track-badge--done { color: #4ade80; }
-.training-step--flash { animation: training-step-flash 1.5s ease; }
+.training-step--flash { animation: training-step-flash 1.5s var(--ease-standard); }
 @keyframes training-step-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); } 30% { box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.45); } }
 @media (prefers-reduced-motion: reduce) { .training-overview__bar > span, .training-track-chevron, .training-overview__continue { transition: none; } .training-step--flash { animation: none; } }
 
@@ -968,7 +968,7 @@ html.dark .tq-modal {
 }
 
 .tq-anim .tq-shell {
-    animation: tq-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: tq-in var(--motion-base) var(--ease-out);
 }
 
 @keyframes tq-in {
@@ -1025,7 +1025,7 @@ html.dark .tq-modal {
     width: 0;
     border-radius: inherit;
     background: var(--color-primary, #7c3aed);
-    transition: width 0.3s ease;
+    transition: width var(--motion-slow) var(--ease-standard);
 }
 
 .tq-body {
@@ -1043,7 +1043,7 @@ html.dark .tq-modal {
 }
 
 .tq-anim .tq-card {
-    animation: tq-card-in 0.22s ease-out;
+    animation: tq-card-in var(--motion-base) var(--ease-out);
 }
 
 @keyframes tq-card-in {
@@ -1096,7 +1096,7 @@ html.dark .tq-modal {
     line-height: 1.45;
     text-align: left;
     cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
 }
 
 .tq-opt:hover:not(:disabled) {

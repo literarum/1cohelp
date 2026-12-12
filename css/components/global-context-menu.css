@@ -7,7 +7,7 @@
     background: transparent;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.12s ease-out;
+    transition: opacity var(--motion-fast) var(--ease-out);
 }
 
 .global-context-menu-backdrop--visible {
@@ -34,13 +34,13 @@
     line-height: 1.25rem;
     outline: none;
     opacity: 0;
-    transform: translateY(4px) scale(0.97);
+    transform: translateY(var(--motion-distance-sm)) scale(var(--motion-scale-from));
     transform-origin: top left;
     max-height: calc(100vh - 16px);
     overflow-y: auto;
     transition:
-        opacity var(--motion-fast, 0.14s) var(--ease-out, ease-out),
-        transform var(--motion-fast, 0.14s) var(--ease-out, ease-out);
+        opacity var(--motion-base) var(--ease-out),
+        transform var(--motion-base) var(--ease-out);
     -webkit-font-smoothing: antialiased;
 }
 

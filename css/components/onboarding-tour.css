@@ -65,9 +65,9 @@
     padding: 0.45rem 0.95rem;
     font-weight: 600;
     transition:
-        transform 160ms ease,
-        box-shadow 160ms ease,
-        background-color 160ms ease;
+        transform var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard),
+        background-color var(--motion-fast) var(--ease-standard);
 }
 
 .driver-popover.onboarding-tour-popover .driver-popover-next-btn {

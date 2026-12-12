@@ -1,5 +1,6 @@
 // Touch gestures for the mobile layout: tab swipe, drag-to-dismiss for modals/sheets,
 // long-press -> contextmenu, swipe-to-dismiss toasts. Pure helpers are exported for tests.
+import { duration as motionDuration, transition as motionTransition } from './motion-engine.js';
 
 export const SWIPE = Object.freeze({
     MIN_DISTANCE: 64,
@@ -152,11 +153,11 @@ export function attachDragToDismiss(panel, opts = {}) {
                 done();
             };
             panel.addEventListener('transitionend', once, { once: true });
-            setTimeout(once, 260);
+            setTimeout(once, motionDuration('base') + 40);
         } else {
             panel.classList.add('is-sheet-settling');
             panel.style.transform = '';
-            setTimeout(() => panel.classList.remove('is-sheet-settling'), 260);
+            setTimeout(() => panel.classList.remove('is-sheet-settling'), motionDuration('base') + 40);
             if (onCancel) onCancel();
         }
     };
@@ -381,12 +382,12 @@ export function initTouchGestures(api) {
             const dx = t ? t.clientX - tx : 0;
             const node = el;
             el = null;
-            node.style.transition = 'transform .2s ease, opacity .2s ease';
+            node.style.transition = motionTransition(['transform', 'opacity'], 'base', 'out');
             if (moving && Math.abs(dx) > 80) {
                 node.style.transform = `translate3d(${dx > 0 ? 120 : -120}%,0,0)`;
                 node.style.opacity = '0';
                 const btn = node.querySelector('.app-toast__close');
-                setTimeout(() => (btn ? btn.click() : node.remove()), 180);
+                setTimeout(() => (btn ? btn.click() : node.remove()), motionDuration('base'));
             } else {
                 node.style.transform = '';
                 node.style.opacity = '';

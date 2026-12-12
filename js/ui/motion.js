@@ -1,7 +1,8 @@
 'use strict';
 
-import { isReducedMotion, isRichMotion, MOTION_EASE } from '../utils/motion-pref.js';
+import { isReducedMotion, isRichMotion, MOTION_DISTANCE } from '../utils/motion-pref.js';
 import { waitForUiPaint } from '../utils/ui-paint.js';
+import { duration, easing, shake } from './motion-engine.js';
 
 const sectionAnimations = new WeakMap();
 
@@ -12,7 +13,6 @@ export function cancelSectionEntrance(panel) {
 
 /** Селектор карточек раздела (алгоритмы, закладки, ссылки, регламенты, избранное…). */
 export const SECTION_CARD_SELECTOR = '[data-section-id] > .view-item';
-const EASE_OUT = MOTION_EASE.out;
 
 /**
  * Короткое «покачивание» поля при ошибке ввода — одно на всё приложение.
@@ -20,17 +20,10 @@ const EASE_OUT = MOTION_EASE.out;
  * @param {Element | null | undefined} el
  */
 export function animateShake(el) {
-    if (!el || typeof el.animate !== 'function' || isReducedMotion()) return null;
-    return el.animate(
-        [
-            { transform: 'translateX(0)' },
-            { transform: 'translateX(-4px)' },
-            { transform: 'translateX(4px)' },
-            { transform: 'translateX(0)' },
-        ],
-        { duration: 280, easing: MOTION_EASE.standard },
-    );
+    return shake(el);
 }
+/** Шаг каскада карточек, мс: одинаковый во всех разделах. */
+const STAGGER_STEP = 18;
 /** Уже показанные с анимацией элементы — повторно не «прыгают» при дорисовке. */
 let animatedItems = new WeakSet();
 /**
@@ -56,10 +49,10 @@ export function animateSectionEntrance(panel) {
         animations.push(
             panel.animate(
                 [
-                    { opacity: 0, transform: rich ? 'translateY(6px)' : 'none' },
+                    { opacity: 0, transform: rich ? `translateY(${MOTION_DISTANCE.md}px)` : 'none' },
                     { opacity: 1, transform: 'none' },
                 ],
-                { duration: rich ? 220 : 150, easing: EASE_OUT, fill: 'backwards' },
+                { duration: duration('base'), easing: easing('out'), fill: 'backwards' },
             ),
         );
     }
@@ -71,10 +64,10 @@ export function animateSectionEntrance(panel) {
             .slice(0, 16).forEach((el, i) => {
             if (typeof el.animate !== 'function') return;
             animations.push(
-                el.animate([{ transform: 'translateY(8px)' }, { transform: 'none' }], {
-                    duration: 260,
-                    delay: Math.min(i, 12) * 18,
-                    easing: EASE_OUT,
+                el.animate([{ transform: `translateY(${MOTION_DISTANCE.md + 2}px)` }, { transform: 'none' }], {
+                    duration: duration('slow'),
+                    delay: Math.min(i, 12) * STAGGER_STEP,
+                    easing: easing('out'),
                     fill: 'backwards',
                 }),
             );
@@ -121,10 +114,10 @@ export function animateFreshItems(root, opts = {}) {
         if (n >= limit || typeof el.animate !== 'function') continue;
         el.animate(
             [
-                { opacity: 0, transform: rich ? 'translateY(6px)' : 'none' },
+                { opacity: 0, transform: rich ? `translateY(${MOTION_DISTANCE.md}px)` : 'none' },
                 { opacity: 1, transform: 'none' },
             ],
-            { duration: rich ? 220 : 140, delay: rich ? n * 16 : 0, easing: EASE_OUT, fill: 'backwards' },
+            { duration: duration('base'), delay: rich ? n * STAGGER_STEP : 0, easing: easing('out'), fill: 'backwards' },
         );
         n += 1;
     }
@@ -147,7 +140,7 @@ export function animateViewSwitch(container) {
                 { opacity: 0, transform: rich ? 'scale(0.985)' : 'none' },
                 { opacity: 1, transform: 'none' },
             ],
-            { duration: rich ? 200 : 130, delay: rich ? Math.min(i, 10) * 10 : 0, easing: EASE_OUT, fill: 'backwards' },
+            { duration: duration('base'), delay: rich ? Math.min(i, 10) * 10 : 0, easing: easing('out'), fill: 'backwards' },
         );
     });
 }
@@ -162,10 +155,10 @@ export function animatePaneSwitch(pane) {
     const rich = isRichMotion();
     pane.animate(
         [
-            { opacity: 0, transform: rich ? 'translateY(4px)' : 'none' },
+            { opacity: 0, transform: rich ? `translateY(${MOTION_DISTANCE.sm}px)` : 'none' },
             { opacity: 1, transform: 'none' },
         ],
-        { duration: rich ? 200 : 140, easing: EASE_OUT },
+        { duration: duration('base'), easing: easing('out') },
     );
 }
 
@@ -192,7 +185,7 @@ export function animateRemoval(el) {
     if (!el || prefersReducedMotion()) return Promise.resolve();
     return new Promise((resolve) => {
         el.classList.add('motion-removing');
-        setTimeout(resolve, 230);
+        setTimeout(resolve, duration('base') + 10);
     });
 }
 
@@ -202,7 +195,8 @@ export function flashButtonSuccess(btn) {
     btn.classList.remove('motion-save-success');
     void btn.offsetWidth; // перезапуск анимации
     btn.classList.add('motion-save-success');
-    setTimeout(() => btn.classList.remove('motion-save-success'), 1150);
+    // галочка держится ~1 с поверх анимации «пульса» (--motion-slower)
+    setTimeout(() => btn.classList.remove('motion-save-success'), duration('slower') + 700);
 }
 
 /** «Встряхнуть» невалидное поле. */
@@ -211,7 +205,7 @@ export function shakeField(el) {
     el.classList.remove('motion-field-shake');
     void el.offsetWidth;
     el.classList.add('motion-field-shake');
-    setTimeout(() => el.classList.remove('motion-field-shake'), 380);
+    setTimeout(() => el.classList.remove('motion-field-shake'), duration('slow') + 60);
 }
 
 // Tab navigation owns its entrance in animateSectionEntrance (one owner per panel). A capture-click

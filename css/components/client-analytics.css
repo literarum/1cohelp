@@ -130,7 +130,7 @@ html.dark #clientAnalyticsContent .client-analytics-files-panel {
 #clientAnalyticsContent .client-analytics-files-toggle-icon {
     font-size: 0.7rem;
     color: var(--color-text-secondary, #6b7280);
-    transition: transform 160ms ease;
+    transition: transform var(--motion-fast) var(--ease-standard);
 }
 
 #clientAnalyticsContent
