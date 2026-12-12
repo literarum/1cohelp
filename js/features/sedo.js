@@ -1,24 +1,16 @@
 'use strict';
 
 import { SEDO_CONFIG_KEY } from '../constants.js';
-import { NotificationService } from '../services/notification.js';
+import { showNotification } from '../services/notification.js';
 import { getFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
 import { escapeHtml, highlightTextInString } from '../utils/html.js';
+import { ui } from '../ui/kit/recipes.js';
+import { EmptyState } from '../ui/kit/feedback.js';
 
 // ============================================================================
 // SEDO TYPES SYSTEM
 // ============================================================================
 
-// Helper function to show notification
-function showNotification(message, type = 'success', duration = 5000) {
-    if (typeof NotificationService !== 'undefined' && NotificationService.add) {
-        NotificationService.add(message, type, { duration });
-    } else if (typeof window.showNotification === 'function') {
-        window.showNotification(message, type, duration);
-    } else {
-        console.log(`[Notification] ${type}: ${message}`);
-    }
-}
 
 // Информационные блоки раздела СЭДО (ограничения, поиск, мониторинг, подписка и т.д.)
 const SEDO_INFO_SECTIONS_HTML = `
@@ -917,24 +909,21 @@ export function renderSedoTypesContent(data, isEditing, searchQuery = '') {
     const editBtn = document.createElement('button');
     editBtn.id = 'editSedoTypesBtn';
     editBtn.type = 'button';
-    editBtn.className =
-        'px-3 py-1.5 text-sm bg-primary hover:bg-secondary text-white rounded-md transition-colors flex items-center';
+    editBtn.className = ui('btn sm', 'text-sm flex items-center');
     editBtn.innerHTML = '<i class="fas fa-edit mr-1"></i>Редактировать';
     editBtn.addEventListener('click', () => toggleSedoEditMode(true));
 
     const saveBtn = document.createElement('button');
     saveBtn.id = 'saveSedoTypesBtn';
     saveBtn.type = 'button';
-    saveBtn.className =
-        'px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-md transition-colors flex items-center';
+    saveBtn.className = ui('btn success sm', 'text-sm flex items-center');
     saveBtn.innerHTML = '<i class="fas fa-save mr-1"></i>Сохранить';
     saveBtn.addEventListener('click', saveSedoChanges);
 
     const cancelBtn = document.createElement('button');
     cancelBtn.id = 'cancelSedoTypesBtn';
     cancelBtn.type = 'button';
-    cancelBtn.className =
-        'px-3 py-1.5 text-sm bg-gray-300 hover:bg-gray-400 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition-colors';
+    cancelBtn.className = ui('btn neutral sm', 'text-sm');
     cancelBtn.innerHTML = '<i class="fas fa-times mr-1"></i>Отмена';
     cancelBtn.addEventListener('click', () => {
         currentSedoData = JSON.parse(JSON.stringify(originalSedoDataBeforeEdit));
@@ -958,8 +947,7 @@ export function renderSedoTypesContent(data, isEditing, searchQuery = '') {
     if (isEditing) {
         const resetBtn = document.createElement('button');
         resetBtn.type = 'button';
-        resetBtn.className =
-            'px-3 py-1.5 text-sm bg-amber-600 hover:bg-amber-700 text-white rounded-md transition-colors';
+        resetBtn.className = ui('btn warning sm', 'text-sm');
         resetBtn.innerHTML = '<i class="fas fa-undo mr-1"></i>Вернуть по умолчанию';
         resetBtn.title = 'Удалить пользовательские правки и отобразить абсолютные данные из кода';
         resetBtn.addEventListener('click', resetSedoToDefault);
@@ -976,7 +964,7 @@ export function renderSedoTypesContent(data, isEditing, searchQuery = '') {
         searchContainer.className = 'relative mb-4 flex-shrink-0';
         searchContainer.innerHTML = `
             <input type="text" id="sedoSearchInput" aria-label="Поиск по разделу СЭДО" placeholder="Поиск по разделу СЭДО..." 
-                   class="w-full pl-4 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary text-gray-900 dark:text-gray-100">
+                   class="${ui('field none', 'w-full pl-4 pr-10 py-2')}">
             <button id="clearSedoSearchBtn" class="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-white-700 hidden" title="Очистить поиск">
                 <i class="fas fa-times"></i>
             </button>
@@ -1437,8 +1425,7 @@ function _renderSedoContentInner(container, data, isEditing, searchQuery) {
                 'overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700';
 
             if (!tableData.items || tableData.items.length === 0) {
-                tableWrapper.innerHTML =
-                    '<p class="p-4 text-center text-gray-500 dark:text-gray-400">Нет данных в таблице.</p>';
+                tableWrapper.innerHTML = EmptyState.html({ title: 'Нет данных в таблице.', place: 'list', tag: 'p' });
             } else {
                 const table = document.createElement('table');
                 table.className = 'w-full text-sm border-collapse';

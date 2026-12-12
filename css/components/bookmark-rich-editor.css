@@ -213,7 +213,7 @@
     color: var(--color-primary);
 }
 .bookmark-format-button:disabled {
-    opacity: 0.35;
+    opacity: var(--ui-disabled-opacity);
     cursor: default;
     background: transparent;
 }
@@ -543,7 +543,7 @@
     background: color-mix(in srgb, var(--color-text-primary, #fff) 16%, transparent);
 }
 .bm-open-mode__opt input:focus-visible + span {
-    outline: 2px solid var(--color-primary);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 .bm-open-mode__hint {

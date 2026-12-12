@@ -820,7 +820,7 @@ html.dark .training-srs-stat--mature .training-srs-stat__value { color: #34d399;
 .training-overview__bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b5cf6, #22c55e); transition: width var(--motion-slower) var(--ease-standard); }
 .training-overview__continue { padding: 8px 16px; border-radius: 10px; font-size: 0.85rem; font-weight: 600; color: #fff; background: #7c3aed; border: 0; cursor: pointer; transition: filter var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard); }
 .training-overview__continue:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
-.training-overview__continue:disabled { opacity: 0.4; cursor: default; }
+.training-overview__continue:disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
 .training-filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .training-filter-chip { padding: 5px 12px; font-size: 0.8rem; border-radius: 999px; border: 1px solid rgba(128, 128, 128, 0.4); background: transparent; color: inherit; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
 .training-filter-chip:hover { background: rgba(139, 92, 246, 0.12); }
@@ -1110,7 +1110,7 @@ html.dark .tq-modal {
 .tq-opt:focus-visible,
 .tq-btn:focus-visible,
 .tq-icon-btn:focus-visible {
-    outline: 2px solid var(--color-primary, #7c3aed);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 
@@ -1146,7 +1146,7 @@ html.dark .tq-modal {
 }
 
 .tq-opt:disabled:not(.is-correct):not(.is-wrong) {
-    opacity: 0.55;
+    opacity: var(--ui-disabled-opacity);
 }
 
 .tq-confidence-label {
@@ -1187,7 +1187,7 @@ html.dark .tq-modal {
 }
 
 .tq-btn:disabled {
-    opacity: 0.5;
+    opacity: var(--ui-disabled-opacity);
     cursor: default;
 }
 

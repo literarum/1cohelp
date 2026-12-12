@@ -17,6 +17,7 @@ import {
     REMINDER_INTENT_LABELS,
     REMINDER_CONTEXT_TYPE_LABELS,
 } from './context-reminders-core.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /** @type {import('../services/notification.js').showNotification | null} */
 let deps = {
@@ -256,8 +257,8 @@ function renderReminderArchiveList(done) {
       <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5"><i class="far fa-check-circle mr-1"></i>${state}: ${escapeHtml(formatCompletedRu(row))}</span>
     </button>
     <div class="flex flex-wrap gap-2 flex-shrink-0">
-      <button type="button" class="reminder-restore-btn px-3 py-1 rounded-md bg-primary hover:bg-secondary text-white text-xs font-medium" data-id="${id}"><i class="fas fa-undo mr-1"></i>Восстановить</button>
-      <button type="button" class="reminder-archive-delete-btn px-3 py-1 rounded-md border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 text-xs font-medium" data-id="${id}"><i class="fas fa-trash-alt mr-1"></i>Удалить</button>
+      <button type="button" class="${ui('btn none', 'reminder-restore-btn text-xs font-medium px-3 py-1')}" data-id="${id}"><i class="fas fa-undo mr-1"></i>Восстановить</button>
+      <button type="button" class="${ui('btn danger-outline none', 'reminder-archive-delete-btn text-xs font-medium px-3 py-1')}" data-id="${id}"><i class="fas fa-trash-alt mr-1"></i>Удалить</button>
     </div>
   </div>
   <div class="reminder-archive-details hidden mt-2 pt-2 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-700 dark:text-gray-300 space-y-1">
@@ -439,13 +440,13 @@ function renderReminderCard(row, archived = false) {
 
     const actions =
         archived || row.status !== 'pending'
-            ? `<button type="button" class="reminder-delete-btn text-xs text-red-600 dark:text-red-400 hover:underline" data-id="${id}">Удалить из архива</button>`
+            ? `<button type="button" class="${ui('btn danger-soft none', 'reminder-delete-btn text-xs hover:underline')}" data-id="${id}">Удалить из архива</button>`
             : `<div class="flex flex-wrap gap-2 justify-end">
-            <button type="button" class="reminder-done-btn px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium" data-id="${id}">Выполнено</button>
-            <button type="button" class="reminder-snooze-btn px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-xs font-medium" data-id="${id}" data-days="1">+1 день</button>
-            <button type="button" class="reminder-snooze-btn px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-xs font-medium" data-id="${id}" data-days="7">+7 дней</button>
-            ${hasOpenableContext(row) ? `<button type="button" class="reminder-open-btn px-3 py-1.5 rounded-lg border border-primary text-primary text-xs font-medium" data-id="${id}">Открыть контекст</button>` : ''}
-            <button type="button" class="reminder-delete-btn text-xs text-gray-500 hover:text-red-600" data-id="${id}">Удалить</button>
+            <button type="button" class="${ui('btn success sm soft', 'reminder-done-btn text-xs font-medium')}" data-id="${id}">Выполнено</button>
+            <button type="button" class="${ui('btn neutral sm soft', 'reminder-snooze-btn text-xs font-medium')}" data-id="${id}" data-days="1">+1 день</button>
+            <button type="button" class="${ui('btn neutral sm soft', 'reminder-snooze-btn text-xs font-medium')}" data-id="${id}" data-days="7">+7 дней</button>
+            ${hasOpenableContext(row) ? `<button type="button" class="${ui('btn outline sm soft', 'reminder-open-btn text-xs font-medium')}" data-id="${id}">Открыть контекст</button>` : ''}
+            <button type="button" class="${ui('btn ghost-danger none', 'reminder-delete-btn text-xs')}" data-id="${id}">Удалить</button>
         </div>`;
 
     return `<article class="${cardCls}" role="listitem" data-reminder-id="${escapeHtml(String(id))}">
@@ -453,8 +454,8 @@ function renderReminderCard(row, archived = false) {
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2 mb-1">
                     <span class="font-semibold text-gray-900 dark:text-gray-100 truncate">${title}</span>
-                    <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-primary/15 text-primary">${escapeHtml(intent)}</span>
-                    ${normalizeRepeat(row.repeat) !== 'none' ? `<span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200" title="Повторяющееся напоминание"><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i>${escapeHtml(REMINDER_REPEAT_LABELS[normalizeRepeat(row.repeat)])}</span>` : ''}
+                    <span class="${ui('chip primary xs', 'uppercase tracking-wide')}">${escapeHtml(intent)}</span>
+                    ${normalizeRepeat(row.repeat) !== 'none' ? `<span class="${ui('chip xs', 'uppercase tracking-wide')}" title="Повторяющееся напоминание"><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i>${escapeHtml(REMINDER_REPEAT_LABELS[normalizeRepeat(row.repeat)])}</span>` : ''}
                 </div>
                 ${ctxLine ? `<p class="text-xs text-gray-600 dark:text-gray-400 mb-1 truncate">${ctxLine}</p>` : ''}
                 <p class="text-sm ${overdue ? 'text-red-600 dark:text-red-400 font-medium' : 'text-gray-700 dark:text-gray-300'}">

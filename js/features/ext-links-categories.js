@@ -15,6 +15,8 @@ import {
     DEFAULT_FOLDER_COLOR,
 } from '../utils/folder-colors.js';
 import { ui } from '../ui/kit/recipes.js';
+import { EmptyState, Spinner } from '../ui/kit/feedback.js';
+import { Dialog } from '../ui/kit/dialog.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ
@@ -92,24 +94,15 @@ export function showOrganizeExtLinkCategoriesModal() {
     let modal = document.getElementById('extLinkCategoriesModal');
 
     if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'extLinkCategoriesModal';
-        modal.className = 'fixed inset-0 bg-black bg-opacity-50 hidden z-50 p-4';
-        modal.innerHTML = `
-            <div class="flex items-center justify-center min-h-full">
-                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full">
-                    <div class="p-6">
-                        <div class="flex justify-between items-center mb-4">
-                            <h2 class="text-xl font-bold text-gray-900 dark:text-gray-100">Управление категориями</h2>
-                            <div class="flex items-center gap-1">
+        modal = Dialog.create({
+            id: 'extLinkCategoriesModal',
+            title: 'Управление категориями',
+            size: 'sm',
+            titleClass: 'text-gray-900 dark:text-gray-100',
+            headerActions: `
                             <button type="button" id="extLinkCategoriesModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
-                            <button type="button" id="extLinkCategoriesModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
-                            <button class="close-modal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
-                                <i class="fas fa-times text-xl"></i>
-                            </button>
-                            </div>
-                        </div>
-                        
+                            <button type="button" id="extLinkCategoriesModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>`,
+            body: `
                         <div id="extLinkCategoriesList" class="max-h-60 overflow-y-auto mb-4">
                             <div class="text-center py-4 text-gray-500">Загрузка категорий...</div>
                         </div>
@@ -129,11 +122,8 @@ export function showOrganizeExtLinkCategoriesModal() {
                                     Добавить категорию
                                 </button>
                             </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        `;
+                        </form>`,
+        });
         document.body.appendChild(modal);
 
         modal.addEventListener('click', (e) => {
@@ -210,8 +200,7 @@ export async function loadExtLinkCategoriesList(categoriesListElement) {
         const categories = await getAllFromIndexedDB('extLinkCategories');
 
         if (!categories || categories.length === 0) {
-            categoriesListElement.innerHTML =
-                '<div class="text-center py-4 text-gray-500">Нет созданных категорий</div>';
+            categoriesListElement.innerHTML = EmptyState.html({ title: 'Нет созданных категорий', place: 'list' });
             return;
         }
 
@@ -232,10 +221,10 @@ export async function loadExtLinkCategoriesList(categoriesListElement) {
                     <span class="truncate text-gray-900 dark:text-gray-100" title="${escapeHtml(category.name)}">${escapeHtml(category.name)}</span>
                 </div>
                 <div class="flex-shrink-0">
-                    <button class="edit-category-btn p-1 text-gray-500 hover:text-primary" title="Редактировать">
+                    <button class="${ui('btn accent icon-xs', 'edit-category-btn')}" title="Редактировать">
                         <i class="fas fa-edit"></i>
                     </button>
-                    <button class="delete-category-btn p-1 text-gray-500 hover:text-red-500 ml-1" title="Удалить">
+                    <button class="${ui('btn ghost-danger icon-xs', 'delete-category-btn ml-1')}" title="Удалить">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -293,7 +282,7 @@ export async function handleSaveExtLinkCategorySubmit(event) {
     }
 
     saveButton.disabled = true;
-    saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Сохранение...';
+    saveButton.innerHTML = `${Spinner.html({ class: 'mr-1' })} Сохранение...`;
 
     const nameInput = categoryForm.elements.categoryName;
     const name = nameInput.value.trim();
@@ -568,8 +557,7 @@ export async function handleDeleteExtLinkCategoryClick(categoryId, categoryItem)
 
         const categoriesList = document.getElementById('extLinkCategoriesList');
         if (categoriesList && !categoriesList.querySelector('.category-item')) {
-            categoriesList.innerHTML =
-                '<div class="text-center py-4 text-gray-500">Нет созданных категорий</div>';
+            categoriesList.innerHTML = EmptyState.html({ title: 'Нет созданных категорий', place: 'list' });
         }
     } catch (error) {
         console.error('Ошибка при удалении категории:', error);

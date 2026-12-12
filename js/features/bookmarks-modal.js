@@ -98,7 +98,7 @@ export async function ensureBookmarkModal() {
             modal = document.createElement('div');
             modal.id = modalId;
             modal.className =
-                'fixed inset-0 bg-black bg-opacity-50 hidden z-[90] p-4 flex items-center justify-center';
+                ui('overlay editor');
             document.body.appendChild(modal);
         }
 

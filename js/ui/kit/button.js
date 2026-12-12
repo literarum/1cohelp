@@ -2,10 +2,9 @@
 
 import { UIComponent } from './component.js';
 import { cx } from './recipe.js';
-import { button as buttonRecipe } from './recipes.js';
+import { button as buttonRecipe, spinner as spinnerRecipe } from './recipes.js';
 import { duration } from '../motion-engine.js';
 
-const SPINNER_CLASS = 'fas fa-spinner fa-spin mr-1';
 
 /**
  * Кнопка приложения.
@@ -101,7 +100,7 @@ export class Button extends UIComponent {
         el.disabled = true;
         el.setAttribute('aria-busy', 'true');
         const spinner = document.createElement('i');
-        spinner.className = SPINNER_CLASS;
+        spinner.className = spinnerRecipe({ class: 'mr-1' });
         spinner.setAttribute('aria-hidden', 'true');
         el.replaceChildren(spinner, ` ${text}`);
         this.emit('busy', { busy: true });

@@ -60,6 +60,8 @@ import {
     syncBodyScrollLockAfterModalClose,
 } from '../ui/modals-manager.js';
 import { ui } from '../ui/kit/recipes.js';
+import { EmptyState, Spinner } from '../ui/kit/feedback.js';
+import { Dialog } from '../ui/kit/dialog.js';
 
 // These templates use the same escaped values in text and quoted attributes.
 const escapeHtml = (text) => escapeHtmlText(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -259,21 +261,21 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
     let folderBadgeHTML = '';
     if (bookmark.folder === ARCHIVE_FOLDER_ID) {
         folderBadgeHTML = `
-            <span class="folder-badge inline-block px-2 py-0.5 rounded text-xs whitespace-nowrap bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200" title="Папка: ${escapeHtml(
+            <span class="${ui('chip tag', 'folder-badge')}" title="Папка: ${escapeHtml(
                 ARCHIVE_FOLDER_NAME,
             )}">
                 <i class="fas fa-archive mr-1 opacity-75"></i>${escapeHtml(ARCHIVE_FOLDER_NAME)}
             </span>`;
     } else if (folder) {
         folderBadgeHTML = `
-            <span class="folder-badge folder-chip inline-block px-2 py-0.5 rounded text-xs whitespace-nowrap" style="${getFolderBadgeStyle(folder.color)}" title="Папка: ${escapeHtml(
+            <span class="${ui('chip tag', 'folder-badge folder-chip')}" style="${getFolderBadgeStyle(folder.color)}" title="Папка: ${escapeHtml(
                 folder.name,
             )}">
                 <i class="fas fa-folder mr-1 opacity-75"></i>${escapeHtml(folder.name)}
             </span>`;
     } else if (bookmark.folder) {
         folderBadgeHTML = `
-            <span class="folder-badge inline-block px-2 py-0.5 rounded text-xs whitespace-nowrap bg-gray-800 text-gray-200 dark:bg-gray-700 dark:text-gray-300" title="Папка с ID: ${escapeHtml(String(bookmark.folder))} не найдена">
+            <span class="${ui('chip inverse tag', 'folder-badge')}" title="Папка с ID: ${escapeHtml(String(bookmark.folder))} не найдена">
                 <i class="fas fa-question-circle mr-1 opacity-75"></i>Неизв. папка
             </span>`;
     }
@@ -1385,7 +1387,7 @@ export async function moveBookmarkToArchive(bookmarkId) {
                 const bookmarksContainer = document.getElementById('bookmarksContainer');
                 if (bookmarksContainer && !bookmarksContainer.querySelector('.bookmark-item')) {
                     bookmarksContainer.innerHTML =
-                        '<div class="col-span-full text-center py-6 text-gray-500 dark:text-gray-400">Нет сохраненных закладок</div>';
+                        EmptyState.html({ title: 'Нет сохраненных закладок' });
                 }
             } else if (
                 folderFilter &&
@@ -1679,7 +1681,7 @@ export async function handleSaveFolderSubmit(event) {
     }
 
     saveButton.disabled = true;
-    saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Сохранение...';
+    saveButton.innerHTML = `${Spinner.html({ class: 'mr-1' })} Сохранение...`;
 
     const nameInput = folderForm.elements.folderName;
     const name = nameInput.value.trim();
@@ -1818,24 +1820,16 @@ export function showOrganizeFoldersModal() {
     let modal = document.getElementById('foldersModal');
 
     if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'foldersModal';
-        modal.className = 'fixed inset-0 bg-black bg-opacity-50 hidden z-50 p-4';
-        modal.innerHTML = `
-            <div class="flex items-center justify-center min-h-full">
-                <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full max-h-[min(90vh,720px)] flex flex-col overflow-hidden">
-                    <div class="folders-modal-body p-6 overflow-y-auto min-h-0 overscroll-y-contain flex-1">
-                        <div class="flex justify-between items-center mb-4">
-                            <h2 class="text-xl font-bold">Управление папками</h2>
-                            <div class="flex items-center gap-1">
+        modal = Dialog.create({
+            id: 'foldersModal',
+            title: 'Управление папками',
+            size: 'sm',
+            panelClass: 'max-h-[min(90vh,720px)] flex flex-col overflow-hidden',
+            contentClass: 'folders-modal-body p-6 overflow-y-auto min-h-0 overscroll-y-contain flex-1',
+            headerActions: `
                             <button type="button" id="foldersModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
-                            <button type="button" id="foldersModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
-                            <button class="close-modal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
-                                <i class="fas fa-times text-xl"></i>
-                            </button>
-                            </div>
-                        </div>
-                        
+                            <button type="button" id="foldersModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>`,
+            body: `
                         <div id="foldersList" class="mb-4">
                             <div class="text-center py-4 text-gray-500">Загрузка папок...</div>
                         </div>
@@ -1855,11 +1849,8 @@ export function showOrganizeFoldersModal() {
                                     Добавить папку
                                 </button>
                             </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        `;
+                        </form>`,
+        });
         document.body.appendChild(modal);
         attachModalBackdropWheelScroll(modal, '.folders-modal-body');
 
@@ -2127,8 +2118,7 @@ export async function handleDeleteBookmarkFolderClick(folderId, folderItem) {
 
             const foldersList = document.getElementById('foldersList');
             if (foldersList && !foldersList.querySelector('.folder-item')) {
-                foldersList.innerHTML =
-                    '<div class="text-center py-4 text-gray-500">Нет созданных папок</div>';
+                foldersList.innerHTML = EmptyState.html({ title: 'Нет созданных папок', place: 'list' });
             }
         } catch (error) {
             console.error('Ошибка при удалении папки/закладок/скриншотов в транзакции:', error);
@@ -2172,8 +2162,7 @@ export async function loadFoldersListInContainer(foldersListElement) {
         const folders = await getAllFromIndexedDB('bookmarkFolders');
 
         if (!folders || folders.length === 0) {
-            foldersListElement.innerHTML =
-                '<div class="text-center py-4 text-gray-500">Нет созданных папок</div>';
+            foldersListElement.innerHTML = EmptyState.html({ title: 'Нет созданных папок', place: 'list' });
             return;
         }
 
@@ -2194,10 +2183,10 @@ export async function loadFoldersListInContainer(foldersListElement) {
                     <span class="truncate" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span>
                 </div>
                 <div class="flex-shrink-0">
-                    <button class="edit-folder-btn p-1 text-gray-500 hover:text-primary" title="Редактировать">
+                    <button class="${ui('btn accent icon-xs', 'edit-folder-btn')}" title="Редактировать">
                         <i class="fas fa-edit"></i>
                     </button>
-                    <button class="delete-folder-btn p-1 text-gray-500 hover:text-red-500 ml-1" title="Удалить">
+                    <button class="${ui('btn ghost-danger icon-xs', 'delete-folder-btn ml-1')}" title="Удалить">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -2448,7 +2437,7 @@ export async function handleViewBookmarkScreenshots(bookmarkId) {
     if (button) {
         originalContent = button.innerHTML;
         button.disabled = true;
-        button.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        button.innerHTML = Spinner.html();
     }
 
     try {

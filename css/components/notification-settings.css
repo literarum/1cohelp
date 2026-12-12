@@ -138,7 +138,7 @@
     transform: scale(0.97);
 }
 .ns-btn:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 .ns-btn--primary {
@@ -194,7 +194,7 @@
     font-weight: 700;
 }
 .ns-pos:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 .ns-pos__mini {
@@ -249,7 +249,7 @@
     font-variant-numeric: tabular-nums;
 }
 .ns-time:disabled {
-    opacity: 0.5;
+    opacity: var(--ui-disabled-opacity);
 }
 
 /* Скрытые */
@@ -306,7 +306,7 @@
     font-size: 0.8125rem;
 }
 .gs-url-input:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 .gs-btn {
@@ -325,7 +325,7 @@
     cursor: pointer;
 }
 .gs-btn:hover { border-color: var(--color-primary, #9933ff); }
-.gs-btn:disabled { opacity: 0.55; cursor: progress; }
+.gs-btn:disabled { opacity: var(--ui-disabled-opacity); cursor: progress; }
 .gs-btn--primary {
     background: var(--color-primary, #9933ff);
     border-color: var(--color-primary, #9933ff);

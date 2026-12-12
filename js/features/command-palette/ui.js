@@ -2,6 +2,8 @@
 
 import { TYPE_LABELS } from './constants.js';
 import { hotkeyHintFor } from './hotkey-hints.js';
+import { ui } from '../../ui/kit/recipes.js';
+import { EmptyState } from '../../ui/kit/feedback.js';
 
 let modalEl = null;
 let inputEl = null;
@@ -75,7 +77,7 @@ export function renderResults(results, opts = {}) {
     listEl.innerHTML = '';
     if (results.length === 0) {
         listEl.innerHTML =
-            '<div class="px-4 py-6 text-center text-gray-500 dark:text-gray-400 text-sm">Нет результатов</div>';
+            EmptyState.html({ title: 'Нет результатов', class: 'px-4 text-sm' });
         return;
     }
     const recentSet = new Set(opts.recentIds || []);
@@ -96,7 +98,7 @@ export function renderResults(results, opts = {}) {
         row.dataset.index = String(i);
         const hint = hotkeyHintFor(r.id);
         row.innerHTML = `
-          <span class="flex-shrink-0 px-1.5 py-0.5 text-xs font-medium rounded bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-300">${TYPE_LABELS[r.type] || r.type}</span>
+          <span class="${ui('chip tag', 'flex-shrink-0')}">${TYPE_LABELS[r.type] || r.type}</span>
           <div class="min-w-0 flex-1">
             <div class="font-medium text-gray-900 dark:text-gray-100 truncate">${escapeHtml(r.label)}</div>
             ${r.subtitle ? `<div class="text-sm text-gray-500 dark:text-gray-400 truncate">${escapeHtml(r.subtitle)}</div>` : ''}

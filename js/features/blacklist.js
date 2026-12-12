@@ -26,6 +26,7 @@ import {
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { ui } from '../ui/kit/recipes.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setBlacklistDependencies)
@@ -506,8 +507,8 @@ export function renderBlacklistTable(entries) {
                 )}</div>
             </td>
             <td class="px-4 py-4 text-right text-sm font-medium">
-                <button class="text-primary hover:text-secondary p-1" data-action="edit" title="Редактировать"><i class="fas fa-edit"></i></button>
-                <button class="text-red-600 hover:text-red-800 p-1 ml-2" data-action="delete" title="Удалить"><i class="fas fa-trash"></i></button>
+                <button class="${ui('btn link icon-xs')}" data-action="edit" title="Редактировать"><i class="fas fa-edit"></i></button>
+                <button class="${ui('btn danger-soft icon-xs', 'ml-2')}" data-action="delete" title="Удалить"><i class="fas fa-trash"></i></button>
             </td>
         `;
 
@@ -751,21 +752,21 @@ export async function showBlacklistDetailModal(entryId) {
         modal = document.createElement('div');
         modal.id = modalId;
         modal.className =
-            'fixed inset-0 bg-black bg-opacity-50 hidden z-[60] p-4 flex items-center justify-center';
+            ui('overlay stacked');
         modal.innerHTML = `
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col">
                 <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
                     <div class="flex justify-between items-start gap-4">
                         <h2 id="blacklistDetailTitle" class="text-lg font-bold text-gray-900 dark:text-gray-100 break-words min-w-0">Детали записи</h2>
                         <div class="flex-shrink-0">
-                            <button class="close-modal-btn p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title="Закрыть (Esc)"><i class="fas fa-times text-xl"></i></button>
+                            <button class="${ui('btn plain icon', 'close-modal-btn')}" title="Закрыть (Esc)"><i class="fas fa-times text-xl"></i></button>
                         </div>
                     </div>
                 </div>
                 <div id="blacklistDetailContent" class="p-6 overflow-y-auto">
                 </div>
                 <div class="p-4 bg-gray-50 dark:bg-gray-700/50 border-t border-gray-200 dark:border-gray-600 flex justify-end gap-3">
-                    <button id="blacklistDetailEditBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium">Редактировать</button>
+                    <button id="blacklistDetailEditBtn" class="${ui('btn', 'text-sm font-medium')}">Редактировать</button>
                     <button id="blacklistDetailDeleteBtn" class="${ui('btn danger', 'text-sm font-medium')}">Удалить</button>
                 </div>
             </div>
@@ -932,7 +933,7 @@ export async function showBlacklistEntryModal(entryId = null) {
         const modal = document.createElement('div');
         modal.id = modalId;
         modal.className =
-            'fixed inset-0 bg-black bg-opacity-50 hidden z-50 p-4 flex items-center justify-center';
+            ui('overlay');
         modal.innerHTML = `
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full">
                 <form id="blacklistEntryForm">
@@ -942,7 +943,7 @@ export async function showBlacklistEntryModal(entryId = null) {
                             <div class="flex items-center gap-1">
                             <button type="button" id="blacklistEntryModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
                             <button type="button" id="blacklistEntryModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
-                            <button type="button" class="close-modal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200" aria-label="Закрыть"><i class="fas fa-times text-xl"></i></button>
+                            <button type="button" class="${ui('btn plain none', 'close-modal')}" aria-label="Закрыть"><i class="fas fa-times text-xl"></i></button>
                             </div>
                         </div>
                         <input type="hidden" id="blacklistEntryId">
@@ -966,15 +967,15 @@ export async function showBlacklistEntryModal(entryId = null) {
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Уровень опасности</label>
                             <div class="mt-2 flex items-center space-x-6">
                                 <label class="flex items-center">
-                                    <input type="radio" name="blacklistLevel" value="1" class="form-radio h-4 w-4 text-green-600 focus:ring-green-500">
+                                    <input type="radio" name="blacklistLevel" value="1" class="${ui('check success')}">
                                     <span class="ml-2 text-sm text-gray-700 dark:text-gray-300">1 (Низкий)</span>
                                 </label>
                                 <label class="flex items-center">
-                                    <input type="radio" name="blacklistLevel" value="2" class="form-radio h-4 w-4 text-yellow-500 focus:ring-yellow-400">
+                                    <input type="radio" name="blacklistLevel" value="2" class="${ui('check warning')}">
                                     <span class="ml-2 text-sm text-gray-700 dark:text-gray-300">2 (Средний)</span>
                                 </label>
                                 <label class="flex items-center">
-                                    <input type="radio" name="blacklistLevel" value="3" class="form-radio h-4 w-4 text-red-600 focus:ring-red-500">
+                                    <input type="radio" name="blacklistLevel" value="3" class="${ui('check danger')}">
                                     <span class="ml-2 text-sm text-gray-700 dark:text-gray-300">3 (Высокий)</span>
                                 </label>
                             </div>
@@ -1088,7 +1089,7 @@ export async function handleSaveBlacklistEntry(event) {
         State.blacklistEntryModalInstance;
 
     saveBtn.disabled = true;
-    saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Сохранение...';
+    saveBtn.innerHTML = `${Spinner.html({ class: 'mr-1' })} Сохранение...`;
 
     const organizationName = orgNameInput.value.trim();
     const inn = innInput.value.trim();
@@ -1374,19 +1375,13 @@ export function initBlacklistSystem() {
             sortControls.className = 'flex items-center gap-1';
             sortControls.innerHTML = `
                 <button id="sortBlacklistByLevel"
-                    class="h-9 px-3.5 leading-5 text-sm font-medium rounded-md transition
-                           inline-flex items-center gap-1.5 whitespace-nowrap
-                           shadow-sm border border-gray-300 dark:border-gray-600
-                           bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 hover:bg-gray-50"
+                    class="${ui('btn surface none', 'h-9 leading-5 text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap px-3.5')}"
                     data-sort="level">
                     <span class="btn-label">По уровню</span>
                     <i class="sort-icon fas ml-1 w-3 opacity-0"></i>
                 </button>
                 <button id="sortBlacklistByDate"
-                    class="h-9 px-3.5 leading-5 text-sm font-medium rounded-md transition
-                           inline-flex items-center gap-1.5 whitespace-nowrap
-                           shadow-sm border border-gray-300 dark:border-gray-600
-                           bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 hover:bg-gray-50"
+                    class="${ui('btn surface none', 'h-9 leading-5 text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap px-3.5')}"
                     data-sort="date">
                     <span class="btn-label">По дате</span>
                     <i class="sort-icon fas ml-1 w-3 opacity-0"></i>

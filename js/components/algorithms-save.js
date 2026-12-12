@@ -13,6 +13,7 @@ import {
     removePdfSectionsFromContainer,
 } from '../features/pdf-attachments.js';
 import { parseTagsFromUserString } from '../features/global-tags.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ
@@ -134,7 +135,7 @@ export async function saveNewAlgorithm() {
     }
 
     saveButton.disabled = true;
-    saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Сохранение...';
+    saveButton.innerHTML = `${Spinner.html({ class: 'mr-1' })} Сохранение...`;
 
     const {
         steps: newStepsBase,
@@ -466,7 +467,7 @@ export async function saveAlgorithm() {
     }
 
     saveButton.disabled = true;
-    saveButton.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Сохранение...';
+    saveButton.innerHTML = `${Spinner.html({ class: 'mr-1' })} Сохранение...`;
 
     const {
         steps: newStepsBase,

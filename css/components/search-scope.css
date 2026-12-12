@@ -75,7 +75,7 @@
     opacity: 1;
 }
 .search-scope-chip input:focus-visible + span {
-    outline: 2px solid var(--color-primary);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 .search-scope-row--footer {
@@ -126,7 +126,7 @@
 }
 .search-scope-reset:focus-visible,
 .search-scope-hint__reset:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 .search-scope-hint {

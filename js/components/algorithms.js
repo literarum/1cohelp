@@ -450,7 +450,7 @@ export function createStepElementHTML(stepNumber, isMainAlgorithm, includeScreen
                 <span class="step-title-preview text-sm text-gray-800 dark:text-gray-200 truncate font-medium"></span>
             </div>
             <div class="flex items-center flex-shrink-0">
-                <button type="button" class="delete-step text-red-500 hover:text-red-700 transition-colors duration-150 p-1 ml-2" aria-label="Удалить шаг ${stepNumber}">
+                <button type="button" class="${ui('btn danger-soft icon-xs', 'delete-step ml-2')}" aria-label="Удалить шаг ${stepNumber}">
                     <i class="fas fa-trash fa-fw" aria-hidden="true"></i>
                 </button>
                 <i class="fas fa-chevron-down step-toggle-icon ml-2 text-gray-500 dark:text-gray-400 transition-transform"></i>

@@ -20,6 +20,7 @@ import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { waitForUiPaint } from '../utils/ui-paint.js';
 import { animateViewSwitch } from './motion.js';
 import { Collection } from './kit/collection.js';
+import { Segmented } from './kit/segmented.js';
 
 const layoutChanges = new WeakMap();
 
@@ -140,22 +141,7 @@ export function applyView(container, view) {
 
     if (sectionSpecificButtons.length > 0) {
         sectionSpecificButtons.forEach((btn) => {
-            const isTargetView = btn.dataset.view === view;
-            btn.setAttribute('aria-pressed', isTargetView ? 'true' : 'false');
-            btn.classList.toggle('bg-primary', isTargetView);
-            btn.classList.toggle('text-white', isTargetView);
-            const isGlobalReglamentBarButton = btn.closest('#globalReglamentActionsBar');
-            if (isGlobalReglamentBarButton) {
-                btn.classList.toggle('bg-white', !isTargetView);
-                btn.classList.toggle('dark:bg-gray-700', !isTargetView);
-                btn.classList.toggle('text-gray-900', !isTargetView);
-                btn.classList.toggle('dark:text-white', !isTargetView);
-            } else {
-                btn.classList.toggle('bg-white', !isTargetView);
-                btn.classList.toggle('dark:bg-gray-700', !isTargetView);
-                btn.classList.toggle('text-gray-900', !isTargetView);
-                btn.classList.toggle('dark:text-gray-300', !isTargetView);
-            }
+            Segmented.mark(btn, btn.dataset.view === view);
         });
     }
 

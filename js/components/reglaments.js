@@ -11,6 +11,7 @@ import { recordStoreEntityHistoryAfterSave } from '../history/store-record-histo
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { formatTagsForInput, parseTagsFromUserString } from '../features/global-tags.js';
 import { ui } from '../ui/kit/recipes.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 // ========== Dependencies (будут инъектированы через setReglamentsDependencies) ==========
 let State = null;
@@ -542,7 +543,7 @@ export async function showReglamentDetail(reglamentId) {
 
     const modalId = 'reglamentDetailModal';
     const modalClassName =
-        'fixed inset-0 bg-black bg-opacity-50 hidden z-[70] p-4 flex items-center justify-center';
+        ui('overlay nested');
 
     const modalHTML = `
         <div class="flex items-center justify-center min-h-full">
@@ -558,7 +559,7 @@ export async function showReglamentDetail(reglamentId) {
                             <button id="toggleFullscreenReglamentDetailBtn" type="button" class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Развернуть на весь экран">
                                 <i class="fas fa-expand"></i>
                             </button>
-                            <button class="close-detail-modal ml-1 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors" aria-label="Закрыть">
+                            <button class="${ui('btn plain none', 'close-detail-modal ml-1')}" aria-label="Закрыть">
                                 <i class="fas fa-times text-xl"></i>
                             </button>
                         </div>
@@ -781,7 +782,7 @@ export async function showReglamentDetail(reglamentId) {
 export async function showAddReglamentModal(currentCategoryId = null) {
     const modalId = 'reglamentModal';
     const modalClassName =
-        'fixed inset-0 bg-black bg-opacity-50 hidden z-50 p-4 flex items-center justify-center';
+        ui('overlay');
     const modalHTML = `
                 <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-[95%] max-w-5xl h-[90vh] flex flex-col overflow-hidden p-2 modal-inner-container">
                     <div class="flex-shrink-0 px-6 py-4 border-b border-gray-200 dark:border-gray-700">
@@ -853,7 +854,7 @@ export async function showAddReglamentModal(currentCategoryId = null) {
                 if (saveButton) {
                     saveButton.disabled = true;
                     saveButton.innerHTML =
-                        '<i class="fas fa-spinner fa-spin mr-1"></i> Сохранение...';
+                        `${Spinner.html({ class: 'mr-1' })} Сохранение...`;
                 }
 
                 const title = titleInput.value.trim();

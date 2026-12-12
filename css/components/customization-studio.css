@@ -275,7 +275,7 @@ html.dark .ac-status[data-state='error'] {
     background: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
 }
 .ac-tab:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 
@@ -393,7 +393,7 @@ html.dark .ac-status[data-state='error'] {
     background: var(--color-hover-subtle, rgba(127, 127, 127, 0.14));
 }
 .ac-btn:disabled {
-    opacity: 0.45;
+    opacity: var(--ui-disabled-opacity);
     cursor: not-allowed;
 }
 .ac-btn--ghost {
@@ -410,7 +410,7 @@ html.dark .ac-status[data-state='error'] {
     background: var(--color-secondary, #7b2fdf);
 }
 .ac-btn:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 
@@ -471,7 +471,7 @@ html.dark .ac-status[data-state='error'] {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #9933ff) 22%, transparent);
 }
 .ac-theme-card:has(.ac-theme-input:focus-visible) {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 .ac-theme-name {
@@ -640,7 +640,7 @@ html.dark .ac-status[data-state='error'] {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--lk-acc, var(--color-primary, #9933ff)) 24%, transparent);
 }
 .ac-look:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 .ac-look-thumb {
@@ -733,7 +733,7 @@ html.dark .ac-status[data-state='error'] {
     color: var(--color-text-on-primary, #fff);
 }
 .ac-segment:has(input:focus-visible) {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 
@@ -910,7 +910,7 @@ html.dark .ac-status[data-state='error'] {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary, #9933ff) 18%, transparent);
 }
 .ac-choice-card:has(.ac-choice-input:focus-visible) {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 .ac-choice-icon {

@@ -109,13 +109,13 @@ html.dark .global-context-menu__item--danger {
 
 .global-context-menu__item:focus-visible,
 .global-context-menu__item.global-context-menu__item--active {
-    outline: 2px solid var(--color-border-interactive);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: -1px;
     background: var(--color-hover-subtle);
 }
 
 .global-context-menu__item:disabled {
-    opacity: 0.45;
+    opacity: var(--ui-disabled-opacity);
     cursor: not-allowed;
 }
 

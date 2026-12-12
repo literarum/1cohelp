@@ -126,7 +126,7 @@ html.dark .xa-result {
     transform: scale(0.97);
 }
 .xa-btn:disabled {
-    opacity: 0.45;
+    opacity: var(--ui-disabled-opacity);
     cursor: not-allowed;
 }
 .xa-btn:focus-visible,
@@ -135,7 +135,7 @@ html.dark .xa-result {
 .xa-input:focus-visible,
 .xa-path:focus-visible,
 .xa-req-val:focus-visible {
-    outline: 2px solid var(--color-primary, #9933ff);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 .xa-btn-icon {

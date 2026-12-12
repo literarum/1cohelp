@@ -139,12 +139,12 @@ html.dark .ca-viz {
 .ca-ins-tok:focus-visible,
 .ca-ins-link:focus-visible,
 .ca-viz-table tr.is-drill:focus-visible {
-    outline: 2px solid var(--viz-s1);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 
 .ca-ins-btn:disabled {
-    opacity: 0.55;
+    opacity: var(--ui-disabled-opacity);
     cursor: progress;
 }
 
@@ -1196,7 +1196,7 @@ html.dark .client-analytics-insights-btn {
 }
 
 .client-analytics-insights-btn:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 
@@ -1357,7 +1357,7 @@ html.dark .ca-ins-period[aria-checked='true'] {
 .ca-sum-kpi:focus-visible,
 .ca-sum-action:focus-visible,
 .ca-sum-topic:focus-visible {
-    outline: 2px solid var(--viz-s1);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 

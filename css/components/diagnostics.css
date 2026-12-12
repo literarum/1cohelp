@@ -213,11 +213,11 @@
     transform: translateY(1px);
 }
 .dx-btn:focus-visible {
-    outline: 2px solid var(--dx-accent);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 .dx-btn:disabled {
-    opacity: 0.6;
+    opacity: var(--ui-disabled-opacity);
     cursor: progress;
 }
 .dx-btn--primary {
@@ -546,7 +546,7 @@
     cursor: pointer;
 }
 .dx-card__head:focus-visible {
-    outline: 2px solid var(--dx-accent);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: -2px;
 }
 .dx-card__icon {

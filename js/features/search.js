@@ -107,6 +107,7 @@ import { NavigationSource } from './contextual-back-navigation.js';
 import { additionalInfoPlainParts } from '../components/step-additional-info.js';
 import { reminderSearchFields } from './context-reminders-core.js';
 import { applyRankingRules } from './search-ranking-rules.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 /** Навигация из поиска — сохраняем предыдущий экран для iOS-подобного «назад» */
 const NAV_FROM_SEARCH = { navigationSource: NavigationSource.PROGRAMMATIC };
@@ -2928,7 +2929,7 @@ export async function performSearch(query) {
     const searchResultsContainer = document.getElementById('searchResults');
     const MIN_SEARCH_LENGTH = 1;
     const loadingIndicatorHTML =
-        '<div class="p-3 text-center text-gray-500 dark:text-gray-400"><i class="fas fa-spinner fa-spin mr-2"></i>Идет поиск...</div>';
+        `<div class="p-3 text-center text-gray-500 dark:text-gray-400">${Spinner.html({ class: 'mr-2' })}Идет поиск...</div>`;
 
     const noResultsHTML = (q) =>
         `<div class="p-3 text-center text-gray-500 dark:text-gray-400">По запросу «${escapeHtml(

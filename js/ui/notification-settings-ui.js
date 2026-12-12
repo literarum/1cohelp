@@ -20,6 +20,7 @@ import {
 import { NotificationService } from '../services/notification.js';
 import { createAppToggle } from './app-toggle.js';
 import { openAnimatedModal, closeAnimatedModal } from '../utils/modal.js';
+import { ui } from './kit/recipes.js';
 
 const MODAL_ID = 'notificationSettingsModal';
 const TYPE_ICONS = {
@@ -77,7 +78,7 @@ export function formatSeconds(ms) {
 function buildModal() {
     const modal = el(
         'div',
-        'fixed inset-0 bg-black bg-opacity-60 hidden z-[85] p-4 overflow-y-auto',
+        ui('overlay strong settings flow', 'overflow-y-auto'),
     );
     modal.id = MODAL_ID;
     modal.setAttribute('role', 'dialog');

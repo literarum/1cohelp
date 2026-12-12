@@ -46,10 +46,10 @@
 .rq-btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.75rem; font-size: 0.8rem; font-weight: 600; border-radius: 0.65rem; border: 1px solid rgba(139, 92, 246, 0.45); background: transparent; color: inherit; cursor: pointer; transition: background-color var(--motion-fast), transform var(--motion-fast); }
 .rq-btn:hover:not(:disabled) { background: rgba(139, 92, 246, 0.14); }
 .rq-btn:active:not(:disabled) { transform: scale(0.97); }
-.rq-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.rq-btn:disabled { opacity: var(--ui-disabled-opacity); cursor: not-allowed; }
 .rq-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.6rem; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; opacity: 0.75; }
 .rq-icon-btn:hover { opacity: 1; background: rgba(139, 92, 246, 0.14); }
-.rq-btn:focus-visible, .rq-icon-btn:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 2px; }
+.rq-btn:focus-visible, .rq-icon-btn:focus-visible { outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color); outline-offset: 2px; }
 .rq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .rq-item { display: flex; align-items: center; gap: 0.65rem; padding: 0.5rem 0.65rem; border-radius: 0.75rem; border: 1px solid rgba(127, 127, 127, 0.25); animation: rq-item-in var(--motion-base) var(--ease-standard) both; }
 .rq-item > i { flex: 0 0 auto; font-size: 1.05rem; }
@@ -79,7 +79,7 @@
 /* Общие «чипы»-кнопки модальных окон (rq-*) */
 .vc-chip { padding: 0.35rem 0.7rem; font-size: 0.8rem; font-weight: 600; border-radius: 999px; border: 1px solid rgba(139, 92, 246, 0.4); background: transparent; color: inherit; cursor: pointer; transition: background-color var(--motion-fast), color var(--motion-fast); }
 .vc-chip:hover { background: rgba(139, 92, 246, 0.14); }
-.vc-chip:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 2px; }
+.vc-chip:focus-visible { outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color); outline-offset: 2px; }
 
 /* «Данные и хранилище» (so-*) */
 .so-card { width: min(34rem, 100%); }

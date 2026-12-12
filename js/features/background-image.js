@@ -1,3 +1,4 @@
+import { Spinner } from '../ui/kit/feedback.js';
 /**
  * Background Image Module
  * Управление пользовательским фоновым изображением
@@ -211,7 +212,7 @@ export function setupBackgroundImageControls() {
         }
 
         uploadBtn.disabled = true;
-        uploadBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Обработка...';
+        uploadBtn.innerHTML = `${Spinner.html({ class: 'mr-2' })}Обработка...`;
 
         try {
             const processedBlob = await deps.processImageFile(file);

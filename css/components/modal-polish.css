@@ -40,7 +40,7 @@ div[role='dialog'].fixed.inset-0 .overflow-y-auto {
 
 /* Видимый фокус для элементов окна */
 div[role='dialog'] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid var(--color-primary, #3b82f6);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
 }
 

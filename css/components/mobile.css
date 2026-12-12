@@ -292,7 +292,7 @@ html {
         transform: scale(0.94);
     }
     .mobile-nav-item:focus-visible {
-        outline: 2px solid var(--color-primary, #9933ff);
+        outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
         outline-offset: -2px;
     }
 }

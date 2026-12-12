@@ -77,16 +77,16 @@ export async function initExternalLinksSystem() {
                 <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100 flex-shrink-0">Внешние ресурсы</h2>
                 <div class="flex items-center gap-2 flex-shrink-0 flex-wrap">
                     <div class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5">
-                            <button class="${ui('btn icon-sm', 'view-toggle')}" data-view="cards" title="Вид карточек"> <i class="fas fa-th-large"></i> </button>
-                            <button class="view-toggle p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300" data-view="list" title="Вид списка"> <i class="fas fa-list"></i> </button>
+                            <button class="${ui('segment on', 'view-toggle')}" aria-pressed="true" data-view="cards" title="Вид карточек"> <i class="fas fa-th-large"></i> </button>
+                            <button class="${ui('segment', 'view-toggle')}" aria-pressed="false" data-view="list" title="Вид списка"> <i class="fas fa-list"></i> </button>
                         </div>
-                    <button id="organizeExtLinkCategoriesBtn" class="px-3 py-2 bg-primary hover:bg-secondary text-white dark:text-gray-200 rounded-md transition text-sm font-medium flex items-center">
+                    <button id="organizeExtLinkCategoriesBtn" class="${ui('btn none', 'text-sm font-medium flex items-center px-3 py-2')}">
                         <i class="fas fa-folder-open mr-2"></i>Категории
                     </button>
                     <button
                         id="addExtLinkBtn"
                         type="button"
-                        class="h-9 min-w-[7rem] px-3.5 bg-primary hover:bg-secondary text-white rounded-md shadow-sm transition inline-flex items-center justify-center gap-2"
+                        class="${ui('btn none', 'h-9 min-w-[7rem] inline-flex items-center justify-center gap-2 px-3.5')}"
                     >
                         <i class="fas fa-plus mr-1"></i>Добавить
                     </button>
@@ -94,7 +94,7 @@ export async function initExternalLinksSystem() {
             </div>
             <div class="flex items-center gap-4 mb-4 flex-shrink-0">
                 <div class="relative flex-grow">
-                    <input type="text" id="extLinkSearchInput" aria-label="Поиск по внешним ресурсам" placeholder="Поиск по ресурсам..." class="w-full pl-4 pr-10 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-primary text-gray-900 dark:text-gray-100">
+                    <input type="text" id="extLinkSearchInput" aria-label="Поиск по внешним ресурсам" placeholder="Поиск по ресурсам..." class="${ui('field none', 'w-full pl-4 pr-10 py-2')}">
                     <button id="clearExtLinkSearchBtn" class="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-white-700 hidden" title="Очистить поиск">
                         <i class="fas fa-times"></i>
                     </button>

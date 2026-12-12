@@ -9,6 +9,7 @@ import {
 import { formatTagsForInput } from '../features/global-tags.js';
 import { isMainStepCollapsibleInView } from './main-algo-collapse-persist.js';
 import { fillAdditionalInfoEditor } from './step-additional-info.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /**
  * Модуль операций с алгоритмами (редактирование, добавление)
@@ -76,7 +77,7 @@ function createPhoneNumberRow(value = '') {
     row.className = 'flex items-center gap-2';
     row.innerHTML = `
         <input type="text" class="${stepPhoneInputClasses}" placeholder="+7 (999) 123-45-67" value="${escapeHtml(value)}">
-        <button type="button" class="step-phone-remove p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30 rounded shrink-0" aria-label="Удалить номер">
+        <button type="button" class="${ui('btn danger-soft icon-sm', 'step-phone-remove shrink-0')}" aria-label="Удалить номер">
             <i class="fas fa-times"></i>
         </button>
     `;
@@ -164,7 +165,7 @@ function renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer) {
             <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Управление группами</h4>
             <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Группы позволяют свернуть шаги в блоки на главном экране. Назначьте группу шагу в списке ниже.</p>
             <div id="editMainAlgoGroupsList" class="space-y-2 mb-2"></div>
-            <button type="button" class="add-main-algo-group-btn px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200">
+            <button type="button" class="${ui('btn secondary sm', 'add-main-algo-group-btn text-sm')}">
                 <i class="fas fa-plus mr-1"></i>Добавить группу
             </button>
         </div>
@@ -178,9 +179,9 @@ function renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer) {
         row.dataset.groupId = g.id;
         const isNewOrDirty = !!g.isNew;
         row.innerHTML = `
-            <input type="text" class="main-algo-group-title flex-1 min-w-0 px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100" value="${typeof g.title === 'string' ? g.title.replace(/"/g, '&quot;') : g.id}" placeholder="Название группы">
+            <input type="text" class="${ui('field compact', 'main-algo-group-title flex-1 min-w-0 text-sm')}" value="${typeof g.title === 'string' ? g.title.replace(/"/g, '&quot;') : g.id}" placeholder="Название группы">
             <button type="button" class="main-algo-group-save p-1.5 flex items-center justify-center rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-600 text-green-600 dark:text-green-400 shrink-0" title="Сохранить" aria-label="Сохранить" ${isNewOrDirty ? '' : 'style="display:none"'}>${isNewOrDirty ? '<i class="fas fa-check text-xs"></i>' : ''}</button>
-            <button type="button" class="main-algo-group-delete px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded" title="Удалить группу" aria-label="Удалить группу"><i class="fas fa-trash"></i></button>
+            <button type="button" class="${ui('btn danger-soft xs', 'main-algo-group-delete')}" title="Удалить группу" aria-label="Удалить группу"><i class="fas fa-trash"></i></button>
         `;
         const input = row.querySelector('.main-algo-group-title');
         const saveBtn = row.querySelector('.main-algo-group-save');
@@ -364,7 +365,7 @@ function reorganizeMainAlgoStepsIntoGroups(
                 'edit-main-algo-group-header flex items-center gap-2 p-2 bg-gray-100 dark:bg-gray-700 cursor-grab border-b border-gray-200 dark:border-gray-600';
             header.innerHTML = `
             <i class="fas fa-grip-vertical main-algo-group-drag-handle text-gray-400 dark:text-gray-500 shrink-0" title="Перетащить группу"></i>
-            <button type="button" class="edit-main-algo-group-toggle p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300 shrink-0" aria-label="Развернуть группу" title="Развернуть"><i class="fas fa-chevron-down edit-main-algo-group-chevron transition-transform"></i></button>
+            <button type="button" class="${ui('btn ghost none', 'edit-main-algo-group-toggle shrink-0 p-0.5')}" aria-label="Развернуть группу" title="Развернуть"><i class="fas fa-chevron-down edit-main-algo-group-chevron transition-transform"></i></button>
             <input type="text" class="edit-main-algo-group-title-input font-medium text-gray-800 dark:text-gray-200 flex-1 min-w-0 bg-transparent border border-transparent rounded px-1.5 py-0.5 hover:border-gray-300 dark:hover:border-gray-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" value="${escapeHtml(group.title || group.id)}" aria-label="Название группы" title="Нажмите, чтобы переименовать группу" spellcheck="false">
         `;
             const headerTitleInput = header.querySelector('.edit-main-algo-group-title-input');
@@ -535,8 +536,8 @@ export async function editAlgorithm(algorithmId, section = 'main') {
         const collapseControls = document.createElement('div');
         collapseControls.className = 'mr-auto';
         collapseControls.innerHTML = `
-            <button type="button" class="collapse-all-btn px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition">Свернуть все</button>
-            <button type="button" class="expand-all-btn px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition ml-2">Развернуть все</button>
+            <button type="button" class="${ui('btn neutral sm', 'collapse-all-btn text-sm')}">Свернуть все</button>
+            <button type="button" class="${ui('btn neutral sm', 'expand-all-btn text-sm ml-2')}">Развернуть все</button>
         `;
         actionsContainer.insertBefore(collapseControls, actionsContainer.firstChild);
 
@@ -879,8 +880,8 @@ export async function showAddModal(section) {
         const collapseControls = document.createElement('div');
         collapseControls.className = 'mr-auto';
         collapseControls.innerHTML = `
-            <button type="button" class="collapse-all-btn px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition">Свернуть все</button>
-            <button type="button" class="expand-all-btn px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition ml-2">Развернуть все</button>
+            <button type="button" class="${ui('btn neutral sm', 'collapse-all-btn text-sm')}">Свернуть все</button>
+            <button type="button" class="${ui('btn neutral sm', 'expand-all-btn text-sm ml-2')}">Развернуть все</button>
         `;
         actionsContainer.insertBefore(collapseControls, actionsContainer.firstChild);
 

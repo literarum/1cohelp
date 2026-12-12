@@ -194,6 +194,6 @@ html.dark .step-addinfo-level--strong input:checked + span {
 }
 
 .step-addinfo-level input:focus-visible + span {
-    outline: 2px solid var(--color-primary, #7c3aed);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }

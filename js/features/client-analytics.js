@@ -933,8 +933,7 @@ function syncClientAnalyticsOrgToolbarDom(folders, tags, view) {
         } else if (selected.size > 0) {
             const clearBtn = document.createElement('button');
             clearBtn.type = 'button';
-            clearBtn.className =
-                'text-xs text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100 ml-1 underline-offset-2 hover:underline';
+            clearBtn.className = ui('btn plain none', 'text-xs ml-1 underline-offset-2 hover:underline');
             clearBtn.textContent = 'Сбросить фильтр тегов';
             clearBtn.setAttribute('data-ca-clear-tag-filter', '1');
             tagBar.appendChild(clearBtn);
@@ -1935,7 +1934,7 @@ function createInnStackCardElement(stack, viewMode, blacklistLevel = 0, org = nu
     }
     const appealsBadge =
         n > 1
-            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 bg-primary/10 text-primary dark:bg-primary/20 dark:text-blue-100" title="Число обращений по этому ИНН в базе">${escapeHtml(
+            ? `<span class="${ui('chip primary', 'shrink-0')}" title="Число обращений по этому ИНН в базе">${escapeHtml(
                   pluralRuAppeals(n),
               )}</span>`
             : '';
@@ -2577,7 +2576,7 @@ export async function showClientAnalyticsInnHistoryModal(innKey) {
       <p class="text-xs font-semibold text-gray-600 dark:text-gray-300 m-0">${escapeHtml(when)}</p>
       <p class="text-sm mt-1 whitespace-pre-wrap break-words m-0">${q}</p>
     </div>
-    <button type="button" class="delete-ca-history-record shrink-0 inline-flex items-center justify-center h-9 w-9 rounded-md text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500" data-ca-history-delete="${rec.id}" title="Удалить это обращение" aria-label="Удалить обращение от ${escapeHtml(when)}"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>
+    <button type="button" class="${ui('btn danger-soft none', 'delete-ca-history-record shrink-0 inline-flex items-center justify-center h-9 w-9')}" data-ca-history-delete="${rec.id}" title="Удалить это обращение" aria-label="Удалить обращение от ${escapeHtml(when)}"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>
   </div>
   <dl class="mt-2 grid gap-1 text-xs text-gray-600 dark:text-gray-400">
     <div class="flex flex-wrap gap-x-2"><dt class="font-medium text-gray-700 dark:text-gray-300">Файл</dt><dd class="m-0">${fn}</dd></div>
@@ -2783,7 +2782,7 @@ async function refreshClientAnalyticsOrgManageModalLists() {
             (f) =>
                 `<li class="flex items-center gap-2 justify-between border border-gray-200 dark:border-gray-600 rounded-md px-2 py-1.5">
 <span class="min-w-0 break-words">${escapeHtml(String(f.name || ''))}</span>
-<button type="button" class="shrink-0 text-red-600 hover:text-red-800 text-sm" data-ca-delete-folder="${f.id}" title="Удалить папку" aria-label="Удалить папку"><i class="fas fa-trash" aria-hidden="true"></i></button>
+<button type="button" class="${ui('btn danger-soft none', 'shrink-0 text-sm')}" data-ca-delete-folder="${f.id}" title="Удалить папку" aria-label="Удалить папку"><i class="fas fa-trash" aria-hidden="true"></i></button>
 </li>`,
         )
         .join('');
@@ -2798,7 +2797,7 @@ async function refreshClientAnalyticsOrgManageModalLists() {
             const col = sanitizeClientAnalyticsTagColor(t.color) || '#94a3b8';
             return `<li class="flex items-center gap-2 justify-between border border-gray-200 dark:border-gray-600 rounded-md px-2 py-1.5">
 <span class="min-w-0 flex items-center gap-2 break-words"><span class="inline-block h-2.5 w-2.5 rounded-full shrink-0" style="background:${escapeHtml(col)}"></span>${escapeHtml(String(t.name || ''))}</span>
-<button type="button" class="shrink-0 text-red-600 hover:text-red-800 text-sm" data-ca-delete-tag="${t.id}" title="Удалить тег" aria-label="Удалить тег"><i class="fas fa-trash" aria-hidden="true"></i></button>
+<button type="button" class="${ui('btn danger-soft none', 'shrink-0 text-sm')}" data-ca-delete-tag="${t.id}" title="Удалить тег" aria-label="Удалить тег"><i class="fas fa-trash" aria-hidden="true"></i></button>
 </li>`;
         })
         .join('');
@@ -2918,7 +2917,7 @@ async function openClientAnalyticsAssignModal(metaId) {
             const id = `ca-assign-tag-${t.id}`;
             const checked = sel.has(Number(t.id)) ? ' checked' : '';
             return `<label class="flex items-center gap-2 cursor-pointer select-none" for="${id}">
-<input type="checkbox" id="${id}" value="${String(t.id)}" class="rounded border-gray-300 text-primary focus:ring-primary"${checked}/>
+<input type="checkbox" id="${id}" value="${String(t.id)}" class="${ui('check')}"${checked}/>
 <span>${escapeHtml(String(t.name || ''))}</span>
 </label>`;
         })

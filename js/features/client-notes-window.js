@@ -1,5 +1,7 @@
 'use strict';
 
+import { ui } from '../ui/kit/recipes.js';
+
 /**
  * Отдельное перетаскиваемое окно «Информация по обращению».
  * Синхронизация с #clientNotes, применение стилей родителя, поддержка подсветки глобального поиска.
@@ -220,13 +222,13 @@ function createPanel() {
     header.innerHTML = `
         <span class="text-sm font-semibold text-gray-800 dark:text-gray-200">Информация по обращению</span>
         <div class="flex items-center gap-0.5">
-            <button type="button" class="client-notes-window-minimize p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300" title="Свернуть">
+            <button type="button" class="${ui('btn ghost icon-sm', 'client-notes-window-minimize')}" title="Свернуть">
                 <i class="fas fa-minus"></i>
             </button>
-            <button type="button" class="client-notes-window-maximize p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300" title="Развернуть на весь экран">
+            <button type="button" class="${ui('btn ghost icon-sm', 'client-notes-window-maximize')}" title="Развернуть на весь экран">
                 <i class="fas fa-expand"></i>
             </button>
-            <button type="button" class="client-notes-window-close p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300" title="Закрыть">
+            <button type="button" class="${ui('btn ghost icon-sm', 'client-notes-window-close')}" title="Закрыть">
                 <i class="fas fa-times"></i>
             </button>
         </div>

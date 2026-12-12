@@ -1007,7 +1007,7 @@ html.mw-resizing * {
 .mw-btn:focus-visible,
 .mw-chip-main:focus-visible,
 .mw-chip-close:focus-visible {
-    outline: 2px solid var(--color-primary, #3b82f6);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 1px;
 }
 

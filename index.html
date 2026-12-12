@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261212-1130"></script>
+        <script src="js/search-startup.js?v=20261212-1221"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261212-1130"></script>
-        <script src="js/vendor-loader.js?v=20261212-1130"></script>
+        <script src="js/vendor-config.js?v=20261212-1221"></script>
+        <script src="js/vendor-loader.js?v=20261212-1221"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261212-1130"
+            href="css/tailwind.generated.css?v=20261212-1221"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261212-1130" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261212-1130" />
+        <link rel="stylesheet" href="css/main.css?v=20261212-1221" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261212-1221" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -941,10 +941,10 @@
                         class="hidden mb-2 min-h-0 transition-opacity duration-200 ease-out"
                         aria-hidden="true"
                     >
-                        <button
+                        <button data-ui="btn link none soft" data-ui-keep="py-1.5 hover:bg-gray-100/80 dark:hover:bg-gray-800/80"
                             type="button"
                             id="contextualBackNavBtn"
-                            class="group inline-flex max-w-full items-center gap-1 rounded-lg py-1.5 pl-0 pr-2 text-left text-sm text-primary hover:bg-gray-100/80 dark:hover:bg-gray-800/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-40"
+                            class="ui-btn ui-btn--link ui-btn--soft text-primary hover:text-secondary rounded-lg transition-colors group inline-flex max-w-full items-center gap-1 py-1.5 pl-0 pr-2 text-left text-sm hover:bg-gray-100/80 dark:hover:bg-gray-800/80"
                             disabled
                             aria-hidden="true"
                         >
@@ -1311,107 +1311,107 @@
                 <!-- Навигация по вкладкам -->
                 <div class="mb-3 border-b border-gray-200 dark:border-gray-700">
                     <nav class="tab-strip flex flex-wrap -mb-px text-sm font-medium text-center">
-                        <button
+                        <button data-ui="tab"
                             id="mainTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-home mr-1"></i>Главная
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="programTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-desktop mr-1"></i>Программа 1С/УП
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="linksTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-link mr-1"></i>Ссылки 1С
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="extLinksTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-globe mr-1"></i>Внешние ресурсы
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="skziTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-key mr-1"></i>СКЗИ
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="lk1cTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-user-circle mr-1"></i>1СО ЛК
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="webRegTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-plug mr-1"></i>Веб-Регистратор
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="reglamentsTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-clipboard-list mr-1"></i>Регламенты
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="bookmarksTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                             aria-controls="bookmarksContent"
                         >
                             <i class="fas fa-bookmark mr-1"></i>Закладки
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="clientAnalyticsTab"
                             type="button"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                             aria-controls="clientAnalyticsContent"
                             aria-label="База клиентов и аналитика"
                         >
                             <i class="fas fa-database mr-1"></i>
                             <span class="hidden lg:inline">База клиентов</span>
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="trainingTab"
                             type="button"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                             aria-controls="trainingContent"
                             aria-label="Обучение"
                         >
                             <i class="fas fa-graduation-cap mr-1"></i>
                             <span class="hidden sm:inline">Обучение</span>
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="sedoTypesTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-comments mr-1"></i>Типы СЭДО
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="blacklistedClientsTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                         >
                             <i class="fas fa-user-secret mr-1"></i>
                             <span class="hidden sm:inline">Черный список жаб</span>
                         </button>
-                        <button
+                        <button data-ui="tab"
                             id="xmlAnalyzerTab"
-                            class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                            class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                             aria-controls="xmlAnalyzerContent"
                         >
                             <i class="fas fa-file-code mr-1"></i>
                             <span class="hidden sm:inline">Анализатор XML</span>
                         </button>
                         <div class="tab-strip more-tabs-wrap relative group ml-auto md:ml-1 shrink-0">
-                            <button
+                            <button data-ui="tab"
                                 id="moreTabsBtn"
                                 type="button"
-                                class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
+                                class="ui-tab ui-tab--underline ui-tab--off inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base transition-colors border-transparent text-gray-500 dark:text-gray-400 tab-btn"
                                 aria-label="Дополнительные вкладки"
                                 title="Дополнительные вкладки"
                             >
@@ -1458,18 +1458,18 @@
                                     <span class="text-gray-400 dark:text-gray-500 shrink-0" style="margin-inline: 4px" aria-hidden="true">|</span>
                                     <span class="flex items-center gap-1 shrink-0">
                                         <span>Вид:</span>
-                                        <button
+                                        <button data-ui="segment outline"
                                             type="button"
                                             id="mainAlgoDensityNormal"
-                                            class="main-algo-density-btn px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 text-xs"
+                                            class="ui-segment ui-segment--outline ui-segment--off transition-colors px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 text-xs hover:bg-gray-200 dark:hover:bg-gray-600 main-algo-density-btn"
                                             data-density="normal"
                                         >
                                             Обычный
                                         </button>
-                                        <button
+                                        <button data-ui="segment outline"
                                             type="button"
                                             id="mainAlgoDensityCompact"
-                                            class="main-algo-density-btn px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-200 dark:hover:bg-gray-600 text-xs"
+                                            class="ui-segment ui-segment--outline ui-segment--off transition-colors px-1.5 py-0.5 rounded border border-gray-300 dark:border-gray-600 text-xs hover:bg-gray-200 dark:hover:bg-gray-600 main-algo-density-btn"
                                             data-density="compact"
                                         >
                                             Компактный
@@ -1582,45 +1582,45 @@
                                     id="clientNotesActions"
                                     class="flex flex-row flex-wrap items-center justify-end gap-1.5 flex-shrink-0 max-w-full"
                                 >
-                                    <button
+                                    <button data-ui="btn neutral none"
                                         type="button"
                                         id="clientDataUndoBtn"
                                         disabled
-                                        class="w-8 h-8 flex items-center justify-center rounded-md bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 transition text-sm shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        class="ui-btn ui-btn--neutral bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors rounded-md w-8 h-8 flex items-center justify-center text-sm shrink-0"
                                         title="Предыдущая сохранённая версия заметок (Ctrl+Shift+U)"
                                         aria-label="Откат к предыдущей сохранённой версии"
                                     >
                                         <i class="fas fa-undo" aria-hidden="true"></i>
                                     </button>
-                                    <button
+                                    <button data-ui="btn neutral none"
                                         type="button"
                                         id="clientDataRedoBtn"
                                         disabled
-                                        class="w-8 h-8 flex items-center justify-center rounded-md bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 transition text-sm shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        class="ui-btn ui-btn--neutral bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors rounded-md w-8 h-8 flex items-center justify-center text-sm shrink-0"
                                         title="Следующая сохранённая версия (Ctrl+Shift+R)"
                                         aria-label="Повтор отменённой версии"
                                     >
                                         <i class="fas fa-redo" aria-hidden="true"></i>
                                     </button>
-                                    <button
+                                    <button data-ui="btn neutral none"
                                         type="button"
                                         id="openClientNotesWindowBtn"
-                                        class="w-8 h-8 flex items-center justify-center rounded-md bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 transition text-sm shrink-0"
+                                        class="ui-btn ui-btn--neutral bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors rounded-md w-8 h-8 flex items-center justify-center text-sm shrink-0"
                                         title="Открыть в отдельном окне (в этой вкладке)"
                                     >
                                         <i class="fas fa-window-restore"></i>
                                     </button>
-                                    <button
+                                    <button data-ui="btn neutral none"
                                         type="button"
                                         id="openClientNotesPopupBtn"
-                                        class="w-8 h-8 flex items-center justify-center rounded-md bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 transition text-sm shrink-0"
+                                        class="ui-btn ui-btn--neutral bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors rounded-md w-8 h-8 flex items-center justify-center text-sm shrink-0"
                                         title="Открыть в отдельном окне (можно закрепить поверх всех через PowerToys или Floaty)"
                                     >
                                         <i class="fas fa-thumbtack"></i>
                                     </button>
-                                    <button
+                                    <button data-ui="btn none"
                                         id="clearClientDataBtn"
-                                        class="w-8 h-8 flex items-center justify-center rounded-md bg-primary hover:bg-secondary text-white transition text-sm shrink-0"
+                                        class="ui-btn ui-btn--primary bg-primary hover:bg-secondary text-white transition-colors rounded-md w-8 h-8 flex items-center justify-center text-sm shrink-0"
                                         title="Удалить"
                                     >
                                         <i class="fas fa-trash"></i>
@@ -1653,15 +1653,15 @@
                             <div
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                             >
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид карточек"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списка"
                                 >
@@ -1703,15 +1703,15 @@
                             <div
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                             >
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид карточек"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списка"
                                 >
@@ -1753,15 +1753,15 @@
                             <div
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                             >
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид карточек"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списка"
                                 >
@@ -1803,15 +1803,15 @@
                             <div
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                             >
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид карточек"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списка"
                                 >
@@ -1853,15 +1853,15 @@
                             <div
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                             >
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид карточек"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списка"
                                 >
@@ -1891,10 +1891,10 @@
                             placeholder="Поиск по названию..."
                             class="ui-field ui-field--plain ui-field--regular ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-lg flex-grow pr-10 text-base"
                         />
-                        <button
+                        <button data-ui="btn plain icon-xs"
                             id="clearLinkSearchInputBtn"
                             type="button"
-                            class="absolute top-1/2 right-3 md:right-auto md:left-[calc(100%-2rem)] transform -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hidden"
+                            class="ui-btn ui-btn--plain ui-btn--icon-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 transition-colors rounded absolute top-1/2 right-3 md:right-auto md:left-[calc(100%-2rem)] transform -translate-y-1/2 hidden"
                             title="Очистить поиск ссылок"
                         >
                             <i class="fas fa-times"></i>
@@ -1926,17 +1926,17 @@
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                                 role="group"
                             >
-                                <button
+                                <button data-ui="segment"
                                     type="button"
-                                    class="view-toggle p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид плитками"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
+                                <button data-ui="segment"
                                     type="button"
-                                    class="view-toggle p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списком"
                                 >
@@ -1998,17 +1998,17 @@
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                                 role="group"
                             >
-                                <button
+                                <button data-ui="segment"
                                     type="button"
-                                    class="view-toggle p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид карточек"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
+                                <button data-ui="segment"
                                     type="button"
-                                    class="view-toggle p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списка"
                                 >
@@ -2024,12 +2024,12 @@
                             >
                                 <i class="fas fa-folder mr-2"></i>Управление папками
                             </button>
-                            <button
+                            <button data-ui="btn success sm"
                                 id="exportAllBookmarksToPdfBtn"
                                 type="button"
                                 aria-label="Экспорт всех закладок в PDF"
                                 title="Экспорт всех закладок в PDF"
-                                class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md transition flex items-center"
+                                class="ui-btn ui-btn--success ui-btn--sm bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 transition rounded-md flex items-center"
                             >
                                 <i class="far fa-file-pdf mr-2"></i>Экспорт всех
                             </button>
@@ -2051,10 +2051,10 @@
                                 placeholder="Поиск..."
                                 class="ui-field ui-field--plain ui-field--regular ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-lg w-full min-w-0 h-10 text-base"
                             />
-                            <button
+                            <button data-ui="btn plain icon-xs"
                                 id="clearBookmarkSearchBtn"
                                 type="button"
-                                class="absolute top-1/2 right-3 transform -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hidden"
+                                class="ui-btn ui-btn--plain ui-btn--icon-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 transition-colors rounded absolute top-1/2 right-3 transform -translate-y-1/2 hidden"
                                 title="Очистить поиск по закладкам"
                             >
                                 <i class="fas fa-times"></i>
@@ -2062,10 +2062,10 @@
                         </div>
                         <div class="relative flex-shrink-0 w-40 flex items-stretch" style="min-height: 2.5rem;">
                             <label for="bookmarkFolderFilter" class="sr-only">Фильтр по папкам</label>
-                            <select
+                            <select data-ui="field none" data-ui-keep="py-2"
                                 id="bookmarkFolderFilter"
                                 style="min-height: 2.5rem; height: 2.5rem; box-sizing: border-box;"
-                                class="w-full py-2 pl-2 pr-7 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 appearance-none"
+                                class="ui-field ui-field--plain border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 rounded-md w-full py-2 pl-2 pr-7 text-sm appearance-none"
                             >
                                 <option value="">Все папки</option>
                             </select>
@@ -2074,30 +2074,30 @@
                             id="bookmarksSortControls"
                             class="flex items-center gap-2 flex-shrink-0"
                         >
-                            <button
+                            <button data-ui="btn surface none" data-ui-keep="px-2.5"
                                 type="button"
                                 id="sortBookmarksByDate"
-                                class="bookmarks-sort-btn h-10 max-h-10 px-2.5 leading-none text-xs font-medium rounded-md transition inline-flex items-center justify-center gap-1 whitespace-nowrap border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600"
+                                class="ui-btn ui-btn--surface bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors rounded-md bookmarks-sort-btn h-10 max-h-10 px-2.5 leading-none text-xs font-medium inline-flex items-center justify-center gap-1 whitespace-nowrap"
                                 data-sort="date"
                                 title="Сортировка по дате добавления"
                             >
                                 <span class="btn-label">Дата</span>
                                 <i class="sort-icon fas w-3 opacity-0"></i>
                             </button>
-                            <button
+                            <button data-ui="btn surface none" data-ui-keep="px-2.5"
                                 type="button"
                                 id="sortBookmarksByTitle"
-                                class="bookmarks-sort-btn h-10 max-h-10 px-2.5 leading-none text-xs font-medium rounded-md transition inline-flex items-center justify-center gap-1 whitespace-nowrap border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600"
+                                class="ui-btn ui-btn--surface bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors rounded-md bookmarks-sort-btn h-10 max-h-10 px-2.5 leading-none text-xs font-medium inline-flex items-center justify-center gap-1 whitespace-nowrap"
                                 data-sort="title"
                                 title="Сортировка по названию"
                             >
                                 <span class="btn-label">Назв.</span>
                                 <i class="sort-icon fas w-3 opacity-0"></i>
                             </button>
-                            <button
+                            <button data-ui="btn surface none" data-ui-keep="px-2.5"
                                 type="button"
                                 id="sortBookmarksByFolder"
-                                class="bookmarks-sort-btn h-10 max-h-10 px-2.5 leading-none text-xs font-medium rounded-md transition inline-flex items-center justify-center gap-1 whitespace-nowrap border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600"
+                                class="ui-btn ui-btn--surface bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors rounded-md bookmarks-sort-btn h-10 max-h-10 px-2.5 leading-none text-xs font-medium inline-flex items-center justify-center gap-1 whitespace-nowrap"
                                 data-sort="folder"
                                 title="Сортировка по папке (цвет)"
                             >
@@ -2135,9 +2135,9 @@
                             <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
                                 База клиентов и аналитика
                             </h2>
-                            <span
+                            <span data-ui="chip primary md"
                                 id="clientAnalyticsRecordCount"
-                                class="inline-flex w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold bg-primary/10 text-primary dark:bg-primary/20"
+                                class="ui-chip ui-chip--primary ui-chip--md ui-chip--pill inline-flex items-center font-medium text-primary px-2.5 py-1 text-xs rounded-full w-fit font-semibold"
                             >
                                 Карточек: 0 · обращений: 0
                             </span>
@@ -2148,17 +2148,17 @@
                                 role="group"
                                 aria-label="Вид списка"
                             >
-                                <button
+                                <button data-ui="segment"
                                     type="button"
-                                    class="view-toggle p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Карточки"
                                 >
                                     <i class="fas fa-th-large" aria-hidden="true"></i>
                                 </button>
-                                <button
+                                <button data-ui="segment"
                                     type="button"
-                                    class="view-toggle p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Список"
                                 >
@@ -2217,10 +2217,10 @@
                                     class="hidden"
                                 />
                             </label>
-                            <button
+                            <button data-ui="btn danger-soft icon round"
                                 type="button"
                                 id="clientAnalyticsClearAllBtn"
-                                class="p-2 rounded-full text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 dark:hover:text-red-300 transition-colors"
+                                class="ui-btn ui-btn--danger-soft ui-btn--icon ui-btn--round text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 p-2 rounded-full transition-colors"
                                 title="Очистить всю базу клиентов (только раздел «База клиентов и аналитика»)"
                                 aria-label="Очистить всю базу клиентов: открыть окно подтверждения"
                             >
@@ -2239,10 +2239,10 @@
                             class="ui-field ui-field--muted ui-field--regular border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-gray-50 dark:bg-gray-700 px-3 py-2 rounded-md flex-grow text-sm"
                             autocomplete="off"
                         />
-                        <button
+                        <button data-ui="btn ghost-danger icon"
                             id="clearClientAnalyticsSearchBtn"
                             title="Очистить поиск"
-                            class="p-2 text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500 hidden"
+                            class="ui-btn ui-btn--ghost-danger ui-btn--icon text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-red-500 dark:hover:text-red-400 p-2 transition-colors rounded hidden"
                         >
                             <i class="fas fa-times"></i>
                         </button>
@@ -2321,10 +2321,10 @@
                                 <span class="text-xs font-medium text-transparent select-none" aria-hidden="true"
                                     >.</span
                                 >
-                                <button
+                                <button data-ui="btn surface sm"
                                     type="button"
                                     id="clientAnalyticsManageOrgBtn"
-                                    class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    class="ui-btn ui-btn--surface ui-btn--sm bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-3 py-1.5 transition rounded-md inline-flex items-center gap-2 text-sm font-medium"
                                     title="Создать и удалить папки и теги"
                                 >
                                     <i class="fas fa-sliders-h" aria-hidden="true"></i>
@@ -2437,16 +2437,16 @@
                             >
                                 <i class="fas fa-edit mr-1.5"></i>Редактировать
                             </button>
-                            <button
+                            <button data-ui="btn success sm"
                                 id="saveSedoTypesBtn"
-                                class="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-md transition flex items-center"
+                                class="ui-btn ui-btn--success ui-btn--sm bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 transition rounded-md text-sm flex items-center"
                                 style="display: none"
                             >
                                 <i class="fas fa-save mr-1.5"></i>Сохранить
                             </button>
-                            <button
+                            <button data-ui="btn neutral sm"
                                 id="cancelSedoTypesBtn"
-                                class="px-3 py-1.5 text-sm bg-gray-300 hover:bg-gray-400 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition"
+                                class="ui-btn ui-btn--neutral ui-btn--sm bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-3 py-1.5 transition rounded-md text-sm"
                                 style="display: none"
                             >
                                 Отмена
@@ -2469,15 +2469,15 @@
                             <div
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                             >
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид карточек"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списка"
                                 >
@@ -2540,10 +2540,10 @@
                         placeholder="Поиск по организации, ИНН, телефону, примечанию..."
                         class="ui-field ui-field--muted ui-field--regular border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-gray-50 dark:bg-gray-700 px-3 py-2 rounded-md flex-grow text-sm"
                     />
-                    <button
+                    <button data-ui="btn ghost-danger icon"
                         id="clearBlacklistSearchBtn"
                         title="Очистить поиск"
-                        class="p-2 text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500 hidden"
+                        class="ui-btn ui-btn--ghost-danger ui-btn--icon text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-red-500 dark:hover:text-red-400 p-2 transition-colors rounded hidden"
                     >
                         <i class="fas fa-times"></i>
                     </button>
@@ -2570,18 +2570,18 @@
                             XMLизатор
                         </h2>
                         <div class="flex items-center gap-2 flex-shrink-0">
-                            <button
+                            <button data-ui="btn surface soft"
                                 type="button"
                                 id="xmlAnalyzerResetBtn"
-                                class="flex-shrink-0 px-4 py-2 rounded-lg font-semibold border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                class="ui-btn ui-btn--surface ui-btn--md ui-btn--soft bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-4 py-2 rounded-lg transition flex-shrink-0 font-semibold"
                                 disabled
                             >
                                 <i class="fas fa-redo mr-1"></i>Сбросить
                             </button>
-                            <button
+                            <button data-ui="btn soft"
                                 type="button"
                                 id="xmlAnalyzerAnalyzeBtn"
-                                class="flex-shrink-0 min-w-[140px] font-bold py-2 px-4 rounded-lg bg-primary hover:bg-secondary text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center"
+                                class="ui-btn ui-btn--primary ui-btn--md ui-btn--soft bg-primary hover:bg-secondary text-white px-4 py-2 rounded-lg transition flex-shrink-0 min-w-[140px] font-bold inline-flex items-center justify-center"
                                 disabled
                             >
                                 <span id="xmlAnalyzerAnalyzeBtnContent">Анализировать</span>
@@ -2605,10 +2605,10 @@
                                     ></textarea>
                                 </div>
                                 <div class="flex gap-2 mt-4">
-                                    <button
+                                    <button data-ui="btn surface soft"
                                         type="button"
                                         id="xmlAnalyzerLoadFileBtn"
-                                        class="px-4 py-2 rounded-lg font-semibold border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors"
+                                        class="ui-btn ui-btn--surface ui-btn--md ui-btn--soft bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-4 py-2 rounded-lg transition font-semibold"
                                     >
                                         <i class="fas fa-upload mr-1"></i>Загрузить для анализа
                                     </button>
@@ -2619,11 +2619,11 @@
                                 class="hidden flex-col h-full bg-gray-100 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-600 p-4"
                             >
                                 <h3 class="text-lg font-bold mb-2">Менеджер сертификатов</h3>
-                                <input
+                                <input data-ui="field"
                                     type="search"
                                     id="xmlAnalyzerCertSearch"
                                     placeholder="Поиск по ИНН, названию, ФИО..."
-                                    class="w-full p-2 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 mb-4"
+                                    class="ui-field ui-field--plain ui-field--regular border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-md w-full mb-4"
                                 />
                                 <div
                                     id="xmlAnalyzerCertList"
@@ -2678,11 +2678,11 @@
                             class="flex-shrink-0 flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-600"
                         >
                             <h3 id="xmlAnalyzerCertModalTitle" class="text-xl font-bold">Свойства сертификата</h3>
-                            <button
+                            <button data-ui="btn ghost none round"
                                 type="button"
                                 id="xmlAnalyzerModalClose"
                                 aria-label="Закрыть свойства сертификата"
-                                class="h-8 w-8 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-600"
+                                class="ui-btn ui-btn--ghost ui-btn--round text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-full transition-colors h-8 w-8 flex items-center justify-center"
                             >
                                 ×
                             </button>
@@ -2806,19 +2806,19 @@
                                 <div
                                     class="modal-algorithm-toolbar algorithm-modal-toolbar-inner flex flex-wrap items-center justify-end gap-x-0.5 gap-y-1.5 sm:flex-nowrap sm:gap-x-1 flex-shrink-0"
                                 >
-                                    <button
+                                    <button data-ui="btn danger-soft none soft"
                                         id="deleteAlgorithmBtn"
                                         type="button"
-                                        class="algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30"
+                                        class="ui-btn ui-btn--danger-soft ui-btn--soft text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center"
                                         title="Удалить"
                                         aria-label="Удалить алгоритм"
                                     >
                                         <i class="fas fa-trash text-base leading-none" aria-hidden="true"></i>
                                     </button>
-                                    <button
+                                    <button data-ui="btn ghost none soft"
                                         id="editAlgorithmBtn"
                                         type="button"
-                                        class="algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                        class="ui-btn ui-btn--ghost ui-btn--soft text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-lg transition-colors algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center"
                                         title="Редактировать"
                                         aria-label="Редактировать алгоритм"
                                     >
@@ -2836,9 +2836,9 @@
                                         class="fav-btn-placeholder-modal flex h-10 w-10 shrink-0 items-center justify-center"
                                         aria-hidden="false"
                                     ></div>
-                                    <button
+                                    <button data-ui="btn none soft" data-ui-keep="px-3.5"
                                         id="startStepExecutionBtn"
-                                        class="algorithm-modal-toolbar-execute inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 dark:hover:bg-indigo-600"
+                                        class="ui-btn ui-btn--primary ui-btn--soft bg-primary hover:bg-secondary text-white rounded-lg transition-colors algorithm-modal-toolbar-execute inline-flex h-10 shrink-0 items-center justify-center gap-2 px-3.5 text-sm font-medium"
                                         type="button"
                                         title="Выполнить по шагам"
                                         aria-label="Выполнить алгоритм по шагам"
@@ -2850,19 +2850,19 @@
                                         class="algorithm-modal-toolbar-rule h-10 w-px shrink-0 self-center bg-gray-300 dark:bg-gray-600"
                                         aria-hidden="true"
                                     ></span>
-                                    <button
+                                    <button data-ui="btn ghost none soft"
                                         id="toggleFullscreenViewBtn"
                                         type="button"
-                                        class="algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                                        class="ui-btn ui-btn--ghost ui-btn--soft text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-lg transition-colors algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center"
                                         title="Развернуть на весь экран"
                                         aria-label="Развернуть на весь экран"
                                     >
                                         <i class="fas fa-expand text-base leading-none" aria-hidden="true"></i>
                                     </button>
-                                    <button
+                                    <button data-ui="btn ghost none soft"
                                         id="closeModalBtn"
                                         type="button"
-                                        class="algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                                        class="ui-btn ui-btn--ghost ui-btn--soft text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-lg transition-colors algorithm-modal-toolbar-icon-btn inline-flex h-10 w-10 shrink-0 items-center justify-center"
                                         title="Закрыть"
                                         aria-label="Закрыть окно"
                                     >
@@ -3210,10 +3210,10 @@
                                             title="Введите свой добавочный"
                                         />
                                     </div>
-                                    <button
+                                    <button data-ui="btn ghost none smooth"
                                         type="button"
                                         id="toggleFullscreenCustomizeUIBtn"
-                                        class="inline-flex h-9 w-9 shrink-0 items-center justify-center text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
+                                        class="ui-btn ui-btn--ghost ui-btn--smooth text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-xl transition-colors inline-flex h-9 w-9 shrink-0 items-center justify-center"
                                         title="Развернуть на весь экран"
                                         aria-label="Развернуть на весь экран"
                                         aria-expanded="false"
@@ -3317,9 +3317,9 @@
                                             >
                                                 <i class="fas fa-plus"></i>
                                             </button>
-                                            <button
+                                            <button data-ui="btn link none"
                                                 id="resetFontBtn"
-                                                class="ml-2 text-xs text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-primary rounded"
+                                                class="ui-btn ui-btn--link text-primary hover:text-secondary transition-colors rounded-md ml-2 text-xs hover:underline"
                                             >
                                                 Сбросить (стандарт 80%)
                                             </button>
@@ -3536,10 +3536,10 @@
                                                         id="appVersionLabel"
                                                         class="select-text tabular-nums"
                                                     ></span>
-                                                    <button
+                                                    <button data-ui="btn accent none"
                                                         type="button"
                                                         id="checkAppUpdateBtn"
-                                                        class="underline decoration-dotted underline-offset-2 hover:text-primary disabled:opacity-60 disabled:cursor-wait"
+                                                        class="ui-btn ui-btn--accent text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-primary transition-colors rounded-md underline decoration-dotted underline-offset-2"
                                                         title="Проверить, есть ли новая версия приложения"
                                                     >
                                                         Проверить обновление
@@ -3746,7 +3746,7 @@
                                                     >
                                                         HEX
                                                     </label>
-                                                    <input
+                                                    <input data-ui="field inset compact soft"
                                                         id="color-hex-input"
                                                         type="text"
                                                         inputmode="text"
@@ -3755,14 +3755,14 @@
                                                         maxlength="7"
                                                         aria-label="HEX-код цвета"
                                                         aria-describedby="color-accessibility-hint"
-                                                        class="app-customization-hex-input w-full font-mono text-sm px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900/80 text-gray-900 dark:text-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 dark:focus-visible:ring-offset-gray-900"
+                                                        class="ui-field ui-field--inset ui-field--compact ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-900 px-2 py-1.5 rounded-lg app-customization-hex-input w-full font-mono text-sm"
                                                         placeholder="#9933FF"
                                                     />
                                                 </div>
-                                                <button
+                                                <button data-ui="btn surface sm soft"
                                                     type="button"
                                                     id="color-hex-copy-btn"
-                                                    class="shrink-0 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 dark:focus-visible:ring-offset-gray-900 transition-colors"
+                                                    class="ui-btn ui-btn--surface ui-btn--sm ui-btn--soft bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-3 py-1.5 rounded-lg transition shrink-0 text-sm font-medium"
                                                 >
                                                     Копировать
                                                 </button>
@@ -3960,17 +3960,17 @@
                                             >
                                         </div>
                                         <div class="flex flex-col gap-2 flex-1 min-w-0">
-                                            <button
+                                            <button data-ui="btn lg smooth"
                                                 type="button"
                                                 id="backgroundImageUploadBtn"
-                                                class="app-customization-btn-primary px-4 py-2.5 text-sm font-medium bg-primary hover:bg-secondary text-white rounded-xl transition shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
+                                                class="ui-btn ui-btn--primary ui-btn--lg ui-btn--smooth bg-primary hover:bg-secondary text-white px-4 py-2.5 rounded-xl transition app-customization-btn-primary text-sm font-medium"
                                             >
                                                 <i class="fas fa-upload mr-2" aria-hidden="true"></i>Загрузить…
                                             </button>
-                                            <button
+                                            <button data-ui="btn danger lg smooth"
                                                 type="button"
                                                 id="backgroundImageRemoveBtn"
-                                                class="app-customization-btn-danger px-4 py-2.5 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-xl transition hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
+                                                class="ui-btn ui-btn--danger ui-btn--lg ui-btn--smooth bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-xl transition app-customization-btn-danger text-sm font-medium hidden"
                                             >
                                                 <i class="fas fa-trash mr-2" aria-hidden="true"></i>Удалить
                                             </button>
@@ -4455,10 +4455,10 @@
                             </div>
                             <footer class="db-merge-footer">
                                 <div class="db-merge-footer-actions">
-                                    <button
+                                    <button data-ui="btn surface none"
                                         type="button"
                                         id="dbMergeCancelBtn"
-                                        class="db-merge-footer-btn border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                        class="ui-btn ui-btn--surface bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors rounded-md db-merge-footer-btn"
                                     >
                                         Отмена
                                     </button>
@@ -4943,9 +4943,9 @@
                             class="p-content border-t border-gray-200 dark:border-gray-700 mt-auto bg-gray-50 dark:bg-gray-700 rounded-b-lg"
                         >
                             <div class="flex justify-end gap-3">
-                                <button
+                                <button data-ui="btn neutral"
                                     id="cancelClearDataBtn"
-                                    class="px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-md transition border"
+                                    class="ui-btn ui-btn--neutral ui-btn--md bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-4 py-2 transition rounded-md"
                                 >
                                     Отмена
                                 </button>
@@ -5002,10 +5002,10 @@
                             >
                                 Отмена
                             </button>
-                            <button
+                            <button data-ui="btn warning"
                                 type="button"
                                 id="unsavedConfirmLeaveBtn"
-                                class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-md transition font-medium"
+                                class="ui-btn ui-btn--warning ui-btn--md bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 transition rounded-md font-medium"
                             >
                                 Да, выйти без сохранения
                             </button>
@@ -5152,10 +5152,10 @@
                             Вернись к клиенту, потом всё остальное!
                         </h2>
                         <p class="text-xl text-red-200 mb-6">Не получай снижение в прослушке!</p>
-                        <button
+                        <button data-ui="btn danger none soft" data-ui-keep="px-6 py-3"
                             type="button"
                             id="timerReturnToClientModalCloseBtn"
-                            class="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-lg transition"
+                            class="ui-btn ui-btn--danger ui-btn--soft bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors px-6 py-3 font-semibold"
                         >
                             Понятно
                         </button>
@@ -5303,15 +5303,15 @@
                                 class="flex items-center space-x-1 border border-gray-300 dark:border-gray-600 rounded-md p-0.5"
                                 role="group"
                             >
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="cards"
                                     title="Вид плитками"
                                 >
                                     <i class="fas fa-th-large"></i>
                                 </button>
-                                <button
-                                    class="view-toggle p-1.5 rounded"
+                                <button data-ui="segment"
+                                    class="ui-segment ui-segment--solid ui-segment--off transition-colors p-1.5 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-300 view-toggle"
                                     data-view="list"
                                     title="Вид списком"
                                 >
@@ -5336,10 +5336,10 @@
                             autocomplete="off"
                             class="ui-field ui-field--plain ui-field--regular ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-lg w-full min-w-0 h-10 pr-9 text-base"
                         />
-                        <button
+                        <button data-ui="btn plain icon-xs"
                             id="clearFavoritesSearchBtn"
                             type="button"
-                            class="absolute top-1/2 right-3 transform -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hidden"
+                            class="ui-btn ui-btn--plain ui-btn--icon-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1 transition-colors rounded absolute top-1/2 right-3 transform -translate-y-1/2 hidden"
                             title="Очистить поиск в избранном"
                         >
                             <i class="fas fa-times"></i>
@@ -5373,24 +5373,24 @@
                             </p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <button
+                            <button data-ui="btn surface soft"
                                 type="button"
                                 id="openReminderArchiveBtn"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-100 text-sm font-medium shadow-sm transition"
+                                class="ui-btn ui-btn--surface ui-btn--md ui-btn--soft bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-4 py-2 rounded-lg transition inline-flex items-center justify-center gap-2 text-sm font-medium"
                                 title="Выполненные и закрытые напоминания"
                             >
                                 <i class="fas fa-archive" aria-hidden="true"></i>
                                 Архив
-                                <span
+                                <span data-ui="chip primary"
                                     id="reminderArchiveCount"
-                                    class="hidden min-w-[1.5rem] px-1.5 py-0.5 rounded-full bg-primary/15 text-primary text-xs font-semibold text-center"
+                                    class="ui-chip ui-chip--primary ui-chip--sm ui-chip--pill inline-flex items-center font-medium text-primary px-2 py-0.5 text-xs rounded-full hidden min-w-[1.5rem] font-semibold text-center"
                                     >0</span
                                 >
                             </button>
-                            <button
+                            <button data-ui="btn soft"
                                 type="button"
                                 id="addReminderBtn"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-primary hover:bg-secondary text-white text-sm font-medium shadow-sm transition"
+                                class="ui-btn ui-btn--primary ui-btn--md ui-btn--soft bg-primary hover:bg-secondary text-white px-4 py-2 rounded-lg transition inline-flex items-center justify-center gap-2 text-sm font-medium"
                             >
                                 <i class="fas fa-plus" aria-hidden="true"></i>
                                 Новое напоминание
@@ -5527,10 +5527,10 @@
                                 class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2"
                                 >Заголовок</label
                             >
-                            <input
+                            <input data-ui="field inset roomy soft"
                                 id="reminderFormTitle"
                                 type="text"
-                                class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3.5 py-2.5 text-sm"
+                                class="ui-field ui-field--inset ui-field--roomy ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-900 px-3.5 py-2.5 rounded-lg w-full text-sm"
                                 placeholder="Например: перезвонить по сертификату"
                                 maxlength="200"
                             />
@@ -5542,9 +5542,9 @@
                                 class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2"
                                 >Тип</label
                             >
-                            <select
+                            <select data-ui="field inset none soft"
                                 id="reminderFormIntent"
-                                class="reminder-form-control reminder-form-control--intent w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-sm"
+                                class="ui-field ui-field--inset ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-900 rounded-lg reminder-form-control reminder-form-control--intent w-full text-sm"
                             >
                                 <option value="callback">Перезвонить клиенту</option>
                                 <option value="followup">Уточнить / по задаче</option>
@@ -5560,43 +5560,43 @@
                                 class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2"
                                 >Когда напомнить</label
                             >
-                            <input
+                            <input data-ui="field inset none soft"
                                 id="reminderFormDueLocal"
                                 type="datetime-local"
-                                class="reminder-form-control reminder-form-control--datetime w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-sm"
+                                class="ui-field ui-field--inset ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-900 rounded-lg reminder-form-control reminder-form-control--datetime w-full text-sm"
                             />
                             <div class="flex flex-wrap gap-2.5 mt-3">
-                                <button
+                                <button data-ui="btn subtle none" data-ui-keep="px-2.5 py-1"
                                     type="button"
-                                    class="reminder-quick-due-btn px-2.5 py-1 rounded-md text-xs bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600"
+                                    class="ui-btn ui-btn--subtle bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors rounded-md reminder-quick-due-btn px-2.5 py-1 text-xs"
                                     data-days="1"
                                 >
                                     Завтра
                                 </button>
-                                <button
+                                <button data-ui="btn subtle none" data-ui-keep="px-2.5 py-1"
                                     type="button"
-                                    class="reminder-quick-due-btn px-2.5 py-1 rounded-md text-xs bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600"
+                                    class="ui-btn ui-btn--subtle bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors rounded-md reminder-quick-due-btn px-2.5 py-1 text-xs"
                                     data-days="3"
                                 >
                                     3 дня
                                 </button>
-                                <button
+                                <button data-ui="btn subtle none" data-ui-keep="px-2.5 py-1"
                                     type="button"
-                                    class="reminder-quick-due-btn px-2.5 py-1 rounded-md text-xs bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600"
+                                    class="ui-btn ui-btn--subtle bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors rounded-md reminder-quick-due-btn px-2.5 py-1 text-xs"
                                     data-days="7"
                                 >
                                     7 дней
                                 </button>
-                                <button
+                                <button data-ui="btn subtle none" data-ui-keep="px-2.5 py-1"
                                     type="button"
-                                    class="reminder-quick-due-btn px-2.5 py-1 rounded-md text-xs bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600"
+                                    class="ui-btn ui-btn--subtle bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors rounded-md reminder-quick-due-btn px-2.5 py-1 text-xs"
                                     data-days="14"
                                 >
                                     14 дней
                                 </button>
                             </div>
                             <label for="reminderFormRepeat" class="block text-sm font-medium text-gray-700 dark:text-gray-200 mt-4 mb-2">Повтор</label>
-                            <select id="reminderFormRepeat" class="reminder-form-control w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-sm">
+                            <select data-ui="field inset none soft" id="reminderFormRepeat" class="ui-field ui-field--inset ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-900 rounded-lg reminder-form-control w-full text-sm">
                                 <option value="none">Не повторять</option>
                                 <option value="daily">Каждый день</option>
                                 <option value="weekdays">По будням</option>
@@ -5611,10 +5611,10 @@
                                 class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2"
                                 >Заметка (необязательно)</label
                             >
-                            <textarea
+                            <textarea data-ui="field roomy soft"
                                 id="reminderFormNote"
                                 rows="5"
-                                class="w-full rounded-lg border border-gray-300 dark:border-gray-500 bg-white px-3.5 py-3 text-base leading-relaxed text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 modal-description-field min-h-[10rem] resize-y"
+                                class="ui-field ui-field--plain ui-field--roomy ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3.5 py-2.5 rounded-lg w-full text-base leading-relaxed modal-description-field min-h-[10rem] resize-y"
                                 placeholder="Детали, что именно сделать..."
                             ></textarea>
                         </div>
@@ -5622,17 +5622,17 @@
                     <div
                         class="flex flex-wrap justify-end gap-3 px-5 py-4 sm:px-6 border-t border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/30 flex-shrink-0"
                     >
-                        <button
+                        <button data-ui="btn secondary soft"
                             type="button"
                             id="reminderModalCancelBtn"
-                            class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm"
+                            class="ui-btn ui-btn--secondary ui-btn--md ui-btn--soft border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 px-4 py-2 rounded-lg transition text-sm"
                         >
                             Отмена
                         </button>
-                        <button
+                        <button data-ui="btn soft"
                             type="button"
                             id="reminderFormSubmitBtn"
-                            class="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-95"
+                            class="ui-btn ui-btn--primary ui-btn--md ui-btn--soft bg-primary hover:bg-secondary text-white px-4 py-2 rounded-lg transition text-sm font-medium"
                         >
                             Сохранить
                         </button>
@@ -5892,10 +5892,10 @@
                     <div
                         class="p-4 border-t border-gray-200 dark:border-gray-700 mt-auto flex-shrink-0 text-right"
                     >
-                        <button
+                        <button data-ui="btn none" data-ui-keep="px-5 py-2"
                             type="button"
                             id="okHotkeysModalBtn"
-                            class="px-5 py-2 bg-primary hover:bg-secondary text-white rounded-md transition"
+                            class="ui-btn ui-btn--primary bg-primary hover:bg-secondary text-white transition-colors rounded-md px-5 py-2"
                         >
                             OK
                         </button>
@@ -5930,16 +5930,16 @@
                 >
                     ×
                 </button>
-                <button
+                <button data-ui="btn overlay icon round" data-ui-keep="opacity-50 hover:opacity-100"
                     id="prevLightboxBtn"
-                    class="absolute left-4 top-1/2 transform -translate-y-1/2 text-white text-3xl opacity-50 hover:opacity-100 transition-opacity focus:outline-none p-2 bg-black bg-opacity-30 rounded-full z-20 disabled:opacity-20 disabled:cursor-not-allowed"
+                    class="ui-btn ui-btn--overlay ui-btn--icon ui-btn--round text-white p-2 rounded-full transition-colors absolute left-4 top-1/2 transform -translate-y-1/2 text-3xl opacity-50 hover:opacity-100 z-20"
                     title="Предыдущее (←)"
                 >
                     ‹
                 </button>
-                <button
+                <button data-ui="btn overlay icon round" data-ui-keep="opacity-50 hover:opacity-100"
                     id="nextLightboxBtn"
-                    class="absolute right-4 top-1/2 transform -translate-y-1/2 text-white text-3xl opacity-50 hover:opacity-100 transition-opacity focus:outline-none p-2 bg-black bg-opacity-30 rounded-full z-20 disabled:opacity-20 disabled:cursor-not-allowed"
+                    class="ui-btn ui-btn--overlay ui-btn--icon ui-btn--round text-white p-2 rounded-full transition-colors absolute right-4 top-1/2 transform -translate-y-1/2 text-3xl opacity-50 hover:opacity-100 z-20"
                     title="Следующее (→)"
                 >
                     ›
@@ -5965,10 +5965,10 @@
                     <h3 id="clientAnalyticsDetailTitle" class="text-xl font-bold text-gray-900 dark:text-gray-100">
                         Карточка клиента
                     </h3>
-                    <button
+                    <button data-ui="btn ghost none round"
                         type="button"
                         id="clientAnalyticsDetailCloseBtn"
-                        class="h-9 w-9 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-600 text-2xl leading-none"
+                        class="ui-btn ui-btn--ghost ui-btn--round text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-full transition-colors h-9 w-9 flex items-center justify-center text-2xl leading-none"
                         aria-label="Закрыть"
                     >
                         ×
@@ -6002,10 +6002,10 @@
                     >
                         Папка и теги
                     </h3>
-                    <button
+                    <button data-ui="btn ghost none round"
                         type="button"
                         id="clientAnalyticsAssignCloseBtn"
-                        class="h-9 w-9 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-600 text-2xl leading-none"
+                        class="ui-btn ui-btn--ghost ui-btn--round text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-full transition-colors h-9 w-9 flex items-center justify-center text-2xl leading-none"
                         aria-label="Закрыть"
                     >
                         ×
@@ -6019,9 +6019,9 @@
                             class="text-sm font-medium text-gray-700 dark:text-gray-300"
                             >Папка</label
                         >
-                        <select
+                        <select data-ui="field compact"
                             id="clientAnalyticsAssignFolderSelect"
-                            class="text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-2 focus:outline-none focus:ring-2 focus:ring-primary"
+                            class="ui-field ui-field--plain ui-field--compact border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-2 py-1.5 rounded-md text-sm"
                         >
                             <option value="">Без папки</option>
                         </select>
@@ -6076,10 +6076,10 @@
                     >
                         Папки и теги
                     </h3>
-                    <button
+                    <button data-ui="btn ghost none round"
                         type="button"
                         id="clientAnalyticsOrgManageCloseBtn"
-                        class="h-9 w-9 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-600 text-2xl leading-none"
+                        class="ui-btn ui-btn--ghost ui-btn--round text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-full transition-colors h-9 w-9 flex items-center justify-center text-2xl leading-none"
                         aria-label="Закрыть"
                     >
                         ×
@@ -6179,10 +6179,10 @@
                         <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
                         Очистить всю базу клиентов?
                     </h3>
-                    <button
+                    <button data-ui="btn ghost none round"
                         type="button"
                         id="clientAnalyticsClearAllModalCloseBtn"
-                        class="h-9 w-9 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-600 text-2xl leading-none"
+                        class="ui-btn ui-btn--ghost ui-btn--round text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 rounded-full transition-colors h-9 w-9 flex items-center justify-center text-2xl leading-none"
                         aria-label="Закрыть без очистки"
                     >
                         ×
@@ -6202,10 +6202,10 @@
                         экспорта JSON).
                     </p>
                     <label class="flex items-start gap-3 cursor-pointer select-none text-sm">
-                        <input
+                        <input data-ui="check danger"
                             type="checkbox"
                             id="clientAnalyticsClearAllAcknowledge"
-                            class="mt-1 rounded border-gray-300 text-primary focus:ring-primary"
+                            class="ui-check ui-check--danger h-4 w-4 shrink-0 cursor-pointer mt-1"
                         />
                         <span>Я понимаю, что все данные этого раздела будут удалены без возможности восстановления.</span>
                     </label>
@@ -6313,7 +6313,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261212-1130"></script>
-        <script type="module" src="./js/entry.js?v=20261212-1130"></script>
+        <script type="module" src="./script.js?v=20261212-1221"></script>
+        <script type="module" src="./js/entry.js?v=20261212-1221"></script>
     </body>
 </html>

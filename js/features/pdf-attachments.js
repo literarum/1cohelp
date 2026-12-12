@@ -1,8 +1,9 @@
 'use strict';
 
 import { State } from '../app/state.js';
-import { NotificationService } from '../services/notification.js';
+import { showNotification } from '../services/notification.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /** Имя PDF — в основном поисковом индексе: обновляем запись при добавлении, переименовании, удалении. */
 async function reindexPdf(id, record, op, oldRecord) {
@@ -20,16 +21,6 @@ async function reindexPdf(id, record, op, oldRecord) {
 // PDF ATTACHMENT SYSTEM
 // ============================================================================
 
-// Helper function to show notification
-function showNotification(message, type = 'success', duration = 5000) {
-    if (typeof NotificationService !== 'undefined' && NotificationService.add) {
-        NotificationService.add(message, type, { duration });
-    } else if (typeof window.showNotification === 'function') {
-        window.showNotification(message, type, duration);
-    } else {
-        console.log(`[Notification] ${type}: ${message}`);
-    }
-}
 
 /**
  * Check if a file is a PDF
@@ -801,8 +792,7 @@ async function refreshPdfList(section, parentType, parentId) {
 
         const dlBtn = document.createElement('button');
         dlBtn.type = 'button';
-        dlBtn.className =
-            'rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary/30 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100';
+        dlBtn.className = ui('btn ghost icon soft');
         dlBtn.setAttribute('aria-label', `Скачать ${displayName}`);
         dlBtn.title = `Скачать «${displayName}» на устройство`;
         dlBtn.innerHTML = '<i class="fas fa-download text-sm" aria-hidden="true"></i>';
@@ -825,8 +815,7 @@ async function refreshPdfList(section, parentType, parentId) {
 
             const rmBtn = document.createElement('button');
             rmBtn.type = 'button';
-            rmBtn.className =
-                'rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/30 dark:hover:bg-red-950/40 dark:hover:text-red-400';
+            rmBtn.className = ui('btn ghost-danger icon soft');
             rmBtn.setAttribute('aria-label', `Удалить ${displayName}`);
             rmBtn.title = `Удалить «${displayName}» из списка PDF`;
             rmBtn.innerHTML = '<i class="far fa-trash-alt text-sm" aria-hidden="true"></i>';
@@ -1231,8 +1220,7 @@ export function attachBookmarkPdfHandlers(form) {
 
             const rmBtn = document.createElement('button');
             rmBtn.type = 'button';
-            rmBtn.className =
-                'rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary/30 dark:hover:bg-gray-700 dark:hover:text-gray-200';
+            rmBtn.className = ui('btn ghost icon soft');
             rmBtn.setAttribute('aria-label', `Убрать из списка: ${displayName}`);
             rmBtn.innerHTML = '<i class="fas fa-times text-sm" aria-hidden="true"></i>';
             rmBtn.addEventListener('click', () => {

@@ -88,15 +88,24 @@ describe('движок рецептов', () => {
         expect(button({ size: 'icon', shape: 'round' }).split(' ')).not.toContain('rounded');
     });
 
-    it('все классы рецептов есть в собранном Tailwind (иначе стиль молча не применится)', () => {
-        const css = read('css/tailwind.generated.css');
+    it('все классы рецептов где-то определены: Tailwind, стили приложения или Font Awesome', () => {
         const selectors = new Set();
-        for (const m of css.matchAll(/\.((?:\\.|[\w-])+)/g))
-            selectors.add(m[1].replace(/\\(.)/g, '$1'));
+        const collect = (css) => {
+            for (const m of css.matchAll(/\.((?:\\.|[\w-])+)/g)) selectors.add(m[1].replace(/\\(.)/g, '$1'));
+        };
+        const walkCss = (dir) => {
+            for (const name of readdirSync(join(ROOT, dir))) {
+                const p = `${dir}/${name}`;
+                if (statSync(join(ROOT, p)).isDirectory()) walkCss(p);
+                else if (p.endsWith('.css')) collect(read(p));
+            }
+        };
+        walkCss('css');
+        const isFontAwesome = (c) => c === 'fas' || c === 'far' || c.startsWith('fa-');
         const missing = [];
         for (const build of Object.values(RECIPES)) {
             for (const c of build.vocabulary)
-                if (!c.startsWith('ui-') && !selectors.has(c)) missing.push(c);
+                if (!c.startsWith('ui-') && !isFontAwesome(c) && !selectors.has(c)) missing.push(c);
         }
         expect(missing).toEqual([]);
     });

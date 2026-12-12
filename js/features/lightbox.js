@@ -1,5 +1,8 @@
 'use strict';
 
+import { ui } from '../ui/kit/recipes.js';
+import { Spinner } from '../ui/kit/feedback.js';
+
 /**
  * Модуль лайтбокса для просмотра изображений
  * Содержит функции для отображения изображений в полноэкранном режиме
@@ -35,17 +38,17 @@ const LIGHTBOX_HTML_STRUCTURE = `
     <div class="lightbox-content relative w-full h-full flex items-center justify-center p-2 sm:p-4 md:p-8">
         <img id="lightboxImage" class="max-w-full max-h-full object-contain cursor-grab select-none transition-transform duration-100 ease-out hidden" alt="Просмотр изображения">
         <div id="lightboxLoading" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-25 text-white text-xl">
-            <i class="fas fa-spinner fa-spin"></i> Загрузка...
+            ${Spinner.html()} Загрузка...
         </div>
-        <button id="prevLightboxBtn" type="button" class="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 p-2 sm:p-3 bg-black bg-opacity-40 hover:bg-opacity-60 text-white rounded-full transition-opacity focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-30 disabled:cursor-not-allowed" title="Предыдущее (Стрелка влево)">
+        <button id="prevLightboxBtn" type="button" class="${ui('btn overlay icon round', 'absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 sm:p-3')}" title="Предыдущее (Стрелка влево)">
             <i class="fas fa-chevron-left fa-fw text-base sm:text-lg"></i>
         </button>
-        <button id="nextLightboxBtn" type="button" class="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 p-2 sm:p-3 bg-black bg-opacity-40 hover:bg-opacity-60 text-white rounded-full transition-opacity focus:outline-none focus:ring-2 focus:ring-white disabled:opacity-30 disabled:cursor-not-allowed" title="Следующее (Стрелка вправо)">
+        <button id="nextLightboxBtn" type="button" class="${ui('btn overlay icon round', 'absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 sm:p-3')}" title="Следующее (Стрелка вправо)">
             <i class="fas fa-chevron-right fa-fw text-base sm:text-lg"></i>
         </button>
         <div class="absolute top-2 sm:top-4 right-2 sm:right-4 z-20 flex items-center gap-2">
             <div id="lightboxCounter" class="px-2 py-1 bg-black bg-opacity-50 text-white text-xs sm:text-sm rounded">1 / 1</div>
-            <button id="closeLightboxBtn" type="button" class="p-2 sm:p-3 bg-black bg-opacity-40 hover:bg-opacity-60 text-white rounded-full transition-opacity focus:outline-none focus:ring-2 focus:ring-white" title="Закрыть (Escape / Backspace)">
+            <button id="closeLightboxBtn" type="button" class="${ui('btn overlay icon round', 'sm:p-3')}" title="Закрыть (Escape / Backspace)">
                 <i class="fas fa-times fa-fw text-base sm:text-lg"></i>
             </button>
         </div>
@@ -134,7 +137,7 @@ export function showImageAtIndex(index, blobs, stateManager, elements) {
     updateObjectUrl(null);
     updatePreloadedUrls({ next: null, prev: null });
 
-    loadingIndicator.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Загрузка...';
+    loadingIndicator.innerHTML = `${Spinner.html()} Загрузка...`;
     loadingIndicator.classList.remove('hidden');
     lightboxImage.classList.add('hidden');
     updateImageTransform();

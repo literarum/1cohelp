@@ -7,6 +7,8 @@
 
 import { State } from '../app/state.js';
 import { getAllFromIndexWithKeyVariants, getFromIndexedDB } from '../db/indexeddb.js';
+import { ui } from '../ui/kit/recipes.js';
+import { Spinner } from '../ui/kit/feedback.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setScreenshotsDependencies)
@@ -107,7 +109,7 @@ export async function showScreenshotViewerModal(screenshots, algorithmId, algori
         modal = document.createElement('div');
         modal.id = modalId;
         modal.className =
-            'fixed inset-0 bg-black bg-opacity-75 hidden z-[80] p-4 flex items-center justify-center';
+            ui('overlay deep viewer');
         modal.innerHTML = `
             <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl ring-1 ring-black/5 dark:ring-white/10 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
                 <div class="flex-shrink-0 px-5 py-4 sm:px-6 border-b border-gray-100 dark:border-gray-700/80">
@@ -118,16 +120,16 @@ export async function showScreenshotViewerModal(screenshots, algorithmId, algori
                         </div>
                         <div class="flex items-center justify-end gap-2 flex-shrink-0">
                              <div class="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-900/80" role="group" aria-label="Вид отображения">
-                                 <button type="button" id="screenshotViewToggleGrid" class="rounded-md px-3 py-1.5 text-sm font-medium text-gray-600 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 dark:text-gray-400" title="Сетка">
+                                 <button type="button" id="screenshotViewToggleGrid" class="${ui('btn plain sm', 'text-sm font-medium')}" title="Сетка">
                                      <i class="fas fa-th-large" aria-hidden="true"></i>
                                      <span class="hidden sm:inline sm:ml-1.5">Сетка</span>
                                  </button>
-                                 <button type="button" id="screenshotViewToggleList" class="rounded-md px-3 py-1.5 text-sm font-medium text-gray-600 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 dark:text-gray-400" title="Список">
+                                 <button type="button" id="screenshotViewToggleList" class="${ui('btn plain sm', 'text-sm font-medium')}" title="Список">
                                      <i class="fas fa-list" aria-hidden="true"></i>
                                      <span class="hidden sm:inline sm:ml-1.5">Список</span>
                                  </button>
                              </div>
-                            <button type="button" id="screenshotViewerCloseXBtn" class="p-2 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors" title="Закрыть (Esc)">
+                            <button type="button" id="screenshotViewerCloseXBtn" class="${ui('btn ghost icon smooth')}" title="Закрыть (Esc)">
                                 <i class="fas fa-times text-lg" aria-hidden="true"></i>
                             </button>
                         </div>
@@ -137,7 +139,7 @@ export async function showScreenshotViewerModal(screenshots, algorithmId, algori
                     <p class="text-center text-sm text-gray-500 dark:text-gray-400 py-12 px-6">Загрузка…</p>
                 </div>
                 <div class="flex-shrink-0 px-5 py-3 sm:px-6 border-t border-gray-100 dark:border-gray-700/80 flex justify-end bg-gray-50/80 dark:bg-gray-900/30">
-                    <button type="button" class="cancel-modal px-4 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700">
+                    <button type="button" class="${ui('btn surface smooth', 'cancel-modal text-sm font-medium')}">
                         Закрыть
                     </button>
                 </div>
@@ -664,8 +666,7 @@ export function renderScreenshotList(
 
         const viewButton = document.createElement('button');
         viewButton.type = 'button';
-        viewButton.className =
-            'flex-shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700';
+        viewButton.className = ui('btn surface sm smooth', 'flex-shrink-0 inline-flex items-center gap-1.5 text-xs font-medium');
         viewButton.innerHTML =
             '<i class="far fa-eye text-[11px] opacity-80" aria-hidden="true"></i> Просмотр';
         viewButton.setAttribute('aria-label', `Просмотреть скриншот ${screenshot.id}`);
@@ -769,7 +770,7 @@ export async function handleViewScreenshotClick(event) {
 
     const originalContent = button.innerHTML;
     button.disabled = true;
-    button.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Загрузка...';
+    button.innerHTML = `${Spinner.html({ class: 'mr-1' })} Загрузка...`;
 
     try {
         console.log(
@@ -1071,8 +1072,7 @@ export function renderTemporaryThumbnail(blob, tempIndex, container, stepEl) {
 
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
-    deleteBtn.className =
-        'absolute top-0 right-0 bg-red-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-xs leading-none opacity-0 group-hover:opacity-100 transition-opacity -mt-1 -mr-1 z-10 focus:outline-none focus:ring-1 focus:ring-white delete-temp-screenshot-btn';
+    deleteBtn.className = ui('btn danger none round', 'absolute top-0 right-0 w-4 h-4 flex items-center justify-center text-xs leading-none -mt-1 -mr-1 z-10 delete-temp-screenshot-btn');
     deleteBtn.title = 'Удалить этот новый скриншот';
     deleteBtn.innerHTML = '<i class="fas fa-times"></i>';
 
@@ -1176,7 +1176,7 @@ export async function handleImageFileForStepProcessing(
         originalButtonHTML = buttonElement.innerHTML;
         wasButtonDisabled = buttonElement.disabled;
         buttonElement.disabled = true;
-        buttonElement.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Обработка...';
+        buttonElement.innerHTML = `${Spinner.html({ class: 'mr-1' })} Обработка...`;
         console.log(
             `[handleImageFileProcessing] Кнопка ${buttonElement.className} заблокирована, показан спиннер.`,
         );
@@ -1429,7 +1429,7 @@ export function attachBookmarkScreenshotHandlers(formElement) {
         const wasButtonDisabled = buttonElement ? buttonElement.disabled : false;
         if (buttonElement) {
             buttonElement.disabled = true;
-            buttonElement.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Обработка...';
+            buttonElement.innerHTML = `${Spinner.html({ class: 'mr-1' })} Обработка...`;
         }
         try {
             await addCallback(fileOrBlob);
@@ -1573,8 +1573,7 @@ export async function renderExistingThumbnail(screenshotId, container, parentEle
 
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
-    deleteBtn.className =
-        'absolute top-0 right-0 bg-red-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-xs leading-none opacity-0 group-hover:opacity-100 transition-opacity -mt-1 -mr-1 z-10 focus:outline-none focus:ring-1 focus:ring-white delete-existing-screenshot-btn';
+    deleteBtn.className = ui('btn danger none round', 'absolute top-0 right-0 w-4 h-4 flex items-center justify-center text-xs leading-none -mt-1 -mr-1 z-10 delete-existing-screenshot-btn');
     deleteBtn.title = 'Пометить к удалению';
     deleteBtn.innerHTML = '<i class="fas fa-times"></i>';
     deleteBtn.disabled = isMarkedForDeletion;

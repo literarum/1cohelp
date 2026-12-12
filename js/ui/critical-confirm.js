@@ -50,7 +50,7 @@ export function confirmCriticalDeletion(o = {}) {
     <h3 id="${id}-title" class="text-lg font-bold text-red-700 dark:text-red-400 flex items-center gap-2">
       <i class="fas fa-exclamation-triangle" aria-hidden="true"></i><span data-cc-title>${esc(title)}</span>
     </h3>
-    <button type="button" data-cc-close class="h-9 w-9 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-600 text-2xl leading-none" aria-label="Закрыть без удаления">×</button>
+    <button type="button" data-cc-close class="${ui('btn ghost none round', 'h-9 w-9 flex items-center justify-center text-2xl leading-none')}" aria-label="Закрыть без удаления">×</button>
   </header>
   <div class="p-4 flex flex-col gap-3 text-sm leading-relaxed text-gray-800 dark:text-gray-200 overflow-y-auto custom-scrollbar">
     <div data-cc-step="1" class="flex flex-col gap-3">
@@ -67,7 +67,7 @@ export function confirmCriticalDeletion(o = {}) {
       <p class="font-semibold text-red-700 dark:text-red-400">Последнее подтверждение</p>
       <p>${esc(o.what || title)}</p>
       <label class="flex items-start gap-3 cursor-pointer select-none">
-        <input type="checkbox" data-cc-ack class="mt-1 rounded border-gray-300 text-primary focus:ring-primary" />
+        <input type="checkbox" data-cc-ack class="${ui('check danger', 'mt-1')}" />
         <span>${esc(ackText)}</span>
       </label>
     </div>

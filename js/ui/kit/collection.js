@@ -18,7 +18,8 @@ import { exit } from '../motion-engine.js';
  *   c.view = 'list';      // переключение вида (через view-manager: кнопки, сетка, классы плиток)
  *
  * render() сопоставляет элементы по ключу (data-key): существующие узлы переиспользуются
- * и переставляются, новые — появляются с общей анимацией, лишние — удаляются. Без полной
+ * и переставляются, новые — появляются с общей анимацией, лишние и заглушки без data-key
+ * («Загрузка…») — удаляются. Без полной
  * перерисовки innerHTML: прокрутка, фокус и выделение сохраняются.
  */
 export class Collection extends UIComponent {
@@ -94,9 +95,9 @@ export class Collection extends UIComponent {
             if (animateRemoval) void exit(el, 'fade').then(() => el.remove());
             else el.remove();
         }
+        // Коллекция владеет контейнером: убираем заглушки («пусто», «Загрузка…», ошибка).
         for (const node of [...host.children]) {
-            if (node instanceof HTMLElement && node.dataset.collectionEmpty !== undefined)
-                node.remove();
+            if (node instanceof HTMLElement && node.dataset.key === undefined) node.remove();
         }
 
         // Ставим элементы по порядку, двигая только те, что стоят не на месте.
@@ -118,7 +119,9 @@ export class Collection extends UIComponent {
             // новые плитки получают классы текущего вида
             Collection.#applyView(host, this.view);
         }
-        if (added) animateFreshItems(host, { selector: ':scope > [data-key]' });
+        // Проявляем только в видимом разделе: скрытая вкладка анимирует карточки при входе.
+        if (added && host.getClientRects().length > 0)
+            animateFreshItems(host, { selector: ':scope > [data-key]' });
         this.emit('render', { added, removed, kept: next.length - added });
         return { added, removed, kept: next.length - added };
     }

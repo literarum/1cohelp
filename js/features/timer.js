@@ -2,7 +2,7 @@
 
 import { TIMER_STATE_KEY } from '../constants.js';
 import { State } from '../app/state.js';
-import { NotificationService } from '../services/notification.js';
+import { showNotification } from '../services/notification.js';
 
 // ============================================================================
 // TIMER SYSTEM
@@ -60,16 +60,6 @@ let timerDisplayElement,
     timerDecreaseButton;
 let timerToggleIcon;
 
-// Helper function to show in-app notification
-function showNotification(message, type = 'success', duration = 5000) {
-    if (typeof NotificationService !== 'undefined' && NotificationService.add) {
-        NotificationService.add(message, type, { duration });
-    } else if (typeof window.showNotification === 'function') {
-        window.showNotification(message, type, duration);
-    } else {
-        dlog(`[Notification] ${type}: ${message}`);
-    }
-}
 
 /**
  * Воспроизвести короткий звуковой сигнал при окончании таймера (Web Audio API).

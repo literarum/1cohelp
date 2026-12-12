@@ -17,6 +17,7 @@ import {
 import { escapeHtml } from '../utils/html.js';
 import { isValidInn10Checksum, isValidInn12Checksum } from './client-analytics-parse.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
+import { ui } from '../ui/kit/recipes.js';
 
 export const ARCHIVE_STORE = 'appealArchive';
 const MODAL_ID = 'appealArchiveModal';
@@ -240,8 +241,7 @@ export function initAppealArchiveButtons() {
         const b = document.createElement('button');
         b.type = 'button';
         b.id = id;
-        b.className =
-            'w-8 h-8 flex items-center justify-center rounded-md bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 transition text-sm shrink-0';
+        b.className = ui('btn neutral none', 'w-8 h-8 flex items-center justify-center text-sm shrink-0');
         b.title = title;
         b.setAttribute('aria-label', title);
         b.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i>`;

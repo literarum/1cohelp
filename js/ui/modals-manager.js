@@ -624,13 +624,13 @@ export function showNoInnModal(addEscapeHandler, removeEscapeHandler, getVisible
         modal = document.createElement('div');
         modal.id = 'noInnModal';
         modal.className =
-            'fixed inset-0 bg-black bg-opacity-50 z-[60] p-4 flex items-center justify-center hidden';
+            ui('overlay stacked');
         modal.innerHTML = `
              <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full">
                  <div class="p-6">
                      <div class="flex justify-between items-center mb-4">
                          <h2 class="text-xl font-bold">Клиент не знает ИНН</h2>
-                         <button class="close-modal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200" aria-label="Закрыть"><i class="fas fa-times text-xl"></i></button>
+                         <button class="${ui('btn plain none', 'close-modal')}" aria-label="Закрыть"><i class="fas fa-times text-xl"></i></button>
                      </div>
                      <div class="space-y-3 text-sm">
                          <p>Альтернативные способы идентификации:</p>

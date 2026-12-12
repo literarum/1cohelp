@@ -15,6 +15,8 @@ import {
     NavigationSource,
     updateBackButtonUi,
 } from '../features/contextual-back-navigation.js';
+import { ui } from '../ui/kit/recipes.js';
+import { Tabs } from '../ui/kit/tabs.js';
 
 /** Допуск (px) при сравнении границ вкладок (субпиксельный рендер) */
 const LAYOUT_TOLERANCE_PX = 2;
@@ -100,9 +102,8 @@ export function createTabButtonElement(tabConfig) {
     const button = document.createElement('button');
     button.id = `${tabConfig.id}Tab`;
 
-    button.className =
-        'tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base focus:outline-none transition-colors';
-    button.setAttribute('role', 'tab');
+    button.type = 'button';
+    button.className = ui('tab', 'tab-btn');
     button.setAttribute('aria-controls', `${tabConfig.id}Content`);
 
     let buttonContent = '';
@@ -640,15 +641,7 @@ async function setActiveTabCore(tabId, warningJustAccepted = false, navOptions =
     }
 
     allTabButtons.forEach((button) => {
-        const isActive =
-            button.id === targetTabId && tabId !== 'favorites' && tabId !== 'reminders';
-        if (isActive) {
-            button.classList.add('tab-active');
-            button.classList.remove('text-gray-500', 'dark:text-gray-400', 'border-transparent');
-        } else {
-            button.classList.remove('tab-active');
-            button.classList.add('text-gray-500', 'dark:text-gray-400', 'border-transparent');
-        }
+        Tabs.mark(button, button.id === targetTabId && tabId !== 'favorites' && tabId !== 'reminders');
     });
 
     if (State.currentSection === tabId && !warningJustAccepted) {

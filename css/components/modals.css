@@ -184,7 +184,7 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
     border-left-color: #3b82f6 !important;
 }
 #algorithmModal #algorithmStepExecutionControls button:disabled {
-    opacity: 0.5;
+    opacity: var(--ui-disabled-opacity);
     cursor: not-allowed;
 }
 #algorithmModal .algorithm-step .additional-info-top,
@@ -951,7 +951,7 @@ html.dark .form-required-mark {
 }
 #foldersModal input[name='folderColor']:focus-visible + span,
 #extLinkCategoriesModal input[name='categoryColor']:focus-visible + span {
-    outline: 2px solid #8b5cf6;
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 3px;
 }
 #foldersModal input[name='folderColor']:checked + span,

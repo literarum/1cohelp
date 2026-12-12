@@ -14,6 +14,7 @@ import {
     collapseModalFullscreenIfActive,
     ensureFullscreenToggleForConfig,
 } from './modals-manager.js';
+import { Spinner } from './kit/feedback.js';
 
 let deps = {
     State: null,
@@ -563,7 +564,7 @@ export function initUISettingsModalHandlers() {
                 }
                 runManualHealthCheckBtn.disabled = true;
                 runManualHealthCheckBtn.innerHTML =
-                    '<i class="fas fa-spinner fa-spin mr-2"></i>Проверка...';
+                    `${Spinner.html({ class: 'mr-2' })}Проверка...`;
                 try {
                     const report = await runManualFullDiagnostic();
                     (window.showHealthReportModal || showHealthReportModalFallback)(report);

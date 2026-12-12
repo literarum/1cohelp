@@ -70,7 +70,7 @@ export function ensureExtLinkModal() {
         modal = document.createElement('div');
         modal.id = modalId;
         modal.className =
-            'fixed inset-0 bg-black bg-opacity-50 hidden z-50 p-4 flex items-center justify-center';
+            ui('overlay');
         modal.innerHTML = `
                                     <div class="ext-link-dialog bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full">
                                     <div class="ext-link-dialog-body">
@@ -79,7 +79,7 @@ export function ensureExtLinkModal() {
                                     <div class="ext-link-dialog-actions flex items-center gap-1">
                                     <button type="button" id="extLinkModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
                                     <button type="button" id="extLinkModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
-                                    <button class="close-modal bg-transparent p-2 rounded text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-700 transition-colors" title="Закрыть">
+                                    <button class="${ui('btn ghost icon', 'close-modal')}" title="Закрыть">
                                     <i class="fas fa-times text-xl"></i>
                                     </button>
                                     </div>

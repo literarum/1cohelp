@@ -214,7 +214,7 @@ div[role='dialog'] button,
 
 /* ---------- Фокус-кольца (низкая специфичность: не ломает локальные стили) ---------- */
 :where(button, a[href], [role='button'], [role='tab'], [role='menuitem'], summary):focus-visible {
-    outline: 2px solid var(--color-primary, #7c3aed);
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
     transition: outline-offset var(--motion-fast) var(--ease-out);
 }

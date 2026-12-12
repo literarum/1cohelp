@@ -90,7 +90,7 @@ function ensureModal() {
     modal = document.createElement('div');
     modal.id = 'recentlyDeletedModal';
     modal.className =
-        'fixed inset-0 bg-black bg-opacity-50 hidden z-[100] p-4 overflow-y-auto flex items-center justify-center';
+        ui('overlay system', 'overflow-y-auto');
     modal.innerHTML = `
         <div class="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
             <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
@@ -114,7 +114,7 @@ function ensureModal() {
                 <button
                     type="button"
                     id="clearRecentlyDeletedBtn"
-                    class="shrink-0 inline-flex items-center whitespace-nowrap px-3 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="${ui('btn danger none', 'shrink-0 inline-flex items-center whitespace-nowrap text-sm px-3 py-2')}"
                 >
                     <i class="fas fa-trash-alt mr-1"></i>Очистить корзину
                 </button>

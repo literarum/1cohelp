@@ -95,7 +95,7 @@
 }
 
 .win-hbtn:disabled {
-    opacity: 0.45 !important;
+    opacity: var(--ui-disabled-opacity) !important;
     cursor: not-allowed;
 }
 

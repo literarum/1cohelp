@@ -10,7 +10,7 @@
 }
 .cs-trigger:hover:not(:disabled) { border-color: var(--cs-border-hover, #a78bfa); }
 .cs-trigger:focus, .cs-trigger:focus-visible, .cs-wrap.cs-open .cs-trigger { outline: none; box-shadow: none; border-color: var(--color-primary, #8b5cf6); }
-.cs-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+.cs-trigger:disabled { opacity: var(--ui-disabled-opacity); cursor: not-allowed; }
 .cs-trigger.cs-invalid { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18); }
 .cs-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .cs-value.cs-placeholder { opacity: 0.6; }
@@ -38,7 +38,7 @@
 .cs-option.cs-active { background: rgba(139, 92, 246, 0.14); }
 .cs-option[aria-selected='true'] { font-weight: 600; color: #6d28d9; }
 .cs-option[aria-selected='true']::after { content: '✓'; position: absolute; right: 0.65rem; top: 50%; transform: translateY(-50%); font-weight: 700; }
-.cs-option[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
+.cs-option[aria-disabled='true'] { opacity: var(--ui-disabled-opacity); cursor: not-allowed; }
 .cs-group { padding: 0.5rem 0.65rem 0.2rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
 .cs-empty { padding: 0.7rem; text-align: center; opacity: 0.6; }
 .cs-panel--sheet { left: 8px !important; right: 8px; bottom: 8px !important; top: auto !important; width: auto !important; min-width: 0 !important; max-height: 70vh !important; border-radius: 1rem; transform: translateY(16px); }

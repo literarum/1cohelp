@@ -121,3 +121,20 @@ export function parseSpec(spec, registry) {
     }
     return { build, props };
 }
+
+/**
+ * Перевести элемент в другое состояние рецепта: снять все классы, которыми владеет рецепт,
+ * и поставить классы для новых свойств. Свои классы элемента (раскладка, хуки) не трогаются.
+ * Так JS меняет состояние (активная вкладка, выбранный сегмент, тон кнопки) без ручного
+ * перечисления «добавить эти пять классов, убрать те четыре».
+ * @param {Element | null | undefined} el
+ * @param {ReturnType<typeof recipe>} build
+ * @param {Record<string, string>} [props]
+ */
+export function restyle(el, build, props = {}) {
+    if (!el) return;
+    const next = split(build(props));
+    const drop = [...el.classList].filter((c) => build.vocabulary.has(c) || c.startsWith(`ui-${build.recipeName}--`));
+    if (drop.length) el.classList.remove(...drop);
+    el.classList.add(...next);
+}

@@ -10,6 +10,7 @@ import { getAllFromIndexedDB } from '../db/indexeddb.js';
 import { folderColorStyle } from '../utils/folder-colors.js';
 import { NotificationService } from '../services/notification.js';
 import { ui } from '../ui/kit/recipes.js';
+import { EmptyState } from '../ui/kit/feedback.js';
 
 // Цвета категорий: палитра + произвольный #rrggbb (js/utils/folder-colors.js), отрисовка через --fc
 
@@ -136,14 +137,14 @@ export function createExtLinkElement(link, categoryMap = {}, viewMode = 'cards')
     let categoryBadgeHTML = '';
     if (categoryData) {
         categoryBadgeHTML = `
-            <span class="folder-badge folder-chip inline-block px-2 py-0.5 rounded text-xs whitespace-nowrap" style="${folderColorStyle(categoryData.color)}" title="Папка: ${escapeHtml(
+            <span class="${ui('chip tag', 'folder-badge folder-chip')}" style="${folderColorStyle(categoryData.color)}" title="Папка: ${escapeHtml(
                 categoryData.name,
             )}">
                 ${escapeHtml(categoryData.name)}
             </span>`;
     } else if (categoryDisplayName) {
         categoryBadgeHTML = `
-             <span class="folder-badge inline-block px-2 py-0.5 rounded text-xs whitespace-nowrap bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300" title="Категория с ID: ${escapeHtml(
+             <span class="${ui('chip tag', 'folder-badge')}" title="Категория с ID: ${escapeHtml(
                  String(link.category),
              )} не найдена в списке">
                 ${escapeHtml(categoryDisplayName)}
@@ -287,7 +288,7 @@ export async function renderExtLinks(links, categoryInfoMap = {}) {
 
     if (!links || links.length === 0) {
         extLinksContainer.innerHTML =
-            '<div class="col-span-full text-center py-6 text-gray-500 dark:text-gray-400">Нет сохраненных внешних ресурсов.</div>';
+            EmptyState.html({ title: 'Нет сохраненных внешних ресурсов.' });
     } else {
         const fragment = document.createDocumentFragment();
         for (const link of links) {

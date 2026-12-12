@@ -9,6 +9,7 @@ import { escapeHtml, linkify } from '../utils/html.js';
 import { resolveAdditionalInfo, additionalInfoHtml } from './step-additional-info.js';
 import { getStepContentAsText } from '../utils/helpers.js';
 import { embedAlgorithmStepScreenshotsInDetail } from '../features/screenshots.js';
+import { ui } from '../ui/kit/recipes.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ
@@ -131,8 +132,7 @@ export async function showAlgorithmDetail(algorithm, section) {
             const exportButton = document.createElement('button');
             exportButton.id = 'exportAlgorithmToPdfBtn';
             exportButton.type = 'button';
-            exportButton.className =
-                'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/25';
+            exportButton.className = ui('btn ghost none soft', 'inline-flex h-10 w-10 shrink-0 items-center justify-center');
             exportButton.title = 'Экспорт в PDF';
             exportButton.setAttribute('aria-label', 'Экспорт алгоритма в PDF');
             exportButton.innerHTML =

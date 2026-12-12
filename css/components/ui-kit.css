@@ -28,6 +28,8 @@
     outline-offset: var(--ui-focus-ring-offset);
 }
 .ui-btn--danger:focus-visible,
+.ui-btn--danger-soft:focus-visible,
+.ui-btn--danger-outline:focus-visible,
 .ui-btn--ghost-danger:focus-visible {
     outline-color: var(--ui-danger);
 }
@@ -37,9 +39,40 @@
     cursor: not-allowed;
 }
 /* Отключённая «прозрачная» кнопка не подсвечивается при наведении. */
-:is(.ui-btn--ghost, .ui-btn--accent, .ui-btn--secondary):disabled:hover {
+:is(
+        .ui-btn--ghost,
+        .ui-btn--accent,
+        .ui-btn--ghost-danger,
+        .ui-btn--secondary,
+        .ui-btn--danger-soft,
+        .ui-btn--danger-outline,
+        .ui-btn--outline,
+        .ui-btn--plain,
+        .ui-btn--link
+    ):disabled:hover {
     background-color: transparent;
 }
+/* Варианты на полупрозрачных цветах (таких утилит нет в собранном Tailwind). */
+.ui-btn--outline:not(:disabled):hover {
+    background-color: color-mix(in srgb, var(--color-primary, #9933ff) 8%, transparent);
+}
+.ui-btn--danger-outline {
+    border-color: rgb(252 165 165);
+}
+html.dark .ui-btn--danger-outline {
+    border-color: rgb(153 27 27);
+}
+.ui-btn--overlay {
+    background-color: rgb(0 0 0 / 0.4);
+}
+.ui-btn--overlay:not(:disabled):hover {
+    background-color: rgb(0 0 0 / 0.6);
+}
+.ui-btn--link:not(:disabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 /* Занятая (идёт сохранение): не «серая», а рабочая — индикатор внутри. */
 .ui-btn[aria-busy='true'] {
     opacity: 0.85;
@@ -93,3 +126,77 @@
     opacity: var(--ui-disabled-opacity);
     cursor: not-allowed;
 }
+
+/* ---------- Вкладки ---------- */
+.ui-tab {
+    cursor: pointer;
+}
+.ui-tab:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: calc(var(--ui-focus-ring-offset) * -1);
+}
+
+/* ---------- Метки (чипы, бейджи) ---------- */
+.ui-chip {
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.ui-chip--primary {
+    background-color: color-mix(in srgb, var(--color-primary, #9933ff) 12%, transparent);
+}
+html.dark .ui-chip--primary {
+    background-color: color-mix(in srgb, var(--color-primary, #9933ff) 22%, transparent);
+    /* на тонированном фоне чистый акцент не дотягивает до WCAG AA (4.5:1) — осветляем */
+    color: color-mix(in srgb, var(--color-primary, #9933ff) 50%, #fff);
+}
+html.dark .ui-chip--warning {
+    background-color: rgb(120 53 15 / 0.4);
+}
+
+/* ---------- Флажки и радиокнопки ---------- */
+/* Нулевая специфичность: оформление модулей (скрытые радио-«плитки», размеры) важнее. */
+:where(input[type='checkbox']:not(.app-toggle-input), input[type='radio']) {
+    accent-color: var(--color-primary, #9933ff);
+}
+:where(input[type='checkbox']:not(.app-toggle-input), input[type='radio']):focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: var(--ui-focus-ring-offset);
+}
+.ui-check--success {
+    accent-color: #16a34a;
+}
+.ui-check--warning {
+    accent-color: #eab308;
+}
+.ui-check--danger {
+    accent-color: var(--ui-danger);
+}
+.ui-check:disabled {
+    opacity: var(--ui-disabled-opacity);
+    cursor: not-allowed;
+}
+
+/* ---------- Пустое состояние ---------- */
+.ui-empty__icon {
+    display: block;
+    margin: 0 auto 0.5rem;
+    font-size: 1.75rem;
+    opacity: 0.45;
+}
+.ui-empty__title {
+    font-weight: 600;
+    color: var(--color-text-primary, inherit);
+}
+.ui-empty__text {
+    margin-top: 0.25rem;
+}
+.ui-empty__action {
+    margin-top: 0.75rem;
+}
+
+/* ---------- Индикатор загрузки ---------- */
+/* В режиме «Минимум» не вращается: показываем статичный значок. */
+html[data-motion='reduce'] .ui-spinner {
+    animation: none;
+}
+
