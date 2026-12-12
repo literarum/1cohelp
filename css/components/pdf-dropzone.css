@@ -11,8 +11,8 @@
         0 0 0 3px rgba(59, 130, 246, 0.22),
         0 8px 24px rgba(15, 23, 42, 0.08);
     transition:
-        border-color 0.15s ease,
-        box-shadow 0.15s ease;
+        border-color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard);
 }
 
 html.dark .pdf-list-shell.pdf-drop-target-active,
@@ -35,8 +35,8 @@ html.dark .pdf-drop-target.pdf-drop-target-active,
     opacity: 1;
     visibility: visible;
     transition:
-        opacity 0.2s ease,
-        visibility 0.2s ease;
+        opacity var(--motion-base) var(--ease-standard),
+        visibility var(--motion-base) var(--ease-standard);
 }
 
 .pdf-drop-target-active > .pdf-dnd-inner {
@@ -67,8 +67,8 @@ html.dark .pdf-drop-target.pdf-drop-target-active,
 .pdf-dropzone {
     background: rgba(59, 130, 246, 0.04);
     transition:
-        border-color 0.2s ease,
-        background 0.2s ease;
+        border-color var(--motion-base) var(--ease-standard),
+        background var(--motion-base) var(--ease-standard);
 }
 .dark .pdf-dropzone {
     background: rgba(59, 130, 246, 0.08);
@@ -91,8 +91,8 @@ html.dark .pdf-drop-target.pdf-drop-target-active,
     background-color: #ffffff;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
     transition:
-        border-color 0.2s ease,
-        box-shadow 0.2s ease;
+        border-color var(--motion-base) var(--ease-standard),
+        box-shadow var(--motion-base) var(--ease-standard);
 }
 
 .pdf-list-shell.pdf-drop-shell-empty:hover {

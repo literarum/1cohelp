@@ -108,9 +108,9 @@ html.dark {
     border: 1px solid var(--refine-hairline);
     box-shadow: none;
     transition:
-        border-color 160ms ease,
-        box-shadow 200ms ease,
-        transform 200ms ease;
+        border-color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-base) var(--ease-standard),
+        transform var(--motion-base) var(--ease-standard);
 }
 .algorithm-card:hover,
 .bookmark-item:hover,

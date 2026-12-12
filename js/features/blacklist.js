@@ -1,6 +1,7 @@
 'use strict';
 
-import { isReducedMotion, MOTION_DURATION, MOTION_EASE } from '../utils/motion-pref.js';
+import { isReducedMotion } from '../utils/motion-pref.js';
+import { enter } from '../ui/motion-engine.js';
 
 /**
  * Модуль системы черного списка (Blacklist System)
@@ -1244,11 +1245,8 @@ export function showBlacklistWarning() {
     State.currentBlacklistWarningOverlay = overlay;
     document.body.classList.add('overflow-hidden');
     if (!isReducedMotion() && typeof overlay.animate === 'function') {
-        overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_DURATION.base, easing: MOTION_EASE.out });
-        overlay.firstElementChild?.animate?.(
-            [{ opacity: 0, transform: 'translateY(10px) scale(0.98)' }, { opacity: 1, transform: 'none' }],
-            { duration: 280, delay: 60, easing: MOTION_EASE.out, fill: 'backwards' },
-        );
+        enter(overlay, 'fade', { speed: 'base' });
+        enter(overlay.firstElementChild, 'pop', { speed: 'slow', delay: 60 });
     }
 
     const onKey = (e) => {

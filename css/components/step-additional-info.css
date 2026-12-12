@@ -109,7 +109,7 @@ html.dark .step-addinfo--strong .step-addinfo__icon {
 /* «Важно» привлекает внимание один раз при показе — без бесконечного мигания */
 @media (prefers-reduced-motion: no-preference) {
     html:not([data-motion='reduce']) .step-addinfo--strong {
-        animation: step-addinfo-attention 1.6s ease-out 0.15s 2;
+        animation: step-addinfo-attention 1.6s var(--ease-out) 0.15s 2;
     }
 }
 
@@ -154,7 +154,7 @@ html.dark .step-addinfo--strong .step-addinfo__icon {
     font-size: 0.75rem;
     font-weight: 500;
     color: rgb(75 85 99);
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
 }
 
 html.dark .step-addinfo-level > span {

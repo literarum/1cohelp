@@ -12,25 +12,14 @@
     transform: none;
 }
 
+/* Появление и скрытие — общие правила всплывающих поверхностей в motion.css. */
 #searchResults {
-    transition:
-        opacity 150ms ease-out,
-        transform 150ms ease-out;
-    opacity: 0;
-    transform: translateY(-10px);
-    pointer-events: none;
     /* Выше фиксированного BackgroundStatusHUD (#bg-status-hud z-index 9998) и липкой шапки */
     z-index: 10050;
     max-height: min(24rem, calc(100vh - 120px - var(--safe-area-top) - var(--safe-area-bottom)));
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-}
-
-#searchResults:not(.hidden) {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
 }
 
 /* Подсветка точного совпадения */
@@ -55,8 +44,8 @@
     outline: 2px solid var(--element-highlight-outline-light) !important;
     outline-offset: -2px;
     transition:
-        background-color 0.3s ease-out,
-        outline-color 0.3s ease-out;
+        background-color var(--motion-slow) var(--ease-out),
+        outline-color var(--motion-slow) var(--ease-out);
     position: relative;
     z-index: 1;
 }
@@ -84,7 +73,7 @@ mark {
 }
 
 .highlight-search-result-textarea {
-    transition: box-shadow 0.3s ease-in-out;
+    transition: box-shadow var(--motion-slow) var(--ease-standard);
     box-shadow: 0 0 8px 2px var(--color-primary, var(--color-primary-default));
 }
 
@@ -92,5 +81,5 @@ mark {
 /*      Расширенные параметры поиска   */
 /* ----------------------------------- */
 #advancedSearchOptions {
-    transition: opacity 0.2s ease-out;
+    transition: opacity var(--motion-base) var(--ease-out);
 }

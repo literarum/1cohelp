@@ -170,7 +170,7 @@ html.dark #healthReportModal .health-report-section-header {
     opacity: 0.6;
     color: inherit;
     border-radius: 0.2rem;
-    transition: opacity 0.15s ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
 }
 #healthReportModal .health-report-section-toggle:hover {
     opacity: 1;
@@ -179,7 +179,7 @@ html.dark #healthReportModal .health-report-section-header {
 #healthReportModal .health-report-section-collapsible .health-report-section-body {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 0.25s ease-out;
+    transition: grid-template-rows var(--motion-base) var(--ease-out);
     overflow: hidden;
 }
 #healthReportModal .health-report-section-collapsible.is-collapsed .health-report-section-body {
@@ -494,7 +494,7 @@ html.dark #bg-hud-details-modal .health-report-section-header {
     opacity: 0.6;
     color: inherit;
     border-radius: 0.2rem;
-    transition: opacity 0.15s ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
 }
 #bg-hud-details-modal .health-report-section-toggle:hover {
     opacity: 1;
@@ -502,7 +502,7 @@ html.dark #bg-hud-details-modal .health-report-section-header {
 #bg-hud-details-modal .health-report-section-collapsible .health-report-section-body {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 0.25s ease-out;
+    transition: grid-template-rows var(--motion-base) var(--ease-out);
     overflow: hidden;
 }
 #bg-hud-details-modal .health-report-section-collapsible.is-collapsed .health-report-section-body {

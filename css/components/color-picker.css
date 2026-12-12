@@ -46,7 +46,7 @@ html.dark .app-customization-hex-input[aria-invalid='true'] {
 }
 
 :is(#saturation-slider-gradient, #brightness-slider-gradient) {
-    transition: background-image 0.1s ease-out;
+    transition: background-image var(--motion-instant) var(--ease-out);
 }
 
 /* Одна дорожка = один слой; градиент заполняет весь прямоугольник дорожки (внутри border слайдера) */
@@ -90,8 +90,8 @@ html.dark .app-customization-hex-input[aria-invalid='true'] {
 
 #appCustomizationModal .customization-theme-preview-card__accent {
     transition:
-        opacity 0.15s ease,
-        background-color 0.15s ease;
+        opacity var(--motion-fast) var(--ease-standard),
+        background-color var(--motion-fast) var(--ease-standard);
 }
 
 /* Фокус клавиатуры на слайдерах HSL (role="slider") */

@@ -7,21 +7,9 @@
     border-radius: 0.85rem;
     background: var(--color-surface-2);
     border: 1px solid var(--color-border);
-    animation: search-scope-in var(--motion-fast) var(--ease-out);
 }
 .search-scope-panel.hidden {
     display: none;
-}
-@keyframes search-scope-in {
-    from {
-        opacity: 0;
-        transform: translateY(-4px);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .search-scope-panel {
-        animation: none;
-    }
 }
 .search-scope-row {
     display: flex;

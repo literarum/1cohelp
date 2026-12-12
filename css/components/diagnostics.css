@@ -36,7 +36,7 @@
         color-mix(in srgb, var(--color-background, #f9fafb) 94%, #1b1030);
     backdrop-filter: blur(14px) saturate(1.1);
     opacity: 0;
-    transition: opacity 0.24s ease;
+    transition: opacity var(--motion-base) var(--ease-standard);
     color: var(--dx-text);
 }
 .dark .dx-overlay {
@@ -61,7 +61,7 @@
     border: 1px solid color-mix(in srgb, var(--dx-accent) 28%, var(--dx-border));
     box-shadow: 0 30px 80px -24px color-mix(in srgb, var(--dx-accent) 55%, transparent), 0 6px 18px rgba(0, 0, 0, 0.12);
     transform: translateY(8px) scale(0.985);
-    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--motion-slow) var(--ease-out);
 }
 .dx-overlay.is-visible .dx-overlay__card {
     transform: none;
@@ -114,7 +114,7 @@
     width: 0;
     border-radius: inherit;
     background: linear-gradient(90deg, var(--dx-accent), color-mix(in srgb, var(--dx-accent) 55%, #fff));
-    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: width var(--motion-slower) var(--ease-out);
 }
 .dx-overlay__stages {
     list-style: none;
@@ -132,7 +132,7 @@
     border-radius: 10px;
     font-size: 13.5px;
     color: var(--dx-muted);
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition: background-color var(--motion-base) var(--ease-standard), color var(--motion-base) var(--ease-standard);
 }
 .dx-overlay__stages li i {
     width: 18px;
@@ -203,7 +203,7 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+    transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard), opacity var(--motion-fast) var(--ease-standard);
 }
 .dx-btn:hover {
     border-color: var(--dx-accent);
@@ -341,7 +341,7 @@
     font: inherit;
     cursor: pointer;
     text-align: left;
-    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
 }
 .dx-tile b {
     font-size: 22px;
@@ -388,7 +388,7 @@
     font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
 .dx-layer:hover,
 .dx-layer.is-active {
@@ -527,7 +527,7 @@
     background: var(--dx-surface);
     margin-bottom: 8px;
     overflow: hidden;
-    transition: box-shadow 0.18s ease;
+    transition: box-shadow var(--motion-fast) var(--ease-standard);
 }
 .dx-card:hover {
     box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.35);
@@ -591,7 +591,7 @@
     flex: 0 0 auto;
     font-size: 12px;
     color: var(--dx-muted);
-    transition: transform 0.2s ease;
+    transition: transform var(--motion-base) var(--ease-standard);
 }
 .dx-card.is-open .dx-card__chev {
     transform: rotate(180deg);
@@ -599,7 +599,7 @@
 .dx-card__body {
     padding: 4px 16px 14px 16px;
     border-top: 1px dashed var(--dx-border);
-    animation: dx-fade 0.2s ease;
+    animation: dx-fade var(--motion-base) var(--ease-standard);
 }
 .dx-card__cause {
     margin: 10px 0 4px;
@@ -880,7 +880,7 @@
     font: inherit;
     font-size: 12px;
     cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
 }
 .gdocs-chip:hover {
     border-color: var(--color-primary, #9933ff);
@@ -940,5 +940,5 @@ body.dx-running .app-toast-stack,
 body.has-health-report-open #notification-container.app-toast-stack {
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s ease;
+    transition: opacity var(--motion-base) var(--ease-standard);
 }

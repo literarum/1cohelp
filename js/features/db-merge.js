@@ -2734,7 +2734,7 @@ export function openDbMergeModal() {
         if (!progressBar || !progressDetail) return;
         const clamped = Math.max(0, Math.min(100, targetPercent));
         progressBar.style.width = `${clamped}%`;
-        progressBar.style.transition = 'width 220ms ease-out';
+        progressBar.style.transition = 'width var(--motion-base) var(--ease-out)';
         if (progressTrack) {
             progressTrack.setAttribute('aria-valuenow', String(Math.round(clamped)));
         }

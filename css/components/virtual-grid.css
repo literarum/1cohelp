@@ -7,7 +7,7 @@
 
 .vg-container > .vg-enter {
     /* Тот же ритм, что у входа карточек разделов (js/ui/motion.js): 260 мс, --ease-out. */
-    animation: vg-enter-kf 260ms var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) backwards;
+    animation: vg-enter-kf var(--motion-base) var(--ease-out) backwards;
     animation-delay: var(--vg-delay, 0ms);
 }
 
@@ -175,7 +175,7 @@
     border: 1px solid rgba(148, 163, 184, 0.55);
     background: #fff;
     color: #1f2937;
-    transition: background-color 160ms ease, border-color 160ms ease;
+    transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
 }
 .dark .bm-tools-btn,
 .dark .bm-tools-input {
@@ -227,7 +227,7 @@
     justify-content: center;
     padding: 1rem;
     background: rgba(15, 23, 42, 0.55);
-    animation: vg-fade 180ms ease-out;
+    animation: vg-fade var(--motion-fast) var(--ease-out);
 }
 .bm-modal {
     width: min(720px, 100%);
@@ -238,7 +238,7 @@
     background: #fff;
     color: #111827;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
-    animation: vg-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: vg-pop var(--motion-base) var(--ease-out);
 }
 .dark .bm-modal {
     background: #1f2937;

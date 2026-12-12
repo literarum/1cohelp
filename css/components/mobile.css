@@ -225,8 +225,8 @@ html {
         border-top: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
         box-shadow: 0 -8px 24px -16px rgba(0, 0, 0, 0.45);
         transition:
-            transform 220ms var(--ease-emph, ease),
-            opacity 180ms ease;
+            transform var(--motion-base) var(--ease-emph),
+            opacity var(--motion-fast) var(--ease-standard);
     }
     body:not(.has-mobile-nav) .mobile-nav {
         display: none;
@@ -266,14 +266,14 @@ html {
         -webkit-user-select: none;
         user-select: none;
         transition:
-            color 160ms ease,
-            background-color 160ms ease,
-            transform 160ms var(--ease-spring, ease);
+            color var(--motion-fast) var(--ease-standard),
+            background-color var(--motion-fast) var(--ease-standard),
+            transform var(--motion-fast) var(--ease-spring);
     }
     .mobile-nav-item i {
         font-size: 1.15rem;
         line-height: 1;
-        transition: transform 220ms var(--ease-spring, ease);
+        transition: transform var(--motion-base) var(--ease-spring);
     }
     .mobile-nav-item span {
         max-width: 100%;
@@ -337,7 +337,7 @@ html {
     background: rgba(0, 0, 0, 0.5);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 200ms ease;
+    transition: opacity var(--motion-base) var(--ease-standard);
 }
 .mobile-sheet-backdrop.is-open {
     opacity: 1;
@@ -360,7 +360,7 @@ html {
     box-shadow: 0 -18px 50px -20px rgba(0, 0, 0, 0.6);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     transform: translateY(105%);
-    transition: transform 280ms var(--ease-emph, cubic-bezier(0.2, 0.9, 0.25, 1));
+    transition: transform var(--motion-slow) var(--ease-emph);
     will-change: transform;
     overscroll-behavior: contain;
 }
@@ -431,9 +431,9 @@ html {
     line-height: 1.2;
     cursor: pointer;
     transition:
-        transform 160ms var(--ease-spring, ease),
-        background-color 160ms ease,
-        border-color 160ms ease;
+        transform var(--motion-fast) var(--ease-spring),
+        background-color var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard);
 }
 .mobile-sheet-tile i {
     font-size: 1.3rem;
@@ -516,7 +516,7 @@ div[role='dialog'].fixed.inset-0 .is-sheet-dragging {
     transition: none !important;
 }
 div[role='dialog'].fixed.inset-0 .is-sheet-settling {
-    transition: transform 240ms var(--ease-emph, cubic-bezier(0.2, 0.9, 0.25, 1)) !important;
+    transition: transform var(--motion-base) var(--ease-emph) !important;
 }
 
 /* ------------------------------------------------------------------ */
@@ -533,10 +533,10 @@ div[role='dialog'].fixed.inset-0 .is-sheet-settling {
     100% { transform: translateX(0); }
 }
 html:not([data-motion='reduce']) .tab-content.swipe-nudge-next {
-    animation: swipe-nudge-next 260ms var(--ease-emph, ease);
+    animation: swipe-nudge-next var(--motion-base) var(--ease-emph);
 }
 html:not([data-motion='reduce']) .tab-content.swipe-nudge-prev {
-    animation: swipe-nudge-prev 260ms var(--ease-emph, ease);
+    animation: swipe-nudge-prev var(--motion-base) var(--ease-emph);
 }
 .swipe-edge-hint {
     position: fixed;
@@ -554,7 +554,7 @@ html:not([data-motion='reduce']) .tab-content.swipe-nudge-prev {
     box-shadow: 0 8px 22px -8px var(--color-primary, #9933ff);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 120ms ease;
+    transition: opacity var(--motion-fast) var(--ease-standard);
 }
 .swipe-edge-hint.is-left {
     left: 8px;

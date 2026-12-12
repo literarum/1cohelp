@@ -24,9 +24,9 @@
 #appContent .view-item,
 .modal-overlay .view-item {
     transition:
-        box-shadow 0.2s ease,
-        background-color 0.2s ease,
-        transform 0.2s ease;
+        box-shadow var(--motion-base) var(--ease-standard),
+        background-color var(--motion-base) var(--ease-standard),
+        transform var(--motion-base) var(--ease-standard);
 }
 #appContent .view-item:hover:not(.main-algo-group),
 .modal-overlay .view-item:hover:not(.main-algo-group) {
@@ -42,7 +42,7 @@
     padding: 0.5rem 0.25rem;
     border-radius: 6px;
     cursor: text;
-    transition: background-color 0.2s;
+    transition: background-color var(--motion-base);
     vertical-align: baseline;
 }
 
@@ -118,9 +118,9 @@ input.timer-input-active {
        выходит за границы, поэтому внешний контур выглядел «обрезанным» с краёв. */
     box-shadow: inset 0 0 0 1px var(--color-border);
     transition:
-        box-shadow 0.3s var(--ease-standard, ease),
-        color 0.6s var(--ease-standard, ease),
-        background-color 0.6s var(--ease-standard, ease);
+        box-shadow var(--motion-slow) var(--ease-standard),
+        color var(--motion-slower) var(--ease-standard),
+        background-color var(--motion-slower) var(--ease-standard);
 }
 #appTimer #timerDisplay::before,
 #appTimer #timerDisplay::after {
@@ -191,7 +191,7 @@ input.timer-input-active {
     animation: timer-breathe-strong 1.8s ease-in-out infinite;
 }
 #appTimer #timerDisplay.timer-zero::before {
-    animation: timer-ring 1.5s cubic-bezier(0.2, 0.6, 0.3, 1) 3;
+    animation: timer-ring 1.5s var(--ease-out) 3;
 }
 /* Пользователь «погасил» пульс кликом: остаётся статичное заметное состояние */
 #appTimer #timerDisplay.timer-zero.timer-acked::after {

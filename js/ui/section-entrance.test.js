@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { animateSectionEntrance, animateFreshItems, __resetAnimatedItemsForTests } from './motion.js';
-import { applyMotionMode } from '../utils/motion-pref.js';
+import { applyMotionMode, MOTION_DURATION_CALM } from '../utils/motion-pref.js';
 
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); applyMotionMode('auto', { persistMirror: false }); });
 
@@ -49,7 +49,7 @@ describe('section entrances', () => {
         const incoming = panel();
         applyMotionMode('calm', { persistMirror: false });
         await animateSectionEntrance(incoming);
-        expect(incoming.animate).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ transform: 'none' })]), expect.objectContaining({ duration: 150 }));
+        expect(incoming.animate).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ transform: 'none' })]), expect.objectContaining({ duration: MOTION_DURATION_CALM.base }));
         incoming.animate.mockClear();
         applyMotionMode('reduce', { persistMirror: false });
         await animateSectionEntrance(incoming);

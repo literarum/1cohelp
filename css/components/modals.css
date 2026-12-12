@@ -170,9 +170,9 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
     filter: grayscale(0.35);
     transform: scale(0.995);
     transition:
-        opacity 180ms ease,
-        filter 180ms ease,
-        transform 180ms ease;
+        opacity var(--motion-fast) var(--ease-standard),
+        filter var(--motion-fast) var(--ease-standard),
+        transform var(--motion-fast) var(--ease-standard);
 }
 #algorithmModal .step-execution-active-step {
     opacity: 1 !important;
@@ -451,8 +451,8 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
 
 .modal-transition {
     transition-property: opacity, transform;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-    transition-duration: 200ms;
+    transition-timing-function: var(--ease-standard);
+    transition-duration: var(--motion-base);
     opacity: 0;
     transform: scale(0.95);
 }
@@ -493,8 +493,8 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
 /* Появление + 6 мягких пульсов (не бесконечно — меньше нагрузка и раздражение) */
 .timer-return-to-client-modal-box {
     animation:
-        timer-return-to-client-pop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-        timer-return-to-client-neon-pulse 2s ease-in-out 0.28s 6;
+        timer-return-to-client-pop var(--motion-slow) var(--ease-out) both,
+        timer-return-to-client-neon-pulse 2s var(--ease-standard) 0.28s 6;
 }
 @media (prefers-reduced-motion: reduce) {
     .timer-return-to-client-modal-box {
@@ -834,7 +834,7 @@ html.dark #algorithmModal .pdf-attachments-section .pdf-list-shell > p.text-sm.l
     font-size: 0.8rem;
     line-height: 1.1rem;
     color: #b91c1c;
-    animation: motion-rise-in var(--motion-fast, 140ms) var(--ease-out, ease-out) backwards;
+    animation: motion-rise-in var(--motion-fast) var(--ease-out) backwards;
 }
 html.dark .form-field-error {
     color: #fca5a5;
@@ -911,7 +911,7 @@ html.dark .form-required-mark {
 }
 @media (prefers-reduced-motion: no-preference) {
     .form-modal-icon {
-        animation: motion-rise-in var(--motion-base, 220ms) var(--ease-out, ease-out) backwards;
+        animation: motion-rise-in var(--motion-base) var(--ease-out) backwards;
     }
 }
 
@@ -936,7 +936,7 @@ html.dark .form-required-mark {
     width: 1.5rem;
     height: 1.5rem;
     cursor: pointer;
-    transition: transform 0.15s var(--ease-standard, ease), box-shadow 0.15s;
+    transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast);
 }
 #foldersModal input[name='folderColor'] + span:hover,
 #extLinkCategoriesModal input[name='categoryColor'] + span:hover {
