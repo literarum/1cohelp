@@ -1,0 +1,95 @@
+/* =================================================================== */
+/*  UI-ядро: общее поведение компонентов (js/ui/kit)                    */
+/*  Внешний вид задают рецепты (js/ui/kit/recipes.js → классы Tailwind); */
+/*  здесь — состояния, одинаковые для всех: фокус, отключено, занято,    */
+/*  нажато, ошибка. Канонические классы: .ui-btn, .ui-field, .ui-tile.   */
+/* =================================================================== */
+
+:root {
+    --ui-focus-ring-color: var(--color-primary, #9933ff);
+    --ui-focus-ring-width: 2px;
+    --ui-focus-ring-offset: 2px;
+    --ui-field-ring: 0 0 0 3px color-mix(in srgb, var(--color-primary, #9933ff) 22%, transparent);
+    --ui-danger: #dc2626;
+    --ui-danger-ring: 0 0 0 3px rgba(220, 38, 38, 0.22);
+    --ui-disabled-opacity: 0.5;
+    --ui-pressed-bg: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
+    --ui-pressed-fg: var(--color-primary, #9933ff);
+}
+
+/* ---------- Кнопки ---------- */
+.ui-btn {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+.ui-btn:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: var(--ui-focus-ring-offset);
+}
+.ui-btn--danger:focus-visible,
+.ui-btn--ghost-danger:focus-visible {
+    outline-color: var(--ui-danger);
+}
+.ui-btn:disabled,
+.ui-btn[aria-disabled='true'] {
+    opacity: var(--ui-disabled-opacity);
+    cursor: not-allowed;
+}
+/* Отключённая «прозрачная» кнопка не подсвечивается при наведении. */
+:is(.ui-btn--ghost, .ui-btn--accent, .ui-btn--secondary):disabled:hover {
+    background-color: transparent;
+}
+/* Занятая (идёт сохранение): не «серая», а рабочая — индикатор внутри. */
+.ui-btn[aria-busy='true'] {
+    opacity: 0.85;
+    cursor: progress;
+}
+/* Нажатое состояние переключаемых кнопок (aria-pressed): единый акцентный тон. */
+:is(.ui-btn--ghost, .ui-btn--accent)[aria-pressed='true'] {
+    background-color: var(--ui-pressed-bg);
+    color: var(--ui-pressed-fg);
+}
+/* Нажатие — та же отдача, что у остальных кнопок (motion.css, --motion-press-scale). */
+@media (hover: hover) and (pointer: fine) {
+    html:not([data-motion='reduce']) .ui-btn:not(:disabled):active {
+        transform: scale(var(--motion-press-scale));
+    }
+}
+
+/* ---------- Поля ввода ---------- */
+.ui-field {
+    transition:
+        border-color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard),
+        background-color var(--motion-fast) var(--ease-standard);
+}
+.ui-field::placeholder {
+    color: var(--color-text-secondary, #9ca3af);
+    opacity: 0.85;
+}
+.ui-field:disabled,
+.ui-field[readonly] {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+.ui-field[readonly] {
+    cursor: default;
+}
+.ui-field[aria-invalid='true'],
+.ui-field[aria-invalid='true']:focus {
+    border-color: var(--ui-danger);
+    box-shadow: var(--ui-danger-ring);
+}
+
+/* ---------- Плитки и строки коллекций ---------- */
+.ui-tile:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: var(--ui-focus-ring-offset);
+}
+
+/* ---------- Переключатели ---------- */
+.ui-toggle.is-disabled {
+    opacity: var(--ui-disabled-opacity);
+    cursor: not-allowed;
+}

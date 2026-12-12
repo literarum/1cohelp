@@ -98,6 +98,7 @@ import {
     CA_FOLDER_FILTER_ALL,
     CA_FOLDER_FILTER_UNFILED,
 } from './client-analytics-organization.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /** @typedef {import('./client-analytics-organization.js').CaSortMode} CaSortMode */
 /** @typedef {import('./client-analytics-organization.js').CaGroupMode} CaGroupMode */
@@ -1555,7 +1556,7 @@ export async function buildClientAnalyticsAppealsHtmlForBlacklistEntry(entry) {
   <p class="m-0 font-semibold">Обращения в базе клиентов: ${s.count}${s.mentions ? ` <span class="font-normal text-gray-500 dark:text-gray-400">(+${s.mentions} упоминаний названия)</span>` : ''}</p>
   <p class="m-0 mt-1 text-xs text-gray-600 dark:text-gray-400">Период: ${escapeHtml(d(s.first))} — ${escapeHtml(d(s.last))}${s.afterAdded != null ? ` · после внесения в список: ${s.afterAdded}` : ''}${s.inns.length ? ` · ИНН в обращениях: ${escapeHtml(s.inns.join(', '))}` : ''}${via ? ` · найдено по: ${escapeHtml(via)}` : ''}</p>
   ${rows ? `<ol class="list-none m-0 mt-2 p-0">${rows}</ol>` : ''}
-  ${histInn ? `<button type="button" class="mt-2 px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700" data-ca-open-history="${escapeHtml(histInn)}">Вся история обращений</button>` : ''}
+  ${histInn ? `<button type="button" class="${ui('btn secondary sm', 'mt-2 text-sm')}" data-ca-open-history="${escapeHtml(histInn)}">Вся история обращений</button>` : ''}
 </div>`;
 }
 
@@ -2729,7 +2730,7 @@ ${frogBannerHtml}
     </details>
   </div>
   <div class="client-analytics-detail-footer flex-shrink-0 flex justify-end px-4 pb-4 pt-3 border-t border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800">
-    <button type="button" id="clientAnalyticsDeleteRecordBtn" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm font-medium shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800" title="Удалить запись" aria-label="Удалить запись">Удалить запись</button>
+    <button type="button" id="clientAnalyticsDeleteRecordBtn" class="${ui('btn danger sm', 'text-sm font-medium')}" title="Удалить запись" aria-label="Удалить запись">Удалить запись</button>
   </div>
 </div>`;
 

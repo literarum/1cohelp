@@ -9,6 +9,7 @@ import { escapeHtml, linkify } from '../utils/html.js';
 import { getAllFromIndexedDB } from '../db/indexeddb.js';
 import { folderColorStyle } from '../utils/folder-colors.js';
 import { NotificationService } from '../services/notification.js';
+import { ui } from '../ui/kit/recipes.js';
 
 // Цвета категорий: палитра + произвольный #rrggbb (js/utils/folder-colors.js), отрисовка через --fc
 
@@ -203,10 +204,10 @@ export function createExtLinkElement(link, categoryMap = {}, viewMode = 'cards')
         const actionsHTML = `
             <div class="ext-link-actions absolute top-2 right-2 z-10 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                 ${favButtonHTML}
-                <button data-action="edit" class="p-1.5 text-gray-500 hover:text-primary dark:text-gray-400 dark:hover:text-primary rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Редактировать">
+                <button data-action="edit" class="${ui('btn accent icon-sm round')}" title="Редактировать">
                     <i class="fas fa-edit fa-fw text-sm"></i>
                 </button>
-                <button data-action="delete" class="p-1.5 text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-500 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Удалить">
+                <button data-action="delete" class="${ui('btn ghost-danger icon-sm round')}" title="Удалить">
                     <i class="fas fa-trash fa-fw text-sm"></i>
                 </button>
             </div>
@@ -226,10 +227,10 @@ export function createExtLinkElement(link, categoryMap = {}, viewMode = 'cards')
             <div class="ext-link-actions flex-shrink-0 ml-4 flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                 ${categoryBadgeHTML}
                 ${favButtonHTML}
-                <button data-action="edit" class="p-1.5 text-gray-500 hover:text-primary dark:text-gray-400 dark:hover:text-primary rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors" title="Редактировать">
+                <button data-action="edit" class="${ui('btn accent icon-sm round')}" title="Редактировать">
                     <i class="fas fa-edit fa-fw text-sm"></i>
                 </button>
-                <button data-action="delete" class="p-1.5 text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-500 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors" title="Удалить">
+                <button data-action="delete" class="${ui('btn ghost-danger icon-sm round')}" title="Удалить">
                     <i class="fas fa-trash fa-fw text-sm"></i>
                 </button>
             </div>

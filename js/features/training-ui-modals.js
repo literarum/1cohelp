@@ -7,6 +7,7 @@
 import { isRichTextMeaningfullyEmpty, normalizeQuizItem } from './training-user-curriculum.js';
 import { mountTrainingRichEditor } from './training-rich-editor.js';
 import { animateShake } from '../ui/motion.js';
+import { ui } from '../ui/kit/recipes.js';
 
 let activeOverlay = null;
 let keydownTrap = null;
@@ -327,7 +328,7 @@ export function openUserCurriculumEditorModal(p) {
             <p class="text-sm font-semibold text-gray-800 dark:text-gray-100" id="uctStepEditorTitle">Новый шаг</p>
             <div>
                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1" for="uctStepTitle">Заголовок шага</label>
-                <input id="uctStepTitle" type="text" maxlength="500" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm" />
+                <input id="uctStepTitle" type="text" maxlength="500" class="${ui('field soft', 'w-full text-sm')}" />
             </div>
             <div>
                 <span id="uctStepBodyLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Текст шага</span>

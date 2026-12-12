@@ -117,7 +117,7 @@ export function initAlgorithmModalControls() {
                   message: `Вы уверены, что хотите удалить алгоритм "${algorithmTitle}"? Это действие необратимо.`,
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : confirm(
                   `Вы уверены, что хотите удалить алгоритм "${algorithmTitle}"? Это действие необратимо.`,

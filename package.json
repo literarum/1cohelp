@@ -10,7 +10,9 @@
     "lint": "eslint .",
     "bump": "node scripts/bump-version.mjs",
     "check:version": "node scripts/bump-version.mjs --check",
-    "check": "npm run lint && npm run check:version && npm test",
+    "ui:sync": "node scripts/ui-sync.mjs",
+    "check:ui": "node scripts/ui-sync.mjs --check",
+    "check": "npm run lint && npm run check:version && npm run check:ui && npm test",
     "e2e": "node e2e/smoke.mjs"
   },
   "devDependencies": {

@@ -220,7 +220,7 @@ export async function openAppealArchive() {
                 message: 'Запись будет удалена без возможности восстановления.',
                 confirmText: 'Удалить',
                 cancelText: 'Отмена',
-                confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                tone: 'danger',
             });
             if (!ok) return;
             await deleteFromIndexedDB(ARCHIVE_STORE, id);

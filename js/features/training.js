@@ -61,6 +61,7 @@ import {
     openUserCurriculumEditorModal,
 } from './training-ui-modals.js';
 import { openMentorQuizPackEditorModal } from './training-mentor-modals.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /** @type {{ showNotification?: function, showAppConfirm?: function }} */
 let deps = {};
@@ -247,7 +248,7 @@ async function openUserCurriculumEditorFlow(trackId) {
                                     'Содержимое модуля будет удалено. Прогресс по шагам в общей статистике может сохраниться.',
                                 confirmText: 'Удалить',
                                 cancelText: 'Отмена',
-                                confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                                tone: 'danger',
                             })
                           : window.confirm('Удалить модуль?');
                   if (!confirmed) return;
@@ -345,7 +346,7 @@ async function confirmDeleteUserTrack(trackId) {
                   message: 'Удалить пользовательский учебный модуль?',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : window.confirm('Удалить пользовательский учебный модуль?');
     if (!confirmed) return;
@@ -375,7 +376,7 @@ async function confirmHideBuiltinTrack(trackId) {
                       'Стандартный модуль скроется из раздела «Учебник». Локальный прогресс по шагам сохранится. Продолжить?',
                   confirmText: 'Убрать',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-amber-600 hover:bg-amber-700 text-white',
+                  tone: 'warning',
               })
             : window.confirm('Убрать стандартный модуль из списка?');
     if (!confirmed) return;
@@ -1133,7 +1134,7 @@ async function deleteWeakSpot(id) {
                   message: 'Убрать эту отметку из списка слабых мест?',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : window.confirm('Удалить эту отметку из слабых мест?');
     if (!confirmed) return;
@@ -1279,7 +1280,7 @@ async function handleMentorDeletePack(packId) {
                   message: 'Локальная копия пакета будет удалена с этого устройства.',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : window.confirm('Удалить квиз-пакет?');
     if (!confirmed) return;
@@ -1821,7 +1822,7 @@ function renderSrsPanel(view) {
         <div class="mb-5 flex flex-wrap items-end gap-4">
             <div class="flex flex-col gap-1">
                 <label for="trainingSrsPreset" class="text-xs font-medium text-gray-600 dark:text-gray-300">Интервалы повторения</label>
-                <select id="trainingSrsPreset" class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                <select id="trainingSrsPreset" class="${ui('field soft', 'text-sm')}">
                     <option value="gentle">Мягче — помнить 85 % (реже показы)</option>
                     <option value="balanced">Сбалансировано — помнить 90 %</option>
                     <option value="intensive">Интенсивнее — помнить 95 % (чаще показы)</option>
@@ -1829,7 +1830,7 @@ function renderSrsPanel(view) {
             </div>
             <div class="flex flex-col gap-1">
                 <label for="trainingSrsNewPerDay" class="text-xs font-medium text-gray-600 dark:text-gray-300">Новых карточек в день</label>
-                <input id="trainingSrsNewPerDay" type="number" min="0" max="200" step="1" value="${view ? view.newPerDay : 10}" class="w-28 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                <input id="trainingSrsNewPerDay" type="number" min="0" max="200" step="1" value="${view ? view.newPerDay : 10}" class="${ui('field soft', 'w-28 text-sm')}">
             </div>
         </div>`;
     if (!view) {

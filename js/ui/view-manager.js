@@ -19,6 +19,7 @@ import { State } from '../app/state.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { waitForUiPaint } from '../utils/ui-paint.js';
 import { animateViewSwitch } from './motion.js';
+import { Collection } from './kit/collection.js';
 
 const layoutChanges = new WeakMap();
 
@@ -140,6 +141,7 @@ export function applyView(container, view) {
     if (sectionSpecificButtons.length > 0) {
         sectionSpecificButtons.forEach((btn) => {
             const isTargetView = btn.dataset.view === view;
+            btn.setAttribute('aria-pressed', isTargetView ? 'true' : 'false');
             btn.classList.toggle('bg-primary', isTargetView);
             btn.classList.toggle('text-white', isTargetView);
             const isGlobalReglamentBarButton = btn.closest('#globalReglamentActionsBar');
@@ -177,6 +179,11 @@ export function applyView(container, view) {
         'gap-content',
         'gap-content-sm',
     );
+
+    // Канонические классы UI-ядра: по ним ui-kit.css задаёт общее поведение плиток/строк.
+    container.classList.add('ui-collection');
+    container.classList.toggle('ui-collection--grid', view === 'cards');
+    container.classList.toggle('ui-collection--list', view !== 'cards');
 
     if (view === 'cards') {
         container.classList.add(...CARD_CONTAINER_CLASSES);
@@ -240,6 +247,9 @@ export function applyView(container, view) {
             'md:text-left',
         );
         item.style.borderColor = '';
+        item.classList.add('ui-tile');
+        item.classList.toggle('ui-tile--card', view === 'cards');
+        item.classList.toggle('ui-tile--row', view !== 'cards');
 
         if (view === 'cards') {
             item.classList.add(...CARD_ITEM_BASE_CLASSES);
@@ -313,6 +323,9 @@ export function applyView(container, view) {
         }.`,
     );
 }
+
+// Коллекции UI-ядра переключают вид через этот модуль (без циклического импорта).
+Collection.useViewApplier(applyView);
 
 /**
  * Применяет текущий вид отображения к секции

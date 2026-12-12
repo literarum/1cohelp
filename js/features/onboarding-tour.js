@@ -1137,7 +1137,7 @@ export async function promptAndStartOnboardingTour() {
             'Показать короткий тур по интерфейсу Copilot 1СО? Его можно пропустить и позже запустить снова из настроек.',
         confirmText: 'Начать тур',
         cancelText: 'Позже',
-        confirmClass: 'bg-primary hover:bg-secondary text-white',
+        tone: 'primary',
     });
 
     if (!confirmed) return false;

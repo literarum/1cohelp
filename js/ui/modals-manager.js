@@ -1,5 +1,7 @@
 'use strict';
 
+import { ui } from './kit/recipes.js';
+
 /**
  * Модуль управления модальными окнами
  * Обеспечивает работу с fullscreen режимом, проверку блокирующих модальных окон
@@ -642,7 +644,7 @@ export function showNoInnModal(addEscapeHandler, removeEscapeHandler, getVisible
                          <p class="mt-3 text-xs italic text-gray-600 dark:text-gray-400">Тщательно проверяйте данные при идентификации без ИНН.</p>
                      </div>
                      <div class="mt-6 flex justify-end">
-                         <button class="close-modal px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md transition">Понятно</button>
+                         <button class="${ui('btn', 'close-modal')}">Понятно</button>
                      </div>
                  </div>
              </div>`;

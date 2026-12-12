@@ -19,6 +19,7 @@ import {
     deactivateModalFocus,
     enhanceModalAccessibility,
 } from '../ui/modals-manager.js';
+import { ui } from '../ui/kit/recipes.js';
 
 /** Текст компактного подтверждения очистки корзины (дублируется в fallback showAppConfirm). */
 export const RECENTLY_DELETED_CLEAR_BIN_CONFIRM_MESSAGE =
@@ -99,7 +100,7 @@ function ensureModal() {
                 <button
                     type="button"
                     data-action="close"
-                    class="p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500"
+                    class="${ui('btn ghost icon')}"
                     title="Закрыть"
                 >
                     <i class="fas fa-times"></i>
@@ -149,14 +150,14 @@ function ensureModal() {
                         <button
                             type="button"
                             id="recentlyDeletedClearConfirmCancel"
-                            class="px-4 py-2 rounded-md font-medium bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 transition"
+                            class="${ui('btn neutral', 'font-medium')}"
                         >
                             Отмена
                         </button>
                         <button
                             type="button"
                             id="recentlyDeletedClearConfirmOk"
-                            class="px-4 py-2 rounded-md font-medium bg-red-600 hover:bg-red-700 text-white transition"
+                            class="${ui('btn danger', 'font-medium')}"
                         >
                             Удалить безвозвратно
                         </button>
@@ -230,7 +231,7 @@ function renderList(entries) {
                                 type="button"
                                 data-action="restore"
                                 data-entry-id="${String(entry.id)}"
-                                class="px-3 py-1.5 text-sm bg-primary hover:bg-secondary text-white rounded-md transition"
+                                class="${ui('btn sm', 'text-sm')}"
                             >
                                 <i class="fas fa-undo mr-1"></i>Восстановить
                             </button>
@@ -238,7 +239,7 @@ function renderList(entries) {
                                 type="button"
                                 data-action="delete-permanently"
                                 data-entry-id="${String(entry.id)}"
-                                class="px-3 py-1.5 text-sm bg-red-600 hover:bg-red-700 text-white rounded-md transition"
+                                class="${ui('btn danger sm', 'text-sm')}"
                             >
                                 <i class="fas fa-times mr-1"></i>Удалить
                             </button>
@@ -432,7 +433,7 @@ export async function permanentlyRemoveRecentlyDeletedEntryWithUserConfirm(entry
                   message,
                   confirmText: 'Удалить навсегда',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : typeof window !== 'undefined' && window.confirm
               ? window.confirm(message)
@@ -530,7 +531,7 @@ async function resolveClearBinUserConfirm() {
             message: RECENTLY_DELETED_CLEAR_BIN_CONFIRM_MESSAGE,
             confirmText: 'Удалить безвозвратно',
             cancelText: 'Отмена',
-            confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+            tone: 'danger',
         });
     }
     if (typeof window !== 'undefined' && window.confirm) {

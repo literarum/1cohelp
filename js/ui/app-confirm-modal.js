@@ -6,6 +6,8 @@
  */
 
 import { linkify } from '../utils/html.js';
+import { button as buttonRecipe } from './kit/recipes.js';
+import { cx } from './kit/recipe.js';
 import {
     activateModalFocus,
     deactivateModalFocus,
@@ -27,7 +29,8 @@ export function setAppConfirmModalDependencies(deps) {
  * @param {string} options.message
  * @param {string} [options.confirmText='Да']
  * @param {string} [options.cancelText='Отмена']
- * @param {string} [options.confirmClass='bg-primary hover:bg-secondary text-white']
+ * @param {'primary'|'danger'|'warning'} [options.tone='primary'] — тон кнопки подтверждения (рецепт кнопки UI-ядра).
+ * @param {string} [options.confirmClass] — устаревшее: классы кнопки вместо tone (оставлено для совместимости).
  * @param {boolean} [options.messageIsHtml=false] — если true, message вставляется как HTML (innerHTML).
  * @param {boolean} [options.returnAction=false] — если true, возвращает действие:
  *   'confirm' | 'cancel' | 'dismiss' (крестик или Esc).
@@ -42,7 +45,8 @@ export function showAppConfirm(options = {}) {
         message = '',
         confirmText = 'Да',
         cancelText = 'Отмена',
-        confirmClass = 'bg-primary hover:bg-secondary text-white',
+        tone = 'primary',
+        confirmClass,
         messageIsHtml = false,
         returnAction = false,
     } = options;
@@ -84,12 +88,13 @@ export function showAppConfirm(options = {}) {
     buttonsWrap.innerHTML = '';
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
-    cancelBtn.className =
-        'px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 rounded-md transition font-medium app-confirm-cancel';
+    cancelBtn.className = buttonRecipe({ variant: 'neutral', class: 'font-medium app-confirm-cancel' });
     cancelBtn.textContent = cancelText;
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
-    confirmBtn.className = `px-4 py-2 rounded-md transition font-medium app-confirm-ok ${confirmClass}`;
+    confirmBtn.className = confirmClass
+        ? cx('ui-btn px-4 py-2 rounded-md transition font-medium app-confirm-ok', confirmClass)
+        : buttonRecipe({ variant: tone, class: 'font-medium app-confirm-ok' });
     confirmBtn.textContent = confirmText;
 
     return new Promise((resolve) => {
@@ -171,8 +176,7 @@ export function showAppAlert(options = {}) {
     buttonsWrap.innerHTML = '';
     const okBtn = document.createElement('button');
     okBtn.type = 'button';
-    okBtn.className =
-        'px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md transition font-medium';
+    okBtn.className = buttonRecipe({ variant: 'primary', class: 'font-medium' });
     okBtn.textContent = 'OK';
 
     return new Promise((resolve) => {

@@ -25,6 +25,7 @@ import {
 } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
+import { ui } from '../ui/kit/recipes.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setBlacklistDependencies)
@@ -726,7 +727,7 @@ export async function handleBlacklistActionClick(event) {
                   message: `Вы уверены, что хотите удалить "${orgName}" из черного списка?`,
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : confirm(`Вы уверены, что хотите удалить "${orgName}" из черного списка?`);
         if (canDelete) {
@@ -765,7 +766,7 @@ export async function showBlacklistDetailModal(entryId) {
                 </div>
                 <div class="p-4 bg-gray-50 dark:bg-gray-700/50 border-t border-gray-200 dark:border-gray-600 flex justify-end gap-3">
                     <button id="blacklistDetailEditBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-medium">Редактировать</button>
-                    <button id="blacklistDetailDeleteBtn" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm font-medium">Удалить</button>
+                    <button id="blacklistDetailDeleteBtn" class="${ui('btn danger', 'text-sm font-medium')}">Удалить</button>
                 </div>
             </div>
         `;
@@ -809,7 +810,7 @@ export async function showBlacklistDetailModal(entryId) {
                           message: `Вы уверены, что хотите удалить "${entry.organizationName}" из черного списка?`,
                           confirmText: 'Удалить',
                           cancelText: 'Отмена',
-                          confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                          tone: 'danger',
                       })
                     : confirm(
                           `Вы уверены, что хотите удалить "${entry.organizationName}" из черного списка?`,
@@ -939,27 +940,27 @@ export async function showBlacklistEntryModal(entryId = null) {
                         <div class="flex justify-between items-center mb-4">
                             <h2 class="text-xl font-bold" id="blacklistEntryModalTitle">Добавить в черный список</h2>
                             <div class="flex items-center gap-1">
-                            <button type="button" id="blacklistEntryModalUndoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
-                            <button type="button" id="blacklistEntryModalRedoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
+                            <button type="button" id="blacklistEntryModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
+                            <button type="button" id="blacklistEntryModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
                             <button type="button" class="close-modal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200" aria-label="Закрыть"><i class="fas fa-times text-xl"></i></button>
                             </div>
                         </div>
                         <input type="hidden" id="blacklistEntryId">
                         <div class="mb-3">
                             <label for="blacklistEntryOrgName" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Название организации <span class="text-red-500">*</span></label>
-                            <input type="text" id="blacklistEntryOrgName" required class="mt-1 block w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary sm:text-sm">
+                            <input type="text" id="blacklistEntryOrgName" required class="${ui('field muted', 'mt-1 block w-full sm:text-sm')}">
                         </div>
                         <div class="mb-3">
                             <label for="blacklistEntryInn" class="block text-sm font-medium text-gray-700 dark:text-gray-300">ИНН</label>
-                            <input type="text" id="blacklistEntryInn" class="mt-1 block w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary sm:text-sm" pattern="[0-9]{10}|[0-9]{12}">
+                            <input type="text" id="blacklistEntryInn" class="${ui('field muted', 'mt-1 block w-full sm:text-sm')}" pattern="[0-9]{10}|[0-9]{12}">
                         </div>
                         <div class="mb-3">
                             <label for="blacklistEntryPhone" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Номер телефона</label>
-                            <input type="tel" id="blacklistEntryPhone" class="mt-1 block w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary sm:text-sm">
+                            <input type="tel" id="blacklistEntryPhone" class="${ui('field muted', 'mt-1 block w-full sm:text-sm')}">
                         </div>
                         <div class="mb-3">
                             <label for="blacklistEntryNotes" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Примечание</label>
-                            <textarea id="blacklistEntryNotes" rows="3" class="mt-1 block w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-primary focus:border-primary sm:text-sm"></textarea>
+                            <textarea id="blacklistEntryNotes" rows="3" class="${ui('field muted', 'mt-1 block w-full sm:text-sm')}"></textarea>
                         </div>
                         <div class="mb-3">
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Уровень опасности</label>
@@ -980,8 +981,8 @@ export async function showBlacklistEntryModal(entryId = null) {
                         </div>
                     </div>
                     <div class="px-6 py-4 bg-gray-50 dark:bg-gray-700 text-right rounded-b-lg">
-                        <button type="button" class="cancel-modal px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 rounded-md mr-2">Отмена</button>
-                        <button type="submit" id="saveBlacklistEntryBtn" class="px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md">Сохранить</button>
+                        <button type="button" class="${ui('btn neutral', 'cancel-modal mr-2')}">Отмена</button>
+                        <button type="submit" id="saveBlacklistEntryBtn" class="${ui('btn')}">Сохранить</button>
                     </div>
                 </form>
             </div>

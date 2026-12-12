@@ -377,7 +377,7 @@ async function confirmPdfRemoval(displayName) {
             message,
             confirmText: 'Удалить',
             cancelText: 'Отмена',
-            confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+            tone: 'danger',
         });
     }
     return typeof window !== 'undefined' && window.confirm ? window.confirm(message) : false;

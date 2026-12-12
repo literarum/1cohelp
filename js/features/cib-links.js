@@ -17,6 +17,7 @@ import {
 } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
+import { ui } from '../ui/kit/recipes.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setCibLinksDependencies)
@@ -449,13 +450,13 @@ export async function renderCibLinks(links) {
         if (link.link) linkElement.dataset.linkValue = link.link;
 
         const buttonsHTML = `
-            <button data-action="copy" class="copy-cib-link p-1.5 text-gray-500 hover:text-primary rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Копировать ссылку">
+            <button data-action="copy" class="${ui('btn accent icon-sm round', 'copy-cib-link')}" title="Копировать ссылку">
                 <i class="fas fa-copy fa-fw"></i>
             </button>
-            <button data-action="edit" class="edit-cib-link p-1.5 text-gray-500 hover:text-primary rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Редактировать">
+            <button data-action="edit" class="${ui('btn accent icon-sm round', 'edit-cib-link')}" title="Редактировать">
                 <i class="fas fa-edit fa-fw"></i>
             </button>
-            <button data-action="delete" class="delete-cib-link p-1.5 text-gray-500 hover:text-red-500 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700" title="Удалить">
+            <button data-action="delete" class="${ui('btn ghost-danger icon-sm round', 'delete-cib-link')}" title="Удалить">
                 <i class="fas fa-trash fa-fw"></i>
             </button>
         `;
@@ -651,7 +652,7 @@ export async function deleteCibLink(linkId, linkTitle) {
               message: `Вы уверены, что хотите удалить ссылку «${title}»?`,
               confirmText: 'Удалить',
               cancelText: 'Отмена',
-              confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+              tone: 'danger',
           })
         : confirm(`Вы уверены, что хотите удалить ссылку "${title}"?`);
     if (confirmed) {

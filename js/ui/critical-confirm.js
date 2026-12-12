@@ -16,6 +16,7 @@
  * @returns {Promise<boolean>}
  */
 import { activateModalFocus, deactivateModalFocus } from './modals-manager.js';
+import { ui } from './kit/recipes.js';
 
 let seq = 0;
 
@@ -72,9 +73,9 @@ export function confirmCriticalDeletion(o = {}) {
     </div>
   </div>
   <footer class="flex-shrink-0 flex justify-end gap-2 p-4 border-t border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900/40 rounded-b-xl">
-    <button type="button" data-cc-cancel class="px-3 py-1.5 rounded-md border border-gray-300 dark:border-gray-600 text-sm hover:bg-gray-100 dark:hover:bg-gray-700">Отмена</button>
-    <button type="button" data-cc-next class="px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-sm font-medium shadow-sm">Продолжить…</button>
-    <button type="button" data-cc-confirm disabled aria-disabled="true" class="hidden px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium shadow-sm">${esc(confirmLabel)}</button>
+    <button type="button" data-cc-cancel class="${ui('btn secondary sm', 'text-sm')}">Отмена</button>
+    <button type="button" data-cc-next class="${ui('btn danger sm', 'text-sm font-medium')}">Продолжить…</button>
+    <button type="button" data-cc-confirm disabled aria-disabled="true" class="${ui('btn danger sm', 'hidden text-sm font-medium')}">${esc(confirmLabel)}</button>
   </footer>
 </div>`;
 

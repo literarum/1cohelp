@@ -195,7 +195,7 @@ export function initUISettingsModalHandlers() {
                             'Вы уверены, что хотите сбросить настройки интерфейса (тема, цвет, шрифт, панели) к значениям по умолчанию? Изменения вступят в силу после нажатия «Сохранить».',
                         confirmText: 'Да, сбросить',
                         cancelText: 'Отмена',
-                        confirmClass: 'bg-primary hover:bg-secondary text-white',
+                        tone: 'primary',
                     });
                     if (confirmed) await doReset();
                 } else {

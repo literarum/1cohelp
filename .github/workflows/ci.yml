@@ -20,6 +20,8 @@ jobs:
         run: npm run lint
       - name: Asset versions are consistent (sw.js / constants-pwa.js / index.html)
         run: npm run check:version
+      - name: Markup matches UI kit recipes (index.html data-ui)
+        run: npm run check:ui
       - name: Tests
         run: npm test
 

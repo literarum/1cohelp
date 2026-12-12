@@ -59,6 +59,7 @@ import {
     attachModalBackdropWheelScroll,
     syncBodyScrollLockAfterModalClose,
 } from '../ui/modals-manager.js';
+import { ui } from '../ui/kit/recipes.js';
 
 // These templates use the same escaped values in text and quoted attributes.
 const escapeHtml = (text) => escapeHtmlText(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -1205,7 +1206,7 @@ async function handleBookmarksBulkAction(kind) {
                       message,
                       confirmText: 'Удалить',
                       cancelText: 'Отмена',
-                      confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                      tone: 'danger',
                   })
                 : confirm(message);
             if (!ok) return;
@@ -1827,8 +1828,8 @@ export function showOrganizeFoldersModal() {
                         <div class="flex justify-between items-center mb-4">
                             <h2 class="text-xl font-bold">Управление папками</h2>
                             <div class="flex items-center gap-1">
-                            <button type="button" id="foldersModalUndoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
-                            <button type="button" id="foldersModalRedoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
+                            <button type="button" id="foldersModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
+                            <button type="button" id="foldersModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
                             <button class="close-modal text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
                                 <i class="fas fa-times text-xl"></i>
                             </button>
@@ -1843,14 +1844,14 @@ export function showOrganizeFoldersModal() {
                             <input type="hidden" name="editingFolderId">
                             <div class="mb-4">
                                 <label class="block text-sm font-medium mb-1" for="folderName">Название папки</label>
-                                <input type="text" id="folderName" required class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                <input type="text" id="folderName" required class="${ui('field muted', 'w-full text-base')}">
                             </div>
                             <div class="mb-4">
                                 <label class="block text-sm font-medium mb-1">Цвет</label>
                                 ${renderFolderColorPicker('folderColor', DEFAULT_FOLDER_COLOR)}
                             </div>
                             <div class="flex justify-end">
-                                <button type="submit" id="folderSubmitBtn" class="px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md transition">
+                                <button type="submit" id="folderSubmitBtn" class="${ui('btn')}">
                                     Добавить папку
                                 </button>
                             </div>
@@ -1974,7 +1975,7 @@ export async function handleDeleteBookmarkFolderClick(folderId, folderItem) {
                   message: confirmationMessage,
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : confirm(confirmationMessage);
         if (!confirmedFolderDelete) {
@@ -2213,7 +2214,7 @@ export async function loadFoldersListInContainer(foldersListElement) {
                               message: simpleDeleteMessage,
                               confirmText: 'Удалить',
                               cancelText: 'Отмена',
-                              confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                              tone: 'danger',
                           })
                         : confirm(simpleDeleteMessage);
                     if (allowDelete) {
@@ -2373,7 +2374,7 @@ export async function handleBookmarkAction(event) {
                   message: `Вы уверены, что хотите удалить закладку «${title}»? Связанные скриншоты будут удалены вместе с ней. Восстановить запись можно через раздел «Недавно удалённые».`,
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : confirm(
                   `Вы уверены, что хотите удалить закладку "${title}"? Связанные скриншоты также будут удалены.`,

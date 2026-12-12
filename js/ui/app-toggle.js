@@ -1,7 +1,9 @@
 'use strict';
 
+import { Toggle } from './kit/toggle.js';
+
 /**
- * Централизованный модуль переключателей в стиле iOS.
+ * Централизованный модуль переключателей в стиле iOS — обёртка над UI-ядром (kit/toggle.js).
  * Стили берутся из app-toggle.css (переменные темы приложения).
  *
  * @param {Object} options
@@ -14,29 +16,6 @@
  */
 export function createAppToggle(options = {}) {
     const { id, name, checked = false, labelText = '', compact = false } = options;
-    const root = document.createElement('label');
-    root.className =
-        'app-toggle flex items-center cursor-pointer' + (compact ? ' app-toggle--compact' : '');
-    root.setAttribute('for', id || undefined);
-
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    if (id) input.id = id;
-    if (name) input.name = name;
-    input.checked = !!checked;
-    input.classList.add('app-toggle-input');
-
-    const track = document.createElement('span');
-    track.className = 'app-toggle__track';
-
-    root.appendChild(input);
-    root.appendChild(track);
-    if (labelText) {
-        const span = document.createElement('span');
-        span.className = 'ml-3 text-sm text-gray-700 dark:text-gray-300';
-        span.textContent = labelText;
-        root.appendChild(span);
-    }
-
-    return { root, input };
+    const toggle = Toggle.create({ id, name, checked, label: labelText, compact });
+    return { root: toggle.root, input: toggle.input };
 }

@@ -351,7 +351,7 @@ export function initBookmarksTools(a) {
                   message: `Удалить сохранённый фильтр «${it.name}»?`,
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : true;
         if (!ok) return;

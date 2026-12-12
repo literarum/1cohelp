@@ -16,6 +16,7 @@ import { SCREENSHOT_EDIT_FIELD } from '../ui/screenshot-attachment-field.js';
 import { formatTagsForInput } from '../features/global-tags.js';
 import { bindCtrlEnterSubmit, attachCharCounter } from '../ui/form-helpers.js';
 import { mountBookmarkRichEditor } from './bookmark-rich-editor.js';
+import { ui } from '../ui/kit/recipes.js';
 
 let bookmarkModalConfigGlobal = null;
 let State = null;
@@ -115,12 +116,12 @@ export async function ensureBookmarkModal() {
                             Заголовок окна закладки
                         </h2>
                         <div class="flex items-center flex-shrink-0 gap-1">
-                            <button type="button" id="bookmarkModalUndoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
-                            <button type="button" id="bookmarkModalRedoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
-                            <button id="${bookmarkModalConfigGlobal.buttonId}" type="button" class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle" title="Развернуть на весь экран">
+                            <button type="button" id="bookmarkModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
+                            <button type="button" id="bookmarkModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
+                            <button id="${bookmarkModalConfigGlobal.buttonId}" type="button" class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Развернуть на весь экран">
                                 <i class="fas fa-expand"></i>
                             </button>
-                            <button type="button" class="close-modal-btn-hook inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle ml-1" title="Закрыть (Esc)">
+                            <button type="button" class="${ui('btn ghost icon', 'close-modal-btn-hook inline-block align-middle ml-1')}" title="Закрыть (Esc)">
                                 <i class="fas fa-times text-xl"></i>
                             </button>
                         </div>
@@ -132,12 +133,12 @@ export async function ensureBookmarkModal() {
                         <div class="mb-4">
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkTitle">Название <span class="text-red-500">*</span></label>
                             <input type="text" id="bookmarkTitle" name="bookmarkTitle" required maxlength="200" autocomplete="off"
-                                class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                class="${ui('field muted', 'w-full text-base')}">
                         </div>
                         <div class="mb-4">
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkUrl">URL (опционально)</label>
                             <input type="url" id="bookmarkUrl" name="bookmarkUrl" placeholder="https://example.com"
-                                class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                class="${ui('field muted', 'w-full text-base')}">
                             <fieldset id="bookmarkOpenModeField" class="bm-open-mode" hidden>
                                 <legend class="bm-open-mode__legend">При нажатии на карточку</legend>
                                 <div class="bm-open-mode__seg">
@@ -156,20 +157,20 @@ export async function ensureBookmarkModal() {
                         <div class="mb-4 desc-field-wrap">
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkDescription">Описание <span class="text-red-500" id="bookmarkDescriptionRequiredIndicator" style="display:none;">*</span></label>
                             <textarea id="bookmarkDescription" name="bookmarkDescription" rows="8"
-                                class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base modal-description-field min-h-[10rem]"
+                                class="${ui('field muted', 'w-full text-base modal-description-field min-h-[10rem]')}"
                                 placeholder="Краткое описание закладки или текст заметки"></textarea>
                         </div>
                         <div class="mb-4">
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkFolder">Папка (опционально)</label>
                             <select id="bookmarkFolder" name="bookmarkFolder"
-                                class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                class="${ui('field muted', 'w-full text-base')}">
                                 <option value="">Без папки</option>
                             </select>
                         </div>
                         <div class="mb-4">
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkTags">Теги (через запятую)</label>
                             <input type="text" id="bookmarkTags" name="bookmarkTags" autocomplete="off"
-                                class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base"
+                                class="${ui('field muted', 'w-full text-base')}"
                                 placeholder="например: фнс, срочно" />
                             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">В глобальном поиске используйте <span class="font-mono">#тег</span> для фильтра по меткам.</p>
                         </div>
@@ -190,10 +191,10 @@ export async function ensureBookmarkModal() {
                 </div>
                 <div class="p-content border-t border-gray-200 dark:border-gray-700 mt-auto flex-shrink-0">
                     <div class="flex justify-end gap-2">
-                        <button type="button" class="cancel-modal-btn-hook px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded-md transition">
+                        <button type="button" class="${ui('btn neutral', 'cancel-modal-btn-hook')}">
                             Отмена
                         </button>
-                        <button type="submit" form="bookmarkForm" id="saveBookmarkBtn" class="px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md transition">
+                        <button type="submit" form="bookmarkForm" id="saveBookmarkBtn" class="${ui('btn')}">
                             <i class="fas fa-save mr-1"></i> Сохранить
                         </button>
                     </div>

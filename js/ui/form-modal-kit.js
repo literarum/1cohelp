@@ -21,7 +21,8 @@ import {
     normalizeUrlInput,
     formatPhoneRu,
 } from './form-helpers.js';
-import { flashButtonSuccess, shakeField, prefersReducedMotion } from './motion.js';
+import { shakeField } from './motion.js';
+import { Button } from './kit/button.js';
 import { normalizeTagToken } from '../features/global-tags.js';
 
 const SUBTITLE_DEFAULT =
@@ -251,22 +252,8 @@ export function validateRules(rules) {
  * @returns {null | ((ok?: boolean) => Promise<void>)} null, если отправка уже идёт
  */
 export function beginSubmit(btn, loadingText = 'Сохранение...') {
-    if (!btn || btn.disabled || btn.dataset.kitBusy === '1') return null;
-    const idleHtml = btn.innerHTML;
-    btn.dataset.kitBusy = '1';
-    btn.disabled = true;
-    btn.setAttribute('aria-busy', 'true');
-    btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1" aria-hidden="true"></i> ${loadingText}`;
-    return async (ok = false) => {
-        btn.disabled = false;
-        btn.removeAttribute('aria-busy');
-        delete btn.dataset.kitBusy;
-        btn.innerHTML = idleHtml;
-        if (ok && !prefersReducedMotion()) {
-            flashButtonSuccess(btn);
-            await new Promise((r) => setTimeout(r, 240));
-        }
-    };
+    if (!btn) return null;
+    return Button.of(btn).busy(loadingText);
 }
 
 // ---------------------------------------------------------------------------

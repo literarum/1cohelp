@@ -10,6 +10,7 @@ import { stripAppLinkTokens } from '../features/app-links.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { formatTagsForInput, parseTagsFromUserString } from '../features/global-tags.js';
+import { ui } from '../ui/kit/recipes.js';
 
 // ========== Dependencies (будут инъектированы через setReglamentsDependencies) ==========
 let State = null;
@@ -356,10 +357,10 @@ export async function showReglamentsForCategory(categoryId) {
                 </div>
                 <div class="reglament-actions absolute top-2 right-2 z-10 flex items-center space-x-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                     ${favButtonHTML}
-                    <button data-action="edit" class="edit-reglament-inline p-1.5 text-gray-500 hover:text-primary dark:text-gray-400 dark:hover:text-blue-400 rounded-full hover:bg-gray-100 dark:hover:bg-gray-600 focus:outline-none" title="Редактировать">
+                    <button data-action="edit" class="${ui('btn accent icon-sm round', 'edit-reglament-inline')}" title="Редактировать">
                         <i class="fas fa-edit fa-sm"></i>
                     </button>
-                    <button data-action="delete" class="delete-reglament-inline p-1.5 text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 rounded-full hover:bg-gray-100 dark:hover:bg-gray-600 focus:outline-none ml-1" title="Удалить">
+                    <button data-action="delete" class="${ui('btn ghost-danger icon-sm round', 'delete-reglament-inline ml-1')}" title="Удалить">
                         <i class="fas fa-trash fa-sm"></i>
                     </button>
                 </div>
@@ -422,7 +423,7 @@ export async function handleReglamentAction(event) {
                       message: `Вы уверены, что хотите удалить регламент "${title}"?`,
                       confirmText: 'Удалить',
                       cancelText: 'Отмена',
-                      confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                      tone: 'danger',
                   })
                 : confirm(`Вы уверены, что хотите удалить регламент "${title}"?`);
             if (confirmed) {
@@ -551,10 +552,10 @@ export async function showReglamentDetail(reglamentId) {
                         <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100" id="reglamentDetailTitle">Детали регламента</h2>
                         <div class="flex items-center">
                             <div class="fav-btn-placeholder-modal-reglament mr-1"></div>
-                            <button id="exportReglamentToPdfBtn" type="button" class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle" title="Экспорт в PDF">
+                            <button id="exportReglamentToPdfBtn" type="button" class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Экспорт в PDF">
                                 <i class="fas fa-file-pdf"></i>
                             </button>
-                            <button id="toggleFullscreenReglamentDetailBtn" type="button" class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle" title="Развернуть на весь экран">
+                            <button id="toggleFullscreenReglamentDetailBtn" type="button" class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Развернуть на весь экран">
                                 <i class="fas fa-expand"></i>
                             </button>
                             <button class="close-detail-modal ml-1 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors" aria-label="Закрыть">
@@ -570,10 +571,10 @@ export async function showReglamentDetail(reglamentId) {
                     <div class="flex flex-col sm:flex-row justify-between items-center gap-3">
                         <span class="text-xs text-gray-500 dark:text-gray-400 text-center sm:text-left" id="reglamentDetailMeta"></span>
                         <div class="flex items-center gap-2 flex-shrink-0">
-                            <button type="button" id="editReglamentFromDetailBtn" class="px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md transition text-sm font-medium inline-flex items-center disabled:opacity-50 disabled:cursor-not-allowed">
+                            <button type="button" id="editReglamentFromDetailBtn" class="${ui('btn', 'text-sm font-medium inline-flex items-center')}">
                                 <i class="fas fa-edit mr-1.5"></i> Редактировать
                             </button>
-                            <button type="button" class="close-detail-modal px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition text-sm font-medium">
+                            <button type="button" class="${ui('btn neutral', 'close-detail-modal text-sm font-medium')}">
                                 Закрыть
                             </button>
                         </div>
@@ -787,12 +788,12 @@ export async function showAddReglamentModal(currentCategoryId = null) {
                         <div class="flex justify-between items-center">
                             <h2 class="text-xl font-bold" id="reglamentModalTitle">Добавить регламент</h2>
                             <div class="flex items-center gap-1">
-                                <button type="button" id="reglamentModalUndoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
-                                <button type="button" id="reglamentModalRedoBtn" disabled class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
-                                <button id="toggleFullscreenReglamentBtn" type="button" class="inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle" title="Развернуть на весь экран">
+                                <button type="button" id="reglamentModalUndoBtn" disabled class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Предыдущая сохранённая версия (Ctrl+Shift+U)" aria-label="Откат к предыдущей сохранённой версии"><i class="fas fa-undo" aria-hidden="true"></i></button>
+                                <button type="button" id="reglamentModalRedoBtn" disabled class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Следующая сохранённая версия (Ctrl+Shift+R)" aria-label="Повтор отменённой версии"><i class="fas fa-redo" aria-hidden="true"></i></button>
+                                <button id="toggleFullscreenReglamentBtn" type="button" class="${ui('btn ghost icon', 'inline-block align-middle')}" title="Развернуть на весь экран">
                                     <i class="fas fa-expand"></i>
                                 </button>
-                                <button class="close-modal inline-block p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors align-middle" aria-label="Закрыть">
+                                <button class="${ui('btn ghost icon', 'close-modal inline-block align-middle')}" aria-label="Закрыть">
                                     <i class="fas fa-times text-xl"></i>
                                 </button>
                             </div>
@@ -804,32 +805,32 @@ export async function showAddReglamentModal(currentCategoryId = null) {
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                 <div>
                                     <label class="block text-sm font-medium mb-1" for="reglamentTitle">Название</label>
-                                    <input type="text" id="reglamentTitle" name="reglamentTitle" required class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                    <input type="text" id="reglamentTitle" name="reglamentTitle" required class="${ui('field muted', 'w-full text-base')}">
                                 </div>
                                 <div>
                                     <label class="block text-sm font-medium mb-1" for="reglamentCategory">Категория</label>
-                                    <select id="reglamentCategory" name="reglamentCategory" required class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base">
+                                    <select id="reglamentCategory" name="reglamentCategory" required class="${ui('field muted', 'w-full text-base')}">
                                         <option value="">Выберите категорию</option>
                                     </select>
                                 </div>
                             </div>
                             <div class="mb-4 flex-1 flex flex-col">
                                 <label class="block text-sm font-medium mb-1" for="reglamentContent">Содержание</label>
-                                <textarea id="reglamentContent" name="reglamentContent" required class="w-full flex-1 px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base resize-none"></textarea>
+                                <textarea id="reglamentContent" name="reglamentContent" required class="${ui('field muted', 'w-full flex-1 text-base resize-none')}"></textarea>
                             </div>
                             <div class="mb-4">
                                 <label class="block text-sm font-medium mb-1" for="reglamentTags">Теги (через запятую)</label>
-                                <input type="text" id="reglamentTags" name="reglamentTags" autocomplete="off" class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base" placeholder="например: фнс, срочно" />
+                                <input type="text" id="reglamentTags" name="reglamentTags" autocomplete="off" class="${ui('field muted', 'w-full text-base')}" placeholder="например: фнс, срочно" />
                                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">В глобальном поиске: <span class="font-mono">#тег</span></p>
                             </div>
                         </form>
                     </div>
                     <div class="flex-shrink-0 px-6 py-4">
                         <div class="flex justify-end">
-                            <button type="button" class="cancel-modal px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 rounded-md transition mr-2">
+                            <button type="button" class="${ui('btn neutral', 'cancel-modal mr-2')}">
                                 Отмена
                             </button>
-                            <button type="submit" form="reglamentForm" id="saveReglamentBtn" class="px-4 py-2 bg-primary hover:bg-secondary text-white rounded-md transition">
+                            <button type="submit" form="reglamentForm" id="saveReglamentBtn" class="${ui('btn')}">
                                 <i class="fas fa-save mr-1"></i> Сохранить
                             </button>
                         </div>

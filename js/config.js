@@ -1,5 +1,13 @@
 'use strict';
 
+import {
+    COLLECTION_GRID_CLASSES,
+    COLLECTION_LIST_CLASSES,
+    TILE_CARD_CLASSES,
+    TILE_ROW_CLASSES,
+    TILE_ROW_TRANSITION_CLASSES,
+} from './ui/kit/recipes.js';
+
 // ============================================================================
 // КОНФИГУРАЦИЯ ВКЛАДОК
 // ============================================================================
@@ -473,32 +481,14 @@ export const SAVE_BUTTON_SELECTORS =
 // ============================================================================
 // КОНФИГУРАЦИЯ UI КЛАССОВ
 // ============================================================================
-export const CARD_CONTAINER_CLASSES = ['grid', 'gap-4'];
-export const LIST_CONTAINER_CLASSES = ['flex', 'flex-col', 'gap-content-sm'];
-export const CARD_ITEM_BASE_CLASSES = [
-    'p-4',
-    'rounded-lg',
-    'shadow-sm',
-    'bg-white',
-    'dark:bg-gray-700',
-];
-export const LIST_ITEM_BASE_CLASSES = [
-    'p-content-sm',
-    'rounded-lg',
-    'border',
-    'border-gray-200',
-    'dark:border-gray-600',
-    'hover:bg-gray-50',
-    'dark:hover:bg-gray-700',
-    'flex',
-    'justify-between',
-    'items-center',
-    'bg-white',
-    'dark:bg-gray-700',
-];
+// Плитки и строки коллекций — из UI-ядра (js/ui/kit/recipes.js); имена оставлены для совместимости.
+export const CARD_CONTAINER_CLASSES = [...COLLECTION_GRID_CLASSES];
+export const LIST_CONTAINER_CLASSES = [...COLLECTION_LIST_CLASSES];
+export const CARD_ITEM_BASE_CLASSES = [...TILE_CARD_CLASSES];
+export const LIST_ITEM_BASE_CLASSES = [...TILE_ROW_CLASSES];
 export const ALGO_BOOKMARK_CARD_CLASSES = ['cursor-pointer', 'items-start'];
 export const LINK_REGLAMENT_CARD_CLASSES = ['items-start'];
-export const LIST_HOVER_TRANSITION_CLASSES = ['transition-colors'];
+export const LIST_HOVER_TRANSITION_CLASSES = [...TILE_ROW_TRANSITION_CLASSES];
 
 export const SECTION_GRID_COLS = {
     bookmarksContainer: ['grid-cols-1', 'md:grid-cols-2', 'lg:grid-cols-3'],

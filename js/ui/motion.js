@@ -3,6 +3,7 @@
 import { isReducedMotion, isRichMotion, MOTION_DISTANCE } from '../utils/motion-pref.js';
 import { waitForUiPaint } from '../utils/ui-paint.js';
 import { duration, easing, shake } from './motion-engine.js';
+import { Button } from './kit/button.js';
 
 const sectionAnimations = new WeakMap();
 
@@ -192,11 +193,7 @@ export function animateRemoval(el) {
 /** Показать на кнопке галочку «сохранено» (≈1 с). */
 export function flashButtonSuccess(btn) {
     if (!btn || prefersReducedMotion()) return;
-    btn.classList.remove('motion-save-success');
-    void btn.offsetWidth; // перезапуск анимации
-    btn.classList.add('motion-save-success');
-    // галочка держится ~1 с поверх анимации «пульса» (--motion-slower)
-    setTimeout(() => btn.classList.remove('motion-save-success'), duration('slower') + 700);
+    Button.of(btn).success();
 }
 
 /** «Встряхнуть» невалидное поле. */

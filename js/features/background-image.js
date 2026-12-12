@@ -175,7 +175,7 @@ export function setupBackgroundImageControls() {
                   message: 'Вы уверены, что хотите удалить фоновое изображение?',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
-                  confirmClass: 'bg-red-600 hover:bg-red-700 text-white',
+                  tone: 'danger',
               })
             : confirm('Вы уверены, что хотите удалить фоновое изображение?');
         if (confirmed) {
