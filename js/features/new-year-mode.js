@@ -14,7 +14,13 @@
  */
 
 import { isReducedMotion, onMotionChange } from '../utils/motion-pref.js';
-import { createSnowField, snowflakeCountFor } from './new-year-snow-core.js';
+import {
+    createSnowField,
+    createFramePacer,
+    snowflakeCountFor,
+    SNOW_MAX_FPS,
+    SNOW_MAX_FPS_SOFTWARE,
+} from './new-year-snow-core.js';
 
 export const NEW_YEAR_ROOT_CLASS = 'new-year-mode';
 export const NEW_YEAR_LAYER_ID = 'newYearDecor';
@@ -146,6 +152,45 @@ export { snowflakeCountFor };
 
 const isDarkTheme = () => document.documentElement.classList.contains('dark');
 
+let softwareRenderingCache = null;
+
+/**
+ * Графика без аппаратного ускорения (RDP/VDI, виртуальные машины, отключённый GPU): Chrome
+ * собирает каждый кадр на процессоре, и полноэкранный холст снега на 60 к/с занимает до
+ * ⅔ ядра даже в простое. Признак — WebGL с failIfMajorPerformanceCaveat не создаётся
+ * (так Chrome сообщает о программном рендеринге) или рендерер — SwiftShader/llvmpipe.
+ */
+export function isSoftwareRendering() {
+    if (softwareRenderingCache !== null) return softwareRenderingCache;
+    let soft = false;
+    try {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl', { failIfMajorPerformanceCaveat: true });
+        if (!gl) {
+            soft = true;
+        } else {
+            const info = gl.getExtension('WEBGL_debug_renderer_info');
+            const r = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || '') : '';
+            soft = /swiftshader|llvmpipe|softpipe|basic render|software/i.test(r);
+            gl.getExtension('WEBGL_lose_context')?.loseContext();
+        }
+    } catch {
+        soft = false;
+    }
+    softwareRenderingCache = soft;
+    return soft;
+}
+
+/** Только для тестов: сбросить запомненный результат isSoftwareRendering. */
+export function __resetSoftwareRenderingCacheForTests() {
+    softwareRenderingCache = null;
+}
+
+/** Потолок кадров снега для этого устройства. */
+export function snowMaxFps() {
+    return isSoftwareRendering() ? SNOW_MAX_FPS_SOFTWARE : SNOW_MAX_FPS;
+}
+
 /**
  * Снег в Web Worker через OffscreenCanvas: кадры рисуются вне главного потока, поэтому
  * прокрутка, переключение вкладок и ввод не делят с ним время (а CSS-анимации transform
@@ -182,7 +227,10 @@ function createWorkerSnow(canvas) {
     const s0 = size();
     applyCssSize(s0);
     count = snowflakeCountFor(s0.w, s0.h, lastDark);
-    worker.postMessage({ type: 'init', canvas: offscreen, dark: lastDark, ...s0 }, [offscreen]);
+    worker.postMessage(
+        { type: 'init', canvas: offscreen, dark: lastDark, maxFps: snowMaxFps(), ...s0 },
+        [offscreen],
+    );
 
     const onVisibility = () => {
         if (document.hidden) api.pause();
@@ -249,6 +297,7 @@ function createMainThreadSnow(canvas) {
     const ctx = canvas.getContext?.('2d');
     if (!ctx) return null;
     const field = createSnowField();
+    const pacer = createFramePacer(snowMaxFps());
     let raf = 0;
     let running = false;
 
@@ -266,7 +315,7 @@ function createMainThreadSnow(canvas) {
 
     const frame = (now) => {
         if (!running) return;
-        field.frame(ctx, now, isDarkTheme());
+        if (pacer.shouldDraw(now)) field.frame(ctx, now, isDarkTheme());
         raf = requestAnimationFrame(frame);
     };
 
@@ -287,6 +336,7 @@ function createMainThreadSnow(canvas) {
             if (running || document.hidden) return;
             running = true;
             field.resetClock();
+            pacer.reset();
             raf = requestAnimationFrame(frame);
         },
         pause() {
@@ -355,6 +405,33 @@ let patternTimer = 0;
 let resizeTimer = 0;
 let motionOff = null;
 let onWinResize = null;
+/** @type {IntersectionObserver | null} */
+let offscreenIO = null;
+
+/** Класс слоя декора, когда тот целиком за пределами экрана: его анимации на паузе. */
+export const NY_OFFSCREEN_CLASS = 'ny-offscreen';
+
+/**
+ * Гирлянда, дождик и шары висят у верха страницы и уезжают при прокрутке. Их бесконечные
+ * анимации (≈150 штук) не видны, но браузер всё равно пересчитывает стиль ~330 элементов
+ * в каждом кадре прокрутки и ввода (~7 мс на кадр). Ушёл за экран — пауза; вернулся —
+ * анимации продолжаются с той же фазы, видимая картинка не меняется.
+ * @param {HTMLElement} layer
+ */
+export function watchLayerVisibility(layer) {
+    offscreenIO?.disconnect();
+    offscreenIO = null;
+    if (!layer || typeof IntersectionObserver === 'undefined') return null;
+    offscreenIO = new IntersectionObserver(
+        (entries) => {
+            const e = entries[entries.length - 1];
+            if (e) layer.classList.toggle(NY_OFFSCREEN_CLASS, !e.isIntersecting);
+        },
+        { rootMargin: '64px 0px' },
+    );
+    offscreenIO.observe(layer);
+    return offscreenIO;
+}
 
 function el(tag, cls, attrs = {}) {
     const node = document.createElement(tag);
@@ -570,6 +647,8 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
         onWinResize = null;
         motionOff?.();
         motionOff = null;
+        offscreenIO?.disconnect();
+        offscreenIO = null;
         document.getElementById(NEW_YEAR_LAYER_ID)?.remove();
         document.getElementById(NEW_YEAR_FIXED_LAYER_ID)?.remove();
         document.getElementById(NEW_YEAR_SNOW_ID)?.remove();
@@ -581,6 +660,7 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
 
     const layer = ensureNewYearLayer();
     layoutGarland(layer);
+    if (layer && !offscreenIO) watchLayerVisibility(layer);
     if (!onWinResize) {
         onWinResize = () => {
             clearTimeout(resizeTimer);

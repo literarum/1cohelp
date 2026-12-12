@@ -47,7 +47,7 @@
      быстрые кнопки | поиск на остаток ширины
    Поиск уходит на свою строку, только когда рядом с кнопками ему не хватает места. */
 @media (max-width: 899.98px) {
-    #staticHeaderWrapper header > div:has(> div.header-toolbar-row) {
+    #staticHeaderWrapper header > div.header-main-row {
         display: grid !important;
         grid-template-columns: auto minmax(0, 1fr) auto;
         grid-template-areas:
@@ -57,7 +57,7 @@
         column-gap: 0.75rem;
         row-gap: 0.625rem;
     }
-    #staticHeaderWrapper header > div:has(> div.header-toolbar-row) > :first-child {
+    #staticHeaderWrapper header > div.header-main-row > :first-child {
         grid-area: hb-brand;
         min-width: 0;
     }
@@ -84,7 +84,7 @@
     }
 }
 @media (max-width: 619.98px) {
-    #staticHeaderWrapper header > div:has(> div.header-toolbar-row) {
+    #staticHeaderWrapper header > div.header-main-row {
         grid-template-areas:
             'hb-brand hb-brand hb-actions'
             'hb-tools hb-tools hb-tools'
@@ -93,7 +93,7 @@
 }
 /* Телефон: логотип, быстрые кнопки, поиск и действия — по строке, всё от левого края. */
 @media (max-width: 479.98px) {
-    #staticHeaderWrapper header > div:has(> div.header-toolbar-row) {
+    #staticHeaderWrapper header > div.header-main-row {
         grid-template-areas:
             'hb-brand hb-brand hb-brand'
             'hb-tools hb-tools hb-tools'

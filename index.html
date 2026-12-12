@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261211-2016"></script>
+        <script src="js/search-startup.js?v=20261212-0744"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261211-2016"></script>
-        <script src="js/vendor-loader.js?v=20261211-2016"></script>
+        <script src="js/vendor-config.js?v=20261212-0744"></script>
+        <script src="js/vendor-loader.js?v=20261212-0744"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261211-2016"
+            href="css/tailwind.generated.css?v=20261212-0744"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261211-2016" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261211-2016" />
+        <link rel="stylesheet" href="css/main.css?v=20261212-0744" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261212-0744" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -959,7 +959,7 @@
                         </button>
                     </div>
                     <div
-                        class="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-3"
+                        class="header-main-row flex flex-col md:flex-row justify-between md:items-center gap-4 mb-3"
                     >
                         <div>
                             <h1
@@ -1071,7 +1071,7 @@
                                 </div>
                             </div>
                             <div
-                                class="relative w-full min-w-0 flex-shrink-0 md:flex-1 md:min-w-[12rem] md:max-w-[32rem]"
+                                class="header-search-wrap relative w-full min-w-0 flex-shrink-0 md:flex-1 md:min-w-[12rem] md:max-w-[32rem]"
                             >
                                 <input
                                     type="text"
@@ -1310,7 +1310,7 @@
 
                 <!-- Навигация по вкладкам -->
                 <div class="mb-3 border-b border-gray-200 dark:border-gray-700">
-                    <nav class="flex flex-wrap -mb-px text-sm font-medium text-center">
+                    <nav class="tab-strip flex flex-wrap -mb-px text-sm font-medium text-center">
                         <button
                             id="mainTab"
                             class="tab-btn inline-block p-2.5 sm:p-3 rounded-t-lg border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-700 dark:hover:text-gray-300 whitespace-nowrap text-sm sm:text-base"
@@ -1407,7 +1407,7 @@
                             <i class="fas fa-file-code mr-1"></i>
                             <span class="hidden sm:inline">Анализатор XML</span>
                         </button>
-                        <div class="relative group ml-auto md:ml-1 shrink-0">
+                        <div class="tab-strip more-tabs-wrap relative group ml-auto md:ml-1 shrink-0">
                             <button
                                 id="moreTabsBtn"
                                 type="button"
@@ -1628,7 +1628,7 @@
                                 </div>
                             </div>
                             <div
-                                class="bg-white dark:bg-gray-700 p-1 rounded-lg shadow-sm overflow-hidden"
+                                class="client-notes-field bg-white dark:bg-gray-700 p-1 rounded-lg shadow-sm overflow-hidden"
                             >
                                 <textarea
                                     aria-label="Информация по обращению" id="clientNotes"
@@ -3008,7 +3008,7 @@
                                         В поиске: <span class="font-mono">#тег</span>
                                     </p>
                                 </div>
-                                <div class="mb-4" id="algorithmDescriptionContainer">
+                                <div class="mb-4 desc-field-wrap" id="algorithmDescriptionContainer">
                                     <label
                                         for="algorithmDescription"
                                         class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300"
@@ -3127,7 +3127,7 @@
                                     placeholder="например: фнс, лк"
                                 />
                             </div>
-                            <div class="mb-4">
+                            <div class="mb-4 desc-field-wrap">
                                 <label
                                     for="newAlgorithmDesc"
                                     class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300"
@@ -6314,7 +6314,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261211-2016"></script>
-        <script type="module" src="./js/entry.js?v=20261211-2016"></script>
+        <script type="module" src="./script.js?v=20261212-0744"></script>
+        <script type="module" src="./js/entry.js?v=20261212-0744"></script>
     </body>
 </html>

@@ -21,6 +21,37 @@ export function snowflakeCountFor(w, h, dark = true) {
     return Math.max(48, Math.min(280, Math.round((w * h) / 7000)));
 }
 
+/** Потолок частоты кадров снега: обычный режим и режим без аппаратного ускорения графики. */
+export const SNOW_MAX_FPS = 60;
+export const SNOW_MAX_FPS_SOFTWARE = 30;
+
+/**
+ * Ограничитель частоты кадров. rAF идёт с частотой монитора (120/144 Гц — вдвое чаще нужного),
+ * а без GPU каждый кадр полноэкранного холста композитор собирает на процессоре.
+ * Симуляция считается по времени (dt), так что скорость снега от частоты кадров не зависит.
+ * Порог — 3/4 интервала: на 60 Гц при потолке 60 рисуется каждый кадр, при 30 — каждый второй.
+ * @param {number} maxFps
+ */
+export function createFramePacer(maxFps = SNOW_MAX_FPS) {
+    let minGap = 750 / Math.max(1, maxFps);
+    let lastDraw = -Infinity;
+    return {
+        /** @param {number} now */
+        shouldDraw(now) {
+            if (now - lastDraw < minGap) return false;
+            lastDraw = now;
+            return true;
+        },
+        /** @param {number} fps */
+        setMaxFps(fps) {
+            minGap = 750 / Math.max(1, fps);
+        },
+        reset() {
+            lastDraw = -Infinity;
+        },
+    };
+}
+
 /** Поле снежинок: состояние + шаг симуляции с отрисовкой в 2D-контекст. */
 export function createSnowField() {
     let flakes = [];

@@ -6,8 +6,9 @@
 /*        2.1. Модальные окна          */
 /* ----------------------------------- */
 /* Блокировка прокрутки фона при открытом модальном окне (html и body) */
-/* `>`: проверяется только дочерний body, а не всё дерево документа при каждом пересчёте. */
-html:has(> body.modal-open) {
+/* Класс на html ставит js/ui/style-flags.js (зеркало body.modal-open): селектор html:has(> body…)
+   заставлял перепроверять :has() при любой вставке узлов и тормозил пересчёт стилей. */
+html.is-body-modal-open {
     overflow: hidden;
 }
 body.modal-open {
@@ -440,7 +441,7 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
     }
 }
 
-div:has(> #clearClientDataBtn) {
+#clientNotesActions {
     margin-left: 0 !important;
     margin-right: 0 !important;
     margin-bottom: 0 !important;
@@ -698,7 +699,7 @@ body.app-backup-warning-perimeter-pulse::before {
     resize: vertical;
 }
 .is-fullscreen #algorithmDescriptionContainer,
-.is-fullscreen .mb-4:has(.modal-description-field) {
+.is-fullscreen .mb-4.desc-field-wrap {
     display: flex !important;
     flex-direction: column !important;
     /* Не сжимать ниже высоты поля: иначе при длинной форме контейнер схлопывался,
@@ -707,7 +708,7 @@ body.app-backup-warning-perimeter-pulse::before {
     min-height: 16rem !important;
 }
 .is-fullscreen #algorithmDescriptionContainer .modal-description-field,
-.is-fullscreen .mb-4:has(.modal-description-field) .modal-description-field {
+.is-fullscreen .mb-4.desc-field-wrap .modal-description-field {
     flex: 1 1 auto !important;
 }
 

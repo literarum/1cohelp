@@ -6,9 +6,10 @@
  * См. https://web.dev/articles/offscreen-canvas
  */
 
-import { createSnowField } from './new-year-snow-core.js';
+import { createSnowField, createFramePacer } from './new-year-snow-core.js';
 
 const field = createSnowField();
+const pacer = createFramePacer();
 /** @type {OffscreenCanvas | null} */
 let canvas = null;
 /** @type {OffscreenCanvasRenderingContext2D | null} */
@@ -24,7 +25,7 @@ const unschedule = (id) => (hasRaf ? self.cancelAnimationFrame(id) : clearTimeou
 
 function loop(now) {
     if (!running || !ctx) return;
-    field.frame(ctx, now, dark);
+    if (pacer.shouldDraw(now)) field.frame(ctx, now, dark);
     handle = schedule(loop);
 }
 
@@ -44,6 +45,7 @@ self.onmessage = (e) => {
             ctx = canvas.getContext('2d');
             dark = !!m.dark;
             field.setDark(dark);
+            if (m.maxFps) pacer.setMaxFps(m.maxFps);
             resize(m.w, m.h, m.dpr);
             self.postMessage({ type: 'ready', ok: !!ctx, count: field.count });
             break;
@@ -60,6 +62,7 @@ self.onmessage = (e) => {
             if (running || !ctx) return;
             running = true;
             field.resetClock();
+            pacer.reset();
             handle = schedule(loop);
             break;
         case 'pause':

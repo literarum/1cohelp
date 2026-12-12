@@ -294,6 +294,10 @@ export function markHeaderIcons(modal) {
         const icon = b.querySelector('i, svg');
         const iconCls = icon ? String(icon.getAttribute('class') || '') : '';
         b.classList.add('win-hbtn');
+        // Группа кнопок шапки не сжимается (кроме ряда с полем добавочного в «Настройках»).
+        const group = b.parentElement;
+        if (group && !group.querySelector('.employee-extension-field'))
+            group.classList.add('win-hgroup');
         // Центрирование значка: блочные кнопки (p-2 inline-block) становятся inline-flex.
         // Через класс, а не CSS: так .hidden и правила модулей, прячущие кнопку, по-прежнему сильнее.
         if (!b.classList.contains('inline-flex') && !b.classList.contains('flex')) {

@@ -437,7 +437,7 @@ export async function renderMainAlgorithm() {
         }
         if (!numbersOnly && step.example) {
             const exampleDiv = document.createElement('div');
-            exampleDiv.className = 'mt-2 p-2';
+            exampleDiv.className = 'mt-2 p-2 main-algo-example';
             if (typeof step.example === 'string') {
                 exampleDiv.innerHTML = `<strong>Пример:</strong><br>${escapeHtml(step.example)}`;
             } else if (typeof step.example === 'object' && step.example.type === 'list') {
@@ -567,7 +567,7 @@ export async function renderMainAlgorithm() {
         }
         if (!numbersOnly && step.example) {
             const exampleDiv = document.createElement('div');
-            exampleDiv.className = 'mt-2 p-2';
+            exampleDiv.className = 'mt-2 p-2 main-algo-example';
             if (typeof step.example === 'string') {
                 exampleDiv.innerHTML = `<strong>Пример:</strong><br>${escapeHtml(step.example)}`;
             } else if (typeof step.example === 'object' && step.example.type === 'list') {

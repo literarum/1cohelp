@@ -57,6 +57,14 @@ html[data-motion='reduce'] #staticHeaderWrapper.header-sticky {
     contain: layout paint;
 }
 
+/* Слой уехал за экран (new-year-mode.js, IntersectionObserver): анимации на паузе — не тратим
+   пересчёт стиля ~330 элементов на каждый кадр прокрутки. Фаза сохраняется, скачка нет. */
+.ny-layer.ny-offscreen *,
+.ny-layer.ny-offscreen *::before,
+.ny-layer.ny-offscreen *::after {
+    animation-play-state: paused;
+}
+
 /* Закреплённый декор (иней по углам, сугроб) — на весь экран */
 .ny-layer-fixed {
     position: fixed;

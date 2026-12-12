@@ -7,7 +7,9 @@
  */
 
 /* ---------- Шапки разделов: «Заголовок ........ действия» ---------- */
-#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) {
+/* .section-head ставит js/ui/style-flags.js: первый блок раздела (не .grid) с h2 у себя или во
+   вложенном блоке. Раньше — :has(> h2, > div > h2) у каждого div:first-child документа. */
+#appContent .tab-content > div > div.section-head:first-child {
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
@@ -17,14 +19,14 @@
     row-gap: 0.75rem;
 }
 /* Блок заголовка не сжимается в столбик: если рядом не хватает места, действия уходят ниже. */
-#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > :first-child {
+#appContent .tab-content > div > div.section-head:first-child > :first-child {
     flex: 1 1 auto;
     min-width: min(100%, 16rem);
 }
-#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > h2 {
+#appContent .tab-content > div > div.section-head:first-child > h2 {
     margin: 0;
 }
-#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > div:last-child {
+#appContent .tab-content > div > div.section-head:first-child > div:last-child {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -34,10 +36,10 @@
     min-width: 0;
 }
 /* space-x-* добавляет margin-left соседям — при переносе строк он сбивал выравнивание */
-#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > div:last-child > * {
+#appContent .tab-content > div > div.section-head:first-child > div:last-child > * {
     margin-inline: 0 !important;
 }
-#appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) button {
+#appContent .tab-content > div > div.section-head:first-child button {
     white-space: nowrap;
 }
 
@@ -59,7 +61,7 @@
 /* ---------- Совсем узко (телефон, окно в треть экрана) ---------- */
 @media (max-width: 599.98px) {
     /* Заголовок раздела над действиями, действия — во всю ширину, начиная слева */
-    #appContent .tab-content > div > div:first-child:not(.grid):has(> h2, > div > h2) > div:last-child {
+    #appContent .tab-content > div > div.section-head:first-child > div:last-child {
         justify-content: flex-start;
         margin-left: 0;
         width: 100%;

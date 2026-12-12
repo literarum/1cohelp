@@ -270,7 +270,9 @@ html.dark .win-hbtn[id$='ReminderBtn']:hover:not(:disabled) {
 .win-hblock.win-hblock:not(.win-hblock--stack) {
     flex-wrap: nowrap !important;
 }
-.win-hblock :has(> .win-hbtn):not(:has(.employee-extension-field)) {
+/* .win-hgroup — родитель кнопок шапки (ставит window-header-icons.js; :has() здесь проверялся бы
+   у каждого элемента документа и замедлял пересчёт стилей). */
+.win-hblock .win-hgroup {
     flex-shrink: 0 !important;
 }
 .win-hblock .form-modal-head {

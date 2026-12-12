@@ -1263,7 +1263,7 @@ html.dark .mw-chip-close {
 }
 
 /* Когда открыты только плавающие окна (или окна свёрнуты), страница прокручивается */
-html:has(> body.mw-free.modal-open),
+html.is-body-mw-free.is-body-modal-open,
 body.mw-free.modal-open,
 body.mw-free.overflow-hidden {
     overflow: visible !important;

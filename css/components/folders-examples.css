@@ -115,7 +115,8 @@ div.mt-2.p-2.rounded.border-l-4 {
 }
 
 /* Убираем темный фон и левую линию у блоков примеров через селектор по содержимому */
-div.mt-2.p-2:has(> strong) {
+div.mt-2.p-2.main-algo-example,
+div.mt-2.p-2.main-algo-phones {
     background-color: transparent !important;
     border-left: none !important;
 }

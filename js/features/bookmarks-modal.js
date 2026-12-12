@@ -153,7 +153,7 @@ export async function ensureBookmarkModal() {
                                 <p class="bm-open-mode__hint" id="bookmarkOpenModeHint" aria-live="polite"></p>
                             </fieldset>
                         </div>
-                        <div class="mb-4">
+                        <div class="mb-4 desc-field-wrap">
                             <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300" for="bookmarkDescription">Описание <span class="text-red-500" id="bookmarkDescriptionRequiredIndicator" style="display:none;">*</span></label>
                             <textarea id="bookmarkDescription" name="bookmarkDescription" rows="8"
                                 class="w-full px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-base modal-description-field min-h-[10rem]"
