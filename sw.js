@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261212-0744';
+const ASSET_QUERY_VERSION = '20261212-1036';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261212-0744';
-const VERSION = `20261212-0744`;
+const MAIN_CSS_QUERY_VERSION = '20261212-1036';
+const VERSION = `20261212-1036`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -115,7 +115,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'deb924aef1d7890d'],
+    ["index.html", '2cdb80f92be5f683'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -146,7 +146,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", 'a89ae5e200d097d7'],
-    ["js/constants-pwa.js", '9bdf3886ae6b5404'],
+    ["js/constants-pwa.js", 'af925048bf31f580'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
@@ -256,7 +256,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/health-localstorage-probe.js", 'b362b6d44a20d7eb'],
     ["js/features/health-report-format.js", '23c83944f136b9bc'],
     ["js/features/import-export.js", 'a3b44b738c67f656'],
-    ["js/features/lightbox.js", 'e1c25f31df8e3056'],
+    ["js/features/lightbox.js", '285f40a9a0402cf5'],
     ["js/features/loading-overlay/calm-renderer.js", '01ec4765f7f0c44f'],
     ["js/features/loading-overlay/constants.js", 'fe71bf09a13eef3c'],
     ["js/features/loading-overlay/index.js", 'a44dbb2c1786fc6f'],
@@ -407,7 +407,7 @@ const PRECACHE_MANIFEST = [
     ["js/utils/sha256.js", '2b3b6c7ba32497d3'],
     ["js/utils/ui-paint.js", '6bae8ec5d0e98188'],
     ["js/utils/user-idle.js", '344bd76b173efefd'],
-    ["js/utils/virtual-grid.js", '90f1a8c4d84e6ba0'],
+    ["js/utils/virtual-grid.js", 'aef0e1b5c2e2b411'],
     ["js/vendor-config.js", '05444b600704357b'],
     ["js/vendor-loader.js", '21a4f56fa3bf3550'],
     ["manifest.webmanifest", '438e395aacef5fd5'],

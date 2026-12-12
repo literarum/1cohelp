@@ -413,7 +413,8 @@ export function openLightbox(blobs, initialIndex) {
             mouseleaveListener = null;
             elements.lightboxImage.onload = null;
             elements.lightboxImage.onerror = null;
-            elements.lightboxImage.src = '';
+            // removeAttribute, а не src = '': пустой src порождает событие ошибки загрузки
+            elements.lightboxImage.removeAttribute('src');
             elements.lightboxImage.style.transform = 'translate(0px, 0px) scale(1)';
             elements.lightboxImage.classList.add('hidden');
         }

@@ -77,6 +77,7 @@ export function createVirtualGrid(opts) {
     let animateNext = !!opts.animateFirst;
     let scroller = null;
     let ro = null;
+    let roRaf = 0;
     let mo = null;
     let rowGap = 16;
 
@@ -389,7 +390,9 @@ export function createVirtualGrid(opts) {
         if (typeof ResizeObserver !== 'undefined') {
             let lastW = container.clientWidth;
             let wasHidden = !hasLayout();
-            ro = new ResizeObserver(() => {
+            const onContainerResize = () => {
+                roRaf = 0;
+                if (destroyed) return;
                 const w = container.clientWidth;
                 // Скрытая вкладка (ширина 0) — не перестраиваем: при показе ширина вернётся
                 // прежней, и карточки не пересоздаются (иначе вход в раздел «мигает» дважды).
@@ -403,10 +406,18 @@ export function createVirtualGrid(opts) {
                     relayout();
                 } else if (wasHidden) {
                     // Вкладку показали: пока она была скрыта, построено только начало списка по
-                    // оценкам высот. Уточняем окно сразу (колбэк идёт до отрисовки кадра).
+                    // оценкам высот — уточняем окно.
                     wasHidden = false;
                     if (virtual) render();
                 }
+            };
+            // DOM меняется не в самом колбэке, а в ближайшем кадре: перестройка карточек меняет
+            // высоту контейнера, страницы и body, за которыми следят другие ResizeObserver
+            // (полоса прокрутки, кнопки навигации). Правка внутри колбэка запускала новый круг
+            // наблюдений в том же кадре, и Chrome сообщал «ResizeObserver loop completed with
+            // undelivered notifications» (вход в раздел после изменения ширины окна).
+            ro = new ResizeObserver(() => {
+                if (!roRaf) roRaf = requestAnimationFrame(onContainerResize);
             });
             ro.observe(container);
         }
@@ -424,6 +435,8 @@ export function createVirtualGrid(opts) {
         ro?.disconnect();
         mo?.disconnect();
         ro = mo = null;
+        if (roRaf) cancelAnimationFrame(roRaf);
+        roRaf = 0;
     }
 
     /** Точно ставит элемент index к верху области просмотра (оценки высот строк могли ошибаться). */
