@@ -109,12 +109,10 @@
     min-height: 2.5rem;
 }
 @media (max-width: 767px) {
-    #customizeUIModal .modal-inner-container > .p-content:first-child > .flex {
-        flex-wrap: wrap;
-        align-items: flex-start;
-    }
+    /* Шапка в один ряд (единая высота шапок): поле добавочного сжимается, а не уходит вниз */
     #customizeUIModal .modal-inner-container > .p-content:first-child > .flex > .flex {
-        width: 100%;
+        flex: 1 1 auto;
+        justify-content: flex-end;
     }
     #customizeUIModal .employee-extension-field {
         min-width: 0 !important;

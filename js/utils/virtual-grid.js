@@ -191,7 +191,16 @@ export function createVirtualGrid(opts) {
         return el;
     }
 
+    /** Контейнер в раскладке (не внутри скрытой вкладки с display: none). */
+    function hasLayout() {
+        return container.getClientRects().length > 0;
+    }
+
     function measureRendered() {
+        // Скрытый контейнер: все размеры нулевые. «Измеренная» высота строки превратилась бы в один
+        // зазор, оценка всего списка — в пару сотен пикселей, и следующий проход построил бы ВСЕ
+        // карточки (402 закладки на старте). Меряем только видимое.
+        if (!hasLayout()) return false;
         // stride строки = расстояние между верхами соседних строк (включая зазоры и поля заголовков)
         let changed = false;
         let prevTop = null;
@@ -379,14 +388,24 @@ export function createVirtualGrid(opts) {
         window.addEventListener('resize', onScroll, { passive: true });
         if (typeof ResizeObserver !== 'undefined') {
             let lastW = container.clientWidth;
+            let wasHidden = !hasLayout();
             ro = new ResizeObserver(() => {
                 const w = container.clientWidth;
                 // Скрытая вкладка (ширина 0) — не перестраиваем: при показе ширина вернётся
                 // прежней, и карточки не пересоздаются (иначе вход в раздел «мигает» дважды).
-                if (w === 0) return;
+                if (w === 0) {
+                    wasHidden = true;
+                    return;
+                }
                 if (w !== lastW) {
+                    wasHidden = false;
                     lastW = w;
                     relayout();
+                } else if (wasHidden) {
+                    // Вкладку показали: пока она была скрыта, построено только начало списка по
+                    // оценкам высот. Уточняем окно сразу (колбэк идёт до отрисовки кадра).
+                    wasHidden = false;
+                    if (virtual) render();
                 }
             });
             ro.observe(container);

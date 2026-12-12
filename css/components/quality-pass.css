@@ -293,7 +293,7 @@ html.search-results-open #notification-container {
 }
 
 /* Быстрые фразы: выпадающий список у поля заметок. */
-div:has(> #clientNotes) {
+.client-notes-field {
     position: relative;
 }
 .snp-popup {

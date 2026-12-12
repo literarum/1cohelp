@@ -38,7 +38,7 @@
     flex: 0 0 auto;
     min-width: 6rem;
 }
-#staticHeaderWrapper > div.mb-3.border-b > nav .relative.group:has(#moreTabsBtn) {
+#staticHeaderWrapper > div.mb-3.border-b > nav .relative.group.more-tabs-wrap {
     flex-shrink: 0;
 }
 

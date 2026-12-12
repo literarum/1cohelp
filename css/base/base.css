@@ -236,7 +236,7 @@ header button {
 }
 
 /* Поле поиска: не сжимать ниже зоны под иконку + две кнопки (глобальный #appContent .flex > * { min-width: 0 }) */
-#staticHeaderWrapper header > div > div.header-toolbar-row > div.relative:has(#searchInput) {
+#staticHeaderWrapper header > div > div.header-toolbar-row > div.relative.header-search-wrap {
     min-width: min(20rem, 100%);
     box-sizing: border-box;
 }

@@ -1,6 +1,12 @@
 /** @vitest-environment node */
 import { describe, it, expect, vi } from 'vitest';
-import { createSnowField, snowflakeCountFor } from './new-year-snow-core.js';
+import {
+    createSnowField,
+    createFramePacer,
+    snowflakeCountFor,
+    SNOW_MAX_FPS,
+    SNOW_MAX_FPS_SOFTWARE,
+} from './new-year-snow-core.js';
 import { snowflakeCountFor as fromMode } from './new-year-mode.js';
 
 function fakeCtx() {
@@ -55,5 +61,36 @@ describe('new-year-snow-core', () => {
         const dark = field.count;
         field.frame(fakeCtx(), 16, false);
         expect(field.count).toBeGreaterThanOrEqual(2 * dark - 1);
+    });
+});
+
+describe('new-year-snow-core: ограничитель кадров', () => {
+    // кадры монитора за одну секунду
+    const count = (pacer, hz) => {
+        let n = 0;
+        for (let i = 0; i < hz; i++) if (pacer.shouldDraw((i * 1000) / hz)) n++;
+        return n;
+    };
+
+    it('60 Гц при потолке 60 — рисуется каждый кадр', () => {
+        expect(count(createFramePacer(SNOW_MAX_FPS), 60)).toBe(60);
+    });
+
+    it('144 Гц и 120 Гц — не чаще ~72 к/с (раньше снег рисовался на каждый кадр монитора)', () => {
+        expect(count(createFramePacer(SNOW_MAX_FPS), 144)).toBe(72);
+        expect(count(createFramePacer(SNOW_MAX_FPS), 120)).toBe(60);
+    });
+
+    it('без аппаратного ускорения — 30 к/с на 60 Гц', () => {
+        expect(SNOW_MAX_FPS_SOFTWARE).toBe(30);
+        expect(count(createFramePacer(SNOW_MAX_FPS_SOFTWARE), 60)).toBe(30);
+    });
+
+    it('setMaxFps и reset', () => {
+        const p = createFramePacer(60);
+        p.setMaxFps(30);
+        expect(count(p, 60)).toBe(30);
+        p.reset();
+        expect(p.shouldDraw(0)).toBe(true);
     });
 });

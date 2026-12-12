@@ -671,7 +671,7 @@ body.custom-background-active .shablony-block.copyable-block:hover {
     background-color: var(--color-hover-subtle) !important;
 }
 
-body.custom-background-active :is(nav, div):has(> .tab-btn) {
+body.custom-background-active .tab-strip {
     background-color: transparent !important;
     box-shadow: none !important;
     border-bottom: 1px solid var(--color-border-subtle) !important;

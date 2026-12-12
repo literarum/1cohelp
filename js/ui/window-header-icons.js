@@ -244,6 +244,8 @@ function markHeaderBlock(modal, heading) {
     }
     if (!again) {
         block.classList.add('win-hblock');
+        // Единая высота: блочная шапка становится колонкой, содержимое центрируется по вертикали.
+        block.classList.toggle('win-hblock--stack', getComputedStyle(block).display === 'block');
         block.classList.toggle('win-hblock--inset', inset);
         // Разделитель снизу — у шапок, где его не было (шапка внутри тела формы).
         block.classList.toggle(
@@ -254,6 +256,26 @@ function markHeaderBlock(modal, heading) {
     block.style.setProperty('--win-hblock-il', `${il}px`);
     block.style.setProperty('--win-hblock-ir', `${ir}px`);
     block.style.setProperty('--win-hblock-it', `${atTop ? it : 0}px`);
+    // Подзаголовок в шапке — в одну строку; полный текст во всплывающей подсказке.
+    block.querySelectorAll(SUBTITLE_SEL).forEach((p) => {
+        const text = (p.textContent || '').replace(/\s+/g, ' ').trim();
+        if (text && !p.hasAttribute('title')) p.setAttribute('title', text);
+    });
+}
+
+const SUBTITLE_SEL = '.form-modal-subtitle, .ac-head-desc';
+
+/** Полное название во всплывающей подсказке: в узком окне заголовок обрезается многоточием. */
+function syncTitleTip(heading) {
+    if (heading.hasAttribute('title') && !heading.hasAttribute('data-win-tip')) return;
+    const text = (heading.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text) {
+        heading.setAttribute('title', text);
+        heading.setAttribute('data-win-tip', '');
+    } else if (heading.hasAttribute('data-win-tip')) {
+        heading.removeAttribute('title');
+        heading.removeAttribute('data-win-tip');
+    }
 }
 
 const CLOSE_ICON = /(^|\s)fa-(times|xmark|close)(\s|$)/;
@@ -264,6 +286,7 @@ export function markHeaderIcons(modal) {
     const { heading, buttons: btns } = findWindowHeader(modal);
     if (heading) {
         heading.classList.add('win-htitle');
+        syncTitleTip(heading);
         markTitleIcon(modal, heading);
         if (typeof getComputedStyle === 'function') markHeaderBlock(modal, heading);
     }
@@ -271,6 +294,10 @@ export function markHeaderIcons(modal) {
         const icon = b.querySelector('i, svg');
         const iconCls = icon ? String(icon.getAttribute('class') || '') : '';
         b.classList.add('win-hbtn');
+        // Группа кнопок шапки не сжимается (кроме ряда с полем добавочного в «Настройках»).
+        const group = b.parentElement;
+        if (group && !group.querySelector('.employee-extension-field'))
+            group.classList.add('win-hgroup');
         // Центрирование значка: блочные кнопки (p-2 inline-block) становятся inline-flex.
         // Через класс, а не CSS: так .hidden и правила модулей, прячущие кнопку, по-прежнему сильнее.
         if (!b.classList.contains('inline-flex') && !b.classList.contains('flex')) {

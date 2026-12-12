@@ -44,3 +44,35 @@ describe('virtual-grid: показ скрытой вкладки не перес
         grid.destroy();
     });
 });
+
+describe('virtual-grid: скрытый контейнер строит только начало списка', () => {
+    const origRAF = globalThis.requestAnimationFrame;
+    afterEach(() => {
+        globalThis.requestAnimationFrame = origRAF;
+        document.body.replaceChildren();
+    });
+
+    it('нулевые размеры не принимаются за высоты строк — карточки всего списка не строятся', () => {
+        const queue = [];
+        globalThis.requestAnimationFrame = (cb) => {
+            queue.push(cb);
+            return queue.length;
+        };
+        const container = document.createElement('div');
+        container.dataset.view = 'list';
+        document.body.appendChild(container);
+        const renderItem = vi.fn((item) => {
+            const el = document.createElement('div');
+            el.className = 'view-item';
+            el.textContent = String(item);
+            return el;
+        });
+        const grid = createVirtualGrid({ container, renderItem });
+        grid.setItems(Array.from({ length: 400 }, (_, i) => i));
+        // догоняющие проходы (раньше второй проход строил все 400 узлов)
+        for (let k = 0; k < 5 && queue.length; k++) queue.shift()(performance.now());
+        expect(container.children.length).toBeGreaterThan(0);
+        expect(container.children.length).toBeLessThan(40);
+        grid.destroy();
+    });
+});

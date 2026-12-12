@@ -44,7 +44,8 @@
         background-color var(--motion-fast) var(--ease-standard),
         color var(--motion-fast) var(--ease-standard);
 }
-/* Кнопка только со значком — ровный круг. */
+/* Кнопка только со значком — ровный круг. Кнопки с видимой подписью помечены .has-label
+   (раньше :not(:has(> span…)) — проверка у каждой кнопки документа, дорого для пересчёта стилей). */
 .view-item
     :is(
         .bookmark-actions,
@@ -53,7 +54,7 @@
         .cib-link-actions,
         .client-analytics-card-actions
     )
-    > :is(button, a):not(:has(> span:not(.sr-only))) {
+    > :is(button, a):not(.has-label) {
     width: 2rem;
     padding: 0;
 }

@@ -331,11 +331,11 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
     const screenshotButtonHTML = hasScreenshots
         ? listRow
             ? `
-        <button type="button" data-action="view-screenshots" class="${listIconBtnFocusedClass}" title="Изображения (${shotCount})" aria-label="Просмотреть изображения закладки, ${shotCount} шт.">
+        <button type="button" data-action="view-screenshots" class="has-label ${listIconBtnFocusedClass}" title="Изображения (${shotCount})" aria-label="Просмотреть изображения закладки, ${shotCount} шт.">
             <span class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400" aria-hidden="true"><i class="far fa-images text-xs"></i></span>
         </button>`
             : `
-        <button type="button" data-action="view-screenshots" class="inline-flex h-9 min-w-[2.25rem] items-center justify-center gap-1.5 rounded-xl border border-gray-200/90 bg-white px-2 text-gray-600 shadow-sm transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-gray-500 dark:hover:bg-gray-700/90 dark:hover:text-gray-100" title="Просмотреть изображения (${shotCount})" aria-label="Просмотреть изображения закладки, ${shotCount} шт.">
+        <button type="button" data-action="view-screenshots" class="has-label inline-flex h-9 min-w-[2.25rem] items-center justify-center gap-1.5 rounded-xl border border-gray-200/90 bg-white px-2 text-gray-600 shadow-sm transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-gray-500 dark:hover:bg-gray-700/90 dark:hover:text-gray-100" title="Просмотреть изображения (${shotCount})" aria-label="Просмотреть изображения закладки, ${shotCount} шт.">
             <span class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-400" aria-hidden="true"><i class="far fa-images text-xs"></i></span>
             <span class="hidden sm:inline text-xs font-medium tabular-nums">${shotCount}</span>
         </button>`

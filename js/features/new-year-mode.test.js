@@ -13,6 +13,10 @@ import {
     computeTopSpace,
     fitBaubleLength,
     NY_TOP_SPACE_VAR,
+    NY_OFFSCREEN_CLASS,
+    isSoftwareRendering,
+    snowMaxFps,
+    __resetSoftwareRenderingCacheForTests,
 } from './new-year-mode.js';
 import { sanitizeUserPreferences } from '../app/user-preferences-sanitize.js';
 
@@ -151,5 +155,67 @@ describe('место под гирлянду сверху', () => {
         expect(parseFloat(v)).toBe(computeTopSpace({ garland: true, tinsel: true }));
         applyNewYearModeToDocument(false);
         expect(document.documentElement.style.getPropertyValue(NY_TOP_SPACE_VAR)).toBe('');
+    });
+});
+
+describe('новогодний режим: экономия ресурсов', () => {
+    const origIO = globalThis.IntersectionObserver;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    afterEach(() => {
+        globalThis.IntersectionObserver = origIO;
+        HTMLCanvasElement.prototype.getContext = origGetContext;
+        __resetSoftwareRenderingCacheForTests();
+        applyNewYearModeToDocument(false);
+    });
+
+    it('слой декора за пределами экрана — анимации на паузе, вернулся — снова идут', () => {
+        let cb = null;
+        let observed = null;
+        globalThis.IntersectionObserver = class {
+            constructor(fn) {
+                cb = fn;
+            }
+            observe(el) {
+                observed = el;
+            }
+            disconnect() {}
+        };
+        applyNewYearModeToDocument(true, { snow: false });
+        const layer = document.getElementById(NEW_YEAR_LAYER_ID);
+        expect(observed).toBe(layer);
+        cb([{ isIntersecting: false }]);
+        expect(layer.classList.contains(NY_OFFSCREEN_CLASS)).toBe(true);
+        cb([{ isIntersecting: true }]);
+        expect(layer.classList.contains(NY_OFFSCREEN_CLASS)).toBe(false);
+    });
+
+    it('CSS: на паузу ставятся только анимации слоя декора', async () => {
+        const { readFileSync } = await import('fs');
+        const css = readFileSync('css/components/new-year-mode.css', 'utf8');
+        expect(css).toMatch(
+            /\.ny-layer\.ny-offscreen \*,\s*\.ny-layer\.ny-offscreen \*::before,\s*\.ny-layer\.ny-offscreen \*::after\s*\{\s*animation-play-state: paused;/,
+        );
+    });
+
+    it('программный рендеринг: WebGL с failIfMajorPerformanceCaveat не создаётся → 30 к/с', () => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+        expect(isSoftwareRendering()).toBe(true);
+        expect(snowMaxFps()).toBe(30);
+    });
+
+    it('SwiftShader в имени рендерера — тоже программный; обычный GPU — 60 к/с', () => {
+        const fakeGl = (renderer) => () => ({
+            getExtension: (n) =>
+                n === 'WEBGL_debug_renderer_info'
+                    ? { UNMASKED_RENDERER_WEBGL: 1 }
+                    : { loseContext() {} },
+            getParameter: () => renderer,
+        });
+        HTMLCanvasElement.prototype.getContext = fakeGl('ANGLE (Google, SwiftShader Device)');
+        expect(isSoftwareRendering()).toBe(true);
+        __resetSoftwareRenderingCacheForTests();
+        HTMLCanvasElement.prototype.getContext = fakeGl('ANGLE (NVIDIA GeForce RTX 3060)');
+        expect(isSoftwareRendering()).toBe(false);
+        expect(snowMaxFps()).toBe(60);
     });
 });

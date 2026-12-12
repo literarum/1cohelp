@@ -411,8 +411,9 @@
    но не перекрывают кнопки в шапке и тулбарах диалогов (кокпит, настройки).
    «Открыта модалка» = класс body.modal-open (его ставят не все окна) ИЛИ любой
    видимый оверлей-диалог с id …Modal (закладки, регламенты и др.). */
+/* body.has-open-modal — видимое окно; ставит js/ui/style-flags.js (раньше body:has(…), дорого). */
 body.modal-open #notification-container.app-toast-stack,
-body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']), > * > .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none'])) #notification-container.app-toast-stack {
+body.has-open-modal #notification-container.app-toast-stack {
     top: auto !important;
     bottom: calc(env(safe-area-inset-bottom, 0px) + 10px) !important;
     flex-direction: column-reverse !important;
@@ -422,7 +423,7 @@ body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']
 /* Десктоп: кнопки сохранения стоят справа внизу формы — стек уходит в левый нижний угол. */
 @media (min-width: 641px) {
     body.modal-open #notification-container.app-toast-stack,
-    body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']), > * > .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none'])) #notification-container.app-toast-stack {
+    body.has-open-modal #notification-container.app-toast-stack {
         right: auto !important;
         left: calc(env(safe-area-inset-left, 0px) + 8px) !important;
     }
@@ -432,7 +433,7 @@ body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']
    иначе постоянная карточка (например, «Нет связи с Google Docs») закрывает кнопки формы. */
 @media (max-width: 640px) {
     body.modal-open #notification-container.app-toast-stack,
-    body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']), > * > .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none'])) #notification-container.app-toast-stack {
+    body.has-open-modal #notification-container.app-toast-stack {
         /* Вверх, в свободную полосу над шторкой: внизу кнопки сохранения. */
         top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
         bottom: auto !important;
@@ -449,12 +450,12 @@ body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']
     }
     body.modal-open #notification-container .app-toast .app-toast__message,
     body.modal-open #notification-container .app-toast .app-toast__actions,
-    body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']), > * > .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none'])) #notification-container .app-toast .app-toast__message,
-    body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']), > * > .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none'])) #notification-container .app-toast .app-toast__actions {
+    body.has-open-modal #notification-container .app-toast .app-toast__message,
+    body.has-open-modal #notification-container .app-toast .app-toast__actions {
         display: none !important;
     }
     body.modal-open #notification-container .app-toast,
-    body:has(> .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none']), > * > .fixed.inset-0[id$='Modal']:not(.hidden):not([style*='display: none'])) #notification-container .app-toast {
+    body.has-open-modal #notification-container .app-toast {
         padding-top: 8px;
         padding-bottom: 8px;
     }

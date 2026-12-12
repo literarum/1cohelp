@@ -8,6 +8,7 @@ import { initFontSettings } from './js/ui/font-settings.js';
 import { initAppearanceProfile } from './js/ui/appearance-profile.js';
 import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
+import { initStyleFlags } from './js/ui/style-flags.js';
 import { initModalWindows } from './js/ui/modal-windows.js';
 import { initOverlayScrollbar, initOverlayScrollAreas } from './js/ui/overlay-scrollbar.js';
 import { initFormModalAutoEnhance } from './js/ui/form-modal-autoenhance.js';
@@ -93,6 +94,18 @@ try {
             initCustomizationStudio();
         } catch (e) {
             console.warn('[customization-studio] init failed', e);
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+    else run();
+})();
+// Классы-флаги вместо широких :has() (html/body): быстрее пересчёт стилей при любой вставке узлов.
+(function bootStyleFlags() {
+    const run = () => {
+        try {
+            initStyleFlags();
+        } catch (e) {
+            console.warn('[style-flags] init failed', e);
         }
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });

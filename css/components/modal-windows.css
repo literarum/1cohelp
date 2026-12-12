@@ -714,14 +714,10 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
     div.mw-floating[role='dialog']:not(#mw-none) .form-modal-head .form-modal-subtitle {
         display: none;
     }
-    #customizeUIModal.mw-floating .p-content.border-b > .flex.justify-between {
-        flex-wrap: wrap;
-        row-gap: 0.5rem;
-    }
+    /* Шапка «Настроек» остаётся в один ряд (единая высота шапок): поле добавочного сжимается */
     #customizeUIModal.mw-floating .p-content.border-b > .flex.justify-between > .flex {
-        flex: 1 1 100%;
-        order: 2;
-        justify-content: space-between;
+        flex: 1 1 auto;
+        justify-content: flex-end;
     }
     #customizeUIModal.mw-floating .employee-extension-field {
         width: 100%;
@@ -1267,7 +1263,7 @@ html.dark .mw-chip-close {
 }
 
 /* Когда открыты только плавающие окна (или окна свёрнуты), страница прокручивается */
-html:has(> body.mw-free.modal-open),
+html.is-body-mw-free.is-body-modal-open,
 body.mw-free.modal-open,
 body.mw-free.overflow-hidden {
     overflow: visible !important;
