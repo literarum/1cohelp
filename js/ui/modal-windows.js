@@ -99,10 +99,14 @@ function isMobileNow() {
     }
 }
 
+/* Во время жеста размер окна браузера берётся из снимка на pointerdown: чтение clientWidth внутри
+   кадра перетаскивания заставляло браузер синхронно пересчитывать стили. */
 function vw() {
+    if (gesture?.vp) return gesture.vp.w;
     return document.documentElement.clientWidth || window.innerWidth || 1280;
 }
 function vh() {
+    if (gesture?.vp) return gesture.vp.h;
     return document.documentElement.clientHeight || window.innerHeight || 800;
 }
 
@@ -1227,6 +1231,14 @@ function isDragZone(overlay, target, clientY) {
 
 let gesture = null;
 
+function viewportSnapshot() {
+    const de = document.documentElement;
+    return {
+        w: de.clientWidth || window.innerWidth || 1280,
+        h: de.clientHeight || window.innerHeight || 800,
+    };
+}
+
 function startDrag(e, overlay, fromGrip = false) {
     if (e.button !== 0 || !canWindow(overlay)) return;
     if (overlay.classList.contains('is-fullscreen')) return;
@@ -1243,6 +1255,7 @@ function startDrag(e, overlay, fromGrip = false) {
         moved: false,
         fromGrip,
         pointerId: e.pointerId,
+        vp: viewportSnapshot(),
     };
     bringToFront(overlay);
     window.addEventListener('pointermove', onPointerMove);
@@ -1265,6 +1278,7 @@ function startResize(e, overlay, dir) {
         startY: e.clientY,
         startRect,
         moved: false,
+        vp: viewportSnapshot(),
     };
     bringToFront(overlay);
     window.addEventListener('pointermove', onPointerMove);
@@ -1274,6 +1288,35 @@ function startResize(e, overlay, dir) {
 
 let rafPending = false;
 let lastMove = null;
+
+/** Прозрачный слой поверх страницы на время жеста: курсор жеста и никакого наведения под окном. */
+let gestureShield = null;
+function showGestureShield(g) {
+    if (typeof document === 'undefined' || !document.body) return;
+    if (!gestureShield) {
+        gestureShield = document.createElement('div');
+        gestureShield.className = 'mw-gesture-shield';
+        gestureShield.setAttribute('aria-hidden', 'true');
+    }
+    const cursor = g.kind === 'resize' ? `${RESIZE_CURSORS[g.dir] || 'default'}` : '';
+    gestureShield.dataset.kind = g.kind;
+    if (cursor) gestureShield.style.setProperty('--mw-gesture-cursor', cursor);
+    else gestureShield.style.removeProperty('--mw-gesture-cursor');
+    if (!gestureShield.isConnected) document.body.appendChild(gestureShield);
+}
+function hideGestureShield() {
+    gestureShield?.remove();
+}
+const RESIZE_CURSORS = {
+    n: 'ns-resize',
+    s: 'ns-resize',
+    e: 'ew-resize',
+    w: 'ew-resize',
+    ne: 'nesw-resize',
+    sw: 'nesw-resize',
+    nw: 'nwse-resize',
+    se: 'nwse-resize',
+};
 
 function onPointerMove(e) {
     if (!gesture) return;
@@ -1290,6 +1333,7 @@ function onPointerMove(e) {
         if (!g.moved) {
             g.moved = true;
             document.documentElement.classList.add(g.kind === 'drag' ? 'mw-dragging' : 'mw-resizing');
+            showGestureShield(g);
             if (!isFloating(g.overlay)) enterFloating(g.overlay, g.startRect);
             const s = st(g.overlay);
             if (s.snap) {
@@ -1350,6 +1394,7 @@ function onPointerUp() {
     gesture = null;
     lastMove = null;
     document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
+    hideGestureShield();
     if (!g) return;
     clearTimeout(g.zoneTimer);
     const zone = g.zone && g.zoneReady ? g.zone : null;
@@ -2277,7 +2322,10 @@ export function releaseStaleScrollLock() {
     const open = Array.from(
         document.querySelectorAll('div[role="dialog"].fixed.inset-0, [id$="Modal"], dialog[open]'),
     ).some((el) => isShownOverlay(el));
-    if (!gesture) document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
+    if (!gesture) {
+        document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
+        hideGestureShield();
+    }
     syncFreeScroll();
     if (open) return false;
     const b = document.body;

@@ -34,6 +34,28 @@
     box-shadow: var(--card-hover-shadow);
 }
 
+/* Длинные списки без виртуализации (ссылки 1С, внешние ресурсы, регламенты, избранное): карточки
+   за пределами экрана браузер не стилизует и не раскладывает, пока до них не дойдёт прокрутка.
+   Переход на вкладку «Ссылки 1С» с 300 ссылками: пересчёт стилей ~5300 элементов → только видимые
+   (≈600 → ≈170 мс при замедлении CPU ×4). Внутри карточек ничего не выходит за их границы
+   (проверено, в т.ч. при наведении), поэтому сдерживание отрисовки ничего не обрезает; размер
+   ещё не показанной карточки — по типичной высоте, после показа браузер запоминает настоящий
+   (auto). Закладки и база клиентов виртуализированы (utils/virtual-grid.js) — их не трогаем:
+   сетка измеряет высоты строк. */
+.cib-link-item.view-item,
+.ext-link-item.view-item,
+.reglament-item.view-item,
+.favorite-item.view-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 140px;
+}
+[data-view='list'] > .cib-link-item.view-item,
+[data-view='list'] > .ext-link-item.view-item,
+[data-view='list'] > .reglament-item.view-item,
+[data-view='list'] > .favorite-item.view-item {
+    contain-intrinsic-size: auto 72px;
+}
+
 /* Таймер */
 .timer-segment {
     display: inline-block;

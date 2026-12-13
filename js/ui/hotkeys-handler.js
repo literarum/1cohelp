@@ -378,8 +378,12 @@ export async function handleGlobalHotkey(event) {
             activeElement.tagName === 'TEXTAREA' ||
             activeElement.isContentEditable);
 
-    const clientNotes = document.getElementById('clientNotes');
-    const isClientNotesVisible = clientNotes && clientNotes.offsetParent !== null;
+    // offsetParent заставляет браузер пересчитать стили; читаем только для Alt+=/Alt+- (см. ниже),
+    // а не на каждое нажатие клавиши.
+    const isClientNotesVisible = () => {
+        const clientNotes = document.getElementById('clientNotes');
+        return !!clientNotes && clientNotes.offsetParent !== null;
+    };
 
     // Горячие клавиши таймера: Ctrl+Alt+T (старт/пауза), Ctrl+Alt+R (сброс), Ctrl+Alt+Plus/Minus (±5, с Shift ±30).
     // На macOS используем именно Ctrl+Option (не Cmd+Option), чтобы комбинация не перехватывалась системой.
@@ -444,12 +448,12 @@ export async function handleGlobalHotkey(event) {
         alt &&
         !ctrlOrMeta &&
         !shift &&
-        isClientNotesVisible &&
         (event.key === '=' ||
             event.key === '+' ||
             event.key === '-' ||
             event.code === 'NumpadAdd' ||
-            event.code === 'NumpadSubtract')
+            event.code === 'NumpadSubtract') &&
+        isClientNotesVisible()
     ) {
         event.preventDefault();
         event.stopPropagation();

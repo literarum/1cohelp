@@ -454,13 +454,26 @@ export function watchUserActivity(layer) {
     busyOff?.();
     busyOff = null;
     if (!layer || typeof document === 'undefined') return () => {};
+    let addPending = false;
     const quiet = () => {
         busyTimer = 0;
         layer.classList.remove(NY_BUSY_CLASS);
     };
+    // Пауза ставится после ближайшей отрисовки, а не внутри обработчика ввода: смена
+    // animation-play-state пересчитывает стили ~250 узлов декора, и в обработчике это задерживало
+    // отклик на само нажатие (Escape, клик). Первый кадр реакции рисуется без этой работы.
+    const addBusy = () => {
+        addPending = false;
+        if (busyTimer) layer.classList.add(NY_BUSY_CLASS);
+    };
     const onActivity = () => {
-        if (!busyTimer) layer.classList.add(NY_BUSY_CLASS);
-        else clearTimeout(busyTimer);
+        if (busyTimer) clearTimeout(busyTimer);
+        else if (!addPending) {
+            addPending = true;
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => setTimeout(addBusy, 0));
+            } else setTimeout(addBusy, 0);
+        }
         busyTimer = setTimeout(quiet, NY_BUSY_QUIET_MS);
     };
     const opts = { capture: true, passive: true };

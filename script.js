@@ -861,6 +861,7 @@ import {
     initBeforeUnloadHandler as initBeforeUnloadHandlerModule,
     showNoInnModal as showNoInnModalModule,
     UNIFIED_FULLSCREEN_MODAL_CLASSES,
+    getModalCandidates,
 } from './js/ui/modals-manager.js';
 
 import {
@@ -1506,8 +1507,8 @@ function initScrollNavButtons() {
     };
 
     const updateVisibility = () => {
-        const modalEls = document.querySelectorAll('[id$="Modal"]');
-        const openModals = [...modalEls].filter(
+        // Кэшированный список «…Modal» (modals-manager): без обхода всего документа на каждый проход.
+        const openModals = getModalCandidates().filter(
             (m) => !m.classList.contains('hidden') && !m.closest('.hidden'),
         );
         const engModal = document.getElementById('engineeringCockpitModal');

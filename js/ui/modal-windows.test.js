@@ -389,4 +389,26 @@ describe('оконный режим модалок', () => {
         expect(document.querySelector('[data-mw-clone]')).toBeNull();
         expect(o.dataset.mwKey).toBe('program:2');
     });
+
+    it('перетаскивание: слой-щит на время жеста, без стилей на <html>; после — убран', async () => {
+        const o = makeModal('dragModal');
+        show(o);
+        await new Promise((r) => setTimeout(r, 20));
+        const title = o.querySelector('h2');
+        const fire = (target, type, x, y) =>
+            target.dispatchEvent(
+                new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }),
+            );
+        fire(title, 'pointerdown', 100, 10);
+        expect(document.querySelector('.mw-gesture-shield')).toBeNull();
+        fire(window, 'pointermove', 140, 30);
+        await new Promise((r) => setTimeout(r, 20));
+        const shield = document.querySelector('.mw-gesture-shield');
+        expect(shield).not.toBeNull();
+        expect(shield.dataset.kind).toBe('drag');
+        expect(document.documentElement.classList.contains('mw-dragging')).toBe(true);
+        fire(window, 'pointerup', 140, 30);
+        expect(document.querySelector('.mw-gesture-shield')).toBeNull();
+        expect(document.documentElement.classList.contains('mw-dragging')).toBe(false);
+    });
 });

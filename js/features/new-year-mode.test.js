@@ -206,8 +206,11 @@ describe('новогодний режим: экономия ресурсов', (
             const layer = document.getElementById(NEW_YEAR_LAYER_ID);
             expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(false);
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+            // пауза ставится не в самом обработчике ввода, а после ближайшего кадра
+            expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(false);
+            vi.advanceTimersByTime(50);
             expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(true);
-            vi.advanceTimersByTime(NY_BUSY_QUIET_MS - 100);
+            vi.advanceTimersByTime(NY_BUSY_QUIET_MS - 150);
             document.dispatchEvent(new Event('pointerdown'));
             vi.advanceTimersByTime(NY_BUSY_QUIET_MS - 100);
             expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(true);

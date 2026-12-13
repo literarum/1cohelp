@@ -3,6 +3,27 @@
    Плавающее окно, ручки изменения размера, панель над окном, док свёрнутых окон.
    ===================================================================== */
 
+/* Положение и размер окна (applyRect) — не наследуемые свойства: обычная CSS-переменная
+   наследуется, и каждый кадр перетаскивания или изменения размера пересчитывал стили ВСЕХ
+   элементов внутри окна (сотни узлов). Читает их только сама панель. Синтаксис '*' — без
+   начального значения, поэтому запасные значения в var(--mw-x, 10vw) по-прежнему работают. */
+@property --mw-x {
+    syntax: '*';
+    inherits: false;
+}
+@property --mw-y {
+    syntax: '*';
+    inherits: false;
+}
+@property --mw-w {
+    syntax: '*';
+    inherits: false;
+}
+@property --mw-h {
+    syntax: '*';
+    inherits: false;
+}
+
 /* ---------- Плавающее окно: затемнения нет, страница под окном доступна ---------- */
 /* !important: у многих окон есть правила по id (:is(#algorithmModal, …):not(.hidden)) с большей
    специфичностью, возвращающие затемнению фон и pointer-events. */
@@ -971,14 +992,24 @@ mw-frame.mw-bar-inside .mw-bar {
 div[role='dialog'].is-fullscreen .mw-drag-header {
     cursor: auto;
 }
-html.mw-dragging,
-html.mw-dragging * {
-    cursor: grabbing !important;
-    user-select: none !important;
+/* Во время жеста курсор и запрет выделения живут на слое-щите .mw-gesture-shield
+   (modal-windows.js), который лежит поверх страницы. Раньше это были правила на <html> и на каждый
+   элемент (html.mw-dragging *): cursor и user-select наследуются, и в начале и в конце жеста стили
+   пересчитывались у всей страницы. Выделение текста при захвате заголовка и так не начинается —
+   pointerdown отменён; под щитом заодно не срабатывает наведение на карточки, по которым едет окно.
+   Классы mw-dragging/mw-resizing на <html> остаются маркерами жеста без стилей. */
+.mw-gesture-shield {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483646;
+    background: transparent;
+    cursor: grabbing;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
 }
-html.mw-resizing,
-html.mw-resizing * {
-    user-select: none !important;
+.mw-gesture-shield[data-kind='resize'] {
+    cursor: var(--mw-gesture-cursor, default);
 }
 .mw-btn {
     display: inline-flex;
