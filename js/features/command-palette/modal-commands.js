@@ -132,6 +132,14 @@ const MODAL_REGISTRY = [
         run: () => tryClickIds(['showHotkeysBtn']),
     },
     {
+        key: 'changelog',
+        label: 'Журнал изменений',
+        subtitle: 'Что нового: все версии приложения, поиск по истории изменений',
+        score: 0.9,
+        keywords: ['журнал', 'изменен', 'что нового', 'версии', 'обновлен', 'история', 'changelog', 'релиз'],
+        runAsync: () => import('../changelog-viewer.js').then((m) => m.openChangelog()),
+    },
+    {
         key: 'healthReport',
         label: 'Отчёт о здоровье приложения',
         subtitle: 'Ручной прогон диагностики и отчёт',

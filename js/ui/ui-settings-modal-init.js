@@ -553,6 +553,15 @@ export function initUISettingsModalHandlers() {
                 }, 4000);
             });
         }
+        const openChangelogBtn = document.getElementById('openChangelogBtn');
+        if (openChangelogBtn && !openChangelogBtn.dataset.wired) {
+            openChangelogBtn.dataset.wired = '1';
+            openChangelogBtn.addEventListener('click', () => {
+                void import('../features/changelog-viewer.js')
+                    .then((m) => m.openChangelog())
+                    .catch((e) => console.error('[changelog] не удалось открыть журнал', e));
+            });
+        }
         const runManualHealthCheckBtn = document.getElementById('runManualHealthCheckBtn');
         if (runManualHealthCheckBtn) {
             runManualHealthCheckBtn.addEventListener('click', async () => {

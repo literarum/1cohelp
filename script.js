@@ -1,5 +1,7 @@
 'use strict';
 
+// Снимок профиля до любых записей приложения (окно «Что нового»: новичок или обновление).
+import './js/app/boot-profile.js';
 // Ранняя регистрация SW (до тяжёлой инициализации) — критерии installable / контроль страницы.
 import './js/app/pwa-early-init.js';
 import './js/ui/motion.js';

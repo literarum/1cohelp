@@ -28,6 +28,8 @@ export const BACKDROP_CLOSABLE_IDS = Object.freeze([
     'reglamentDetailModal',
     'hotkeysModal',
     'healthReportModal',
+    'whatsNewModal',
+    'changelogModal',
 ]);
 
 const CLOSE_SELECTORS = [
