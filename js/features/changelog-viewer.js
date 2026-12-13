@@ -106,8 +106,8 @@ function shellHtml() {
                     <p class="cl-header__sub">
                         ${s.releases} ${plural(s.releases, 'версия', 'версии', 'версий')} ·
                         ${s.changes} ${plural(s.changes, 'изменение', 'изменения', 'изменений')} ·
-                        с ${escapeHtml(formatDate(s.since))}
-                        ${latest ? ` · текущая <strong>v${escapeHtml(latest.version)}</strong>` : ''}
+                        <span class="cl-header__since">с ${escapeHtml(formatDate(s.since))} ·</span>
+                        ${latest ? `текущая <strong>v${escapeHtml(latest.version)}</strong>` : ''}
                     </p>
                 </div>
             </div>
@@ -128,11 +128,9 @@ function shellHtml() {
                 <div class="cl-chips" role="group" aria-label="Тип изменения">${typeChips}</div>
                 <div class="cl-selects">
                     <label class="cl-select"><span class="sr-only">Область приложения</span>
-                        <i class="fas fa-layer-group" aria-hidden="true"></i>
                         <select id="changelogArea" class="cl-select__input"><option value="">Все области</option>${areaOptions}</select>
                     </label>
                     <label class="cl-select"><span class="sr-only">Период</span>
-                        <i class="fas fa-calendar" aria-hidden="true"></i>
                         <select id="changelogPeriod" class="cl-select__input">${periodOptions}</select>
                     </label>
                     <button type="button" class="${ui('btn ghost sm', 'cl-reset')}" id="changelogReset" hidden>

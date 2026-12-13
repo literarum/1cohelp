@@ -31,10 +31,8 @@ export function typeIconHtml(type) {
 
 /** Строка изменения: область + текст. */
 export function changeItemHtml(change, terms = []) {
-    return `<li class="cl-change" data-change-id="${escapeHtml(change.id)}">
-        <span class="cl-area">${highlightHtml(change.area, terms)}</span>
-        <span class="cl-change__text">${highlightHtml(change.text, terms)}</span>
-    </li>`;
+    // Без пробелов между тегами: отступ после метки задаётся только CSS.
+    return `<li class="cl-change" data-change-id="${escapeHtml(change.id)}"><span class="cl-area">${highlightHtml(change.area, terms)}</span><span class="cl-change__text">${highlightHtml(change.text, terms)}</span></li>`;
 }
 
 /**

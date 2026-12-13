@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261213-1018';
+const ASSET_QUERY_VERSION = '20261213-1027';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261213-1018';
-const VERSION = `20261213-1018`;
+const MAIN_CSS_QUERY_VERSION = '20261213-1027';
+const VERSION = `20261213-1027`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -38,7 +38,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/bookmark-rich-editor.css", '165290647c5d753a'],
     ["css/components/buttons.css", 'ea7c984243d05d12'],
     ["css/components/cards-timer.css", '4a60053801657c58'],
-    ["css/components/changelog.css", '11b40b2023365cc1'],
+    ["css/components/changelog.css", '9f9fe248fad1f4a2'],
     ["css/components/client-analytics-insights.css", 'ecae516d9df07c51'],
     ["css/components/client-analytics.css", '1e299003caf316b4'],
     ["css/components/color-picker.css", 'a89fd730258d3b6a'],
@@ -117,7 +117,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '703507dd1c3f4afe'],
+    ["index.html", '7dcf089ee33e71cb'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -149,7 +149,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '5f5d73f503a7479c'],
+    ["js/constants-pwa.js", '79fd25d306f433e3'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/data/changelog.js", 'ae483e8df8af938e'],
@@ -193,8 +193,8 @@ const PRECACHE_MANIFEST = [
     ["js/features/bookmarks-pdf-export.js", '0454d355afa83296'],
     ["js/features/bookmarks-tools-ui.js", 'fc1d2f46e5e30397'],
     ["js/features/changelog-model.js", '213f3611e389b9c2'],
-    ["js/features/changelog-render.js", 'fda5ccd01bb77431'],
-    ["js/features/changelog-viewer.js", '987cfd15fde2c027'],
+    ["js/features/changelog-render.js", '8a0b4290370c873c'],
+    ["js/features/changelog-viewer.js", 'd13ea36e9cc7b224'],
     ["js/features/cib-links.js", 'd17cffbfee3e37f5'],
     ["js/features/client-analytics-blacklist-crosscheck.js", 'e96d867d00567dcb'],
     ["js/features/client-analytics-calendar.js", '3358f23cbe23729f'],
@@ -416,7 +416,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/unsaved-changes-registry.js", '05d507ffd18bddf9'],
     ["js/ui/unsaved-confirm-modal.js", 'b892049be75a1caa'],
     ["js/ui/view-manager.js", '3b5fb9c9cf916c37'],
-    ["js/ui/window-header-icons.js", '0aea89b464a7cb0b'],
+    ["js/ui/window-header-icons.js", '6f6355c2c5cb2664'],
     ["js/utils/clipboard.js", '6a3bba966be5dc36'],
     ["js/utils/color.js", '17699350c90d646a'],
     ["js/utils/content-arrow-scroll-step.js", 'af854fe31f8e9133'],

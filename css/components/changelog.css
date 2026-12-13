@@ -114,13 +114,10 @@ html.dark .cl-version--minor {
 }
 
 .cl-area {
+    /* inline-block без overflow: базовая линия метки совпадает с текстом пункта. */
     display: inline-block;
-    flex: none;
-    max-width: 11rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 0.06rem 0.45rem;
-    margin-top: 0.08rem;
+    padding: 0 0.4rem;
+    margin-right: 0.5rem;
     border-radius: 0.375rem;
     font-size: 0.72rem;
     font-weight: 600;
@@ -181,15 +178,11 @@ html.dark .cl-mark {
     gap: 0.4rem;
 }
 .cl-change {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
     font-size: 0.9rem;
     line-height: 1.5;
     color: var(--cl-text);
 }
 .cl-change__text {
-    min-width: 0;
     overflow-wrap: anywhere;
 }
 
@@ -397,10 +390,6 @@ html.dark .wn-hero__eyebrow {
     }
     .cl-changes {
         padding-left: 0;
-    }
-    .cl-change {
-        flex-direction: column;
-        gap: 0.2rem;
     }
 }
 
@@ -662,17 +651,10 @@ html.dark .wn-hero__eyebrow {
     display: inline-flex;
     align-items: center;
 }
-.cl-select > i {
-    position: absolute;
-    left: 0.7rem;
-    font-size: 0.78rem;
-    color: var(--cl-text-3);
-    pointer-events: none;
-}
 .cl-select__input {
     height: 2rem;
     max-width: 15rem;
-    padding: 0 0.6rem 0 1.95rem;
+    padding: 0 0.6rem;
     border-radius: 0.6rem;
     font-size: 0.82rem;
     color: var(--cl-text);
@@ -681,9 +663,19 @@ html.dark .wn-hero__eyebrow {
     cursor: pointer;
 }
 
+/* Кастомный выпадающий список приложения: высота и скругление как у чипов фильтра. */
+.cl-select .cs-trigger {
+    min-height: 2rem;
+    padding: 0.25rem 0.7rem;
+    border-radius: 0.6rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--cl-text);
+}
+
 .cl-layout {
     display: grid;
-    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-columns: 19rem minmax(0, 1fr);
     flex: 1;
     min-height: 0;
 }
@@ -729,7 +721,7 @@ html.dark .wn-hero__eyebrow {
 .cl-nav__item {
     position: relative;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.5rem;
     width: 100%;
     padding: 0.32rem 0.55rem;
@@ -776,13 +768,17 @@ html.dark .cl-nav__item--major .cl-nav__ver {
 .cl-nav__title {
     flex: 1;
     min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: 0.8rem;
+    line-height: 1.35;
 }
 .cl-nav__dot {
     flex: none;
+    margin-top: 0.4em;
     width: 0.45rem;
     height: 0.45rem;
     border-radius: 50%;
@@ -808,8 +804,10 @@ html.dark .cl-nav__item--major .cl-nav__ver {
     font-size: 0.85rem;
     color: var(--cl-text-3);
 }
+.cl-result,
 .cl-timeline {
-    max-width: 60rem;
+    max-width: 920px;
+    margin-inline: auto;
 }
 
 .cl-month {
@@ -1050,17 +1048,20 @@ html.dark .cl-linkbtn {
     .cl-changes {
         padding-left: 0;
     }
-    .cl-change {
-        flex-direction: column;
-        gap: 0.2rem;
-    }
     .cl-selects {
         width: 100%;
     }
     .cl-select {
-        flex: 1;
+        display: flex;
+        min-width: 0;
+    }
+    .cl-select .cs-wrap {
+        display: block;
+        width: 100%;
     }
     .cl-select__input {
+        flex: 1 1 auto;
+        min-width: 0;
         width: 100%;
         max-width: none;
     }
@@ -1069,6 +1070,16 @@ html.dark .cl-linkbtn {
         overflow-x: auto;
         padding-bottom: 0.15rem;
         scrollbar-width: none;
+        /* Плавный край подсказывает, что ряд прокручивается. */
+        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+        mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+    }
+    .cl-header__since {
+        display: none;
+    }
+    .cl-selects {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     }
     .cl-chip {
         flex: none;
