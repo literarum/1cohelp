@@ -78,6 +78,8 @@ export class Dialog extends UIComponent {
 
         const wrap = document.createElement('div');
         wrap.className = 'flex items-center justify-center min-h-full';
+        // Обёртка центрирования — часть затемнения (окна «для чтения» закрываются щелчком по ней).
+        wrap.setAttribute('data-modal-backdrop', '');
         const card = document.createElement('div');
         card.className = panelRecipe({ size, class: panelClass });
         const content = document.createElement('div');

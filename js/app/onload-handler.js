@@ -178,6 +178,9 @@ export function registerOnloadHandler() {
                         }),
                     )
                     .catch((e) => console.warn('[deep-link] failed', e));
+                import('../features/whats-new.js')
+                    .then((m) => m.initWhatsNew())
+                    .catch((e) => console.warn('[whats-new] init failed', e));
                 import('../features/privacy.js')
                     .then((m) => m.initPrivacy())
                     .catch((e) => console.warn('[privacy] init failed', e));

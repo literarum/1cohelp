@@ -85,6 +85,7 @@ export const WINDOW_ICONS = Object.freeze({
     editModal: 'fa-list-ol',
     customizeUIModal: 'fa-cog',
     engineeringCockpitModal: 'fa-microchip',
+    whatsNewModal: 'fa-bullhorn',
 });
 const FALLBACK_ICON = 'fa-window-maximize';
 
