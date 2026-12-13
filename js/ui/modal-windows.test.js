@@ -346,4 +346,47 @@ describe('оконный режим модалок', () => {
         expect(mw.releaseStaleScrollLock()).toBe(false);
         expect(document.body.classList.contains('modal-open')).toBe(true);
     });
+
+    it('окно для чтения сразу открывается окном без затемнения: страница под ним доступна', () => {
+        const o = makeModal('bookmarkDetailModal');
+        show(o);
+        expect(mw.isFloating(o)).toBe(true);
+        expect(o.getAttribute('aria-modal')).toBe('false');
+        // Обычные окна (формы) по-прежнему открываются по центру с затемнением.
+        const f = makeModal('plainFormModal');
+        f.querySelector('h2').textContent = 'Форма';
+        document.querySelectorAll('[role="dialog"]').forEach((el) => el !== f && el.remove());
+        show(f);
+        expect(mw.isFloating(f)).toBe(false);
+    });
+
+    it('openBeside: прежняя запись остаётся рядом копией, повторное открытие убирает копию', () => {
+        const o = makeModal('reglamentDetailModal');
+        const title = o.querySelector('h2');
+        title.textContent = 'Регламент 1';
+        expect(mw.openBeside(o, 1)).toBeNull(); // первая запись — копировать нечего
+        show(o);
+        const copy1 = mw.openBeside(o, 2);
+        title.textContent = 'Регламент 2';
+        expect(copy1).not.toBeNull();
+        expect(copy1.dataset.mwKey).toBe('1');
+        expect(copy1.dataset.mwSource).toBe('reglamentDetailModal');
+        expect(copy1.textContent).toContain('Регламент 1');
+        expect(o.dataset.mwKey).toBe('2');
+        // Та же запись ещё раз — без новой копии.
+        expect(mw.openBeside(o, 2)).toBeNull();
+        // Снова первая: живое окно покажет её, её копия закрывается, вторая уходит в копию.
+        const copy2 = mw.openBeside(o, 1);
+        expect(copy2.dataset.mwKey).toBe('2');
+        const keys = [...document.querySelectorAll('[data-mw-clone]')].map((c) => c.dataset.mwKey);
+        expect(keys).toEqual(['2']);
+    });
+
+    it('openBeside не копирует скрытое окно', () => {
+        const o = makeModal('algorithmModal');
+        o.dataset.mwKey = 'program:1';
+        expect(mw.openBeside(o, 'program:2')).toBeNull();
+        expect(document.querySelector('[data-mw-clone]')).toBeNull();
+        expect(o.dataset.mwKey).toBe('program:2');
+    });
 });

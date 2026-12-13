@@ -11,7 +11,7 @@ import { initAppearanceProfile } from './js/ui/appearance-profile.js';
 import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
 import { initStyleFlags } from './js/ui/style-flags.js';
-import { initModalWindows } from './js/ui/modal-windows.js';
+import { initModalWindows, openBeside } from './js/ui/modal-windows.js';
 import { initOverlayScrollbar, initOverlayScrollAreas } from './js/ui/overlay-scrollbar.js';
 import { initFormModalAutoEnhance } from './js/ui/form-modal-autoenhance.js';
 import { initA11yKeyboard } from './js/ui/a11y-keyboard.js';
@@ -1491,6 +1491,20 @@ function initScrollNavButtons() {
 
     const SCROLL_THRESHOLD = 2;
 
+    // Пишем в DOM только при реальном изменении: лишние setAttribute/toggle порождали мутации
+    // и пересчёт стилей даже в простое.
+    let lastNavState = '';
+    const applyNavState = (show, canUp, canDown) => {
+        const key = `${show}|${canUp}|${canDown}`;
+        if (key === lastNavState) return;
+        lastNavState = key;
+        container.classList.toggle('opacity-0', !show);
+        container.classList.toggle('pointer-events-none', !show);
+        container.setAttribute('aria-hidden', show ? 'false' : 'true');
+        scrollUpBtn.disabled = !show || !canUp;
+        scrollDownBtn.disabled = !show || !canDown;
+    };
+
     const updateVisibility = () => {
         const modalEls = document.querySelectorAll('[id$="Modal"]');
         const openModals = [...modalEls].filter(
@@ -1504,6 +1518,11 @@ function initScrollNavButtons() {
             engWorkspace &&
             !engWorkspace.classList.contains('hidden');
         const allowScrollNav = openModals.length === 0 || (openModals.length === 1 && engUnlocked);
+        // Кнопки всё равно скрыты — не ищем контейнер прокрутки и не читаем layout.
+        if (!allowScrollNav) {
+            applyNavState(false, false, false);
+            return null;
+        }
         const found = getScrollContainer();
         const { el: scrollEl, isDocument } = found;
         let scrollHeight, clientHeight, scrollTop;
@@ -1521,12 +1540,7 @@ function initScrollNavButtons() {
         const canScrollUp = scrollTop > SCROLL_THRESHOLD;
         const canScrollDown = scrollTop + clientHeight < scrollHeight - SCROLL_THRESHOLD;
 
-        container.classList.toggle('opacity-0', !show);
-        container.classList.toggle('pointer-events-none', !show);
-        container.setAttribute('aria-hidden', show ? 'false' : 'true');
-
-        scrollUpBtn.disabled = !show || !canScrollUp;
-        scrollDownBtn.disabled = !show || !canScrollDown;
+        applyNavState(show, canScrollUp, canScrollDown);
         return found;
     };
 
@@ -1571,7 +1585,8 @@ function initScrollNavButtons() {
     };
     /** @param {{ el: HTMLElement | null, isDocument: boolean }} [found] — уже найденный контейнер */
     const attachNestedScrollListeners = (found) => {
-        const { el, isDocument } = found || getScrollContainer();
+        if (!found) return;
+        const { el, isDocument } = found;
         if (!isDocument && el) {
             const main = document.getElementById('appContent')?.querySelector('main');
             if (el !== main && !el.dataset.scrollNavListener) {
@@ -1581,11 +1596,12 @@ function initScrollNavButtons() {
         }
     };
     attachMainScrollListener();
-    attachNestedScrollListeners();
+    attachNestedScrollListeners(getScrollContainer());
     document.addEventListener('click', (e) => {
+        // Любой клик может раскрыть/свернуть блок (смена class без hidden) — один отложенный пересчёт.
+        scheduleScrollNavUpdate();
         if (e.target.closest('.tab-btn') || e.target.closest('[data-action]')) {
-            scheduleScrollNavUpdate();
-            setTimeout(updateVisibility, 220);
+            setTimeout(scheduleScrollNavUpdate, 220);
         }
     });
     // Один пересчёт на кадр: MutationObserver по class во всём body срабатывает десятки раз за кадр
@@ -1610,9 +1626,22 @@ function initScrollNavButtons() {
             });
         }, wait);
     };
-    const observer = new MutationObserver(scheduleScrollNavUpdate);
+    // Высоту и видимость меняют только вставка/удаление узлов и переключение класса hidden.
+    // Прочие смены class (hover-состояния, анимации, подсветка) пересчёт не запускают:
+    // раньше каждая такая мутация в простое приводила к принудительному layout.
+    const hasHiddenToken = (cls) => /(^|\s)hidden(\s|$)/.test(cls || '');
+    const isRelevantMutation = (r) => {
+        if (r.type === 'childList') return !container.contains(r.target);
+        if (r.type !== 'attributes') return false;
+        const now = r.target.getAttribute?.('class');
+        return hasHiddenToken(r.oldValue) !== hasHiddenToken(now);
+    };
+    const observer = new MutationObserver((records) => {
+        if (records.some(isRelevantMutation)) scheduleScrollNavUpdate();
+    });
     observer.observe(document.body, {
         attributes: true,
+        attributeOldValue: true,
         childList: true,
         subtree: true,
         attributeFilter: ['class'],
@@ -1626,7 +1655,8 @@ function initScrollNavButtons() {
     }
 
     updateVisibility();
-    [100, 300, 500, 1000].forEach((ms) => setTimeout(updateVisibility, ms));
+    // Догоняющие пересчёты на старте идут через общий планировщик (не больше одного на ~120 мс).
+    [300, 1000].forEach((ms) => setTimeout(scheduleScrollNavUpdate, ms));
     window.updateScrollNavVisibility = updateVisibility;
 
     // Отладка: в консоли вызовите window.debugScrollNav() для проверки состояния
@@ -3283,6 +3313,9 @@ async function showBookmarkDetailModal(bookmarkId) {
             }
         });
     }
+
+    // Окно уже показывает другую закладку — она остаётся рядом отдельным окном (многооконность).
+    openBeside(modal, bookmarkId);
 
     const fullscreenBtn = modal.querySelector('#' + bookmarkDetailModalConfigGlobal.buttonId);
     if (fullscreenBtn) {

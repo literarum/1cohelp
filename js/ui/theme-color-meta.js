@@ -39,7 +39,20 @@ let observer = null;
 export function initThemeColorMeta() {
     if (observer || typeof MutationObserver !== 'function') return;
     let raf = 0;
+    let lastKey = null;
+    // Классы-флаги состояния (открытое окно, декор) на цвет фона не влияют, но меняются на каждом
+    // открытии окна: без этого фильтра каждый раз шёл getComputedStyle с пересчётом стилей.
+    const themeKey = () => {
+        const root = document.documentElement;
+        const cls = Array.from(root.classList)
+            .filter((c) => !/^(is-body-|ny-)/.test(c))
+            .join(' ');
+        return `${cls}|${root.getAttribute('data-theme') || ''}|${root.getAttribute('style') || ''}`;
+    };
     const schedule = () => {
+        const key = themeKey();
+        if (key === lastKey) return;
+        lastKey = key;
         cancelAnimationFrame(raf);
         // Фон меняется с переходом — берём цвет после него.
         raf = requestAnimationFrame(() => setTimeout(syncThemeColorMeta, 350));

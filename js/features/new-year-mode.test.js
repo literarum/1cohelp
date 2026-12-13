@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
     applyNewYearModeToDocument,
     NEW_YEAR_FIXED_LAYER_ID,
@@ -14,6 +14,8 @@ import {
     fitBaubleLength,
     NY_TOP_SPACE_VAR,
     NY_OFFSCREEN_CLASS,
+    NY_BUSY_CLASS,
+    NY_BUSY_QUIET_MS,
     isSoftwareRendering,
     snowMaxFps,
     __resetSoftwareRenderingCacheForTests,
@@ -193,8 +195,31 @@ describe('новогодний режим: экономия ресурсов', (
         const { readFileSync } = await import('fs');
         const css = readFileSync('css/components/new-year-mode.css', 'utf8');
         expect(css).toMatch(
-            /\.ny-layer\.ny-offscreen \*,\s*\.ny-layer\.ny-offscreen \*::before,\s*\.ny-layer\.ny-offscreen \*::after\s*\{\s*animation-play-state: paused;/,
+            /\.ny-layer\.ny-offscreen \*,\s*\.ny-layer\.ny-offscreen \*::before,\s*\.ny-layer\.ny-offscreen \*::after,[^{]*\.ny-layer\.ny-busy \*,\s*\.ny-layer\.ny-busy \*::before,\s*\.ny-layer\.ny-busy \*::after\s*\{\s*animation-play-state: paused;/,
         );
+    });
+
+    it('активность пользователя ставит анимации декора на паузу, тишина — снова идут', () => {
+        vi.useFakeTimers();
+        try {
+            applyNewYearModeToDocument(true, { snow: false });
+            const layer = document.getElementById(NEW_YEAR_LAYER_ID);
+            expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(false);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+            expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(true);
+            vi.advanceTimersByTime(NY_BUSY_QUIET_MS - 100);
+            document.dispatchEvent(new Event('pointerdown'));
+            vi.advanceTimersByTime(NY_BUSY_QUIET_MS - 100);
+            expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(true);
+            vi.advanceTimersByTime(200);
+            expect(layer.classList.contains(NY_BUSY_CLASS)).toBe(false);
+            // выключение режима снимает слушатели
+            applyNewYearModeToDocument(false);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+            expect(document.getElementById(NEW_YEAR_LAYER_ID)).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('программный рендеринг: WebGL с failIfMajorPerformanceCaveat не создаётся → 30 к/с', () => {

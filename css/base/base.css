@@ -113,9 +113,11 @@ html.theme-switching *::after {
     scroll-padding-top: var(--static-header-scroll-inset, 168px);
 }
 
-/* Сетки и карточки: не растягивают страницу по горизонтали */
-#appContent .grid > *,
-#appContent [class*='grid-cols'] > * {
+/* Сетки и карточки: не растягивают страницу по горизонтали.
+   Только классы, без [class*='grid-cols'] в позиции предка: такой селектор заставлял браузер при ЛЮБОЙ
+   смене class на любом элементе пересчитывать стили всех его детей (открытие окна, наведение,
+   переключение вкладок давали полный пересчёт стилей документа). */
+#appContent :is(.grid, .ui-collection--grid, .sm\:grid, .md\:grid, .lg\:grid, .xl\:grid) > * {
     min-width: 0;
 }
 #appContent .flex > * {

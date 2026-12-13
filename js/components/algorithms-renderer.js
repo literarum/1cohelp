@@ -5,6 +5,7 @@
  * Содержит функции для отображения деталей алгоритмов
  */
 
+import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { resolveAdditionalInfo, additionalInfoHtml } from './step-additional-info.js';
 import { getStepContentAsText } from '../utils/helpers.js';
@@ -80,6 +81,12 @@ export async function showAlgorithmDetail(algorithm, section) {
         }
         return;
     }
+
+    // Окно уже показывает другой алгоритм — он остаётся рядом отдельным окном (многооконность).
+    openBeside(
+        algorithmModal,
+        `${section}:${section === 'main' || algorithm.id === 'main' ? 'main' : algorithm.id}`,
+    );
 
     if (typeof resetAlgorithmStepExecutionMode === 'function') {
         resetAlgorithmStepExecutionMode();

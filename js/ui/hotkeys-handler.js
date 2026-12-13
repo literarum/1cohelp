@@ -184,6 +184,13 @@ export function setupHotkeys() {
         if (!ae || ae.tagName !== 'INPUT') return;
         const id = ae.id || '';
         if (!/search/i.test(id)) return;
+        // Поле уже пустое: очищать нечего — Escape уходит дальше по цепочке (закрыть окно, которое
+        // впереди). Иначе после закрытия окна фокус возвращался в поиск и следующие Escape
+        // «застревали» в пустом поле: остальные открытые окна больше не закрывались.
+        if (!String(ae.value || '').length) {
+            ae.blur();
+            return;
+        }
         event.preventDefault();
         event.stopPropagation();
         const clearMap = {
@@ -717,6 +724,14 @@ export async function handleGlobalHotkey(event) {
         }
     }
 
+    // Несколько окон рядом (многооконность): Escape/Backspace закрывают окно, которое впереди,
+    // а не первое по списку — иначе закрывалась закладка за окном настроек.
+    const frontModal =
+        typeof getVisibleModals === 'function' && typeof getTopmostModal === 'function'
+            ? getTopmostModal(getVisibleModals())
+            : null;
+    const isFrontOrOnly = (m) => !!m && !m.classList.contains('hidden') && (!frontModal || m === frontModal);
+
     if (code === 'Escape' && !isInputFocused) {
         console.log(
             '[GlobalHotkey Esc] (Лайтбокс неактивен или Escape не для него, и не для поля поиска)',
@@ -727,7 +742,7 @@ export async function handleGlobalHotkey(event) {
 
         let closedSomethingInChain = false;
 
-        if (viewerModal && !viewerModal.classList.contains('hidden')) {
+        if (isFrontOrOnly(viewerModal)) {
             console.log('[GlobalHotkey Esc] Цепочка: Вьювер -> Детали');
             if (viewerModal._modalState?.closeModalFunction)
                 viewerModal._modalState.closeModalFunction();
@@ -745,29 +760,23 @@ export async function handleGlobalHotkey(event) {
                 reglamentDetailModal.classList.add('hidden');
             }
             closedSomethingInChain = true;
-        } else if (algorithmModal && !algorithmModal.classList.contains('hidden')) {
+        } else if (isFrontOrOnly(algorithmModal)) {
             console.log('[GlobalHotkey Esc] Закрытие окна деталей алгоритма');
             algorithmModal.classList.add('hidden');
             closedSomethingInChain = true;
-        } else if (bookmarkDetailModal && !bookmarkDetailModal.classList.contains('hidden')) {
+        } else if (isFrontOrOnly(bookmarkDetailModal)) {
             console.log('[GlobalHotkey Esc] Закрытие окна деталей закладки');
             bookmarkDetailModal.classList.add('hidden');
             closedSomethingInChain = true;
-        } else if (reglamentDetailModal && !reglamentDetailModal.classList.contains('hidden')) {
+        } else if (isFrontOrOnly(reglamentDetailModal)) {
             console.log('[GlobalHotkey Esc] Закрытие окна деталей регламента');
             reglamentDetailModal.classList.add('hidden');
             closedSomethingInChain = true;
-        } else if (
-            clientAnalyticsClearAllModal &&
-            !clientAnalyticsClearAllModal.classList.contains('hidden')
-        ) {
+        } else if (isFrontOrOnly(clientAnalyticsClearAllModal)) {
             console.log('[GlobalHotkey Esc] Закрытие подтверждения очистки базы клиентов');
             closeClientAnalyticsClearAllModal();
             closedSomethingInChain = true;
-        } else if (
-            clientAnalyticsDetailModal &&
-            !clientAnalyticsDetailModal.classList.contains('hidden')
-        ) {
+        } else if (isFrontOrOnly(clientAnalyticsDetailModal)) {
             console.log('[GlobalHotkey Esc] Закрытие карточки аналитики клиентов');
             closeClientAnalyticsDetailModal();
             closedSomethingInChain = true;
@@ -846,7 +855,7 @@ export async function handleGlobalHotkey(event) {
 
         let handledByBackspace = false;
 
-        if (viewerModal && !viewerModal.classList.contains('hidden')) {
+        if (isFrontOrOnly(viewerModal)) {
             console.log('[GlobalHotkey Backspace] Шаг назад: Закрытие вьювера скриншотов');
             if (viewerModal._modalState?.closeModalFunction)
                 viewerModal._modalState.closeModalFunction();
@@ -854,15 +863,15 @@ export async function handleGlobalHotkey(event) {
                 viewerModal.classList.add('hidden');
             }
             handledByBackspace = true;
-        } else if (algorithmModal && !algorithmModal.classList.contains('hidden')) {
+        } else if (isFrontOrOnly(algorithmModal)) {
             console.log('[GlobalHotkey Backspace] Шаг назад: Закрытие окна деталей алгоритма');
             algorithmModal.classList.add('hidden');
             handledByBackspace = true;
-        } else if (bookmarkDetailModal && !bookmarkDetailModal.classList.contains('hidden')) {
+        } else if (isFrontOrOnly(bookmarkDetailModal)) {
             console.log('[GlobalHotkey Backspace] Шаг назад: Закрытие окна деталей закладки');
             bookmarkDetailModal.classList.add('hidden');
             handledByBackspace = true;
-        } else if (reglamentDetailModal && !reglamentDetailModal.classList.contains('hidden')) {
+        } else if (isFrontOrOnly(reglamentDetailModal)) {
             console.log('[GlobalHotkey Backspace] Шаг назад: Закрытие окна деталей регламента');
             reglamentDetailModal.classList.add('hidden');
             handledByBackspace = true;
