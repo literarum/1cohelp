@@ -5,6 +5,7 @@
  * Модуль для работы с регламентами: CRUD операции, отображение, модальные окна.
  */
 
+import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
@@ -678,6 +679,8 @@ export async function showReglamentDetail(reglamentId) {
     };
 
     const modal = getOrCreateModal(modalId, modalClassName, modalHTML, setupDetailModal);
+    // Окно уже показывает другой регламент — он остаётся рядом отдельным окном.
+    openBeside(modal, numericId);
     const titleElement = modal.querySelector('#reglamentDetailTitle');
     const contentElement = modal.querySelector('#reglamentDetailContent');
     const metaElement = modal.querySelector('#reglamentDetailMeta');

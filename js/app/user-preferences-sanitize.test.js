@@ -33,6 +33,12 @@ describe('sanitizeUserPreferences', () => {
         expect(prefs.fontSize).toBe(110);
         expect(prefs.textareaHeights).toEqual({ a: 100, c: 4000 });
     });
+    it('showHeaderTimer — булево поле', () => {
+        const bad = sanitizeUserPreferences({ ...DEF, showHeaderTimer: 'no' }, { ...DEF, showHeaderTimer: true });
+        expect(bad.prefs.showHeaderTimer).toBe(true);
+        const ok = sanitizeUserPreferences({ ...DEF, showHeaderTimer: false }, { ...DEF, showHeaderTimer: true });
+        expect(ok.prefs.showHeaderTimer).toBe(false);
+    });
     it('null и мусор на входе не бросают', () => {
         expect(() => sanitizeUserPreferences(null, null)).not.toThrow();
         expect(sanitizeUserPreferences(undefined, DEF).prefs.theme).toBe('dark');

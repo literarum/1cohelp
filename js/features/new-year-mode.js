@@ -433,6 +433,60 @@ export function watchLayerVisibility(layer) {
     return offscreenIO;
 }
 
+/** Класс слоя декора на время активной работы пользователя: анимации на паузе. */
+export const NY_BUSY_CLASS = 'ny-busy';
+/** Сколько тишины (без кликов, ввода, прокрутки) нужно, чтобы анимации продолжились. */
+export const NY_BUSY_QUIET_MS = 1200;
+const NY_ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'scroll'];
+let busyTimer = 0;
+let busyOff = null;
+
+/**
+ * Браузер обслуживает ВСЕ бесконечные CSS-анимации в каждом кадре главного потока, даже те,
+ * что идут на композиторе: пока что-то перерисовывается (переключение вкладки, ввод в поиск,
+ * открытие окна), каждый кадр платит за ~150 анимаций декора. В простое кадров нет и анимации
+ * ничего не стоят. Поэтому на время активности пользователя анимации ставятся на паузу
+ * (фаза сохраняется — без скачка) и продолжаются через NY_BUSY_QUIET_MS тишины.
+ * @param {HTMLElement} layer
+ * @returns {() => void} отписка
+ */
+export function watchUserActivity(layer) {
+    busyOff?.();
+    busyOff = null;
+    if (!layer || typeof document === 'undefined') return () => {};
+    let addPending = false;
+    const quiet = () => {
+        busyTimer = 0;
+        layer.classList.remove(NY_BUSY_CLASS);
+    };
+    // Пауза ставится после ближайшей отрисовки, а не внутри обработчика ввода: смена
+    // animation-play-state пересчитывает стили ~250 узлов декора, и в обработчике это задерживало
+    // отклик на само нажатие (Escape, клик). Первый кадр реакции рисуется без этой работы.
+    const addBusy = () => {
+        addPending = false;
+        if (busyTimer) layer.classList.add(NY_BUSY_CLASS);
+    };
+    const onActivity = () => {
+        if (busyTimer) clearTimeout(busyTimer);
+        else if (!addPending) {
+            addPending = true;
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => setTimeout(addBusy, 0));
+            } else setTimeout(addBusy, 0);
+        }
+        busyTimer = setTimeout(quiet, NY_BUSY_QUIET_MS);
+    };
+    const opts = { capture: true, passive: true };
+    NY_ACTIVITY_EVENTS.forEach((t) => document.addEventListener(t, onActivity, opts));
+    busyOff = () => {
+        NY_ACTIVITY_EVENTS.forEach((t) => document.removeEventListener(t, onActivity, opts));
+        clearTimeout(busyTimer);
+        busyTimer = 0;
+        layer.classList.remove(NY_BUSY_CLASS);
+    };
+    return busyOff;
+}
+
 function el(tag, cls, attrs = {}) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -649,6 +703,8 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
         motionOff = null;
         offscreenIO?.disconnect();
         offscreenIO = null;
+        busyOff?.();
+        busyOff = null;
         document.getElementById(NEW_YEAR_LAYER_ID)?.remove();
         document.getElementById(NEW_YEAR_FIXED_LAYER_ID)?.remove();
         document.getElementById(NEW_YEAR_SNOW_ID)?.remove();
@@ -661,6 +717,7 @@ export function applyNewYearModeToDocument(enabled, effectsRaw) {
     const layer = ensureNewYearLayer();
     layoutGarland(layer);
     if (layer && !offscreenIO) watchLayerVisibility(layer);
+    if (layer && !busyOff) watchUserActivity(layer);
     if (!onWinResize) {
         onWinResize = () => {
             clearTimeout(resizeTimer);

@@ -1,5 +1,6 @@
 'use strict';
 
+import { isHeaderTimerShown } from '../ui/header-timer-visibility.js';
 import { ONBOARDING_AUTO_OFFER_STORAGE_KEY } from '../constants.js';
 
 const DRIVER_VENDOR_VERSION = '1.4.0';
@@ -227,6 +228,7 @@ const TOUR_STEP_BLUEPRINTS = [
         title: 'Таймер: запуск и пауза',
         description:
             'Кнопка запускает и ставит на паузу отсчет таймера. Управляется также сочетанием клавиш из палитры команд.',
+        feature: 'headerTimer',
         selectors: ['#appTimer', '#timerToggleButton'],
         side: 'bottom',
         align: 'center',
@@ -235,6 +237,7 @@ const TOUR_STEP_BLUEPRINTS = [
         title: 'Таймер: сброс',
         description:
             'Сброс возвращает таймер к значению по умолчанию (01:50). Удобно начать новый интервал без ручного ввода.',
+        feature: 'headerTimer',
         selectors: ['#timerResetButton'],
         side: 'bottom',
         align: 'center',
@@ -243,6 +246,7 @@ const TOUR_STEP_BLUEPRINTS = [
         title: 'Таймер: поле отображения и ввода',
         description:
             'Здесь отображается текущее время. Можно кликнуть и ввести значение вручную в формате ММ:СС (например 05:00).',
+        feature: 'headerTimer',
         selectors: ['#timerDisplay'],
         side: 'bottom',
         align: 'center',
@@ -251,6 +255,7 @@ const TOUR_STEP_BLUEPRINTS = [
         title: 'Таймер: прибавить и убавить',
         description:
             'Каждый клик меняет время на 5 секунд; с Ctrl (⌘) — на 10 секунд, с Ctrl+Shift — на 30 секунд. Шорткаты описаны в справке по горячим клавишам.',
+        feature: 'headerTimer',
         highlightGroupSelectors: ['#timerDecreaseButton', '#timerIncreaseButton'],
         selectors: ['#timerDecreaseButton', '#timerIncreaseButton'],
         side: 'bottom',
@@ -807,7 +812,11 @@ function activateTourTab(tabId) {
 }
 
 function buildTourSteps() {
-    return TOUR_STEP_BLUEPRINTS.map((blueprint) => {
+    // Шаги про таймер пропускаются, если таймер в шапке выключен в настройках.
+    const timerShown = isHeaderTimerShown();
+    return TOUR_STEP_BLUEPRINTS.filter(
+        (blueprint) => blueprint.feature !== 'headerTimer' || timerShown,
+    ).map((blueprint) => {
         const step = {
             popover: {
                 title: blueprint.title,

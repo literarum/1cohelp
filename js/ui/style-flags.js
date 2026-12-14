@@ -25,8 +25,31 @@ export const BODY_MIRROR = Object.freeze({
     'mw-free': 'is-body-mw-free',
 });
 
-const OVERLAY_SEL =
-    ':scope > .fixed.inset-0[id$="Modal"], :scope > * > .fixed.inset-0[id$="Modal"]';
+/** Окно-оверлей: `.fixed.inset-0[id$="Modal"]` (ребёнок или внук body). */
+function isOverlayCandidate(el) {
+    return (
+        el.id.endsWith('Modal') &&
+        el.classList.contains('fixed') &&
+        el.classList.contains('inset-0')
+    );
+}
+
+/*
+ * Обход детей и внуков body вручную, а не querySelectorAll(':scope > …, :scope > * > …'): движок
+ * селекторов проверял такое правило на КАЖДОМ потомке body (на больших базах — ~90 тыс. узлов
+ * карточек), а пересчёт идёт при каждой вставке узла в body (подсказки, уведомления, окна).
+ * Порядок результата — порядок документа, как у querySelectorAll.
+ */
+function collectOverlays(body) {
+    const out = [];
+    for (const child of body.children) {
+        if (isOverlayCandidate(child)) out.push(child);
+        for (const grand of child.children) {
+            if (isOverlayCandidate(grand)) out.push(grand);
+        }
+    }
+    return out;
+}
 
 /** Окно показано: нет `.hidden` и в style нет `display: none` (как в прежнем селекторе). */
 export function isOverlayShown(el) {
@@ -36,7 +59,7 @@ export function isOverlayShown(el) {
 
 /** Вычисляет флаги body по окнам-детям и внукам body. */
 export function computeBodyFlags(body) {
-    const overlays = body ? [...body.querySelectorAll(OVERLAY_SEL)] : [];
+    const overlays = body ? collectOverlays(body) : [];
     const open = overlays.some(isOverlayShown);
     const health = overlays.some(
         (el) =>
@@ -93,26 +116,26 @@ export function initStyleFlags(doc = document) {
     const body = doc.body;
     const stops = [];
 
-    const applyBody = () => {
-        const { open, health } = computeBodyFlags(body);
+    const applyBody = (flags) => {
+        const { open, health } = flags?.overlays ? flags : computeBodyFlags(body);
         if (body.classList.contains('has-open-modal') !== open)
             body.classList.toggle('has-open-modal', open);
         if (body.classList.contains('has-health-report-open') !== health)
             body.classList.toggle('has-health-report-open', health);
     };
 
-    const attrMo = new MutationObserver(applyBody);
+    const attrMo = new MutationObserver(() => applyBody());
     const treeMo = new MutationObserver(() => rescan());
     const rescan = () => {
         attrMo.disconnect();
         treeMo.disconnect();
         treeMo.observe(body, { childList: true });
         for (const child of body.children) treeMo.observe(child, { childList: true });
-        const { overlays } = computeBodyFlags(body);
-        for (const el of overlays) {
+        const flags = computeBodyFlags(body);
+        for (const el of flags.overlays) {
             attrMo.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
         }
-        applyBody();
+        applyBody(flags);
     };
 
     // Шапки разделов: состав .tab-content и их блоков (до глубины шапки, не всё дерево).

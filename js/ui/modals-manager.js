@@ -27,11 +27,21 @@ const UNIFIED_FULLSCREEN_MODAL_CLASSES = {
 const FOCUSABLE_SELECTOR =
     'a[href], area[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function isFocusableShown(el) {
+    const style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
 function getFocusableElements(modal) {
-    return Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
-        const style = window.getComputedStyle(el);
-        return style.display !== 'none' && style.visibility !== 'hidden';
-    });
+    return Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).filter(isFocusableShown);
+}
+
+/** Первый фокусируемый элемент: при открытии окна не нужно вычислять стили всех его кнопок. */
+function getFirstFocusable(modal) {
+    for (const el of modal.querySelectorAll(FOCUSABLE_SELECTOR)) {
+        if (isFocusableShown(el)) return el;
+    }
+    return null;
 }
 
 export function enhanceModalAccessibility(modal, options = {}) {
@@ -76,9 +86,9 @@ export function activateModalFocus(modal) {
     modal._focusTrapHandler = onKeydown;
     modal.addEventListener('keydown', onKeydown);
 
-    const focusable = getFocusableElements(modal);
-    if (focusable.length) {
-        focusable[0].focus();
+    const firstFocusable = getFirstFocusable(modal);
+    if (firstFocusable) {
+        firstFocusable.focus();
     } else {
         modal.focus();
     }
@@ -136,8 +146,70 @@ function isModalElementActuallyVisible(modal) {
  * @returns {HTMLElement[]} Массив видимых модальных окон
  */
 export function getVisibleModals() {
-    const modals = document.querySelectorAll('[id$="Modal"]');
-    return Array.from(modals).filter((modal) => isModalElementActuallyVisible(modal));
+    return getModalCandidates().filter((modal) => isModalElementActuallyVisible(modal));
+}
+
+/*
+ * Список элементов с id «…Modal» кэшируется: поиск по атрибуту обходил весь документ (десятки
+ * тысяч узлов карточек) несколько раз на одно нажатие Escape. Наблюдатель только копит записи об
+ * изменениях; разбираются они при следующем запросе: кэш сбрасывается, если вставлен узел, который
+ * сам или в глубине содержит «…Modal», или сменился id. Удалённые окна отсеиваются по isConnected.
+ * takeRecords() забирает изменения синхронно — окно, вставленное в этой же задаче, видно сразу.
+ */
+/** @type {HTMLElement[] | null} */
+let modalCandidatesCache = null;
+let modalCandidatesObserver = null;
+/** @type {MutationRecord[]} */
+let pendingModalRecords = [];
+const MODAL_ID_SELECTOR = '[id$="Modal"]';
+const PENDING_RECORDS_LIMIT = 500;
+
+function addsModal(record) {
+    if (record.type === 'attributes') return true;
+    for (const n of record.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.id?.endsWith('Modal') || n.querySelector(MODAL_ID_SELECTOR)) return true;
+    }
+    return false;
+}
+
+function flushModalRecords(records) {
+    if (!modalCandidatesCache) return;
+    if (records.length > PENDING_RECORDS_LIMIT || records.some(addsModal)) {
+        modalCandidatesCache = null;
+    }
+}
+
+export function getModalCandidates() {
+    if (modalCandidatesObserver) {
+        const records = pendingModalRecords.concat(modalCandidatesObserver.takeRecords());
+        pendingModalRecords = [];
+        flushModalRecords(records);
+    } else if (typeof MutationObserver === 'function') {
+        modalCandidatesObserver = new MutationObserver((records) => {
+            if (!modalCandidatesCache) return;
+            if (pendingModalRecords.length + records.length > PENDING_RECORDS_LIMIT) {
+                modalCandidatesCache = null;
+                pendingModalRecords = [];
+                return;
+            }
+            pendingModalRecords.push(...records);
+        });
+        modalCandidatesObserver.observe(document, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['id'],
+        });
+    }
+    if (!modalCandidatesCache) {
+        modalCandidatesCache = Array.from(document.querySelectorAll(MODAL_ID_SELECTOR));
+        return modalCandidatesCache;
+    }
+    if (modalCandidatesCache.some((el) => !el.isConnected)) {
+        modalCandidatesCache = modalCandidatesCache.filter((el) => el.isConnected);
+    }
+    return modalCandidatesCache;
 }
 
 /**

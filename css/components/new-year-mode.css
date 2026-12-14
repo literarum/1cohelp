@@ -61,7 +61,12 @@ html[data-motion='reduce'] #staticHeaderWrapper.header-sticky {
    пересчёт стиля ~330 элементов на каждый кадр прокрутки. Фаза сохраняется, скачка нет. */
 .ny-layer.ny-offscreen *,
 .ny-layer.ny-offscreen *::before,
-.ny-layer.ny-offscreen *::after {
+.ny-layer.ny-offscreen *::after,
+/* Пользователь работает (клик, ввод, прокрутка — new-year-mode.js, watchUserActivity): браузер
+   обслуживает бесконечные анимации в каждом кадре, поэтому на это время они на паузе. */
+.ny-layer.ny-busy *,
+.ny-layer.ny-busy *::before,
+.ny-layer.ny-busy *::after {
     animation-play-state: paused;
 }
 

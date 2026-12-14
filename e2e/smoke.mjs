@@ -372,6 +372,75 @@ await check('закладка: изображение между строкам�
     await p.close();
 });
 
+await check('многооконность: вторая закладка открывается рядом, Esc закрывает переднее окно', async () => {
+    const { page: p, errors } = await openApp();
+    const ids = await p.evaluate(async () => {
+        const db = await import('/js/db/indexeddb.js');
+        const out = [];
+        for (const title of ['E2E окно 1', 'E2E окно 2']) {
+            out.push(await db.saveToIndexedDB('bookmarks', { title, description: `Текст: ${title}`, url: '', folder: null }));
+        }
+        return out;
+    });
+    await p.reload();
+    await p.waitForFunction(() => {
+        const o = document.getElementById('custom-loading-overlay');
+        return !o || getComputedStyle(o).display === 'none';
+    }, null, { timeout: 60000 });
+    await p.evaluate(() => window.NotificationService?.clearAll?.(false));
+    await p.evaluate(() => window.setActiveTab('bookmarks'));
+    const card = (id) => p.locator(`#bookmarksContainer .bookmark-item[data-id="${id}"] h3`).first();
+    await card(ids[0]).waitFor({ state: 'visible', timeout: 10000 });
+    await card(ids[0]).click();
+    await p.waitForFunction(() => /окно 1/.test(document.getElementById('bookmarkDetailTitle')?.textContent || ''), null, { timeout: 10000 });
+    const floating = await p.evaluate(() => document.getElementById('bookmarkDetailModal').classList.contains('mw-floating'));
+    assert(floating, 'окно закладки открылось модалкой с затемнением — страница под ним недоступна');
+    // Щелчок мышью по видимой части второй карточки — окно первой закладки не модальное.
+    const point = await p.evaluate((id) => {
+        const el = document.querySelector(`#bookmarksContainer .bookmark-item[data-id="${id}"]`);
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        for (let y = r.top + 6; y < r.bottom; y += 8) {
+            for (let x = r.left + 6; x < r.right; x += 12) {
+                const hit = document.elementFromPoint(x, y);
+                if (hit && el.contains(hit) && !hit.closest('button, a, input')) return { x, y };
+            }
+        }
+        return null;
+    }, ids[1]);
+    assert(point, 'вторая карточка целиком закрыта окном — щёлкнуть по ней нельзя');
+    await p.mouse.click(point.x, point.y);
+    await p.waitForFunction(() => /окно 2/.test(document.getElementById('bookmarkDetailTitle')?.textContent || ''), null, { timeout: 10000 });
+    const layout = await p.evaluate(() => {
+        const live = document.getElementById('bookmarkDetailModal');
+        const copy = document.querySelector('[data-mw-clone]:not(.hidden)');
+        const r = (o) => o?.querySelector('.mw-panel, .mw-clone-panel')?.getBoundingClientRect();
+        const a = r(live);
+        const b = r(copy);
+        return {
+            copyText: copy?.textContent || '',
+            overlap: a && b ? Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) : -1,
+            front: live.classList.contains('mw-front'),
+        };
+    });
+    assert(/окно 1/.test(layout.copyText), 'первая закладка не осталась на экране рядом со второй');
+    assert(layout.overlap === 0, `окна перекрываются на ${layout.overlap}px`);
+    assert(layout.front, 'впереди не окно с новой закладкой');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(500);
+    const after = await p.evaluate(() => ({
+        live: !document.getElementById('bookmarkDetailModal').classList.contains('hidden'),
+        copies: document.querySelectorAll('[data-mw-clone]:not(.hidden)').length,
+    }));
+    assert(!after.live && after.copies === 1, `Esc закрыл не переднее окно: ${JSON.stringify(after)}`);
+    assert(errors.length === 0, errors.join(' | '));
+    await p.evaluate(async (list) => {
+        const db = await import('/js/db/indexeddb.js');
+        for (const id of list) await db.deleteFromIndexedDB('bookmarks', id);
+    }, ids);
+    await p.close();
+});
+
 await browser.close();
 server.close();
 console.log(results.join('\n'));

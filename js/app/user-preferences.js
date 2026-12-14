@@ -153,6 +153,8 @@ export async function loadUserPreferences() {
         /** Новогодний режим (гирлянда, дождик, снег, шары) — включается в настройках. */
         newYearModeEnabled: true,
         newYearEffects: { snow: true, garland: true, tinsel: true, baubles: true },
+        /** Таймер в верхней панели. false — блок таймера скрыт и не работает. */
+        showHeaderTimer: true,
         clientNotesFontSize: 100,
         employeeExtension: '',
         textareaHeights: {},
@@ -351,6 +353,7 @@ export async function saveUserPreferences() {
             'backupReminderEnabled',
             'birthdayModeEnabled',
             'newYearModeEnabled',
+            'showHeaderTimer',
             'clientNotesFontSize',
             'employeeExtension',
             'textareaHeights',
@@ -379,7 +382,7 @@ export async function saveUserPreferences() {
                 );
                 if (field === 'textareaHeights') {
                     State.userPreferences[field] = {};
-                } else if (field === 'backupReminderEnabled') {
+                } else if (field === 'backupReminderEnabled' || field === 'showHeaderTimer') {
                     State.userPreferences[field] = true;
                 } else if (booleanPreferenceFields.has(field)) {
                     State.userPreferences[field] = false;

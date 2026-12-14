@@ -40,6 +40,7 @@ export function clampMenuPosition(clientX, clientY, menuW, menuH, vw, vh) {
 /**
  * @param {{
  *   timerRunning: boolean;
+ *   timerShown?: boolean;
  *   viewToggle: { disabled: boolean; label: string; hiddenInMenu?: boolean };
  * }} state
  * @returns {Array<
@@ -70,8 +71,13 @@ export function buildMenuItemDescriptors(state) {
         { type: 'item', id: 'home', label: 'Главная' },
         { type: 'item', id: 'favorites', label: 'Избранное' },
         { type: 'sep' },
-        { type: 'item', id: 'timer-toggle', label: timerLabel, hint: 'Ctrl+Alt+T' },
-        { type: 'item', id: 'timer-reset', label: 'Сбросить таймер', hint: 'Ctrl+Alt+R' },
+        // Таймер выключен в настройках — его пунктов в меню нет.
+        ...(state.timerShown === false
+            ? []
+            : [
+                  { type: 'item', id: 'timer-toggle', label: timerLabel, hint: 'Ctrl+Alt+T' },
+                  { type: 'item', id: 'timer-reset', label: 'Сбросить таймер', hint: 'Ctrl+Alt+R' },
+              ]),
         { type: 'item', id: 'extension', label: 'Показать добавочный' },
         { type: 'sep' },
         ...tail,

@@ -11,7 +11,14 @@ import { SemanticIndex, docsSignature } from './semantic-engine.js';
 
 // Всё, что индексируется токенами и открывается из поиска (кроме служебных настроек).
 const STORES = ['links', 'bookmarks', 'reglaments', 'extLinks', 'blacklistedClients', 'reminders'];
-const TTL_MS = 15000;
+/*
+ * Корпус живёт, пока не изменились данные: каждая запись в индекс поиска вызывает
+ * invalidateGlobalSemanticCorpus(), а версия хранилищ (deps.version) ловит записи в обход индекса.
+ * Раньше корпус устаревал через 15 с, и почти каждый поиск после паузы заново читал все записи из
+ * IndexedDB, вычищал HTML и строил индекс — на большой базе это 0,5–1,5 с до первых результатов.
+ * Раз в REVALIDATE_MS корпус перепроверяется в фоне (в простое), а поиск идёт по готовому.
+ */
+const REVALIDATE_MS = 5 * 60 * 1000;
 const MAX_FIELD_CHARS = 6000;
 
 let corpus = null; // { at, sig, index, refs: Map<string,{store,id,item}> }
@@ -87,26 +94,61 @@ export function invalidateGlobalSemanticCorpus() {
     corpus = null;
 }
 
-async function getCorpus(deps) {
-    const now = Date.now();
-    if (corpus && now - corpus.at < TTL_MS) return corpus;
+function corpusVersion(deps) {
+    try {
+        return typeof deps.version === 'function' ? String(deps.version()) : '';
+    } catch {
+        return '';
+    }
+}
+
+function buildCorpus(deps) {
     if (building) return building;
+    const ver = corpusVersion(deps);
     building = (async () => {
         const { docs, refs } = await loadDocs(deps);
         const sig = docsSignature(docs);
         if (corpus && corpus.sig === sig) {
             corpus.at = Date.now();
+            corpus.ver = ver;
             corpus.refs = refs;
             return corpus;
         }
-        corpus = { at: Date.now(), sig, index: new SemanticIndex(docs), refs };
+        corpus = { at: Date.now(), ver, sig, index: new SemanticIndex(docs), refs };
         return corpus;
     })();
-    try {
-        return await building;
-    } finally {
-        building = null;
+    const done = building;
+    done.then(
+        () => {
+            if (building === done) building = null;
+        },
+        () => {
+            if (building === done) building = null;
+        },
+    );
+    return done;
+}
+
+function revalidateInBackground(deps) {
+    if (building) return;
+    const run = () => {
+        buildCorpus(deps).catch(() => {
+            /* оставим прежний корпус */
+        });
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 });
+    else setTimeout(run, 0);
+}
+
+async function getCorpus(deps) {
+    if (corpus && corpus.ver === corpusVersion(deps)) {
+        if (Date.now() - corpus.at >= REVALIDATE_MS) {
+            corpus.at = Date.now(); // одна фоновая перепроверка на период
+            revalidateInBackground(deps);
+        }
+        return corpus;
     }
+    return buildCorpus(deps);
 }
 
 /**

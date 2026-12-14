@@ -209,15 +209,25 @@ function addRuntimeError(source, errorLike, extra = null) {
 function installConsoleInterceptors() {
     if (console.__engineeringCockpitInstalled) return;
 
+    // Как и загрузочный перехватчик в index.html: подробные log/debug попадают в DevTools только
+    // при localStorage.copilotDebug === '1'. Раньше после установки кокпита сотни строк шли в консоль
+    // всегда — это заметно тормозило страницу с открытыми DevTools. Журнал кокпита пишется всегда.
+    let verbose = false;
+    try {
+        verbose = typeof localStorage !== 'undefined' && localStorage.getItem('copilotDebug') === '1';
+    } catch {
+        verbose = false;
+    }
     const patchMethod = (method, nativeMethod) => {
         const forward = typeof nativeMethod === 'function' ? nativeMethod : nativeConsole.log;
+        const quiet = (method === 'log' || method === 'debug') && !verbose;
         console[method] = (...args) => {
             addLog(method, args);
             if (method === 'error') {
                 const text = args.map((a) => cockpitSerialize(a, 3500)).join('\n');
                 addRuntimeError('console.error', text || '(пустой вызов console.error)');
             }
-            forward(...args);
+            if (!quiet) forward(...args);
         };
     };
 

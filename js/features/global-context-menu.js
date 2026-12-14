@@ -8,6 +8,7 @@
 import { openCommandPalette } from './command-palette/index.js';
 import { toggleActiveSectionView, getViewToggleLabelForContextMenu } from '../ui/view-manager.js';
 import { toggleTimer, resetTimer, getTimerRunning } from './timer.js';
+import { isHeaderTimerShown } from '../ui/header-timer-visibility.js';
 import { setActiveTab } from '../components/tabs.js';
 import {
     shouldDeferToNativeContextMenu,
@@ -304,6 +305,7 @@ function openGlobalContextMenuAt(clientX, clientY, target) {
     const viewToggle = getViewToggleLabelForContextMenu();
     const descriptors = buildMenuItemDescriptors({
         timerRunning: getTimerRunning(),
+        timerShown: isHeaderTimerShown(),
         viewToggle,
         context: collectContext(target),
     });

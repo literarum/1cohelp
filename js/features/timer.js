@@ -3,6 +3,7 @@
 import { TIMER_STATE_KEY } from '../constants.js';
 import { State } from '../app/state.js';
 import { showNotification } from '../services/notification.js';
+import { isHeaderTimerShown, onHeaderTimerHidden } from '../ui/header-timer-visibility.js';
 
 // ============================================================================
 // TIMER SYSTEM
@@ -782,6 +783,8 @@ export function getTimerRunning() {
 }
 
 export async function toggleTimer() {
+    // Таймер скрыт настройкой — запускать нечего (пауза идущего отсчёта допустима).
+    if (!isTimerRunning && !isHeaderTimerShown()) return;
     if (isTimerRunning) {
         pauseTimer();
     } else {
@@ -1252,6 +1255,11 @@ export function initTimerSystem() {
     }
 
     loadTimerState();
+    // Скрытый таймер не идёт: ни после перезапуска с сохранённым отсчётом, ни после выключения.
+    if (isTimerRunning && !isHeaderTimerShown()) pauseTimer();
+    onHeaderTimerHidden(() => {
+        if (isTimerRunning) pauseTimer();
+    });
 
     if (isTimerRunning) {
         // Таймер шёл до перезагрузки: продолжаем строго от сохранённого targetEndTime.

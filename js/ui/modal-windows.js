@@ -99,10 +99,14 @@ function isMobileNow() {
     }
 }
 
+/* Во время жеста размер окна браузера берётся из снимка на pointerdown: чтение clientWidth внутри
+   кадра перетаскивания заставляло браузер синхронно пересчитывать стили. */
 function vw() {
+    if (gesture?.vp) return gesture.vp.w;
     return document.documentElement.clientWidth || window.innerWidth || 1280;
 }
 function vh() {
+    if (gesture?.vp) return gesture.vp.h;
     return document.documentElement.clientHeight || window.innerHeight || 800;
 }
 
@@ -1227,6 +1231,14 @@ function isDragZone(overlay, target, clientY) {
 
 let gesture = null;
 
+function viewportSnapshot() {
+    const de = document.documentElement;
+    return {
+        w: de.clientWidth || window.innerWidth || 1280,
+        h: de.clientHeight || window.innerHeight || 800,
+    };
+}
+
 function startDrag(e, overlay, fromGrip = false) {
     if (e.button !== 0 || !canWindow(overlay)) return;
     if (overlay.classList.contains('is-fullscreen')) return;
@@ -1243,6 +1255,7 @@ function startDrag(e, overlay, fromGrip = false) {
         moved: false,
         fromGrip,
         pointerId: e.pointerId,
+        vp: viewportSnapshot(),
     };
     bringToFront(overlay);
     window.addEventListener('pointermove', onPointerMove);
@@ -1265,6 +1278,7 @@ function startResize(e, overlay, dir) {
         startY: e.clientY,
         startRect,
         moved: false,
+        vp: viewportSnapshot(),
     };
     bringToFront(overlay);
     window.addEventListener('pointermove', onPointerMove);
@@ -1274,6 +1288,35 @@ function startResize(e, overlay, dir) {
 
 let rafPending = false;
 let lastMove = null;
+
+/** Прозрачный слой поверх страницы на время жеста: курсор жеста и никакого наведения под окном. */
+let gestureShield = null;
+function showGestureShield(g) {
+    if (typeof document === 'undefined' || !document.body) return;
+    if (!gestureShield) {
+        gestureShield = document.createElement('div');
+        gestureShield.className = 'mw-gesture-shield';
+        gestureShield.setAttribute('aria-hidden', 'true');
+    }
+    const cursor = g.kind === 'resize' ? `${RESIZE_CURSORS[g.dir] || 'default'}` : '';
+    gestureShield.dataset.kind = g.kind;
+    if (cursor) gestureShield.style.setProperty('--mw-gesture-cursor', cursor);
+    else gestureShield.style.removeProperty('--mw-gesture-cursor');
+    if (!gestureShield.isConnected) document.body.appendChild(gestureShield);
+}
+function hideGestureShield() {
+    gestureShield?.remove();
+}
+const RESIZE_CURSORS = {
+    n: 'ns-resize',
+    s: 'ns-resize',
+    e: 'ew-resize',
+    w: 'ew-resize',
+    ne: 'nesw-resize',
+    sw: 'nesw-resize',
+    nw: 'nwse-resize',
+    se: 'nwse-resize',
+};
 
 function onPointerMove(e) {
     if (!gesture) return;
@@ -1290,6 +1333,7 @@ function onPointerMove(e) {
         if (!g.moved) {
             g.moved = true;
             document.documentElement.classList.add(g.kind === 'drag' ? 'mw-dragging' : 'mw-resizing');
+            showGestureShield(g);
             if (!isFloating(g.overlay)) enterFloating(g.overlay, g.startRect);
             const s = st(g.overlay);
             if (s.snap) {
@@ -1350,6 +1394,7 @@ function onPointerUp() {
     gesture = null;
     lastMove = null;
     document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
+    hideGestureShield();
     if (!g) return;
     clearTimeout(g.zoneTimer);
     const zone = g.zone && g.zoneReady ? g.zone : null;
@@ -1894,6 +1939,8 @@ export function cloneModalWindow(overlay) {
     shell.setAttribute('aria-modal', 'false');
     shell.setAttribute('aria-label', `Копия: ${title}`);
     shell.setAttribute('data-mw-clone', '');
+    shell.dataset.mwSource = overlay.id || '';
+    if (overlay.dataset.mwKey) shell.dataset.mwKey = overlay.dataset.mwKey;
     const badge = document.createElement('div');
     badge.className = 'mw-clone-badge';
     badge.innerHTML = '<i class="fas fa-clone" aria-hidden="true"></i> Копия';
@@ -1996,9 +2043,59 @@ function closeCloneWindow(overlay) {
     } else done();
 }
 
+/**
+ * Окно для чтения одно на всё приложение (закладка, регламент, алгоритм), и модуль перерисовывает
+ * его под новую запись. Чтобы при открытии второй закладки первая не пропадала, а оставалась рядом
+ * (многооконность), модуль вызывает openBeside до перерисовки: открытая сейчас запись становится
+ * копией в отдельном окне, а живое окно показывает новую. Если новая запись уже открыта копией,
+ * копия закрывается — живое окно покажет её само, двух одинаковых окон не будет.
+ * @param {HTMLElement} overlay окно модуля
+ * @param {string|number} key что будет показано (id записи)
+ * @returns {HTMLElement|null} окно-копия прежней записи
+ */
+export function openBeside(overlay, key) {
+    if (!overlay || key === null || key === undefined) return null;
+    const next = String(key);
+    const prev = overlay.dataset.mwKey || '';
+    let copy = null;
+    if (prev && prev !== next && canWindow(overlay) && isVisible(overlay) && !isDocked(overlay)) {
+        copy = cloneModalWindow(overlay);
+    }
+    if (overlay.id && typeof document !== 'undefined') {
+        document.querySelectorAll('[data-mw-clone]').forEach((c) => {
+            if (c !== copy && c.dataset.mwSource === overlay.id && c.dataset.mwKey === next) {
+                closeCloneWindow(c);
+            }
+        });
+    }
+    overlay.dataset.mwKey = next;
+    if (copy) {
+        // Впереди — живое окно с новой записью (раскладка окон и фокус могли поднять копию).
+        bringToFront(overlay);
+        requestAnimationFrame(() => bringToFront(overlay));
+    }
+    return copy;
+}
+
 // ---------------------------------------------------------------------------
 // Жизненный цикл окон
 // ---------------------------------------------------------------------------
+
+/**
+ * Размер окна для чтения (закладка, регламент, алгоритм…): ширина — предельная ширина панели
+ * (max-width), высота — не меньше 80% экрана. При показе содержимое часто ещё «Загрузка…».
+ * @param {HTMLElement} panel
+ */
+/** Последний щелчок (pointerdown): куда поставить окно для чтения, чтобы не закрыть карточки. */
+let lastPointer = null;
+
+function infoWindowSize(panel) {
+    const natural = layoutRect(panel);
+    const maxW = parseFloat(getComputedStyle(panel).maxWidth);
+    const w = Math.min(vw() - EDGE * 2, Math.max(natural.w, Number.isFinite(maxW) ? maxW : 0, MIN_W));
+    const h = Math.min(vh() - TOP_GAP - 24, Math.max(natural.h, Math.round(vh() * 0.8)));
+    return { w, h };
+}
 
 /** Окно стало видимым (открыто модулем, развернуто из дока или создано). */
 function afterShown(overlay, opts = {}) {
@@ -2047,7 +2144,13 @@ function afterShown(overlay, opts = {}) {
         return;
     } else if (memory[overlay.id]) rect = memory[overlay.id];
     else if (others.length || overlay.hasAttribute('data-mw-clone')) {
-        const natural = opts.size || rectOfPanel(s.panel);
+        // Окно для чтения при показе часто ещё пустое («Загрузка…») и сжато по содержимому:
+        // его размер — предельный (как у первого окна), иначе рядом вставало узкое окно 320 px.
+        const natural =
+            opts.size ||
+            (INFO_IDS.has(overlay.id) && !overlay.hasAttribute('data-mw-clone')
+                ? infoWindowSize(s.panel)
+                : rectOfPanel(s.panel));
         let capW = Math.max(420, Math.round(vw() * 0.48));
         let capH = vh() - TOP_GAP - 72;
         if (others.length >= 2) {
@@ -2068,7 +2171,27 @@ function afterShown(overlay, opts = {}) {
         );
         // Третье и следующие окна, которым не нашлось свободного места, не ложатся стопкой
         // друг на друга: все окна раскладываются сеткой, где каждое читается целиком.
-        crowded = placeCrowded && others.length >= 2 && !overlay.hasAttribute('data-mw-clone');
+        // Новое окно заметно закрыло бы уже открытые — окна раскладываются рядом (два — по
+        // половинам экрана, больше — сеткой), чтобы каждое читалось целиком.
+        crowded = placeCrowded && !overlay.hasAttribute('data-mw-clone');
+    } else if (INFO_IDS.has(overlay.id)) {
+        // Окно для чтения сразу открывается окном, а не модалкой с затемнением: страница под ним
+        // доступна, и щелчок по другой закладке/регламенту откроет её рядом (см. openBeside).
+        // Размер — по раскладке (без анимации появления). Высота не меньше 80% экрана: содержимое
+        // часто ещё загружается («Загрузка…»), а у окна фиксированная высота.
+        // Ширина — предельная ширина окна (max-width): часть окон сжимается по содержимому, а
+        // в момент показа там ещё «Загрузка…», и окно вышло бы узким.
+        let { w, h } = infoWindowSize(s.panel);
+        let x = Math.round((vw() - w) / 2);
+        // Окно открыто щелчком по карточке — встаёт в половину экрана напротив щелчка, чтобы
+        // соседние карточки оставались видимыми и щелчок по следующей открыл её рядом.
+        const p = lastPointer;
+        const halfW = Math.floor((vw() - EDGE * 2 - SNAP_GAP) / 2);
+        if (p && performance.now() - p.t < 1500 && halfW >= MIN_W) {
+            w = Math.min(w, halfW);
+            x = p.x < vw() / 2 ? vw() - EDGE - w : EDGE;
+        }
+        rect = { x, y: Math.max(TOP_GAP, Math.round((vh() - h) / 2)), w, h };
     }
     if (rect) enterFloating(overlay, rect, { animateBackdrop: false });
     else bringToFront(overlay);
@@ -2199,7 +2322,10 @@ export function releaseStaleScrollLock() {
     const open = Array.from(
         document.querySelectorAll('div[role="dialog"].fixed.inset-0, [id$="Modal"], dialog[open]'),
     ).some((el) => isShownOverlay(el));
-    if (!gesture) document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
+    if (!gesture) {
+        document.documentElement.classList.remove('mw-dragging', 'mw-resizing');
+        hideGestureShield();
+    }
     syncFreeScroll();
     if (open) return false;
     const b = document.body;
@@ -2260,6 +2386,13 @@ export function initModalWindows() {
         else afterHidden(modal);
     });
     document.addEventListener('pointerdown', onPanelPointerDown, true);
+    document.addEventListener(
+        'pointerdown',
+        (e) => {
+            lastPointer = { x: e.clientX, t: performance.now() };
+        },
+        { capture: true, passive: true },
+    );
     document.addEventListener('dblclick', onPanelDblClick, true);
     document.addEventListener('click', onHeaderMaxClick, true);
     document.addEventListener('keydown', onWindowHotkey, true);
@@ -2274,12 +2407,21 @@ export function initModalWindows() {
     window.addEventListener('resize', onResizeWindow);
     // Сменили размер шрифта (настройки) — удобный размер окна другой: пересчитать, сколько окон
     // помещается, лишние свернуть в док.
+    // Проверка — не чаще раза в кадр и только когда размер уже посчитан: getComputedStyle на <html>
+    // при каждой мутации его style/class вызывал принудительный пересчёт стилей всей страницы.
+    let fontCheckQueued = false;
     new MutationObserver(() => {
-        const root = getComputedStyle(document.documentElement).fontSize;
-        if (comfortCache && comfortCache.key !== root) {
-            comfortCache = null;
-            onResizeWindow();
-        }
+        if (!comfortCache || fontCheckQueued) return;
+        fontCheckQueued = true;
+        requestAnimationFrame(() => {
+            fontCheckQueued = false;
+            if (!comfortCache) return;
+            const root = getComputedStyle(document.documentElement).fontSize;
+            if (comfortCache.key !== root) {
+                comfortCache = null;
+                onResizeWindow();
+            }
+        });
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
     // Кнопку мыши отпустили вне окна браузера — жест не должен «зависнуть».
     window.addEventListener('blur', () => gesture && onPointerUp());
