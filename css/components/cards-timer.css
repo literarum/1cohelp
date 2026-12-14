@@ -114,6 +114,13 @@ input.timer-input-active {
 /*  Классы выставляет timer.js (applyTimerStageClasses). Анимация —    */
 /*  только opacity/transform на псевдоэлементах (без перерисовок).      */
 /* =================================================================== */
+/* Таймер выключен в настройках («Таймер в верхней панели»): убираются блок и разделитель перед
+   ним, соседние кнопки шапки смыкаются (header-timer-visibility.js). */
+html.header-timer-off #appTimer,
+html.header-timer-off #appTimerDivider {
+    display: none !important;
+}
+
 #appTimer {
     --timer-warn-c: #d97706;
     --timer-warn-fg: #92400e;

@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261214-1124';
+const ASSET_QUERY_VERSION = '20261214-1135';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261214-1124';
-const VERSION = `20261214-1124`;
+const MAIN_CSS_QUERY_VERSION = '20261214-1135';
+const VERSION = `20261214-1135`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -37,7 +37,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/bookmark-inline-images.css", '09446fac3b82289f'],
     ["css/components/bookmark-rich-editor.css", '165290647c5d753a'],
     ["css/components/buttons.css", 'ea7c984243d05d12'],
-    ["css/components/cards-timer.css", 'c56165cf3d8cebd2'],
+    ["css/components/cards-timer.css", 'df6d8dedc2ba1940'],
     ["css/components/changelog.css", '9f9fe248fad1f4a2'],
     ["css/components/client-analytics-insights.css", 'ecae516d9df07c51'],
     ["css/components/client-analytics.css", '1e299003caf316b4'],
@@ -117,7 +117,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '180fc95a0b799a29'],
+    ["index.html", '2255d0a4da2f071d'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -128,9 +128,9 @@ const PRECACHE_MANIFEST = [
     ["js/app/onload-handler.js", '7d750fa78ba51099'],
     ["js/app/pwa-early-init.js", '0a8e3575fb1dd02f'],
     ["js/app/pwa-register.js", 'e18542e9e359c42b'],
-    ["js/app/state.js", '53221c0ee2f0dd1e'],
-    ["js/app/user-preferences-sanitize.js", '3b154f4907f6efaa'],
-    ["js/app/user-preferences.js", '6cbd068f29bb2975'],
+    ["js/app/state.js", 'da57eae14f895a82'],
+    ["js/app/user-preferences-sanitize.js", 'd511d4a20f78a7a0'],
+    ["js/app/user-preferences.js", 'c4c415a90d875dcf'],
     ["js/components/algorithms-operations.js", '51b79a1abbc116e6'],
     ["js/components/algorithms-renderer.js", '3536387c49a57f12'],
     ["js/components/algorithms-save.js", 'e6d9febf842befbb'],
@@ -149,10 +149,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", 'baee90f9b97dea3f'],
+    ["js/constants-pwa.js", 'f7ed19af6e5bc90a'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '25192235afeb96f6'],
+    ["js/data/changelog.js", 'ad37a6f7899217d8'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
     ["js/db/reminders.js", 'f9b26f9af433592e'],
@@ -219,7 +219,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/client-notes-window.js", '00ef7438ca6b0efb'],
     ["js/features/client-slo-budgets.js", 'af9da5e261dc7357'],
     ["js/features/clipboard-health-probe.js", 'd0f7a007d8ee8bb4'],
-    ["js/features/command-palette/actions.js", 'ac22c3ecb1318ee1'],
+    ["js/features/command-palette/actions.js", '4e69cb8a2e16cbfc'],
     ["js/features/command-palette/constants.js", '3ed9d5b87775049b'],
     ["js/features/command-palette/errors.js", '31a3add0c93b8eeb'],
     ["js/features/command-palette/hotkey-hints.js", '9aebe346858472d0'],
@@ -255,8 +255,8 @@ const PRECACHE_MANIFEST = [
     ["js/features/ext-links-init.js", '31aca4676fe94885'],
     ["js/features/ext-links-modal.js", '7b4ccc279116b77b'],
     ["js/features/favorites.js", '7614dbe1b85ef608'],
-    ["js/features/global-context-menu-shared.js", '7e9c154f1a137985'],
-    ["js/features/global-context-menu.js", 'd2d901e1820742dd'],
+    ["js/features/global-context-menu-shared.js", '4d1e5077e319001b'],
+    ["js/features/global-context-menu.js", '5c4b26dca9f562c7'],
     ["js/features/global-semantic.js", '568e34b0e7ac4c03'],
     ["js/features/global-tags.js", '6e527bfdb42e846b'],
     ["js/features/google-docs.js", '43b2da969fe1611e'],
@@ -281,7 +281,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/notes-inn-check.js", '946efab84a71d6c0'],
     ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
     ["js/features/notes-snippets.js", '5f5c5de8f0771730'],
-    ["js/features/onboarding-tour.js", '0490cdba174e72b3'],
+    ["js/features/onboarding-tour.js", 'e2760abedc98e30c'],
     ["js/features/pdf-attachments.js", 'e67d2df39bd6e0b8'],
     ["js/features/platform-health-probes.js", '7af0f4aa7cf879a4'],
     ["js/features/privacy.js", '196ec4f3272fb702'],
@@ -312,7 +312,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/storage-overview.js", '9584afdeda932f49'],
     ["js/features/tabs-overflow.js", 'abb4c7f99e0e78be'],
     ["js/features/textarea-heights-persistence.js", '2dd26704e4a8cc8c'],
-    ["js/features/timer.js", '598a929d5031c3e2'],
+    ["js/features/timer.js", '408e559cbc8068e6'],
     ["js/features/training-builtin-curriculum.js", 'e0e67445b1efdb08'],
     ["js/features/training-curriculum.js", '69a012c7aa79894e'],
     ["js/features/training-diagnostics.js", '55cc972159f2c6b9'],
@@ -375,7 +375,8 @@ const PRECACHE_MANIFEST = [
     ["js/ui/glass-material.js", 'b383bdb59d6cf72b'],
     ["js/ui/google-script-settings-ui.js", '6125b93541c37eff'],
     ["js/ui/header-buttons.js", '78b88036054d3394'],
-    ["js/ui/hotkeys-handler.js", 'acab97de09082fb6'],
+    ["js/ui/header-timer-visibility.js", 'ad248753988ae119'],
+    ["js/ui/hotkeys-handler.js", '5a49849af86f8d9e'],
     ["js/ui/init.js", '1f383f17c406e918'],
     ["js/ui/kit/button.js", '4095f549fb24da16'],
     ["js/ui/kit/checkbox.js", '6a2b758142ca5235'],
@@ -402,7 +403,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/motion.js", '19299fa194ecd0df'],
     ["js/ui/notification-settings-ui.js", 'e6909fafb7f8e7da'],
     ["js/ui/overlay-scrollbar.js", 'aab7b23706a4f53f'],
-    ["js/ui/preview-settings.js", '9c1c5f4992424cac'],
+    ["js/ui/preview-settings.js", 'cdb57a9dcbd5107b'],
     ["js/ui/screenshot-attachment-field.js", 'd6f9fc6cf51d259f'],
     ["js/ui/style-flags.js", '1493c1373815866f'],
     ["js/ui/systems-init.js", '44c4712e48840764'],
@@ -410,8 +411,8 @@ const PRECACHE_MANIFEST = [
     ["js/ui/theme-toggle.js", '12735f0738cc83db'],
     ["js/ui/touch-gestures.js", 'cd8a20c714a564ff'],
     ["js/ui/ui-customization.js", '13e04fd9b4d7d853'],
-    ["js/ui/ui-settings-modal-init.js", '36239bf9bc2bc01e'],
-    ["js/ui/ui-settings-modal.js", 'ed9dcffdb5ea62b6'],
+    ["js/ui/ui-settings-modal-init.js", 'f864a100ec7812be'],
+    ["js/ui/ui-settings-modal.js", '01b5a72823d5c8a7'],
     ["js/ui/ui-settings.js", '9015580df3e9c59f'],
     ["js/ui/unsaved-changes-registry.js", '05d507ffd18bddf9'],
     ["js/ui/unsaved-confirm-modal.js", 'b892049be75a1caa'],

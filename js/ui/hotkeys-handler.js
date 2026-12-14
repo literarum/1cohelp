@@ -5,6 +5,7 @@
  * Вынесено из script.js (Этап 5)
  */
 
+import { isHeaderTimerShown } from './header-timer-visibility.js';
 import { confirmCriticalDeletion } from './critical-confirm.js';
 import {
     closeClientAnalyticsClearAllModal,
@@ -407,6 +408,7 @@ export async function handleGlobalHotkey(event) {
               : null;
     const timerShortcutActive =
         !isInputFocused &&
+        isHeaderTimerShown() &&
         event.altKey &&
         ((event.ctrlKey && !event.metaKey) || (!event.ctrlKey && event.metaKey));
 

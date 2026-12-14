@@ -60,6 +60,21 @@ describe('global-context-menu', () => {
         expect(view.label).toBe('Отобразить списком');
     });
 
+    it('buildMenuItemDescriptors: без таймера в шапке нет пунктов таймера', () => {
+        const ids = (timerShown) =>
+            buildMenuItemDescriptors({
+                timerRunning: false,
+                timerShown,
+                viewToggle: { disabled: false, label: 'Отобразить списком' },
+            })
+                .filter((x) => x.type === 'item')
+                .map((x) => x.id);
+        expect(ids(undefined)).toContain('timer-toggle');
+        const hidden = ids(false);
+        expect(hidden.some((id) => id.startsWith('timer'))).toBe(false);
+        expect(hidden).toContain('favorites');
+    });
+
     it('buildMenuItemDescriptors: второй пункт — «Избранное»', () => {
         const d = buildMenuItemDescriptors({
             timerRunning: false,

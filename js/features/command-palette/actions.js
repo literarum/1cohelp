@@ -1,6 +1,7 @@
 'use strict';
 
 import { isEngineeringPassword } from '../engineering-access.js';
+import { isHeaderTimerShown } from '../../ui/header-timer-visibility.js';
 
 /**
  * Провайдер глобальных действий приложения.
@@ -264,7 +265,10 @@ export function getActionResults(query) {
     const results = [];
     const added = new Set();
 
+    const timerHidden = !isHeaderTimerShown();
     const tryAdd = (key, action) => {
+        // Таймер выключен в настройках — его команд в палитре нет.
+        if (timerHidden && (key === 'timerToggle' || key === 'timerReset')) return;
         if (!added.has(key)) {
             results.push(action);
             added.add(key);
