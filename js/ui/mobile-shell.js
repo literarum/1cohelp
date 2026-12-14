@@ -268,7 +268,14 @@ export function initMobileShell() {
     };
 
     const tabsRoot = document.querySelector('#staticHeaderWrapper') || document.body;
-    new MutationObserver(scheduleRender).observe(tabsRoot, {
+    // В шапке живут и поиск с результатами: смена класса там (подсветка, ввод, показ результатов)
+    // раньше перестраивала нижнюю панель и обходила документ на каждом кадре поиска. Панель зависит
+    // только от классов самих кнопок вкладок.
+    const touchesTabButton = (records) =>
+        records.some((r) => r.target.classList?.contains('tab-btn'));
+    new MutationObserver((records) => {
+        if (touchesTabButton(records)) scheduleRender();
+    }).observe(tabsRoot, {
         subtree: true,
         attributes: true,
         attributeFilter: ['class'],

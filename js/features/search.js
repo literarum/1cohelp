@@ -71,6 +71,7 @@ import {
     forEachBatchInStore,
     yieldToMain,
     bulkPutToIndexedDB,
+    getStoreVersion,
 } from '../db/indexeddb.js';
 
 import {
@@ -1039,7 +1040,7 @@ export async function addToSearchIndex(
     originalRefDetails = null,
 ) {
     if (isExcludedFromGlobalSearch(type)) return Promise.resolve();
-    invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
+    invalidateSearchTextCaches(); // данные меняются — семантический корпус глобального поиска собрать заново
     if (!State.db) {
         console.warn(`[addToSearchIndex V2] DB not ready. Word: ${word}, Type: ${type}, ID: ${id}`);
         return Promise.resolve();
@@ -1261,7 +1262,7 @@ function isSameSearchIndexRef(a, b) {
 export async function addManyToSearchIndex(entries) {
     if (!Array.isArray(entries) || entries.length === 0) return;
     indexVocabularyCache = null;
-    invalidateGlobalSemanticCorpus();
+    invalidateSearchTextCaches();
     if (!State.db || typeof State.db.transaction !== 'function') {
         console.warn('[addManyToSearchIndex] DB not ready.');
         return;
@@ -1414,7 +1415,7 @@ export async function updateIndexByTokenDiff(storeName, id, oldItem, newItem) {
             });
         }
         await addManyToSearchIndex(toAdd);
-        invalidateGlobalSemanticCorpus();
+        invalidateSearchTextCaches();
         return true;
     } catch (e) {
         console.warn('[search] точечное обновление индекса не удалось, полный путь:', e);
@@ -1519,7 +1520,7 @@ export async function updateIndexByEntryDiff(storeName, oldItem, newItem) {
             });
         }
         await addManyToSearchIndex(diff.add);
-        invalidateGlobalSemanticCorpus();
+        invalidateSearchTextCaches();
         return true;
     } catch (e) {
         console.warn('[search] точечное обновление индекса не удалось, полный путь:', e);
@@ -1543,7 +1544,7 @@ async function bookmarkFolderNameForIndex(folder) {
  * Удаляет элемент из поискового индекса
  */
 export async function removeFromSearchIndex(itemId, itemType) {
-    invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
+    invalidateSearchTextCaches(); // данные меняются — семантический корпус глобального поиска собрать заново
     return removeManyFromSearchIndex(itemType, [itemId]);
 }
 
@@ -1556,7 +1557,7 @@ export async function removeFromSearchIndex(itemId, itemType) {
  */
 export async function removeManyFromSearchIndex(itemType, itemIds, opts = {}) {
     if (isExcludedFromGlobalSearch(itemType)) return; // см. updateSearchIndex
-    invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
+    invalidateSearchTextCaches(); // данные меняются — семантический корпус глобального поиска собрать заново
     if (!State.db) {
         return;
     }
@@ -1710,7 +1711,7 @@ async function removeAnalyticsRecordFromIndexByTokens(oldItemData) {
  */
 export async function bulkAddToSearchIndex(storeName, items, prepare = null) {
     if (isExcludedFromGlobalSearch(storeName)) return;
-    invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
+    invalidateSearchTextCaches(); // данные меняются — семантический корпус глобального поиска собрать заново
     if (!State.db || !Array.isArray(items) || items.length === 0) return;
     const batch = new Map();
     const weights = FIELD_WEIGHTS[storeName] || FIELD_WEIGHTS.default;
@@ -1799,7 +1800,7 @@ export async function updateSearchIndex(
     // Хранилища вне глобального поиска в индекс не пишутся; старые записи вычищает пересборка
     // (SEARCH_INDEX_SCHEMA), а до неё их отсекает выдача — проход по индексу при удалении не нужен.
     if (isExcludedFromGlobalSearch(storeName)) return;
-    invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
+    invalidateSearchTextCaches(); // данные меняются — семантический корпус глобального поиска собрать заново
     const LOG_PREFIX_USI = `[updateSearchIndex V4 - Google Docs Logic]`;
 
     if (storeName === 'shablony') {
@@ -2257,7 +2258,7 @@ export function buildIndexEntriesForItem(storeName, itemData) {
  * Очищает и перестраивает поисковый индекс
  */
 export async function cleanAndRebuildSearchIndex() {
-    invalidateGlobalSemanticCorpus(); // данные меняются — семантический корпус глобального поиска собрать заново
+    invalidateSearchTextCaches(); // данные меняются — семантический корпус глобального поиска собрать заново
     console.log('[cleanAndRebuildSearchIndex] Начало очистки и перестроения индекса...');
     try {
         await clearIndexedDBStore('searchIndex');
@@ -3191,6 +3192,21 @@ async function regexFallbackResults(text, highlight) {
     }
 }
 
+/** Версия данных, из которых собран смысловой корпус: растёт при любой записи через performDBOperation. */
+const SEMANTIC_STORES = [
+    'links',
+    'bookmarks',
+    'reglaments',
+    'extLinks',
+    'blacklistedClients',
+    'reminders',
+    'algorithms',
+    'pdfFiles',
+];
+function semanticCorpusVersion() {
+    return SEMANTIC_STORES.map((st) => getStoreVersion(st)).join('.');
+}
+
 /** Смысловой слой: синонимы предметной области, опечатки, выученные связи, раскладка. */
 async function semanticLayerResults(text) {
     const q = String(text || '').trim();
@@ -3202,6 +3218,7 @@ async function semanticLayerResults(text) {
                 getAll: (st) => getAllFromIndexedDB(st),
                 getOne: (st, k) => getFromIndexedDB(st, k),
                 getText: getTextForItem,
+                version: semanticCorpusVersion,
             },
             40,
         );
@@ -3243,10 +3260,22 @@ function getSearchScopeSettings() {
 
 /** Ограничены ли поля «Искать по» (часть флажков снята). */
 function fieldFiltersRestricted() {
-    if (typeof document === 'undefined') return false;
-    const all = document.querySelectorAll('.search-field-filter');
-    const on = document.querySelectorAll('.search-field-filter:checked');
-    return all.length > 0 && on.length > 0 && on.length < all.length;
+    const { total, checked } = fieldFilterState();
+    return total > 0 && checked.length > 0 && checked.length < total;
+}
+
+/*
+ * Флажки «Искать по» живут в панели #advancedSearchOptions: ищем в ней, а не во всём документе.
+ * Раньше каждый поиск дважды обходил весь документ querySelectorAll('.search-field-filter…') —
+ * на большой базе это десятки тысяч узлов карточек на каждый запрос.
+ */
+function fieldFilterState() {
+    if (typeof document === 'undefined') return { total: 0, checked: [] };
+    const root = document.getElementById('advancedSearchOptions') || document;
+    const boxes = root.querySelectorAll('.search-field-filter');
+    const checked = [];
+    for (const el of boxes) if (el.checked) checked.push(el);
+    return { total: boxes.length, checked };
 }
 
 export async function searchAll(query, opts = {}) {
@@ -3895,16 +3924,15 @@ function findSectionMatches(normalizedQuery) {
  * Применяет фильтры полей
  */
 function applyFieldFilters(docEntries) {
-    const allFieldBoxes = document.querySelectorAll('.search-field-filter');
-    const searchFieldCheckboxes = document.querySelectorAll('.search-field-filter:checked');
+    const { total, checked: searchFieldCheckboxes } = fieldFilterState();
     if (
         searchFieldCheckboxes.length === 0 ||
-        (allFieldBoxes.length > 0 && searchFieldCheckboxes.length === allFieldBoxes.length)
+        (total > 0 && searchFieldCheckboxes.length === total)
     ) {
         return docEntries;
     }
 
-    const selectedFields = new Set(Array.from(searchFieldCheckboxes).map((cb) => cb.value));
+    const selectedFields = new Set(searchFieldCheckboxes.map((cb) => cb.value));
 
     return docEntries.filter((entry) => {
         const ref = entry.ref;
@@ -5372,6 +5400,9 @@ export function initSearchSystem() {
         );
     }
 
+    // Пауза после последней клавиши до запуска поиска. Было 300 мс; после того как запрос
+    // перестал заново собирать корпус и обходить документ, 200 мс хватает и отклик быстрее.
+    const SEARCH_INPUT_DEBOUNCE_MS = 200;
     const debouncedSearchHandler = debounce
         ? debounce(async () => {
               try {
@@ -5399,7 +5430,7 @@ export function initSearchSystem() {
                       searchResultsContainer.classList.remove('hidden');
                   }
               }
-          }, 300)
+          }, SEARCH_INPUT_DEBOUNCE_MS)
         : async () => {
               const searchQueryValue = sanitizeQuery(searchInput.value);
               if (searchQueryValue.length >= 1) {
@@ -5673,6 +5704,56 @@ export function expandQueryWithSynonyms(query) {
  * Поиск с регулярным выражением.
  * regexStr может быть в формате "/pattern/" (тогда используется slice(1,-1)) или сырая строка (экранируется для RegExp).
  */
+/*
+ * Тексты записей для поиска по шаблону: getTextForItem вычищает HTML каждой записи, и раньше это
+ * делалось заново при каждом запросе без результатов (по всем закладкам, регламентам, ссылкам).
+ * Кэш по хранилищу живёт, пока не изменилась версия хранилища или индекс поиска.
+ * @type {Map<string, {ver: number, rows: Array<{item: any, texts: string[]}>}>}
+ */
+const regexTextCache = new Map();
+
+function invalidateSearchTextCaches() {
+    invalidateGlobalSemanticCorpus();
+    regexTextCache.clear();
+}
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('copilot1co:remote-store-write', () => invalidateSearchTextCaches());
+}
+
+async function regexRowsForStore(storeName) {
+    const ver = getStoreVersion(storeName);
+    const hit = regexTextCache.get(storeName);
+    if (hit && hit.ver === ver) return hit.rows;
+    const rows = [];
+    if (storeName === 'algorithms') {
+        const algoContainer = await getFromIndexedDB('algorithms', 'all');
+        const data = algoContainer?.data;
+        if (data) {
+            if (data.main) {
+                rows.push({
+                    item: data.main,
+                    texts: Object.values(getTextForItem('algorithms', data.main)),
+                });
+            }
+            for (const sectionKey of Object.keys(data)) {
+                if (sectionKey === 'main' || !Array.isArray(data[sectionKey])) continue;
+                for (const algo of data[sectionKey]) {
+                    if (!algo || algo.id == null) continue;
+                    rows.push({ item: algo, texts: Object.values(getTextForItem('algorithms', algo)) });
+                }
+            }
+        }
+    } else {
+        const items = (await getAllFromIndexedDB(storeName)) || [];
+        for (const item of items) {
+            rows.push({ item, texts: Object.values(getTextForItem(storeName, item)) });
+        }
+    }
+    regexTextCache.set(storeName, { ver, rows });
+    return rows;
+}
+
 export async function searchWithRegex(regexStr) {
     const isWrapped =
         typeof regexStr === 'string' &&
@@ -5687,58 +5768,12 @@ export async function searchWithRegex(regexStr) {
     const stores = ['algorithms', 'links', 'bookmarks', 'reglaments', 'extLinks'];
 
     for (const storeName of stores) {
-        if (storeName === 'algorithms') {
-            const algoContainer = await getFromIndexedDB('algorithms', 'all');
-            if (algoContainer?.data) {
-                if (algoContainer.data.main) {
-                    const texts = getTextForItem('algorithms', algoContainer.data.main);
-                    for (const text of Object.values(texts)) {
-                        if (regex.test(text)) {
-                            results.push({
-                                ...algoContainer.data.main,
-                                originalType: 'algorithms',
-                                matchType: 'regex',
-                            });
-                            break;
-                        }
-                    }
-                }
-                Object.keys(algoContainer.data).forEach((sectionKey) => {
-                    if (sectionKey === 'main' || !Array.isArray(algoContainer.data[sectionKey]))
-                        return;
-                    algoContainer.data[sectionKey].forEach((algo) => {
-                        if (!algo || algo.id == null) return;
-                        const texts = getTextForItem('algorithms', algo);
-                        for (const text of Object.values(texts)) {
-                            if (regex.test(text)) {
-                                results.push({
-                                    ...algo,
-                                    originalType: 'algorithms',
-                                    matchType: 'regex',
-                                });
-                                return;
-                            }
-                        }
-                    });
-                });
+        const rows = await regexRowsForStore(storeName);
+        for (const { item, texts } of rows) {
+            if (texts.some((text) => regex.test(text))) {
+                results.push({ ...item, originalType: storeName, matchType: 'regex' });
             }
-            continue;
         }
-
-        const items = await getAllFromIndexedDB(storeName);
-        items.forEach((item) => {
-            const texts = getTextForItem(storeName, item);
-            for (const text of Object.values(texts)) {
-                if (regex.test(text)) {
-                    results.push({
-                        ...item,
-                        originalType: storeName,
-                        matchType: 'regex',
-                    });
-                    break;
-                }
-            }
-        });
     }
     return results;
 }

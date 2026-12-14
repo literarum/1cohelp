@@ -179,6 +179,14 @@ export function handleChannelMessage(data) {
             }
         }
         if (relevant) showRemoteChangeNotice();
+        // Кэши поиска (тексты записей, смысловой корпус) сбрасываются и при записи в соседней вкладке.
+        try {
+            document.dispatchEvent(
+                new CustomEvent('copilot1co:remote-store-write', { detail: { stores: data.stores } }),
+            );
+        } catch {
+            /* без DOM (тесты) */
+        }
     }
 }
 

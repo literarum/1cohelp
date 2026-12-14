@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261213-2140';
+const ASSET_QUERY_VERSION = '20261214-1124';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261213-2140';
-const VERSION = `20261213-2140`;
+const MAIN_CSS_QUERY_VERSION = '20261214-1124';
+const VERSION = `20261214-1124`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -117,7 +117,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '6d5d6089be37a55d'],
+    ["index.html", '180fc95a0b799a29'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -149,10 +149,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '9c8af4853e67e272'],
+    ["js/constants-pwa.js", 'baee90f9b97dea3f'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", 'e5c92959ebb9d8c0'],
+    ["js/data/changelog.js", '25192235afeb96f6'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
     ["js/db/reminders.js", 'f9b26f9af433592e'],
@@ -257,7 +257,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/favorites.js", '7614dbe1b85ef608'],
     ["js/features/global-context-menu-shared.js", '7e9c154f1a137985'],
     ["js/features/global-context-menu.js", 'd2d901e1820742dd'],
-    ["js/features/global-semantic.js", 'ea8ca58a254521c4'],
+    ["js/features/global-semantic.js", '568e34b0e7ac4c03'],
     ["js/features/global-tags.js", '6e527bfdb42e846b'],
     ["js/features/google-docs.js", '43b2da969fe1611e'],
     ["js/features/health-localstorage-probe.js", 'b362b6d44a20d7eb'],
@@ -303,12 +303,12 @@ const PRECACHE_MANIFEST = [
     ["js/features/search-scope.js", 'a4e16ac53bd9e73e'],
     ["js/features/search-step-match.js", '64a35c037c3ef19d'],
     ["js/features/search-text-utils.js", '17bc5ed41a1b3adc'],
-    ["js/features/search.js", 'f1c2d0d17611a334'],
+    ["js/features/search.js", '2d84c28dd0f7cff7'],
     ["js/features/sedo.js", 'ab3bfa8dd2cf7d84'],
     ["js/features/semantic-engine.js", 'f50230dfc799de63'],
     ["js/features/smart-search.js", 'b699b567dd6e4958'],
     ["js/features/step-management.js", 'b5060f76e7c4c378'],
-    ["js/features/storage-guard.js", 'a91e4da5b8a0e689'],
+    ["js/features/storage-guard.js", 'c9605e242cdab059'],
     ["js/features/storage-overview.js", '9584afdeda932f49'],
     ["js/features/tabs-overflow.js", 'abb4c7f99e0e78be'],
     ["js/features/textarea-heights-persistence.js", '2dd26704e4a8cc8c'],
@@ -393,7 +393,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/kit/sync.js", '1b9c38c4681b6b36'],
     ["js/ui/kit/tabs.js", 'a9038dc4766eab35'],
     ["js/ui/kit/toggle.js", 'd31a72288bbde5a3'],
-    ["js/ui/mobile-shell.js", 'cde1aefdfcc4dd99'],
+    ["js/ui/mobile-shell.js", '936a6b0ba286017b'],
     ["js/ui/modal-choreographer.js", 'ad0d23b7d096b404'],
     ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
     ["js/ui/modal-windows.js", 'f6b3e91834afdbe8'],
@@ -406,7 +406,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/screenshot-attachment-field.js", 'd6f9fc6cf51d259f'],
     ["js/ui/style-flags.js", '1493c1373815866f'],
     ["js/ui/systems-init.js", '44c4712e48840764'],
-    ["js/ui/theme-color-meta.js", '6252306be457fd02'],
+    ["js/ui/theme-color-meta.js", '91394649c1a50e8e'],
     ["js/ui/theme-toggle.js", '12735f0738cc83db'],
     ["js/ui/touch-gestures.js", 'cd8a20c714a564ff'],
     ["js/ui/ui-customization.js", '13e04fd9b4d7d853'],
@@ -436,7 +436,7 @@ const PRECACHE_MANIFEST = [
     ["js/vendor-config.js", '05444b600704357b'],
     ["js/vendor-loader.js", '21a4f56fa3bf3550'],
     ["manifest.webmanifest", '438e395aacef5fd5'],
-    ["script.js", '86e626e2f6b19edf'],
+    ["script.js", 'eb422e9e1d5182e4'],
     ["vendor/driver.js/1.4.0/driver.css", '0a590aef664f0121'],
     ["vendor/driver.js/1.4.0/driver.js.iife.js", 'd8607e5adcca89b6'],
     ["vendor/fontawesome/6.4.0/css/all.min.css", '1fed8ed3ff2ee6b3'],

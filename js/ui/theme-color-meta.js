@@ -35,6 +35,9 @@ export function syncThemeColorMeta() {
     if (meta.content !== color) meta.content = color;
 }
 
+// Классы состояния на <html>, не влияющие на фон: окна, декор, клавиатура, жесты, открытый поиск.
+const STATE_CLASS_RE = /^(is-body-|ny-|kb-open$|mw-dragging$|mw-resizing$|search-results-open$)/;
+
 let observer = null;
 export function initThemeColorMeta() {
     if (observer || typeof MutationObserver !== 'function') return;
@@ -45,9 +48,11 @@ export function initThemeColorMeta() {
     const themeKey = () => {
         const root = document.documentElement;
         const cls = Array.from(root.classList)
-            .filter((c) => !/^(is-body-|ny-)/.test(c))
+            .filter((c) => !STATE_CLASS_RE.test(c))
             .join(' ');
-        return `${cls}|${root.getAttribute('data-theme') || ''}|${root.getAttribute('style') || ''}`;
+        // --kb-inset/--vvh (экранная клавиатура) пишутся на каждый фокус поля, в том числе поиска.
+        const style = (root.getAttribute('style') || '').replace(/--(kb-inset|vvh)\s*:[^;]*;?/g, '');
+        return `${cls}|${root.getAttribute('data-theme') || ''}|${style}`;
     };
     const schedule = () => {
         const key = themeKey();

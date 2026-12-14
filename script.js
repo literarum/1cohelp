@@ -1631,8 +1631,14 @@ function initScrollNavButtons() {
     // Прочие смены class (hover-состояния, анимации, подсветка) пересчёт не запускают:
     // раньше каждая такая мутация в простое приводила к принудительному layout.
     const hasHiddenToken = (cls) => /(^|\s)hidden(\s|$)/.test(cls || '');
+    // Выпадающий список поиска — absolute с собственной прокруткой: его содержимое не меняет высоту
+    // страницы, а перерисовывается на каждый запрос (раньше каждый раз искался контейнер прокрутки).
+    const searchResultsEl = document.getElementById('searchResults');
     const isRelevantMutation = (r) => {
-        if (r.type === 'childList') return !container.contains(r.target);
+        if (r.type === 'childList') {
+            if (searchResultsEl && searchResultsEl.contains(r.target)) return false;
+            return !container.contains(r.target);
+        }
         if (r.type !== 'attributes') return false;
         const now = r.target.getAttribute?.('class');
         return hasHiddenToken(r.oldValue) !== hasHiddenToken(now);
