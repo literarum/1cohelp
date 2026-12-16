@@ -345,6 +345,16 @@ describe('novice-slang: сленг операторов', () => {
         expect(tm.topicsOf('не пришел вх запрос')).toContain('sfr');
     });
 
+    it('«СУЦ» — заявление на смену сертификата (реквизиты, подпись), «МПР» — многопользовательский режим 1С', () => {
+        const tm = new TopicModel({ expand: (t) => expandSlang(t) });
+        const suc = tm.topicsOf('нужно отправить суц');
+        expect(suc).toContain('requisites');
+        expect(suc).toContain('sign');
+        expect(suc).not.toContain('billing');
+        expect(tm.topicsOf('добавили пользователя в мпр')).toContain('1c');
+        expect(expandSlang('сформировали заяву')).toContain('заявление');
+    });
+
     it('находит сокращения в текстах базы и не путает их с обычными словами', () => {
         const texts = [];
         for (let i = 0; i < 6; i++) {
