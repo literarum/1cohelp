@@ -1182,7 +1182,9 @@ function qualityView(k) {
             ? h(
                   'p',
                   { class: 'nv-small' },
-                  `Тема обращения угадывается в ${Math.round(c.accuracy * 100)}% случаев (проверка на ${c.n.toLocaleString('ru-RU')} обращениях, отложенных при обучении). Уверенность подстроена под вашу базу.`,
+                  c.builtIn
+                      ? `Тема обращения угадывается в ${Math.round(c.accuracy * 100)}% случаев (встроенная модель, проверка на ${c.n.toLocaleString('ru-RU')} обращениях эталонной базы). Когда в вашей базе наберётся 140 обращений с понятной темой, уверенность подстроится под неё.`
+                      : `Тема обращения угадывается в ${Math.round(c.accuracy * 100)}% случаев (проверка на ${c.n.toLocaleString('ru-RU')} обращениях, отложенных при обучении). Уверенность подстроена под вашу базу.`,
               )
             : h(
                   'p',
@@ -1193,12 +1195,30 @@ function qualityView(k) {
             ? h(
                   'p',
                   { class: 'nv-small nv-muted' },
-                  `Сокращения, найденные в вашей базе: ${abbr
+                  `Известные сокращения: ${abbr
                       .slice(0, 16)
                       .map(([a, b]) => `${a} → ${b}`)
                       .join(', ')}.`,
               )
             : null,
+    );
+}
+
+/** Встроенные знания: работают сразу, даже на новой пустой базе. */
+function builtInView(k) {
+    const c = k.counts || {};
+    const absorbed = k.topicModel?.absorbed || 0;
+    if (!absorbed && !c.builtInPhrases && !c.builtInMemos) return null;
+    const n = (x) => (x || 0).toLocaleString('ru-RU');
+    return h(
+        'div',
+        { class: 'nv-qcard' },
+        h('p', { class: 'nv-q' }, 'Встроено в приложение'),
+        h(
+            'p',
+            { class: 'nv-small' },
+            `Помощник умеет это сразу, даже на новой пустой базе: модель тем обучена на ${n(c.builtInAppeals || absorbed)} обращениях эталонной базы, эталонных формулировок наставника — ${n(c.builtInPhrases)}, ответов наставника на вопросы — ${n(c.builtInAdvice)}, памяток из рабочих чатов — ${n(c.builtInMemos)}. Ваша база и загруженные чаты дополняют эти знания.`,
+        ),
     );
 }
 
@@ -1257,6 +1277,7 @@ async function renderLearn() {
                 ]),
             ),
             qualityView(k),
+            builtInView(k),
             speechView(k),
             h(
                 'p',

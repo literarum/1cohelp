@@ -90,9 +90,12 @@ export class TopicModel {
      * откладывается: на нём подбирается температура (калибровка вероятностей), потом он тоже
      * идёт в модель.
      * @param {Array<string|{text:string, weight?:number}>} items тексты обращений и материалов
-     * @param {{ selfTrain?: boolean, calibrate?: boolean }} [opts]
+     * @param {{ selfTrain?: boolean, calibrate?: boolean, base?: object }} [opts] base — снимок
+     *        встроенной модели (TopicModel#snapshot)
      */
     train(items, opts = {}) {
+        // Встроенные знания — до калибровки: температура подбирается уже для общей модели.
+        if (opts.base) this.absorb(opts.base);
         const unlabeled = [];
         const labeled = [];
         for (const item of items) {
@@ -186,6 +189,83 @@ export class TopicModel {
             n: scored.length,
         };
         return this.calibration;
+    }
+
+    /**
+     * Снимок модели для встроенных знаний приложения: только признаки из `keep` (слова,
+     * встречавшиеся во многих обращениях, — без редких слов, имён и номеров), веса округлены.
+     * @param {Set<string>} [keep]
+     */
+    snapshot(keep, { minWeight = 1 } = {}) {
+        const round = (w) => Math.round(w * 10) / 10;
+        // Компактно: общий словарь признаков и по темам пары «номер признака, вес».
+        const index = new Map();
+        const vocab = [];
+        const counts = {};
+        const totals = {};
+        for (const [t, m] of this.counts) {
+            const flat = [];
+            let sum = 0;
+            for (const [f, w] of m) {
+                if ((keep && !keep.has(f)) || w < minWeight) continue;
+                let i = index.get(f);
+                if (i === undefined) {
+                    i = vocab.length;
+                    index.set(f, i);
+                    vocab.push(f);
+                }
+                const r = round(w);
+                flat.push(i, r);
+                sum += r;
+            }
+            counts[t] = flat;
+            totals[t] = Math.round(sum);
+        }
+        const docs = {};
+        for (const [t, n] of this.docs) docs[t] = Math.round(n);
+        return {
+            tau: this.tau,
+            gamma: this.gamma,
+            calibration: this.calibration,
+            trainedOn: this.trainedOn,
+            vocab,
+            counts,
+            totals,
+            docs,
+        };
+    }
+
+    /**
+     * Добавить встроенные знания (снимок модели, обученной на эталонной базе): модель сразу
+     * узнаёт темы и на новой пустой базе, а своя база пользователя дополняет её. Если своих
+     * данных для калибровки мало — берётся калибровка из снимка.
+     */
+    absorb(snap) {
+        if (!snap?.counts) return this;
+        const vocab = Array.isArray(snap.vocab) ? snap.vocab : null;
+        for (const [t, o] of Object.entries(snap.counts)) {
+            let m = this.counts.get(t);
+            if (!m) this.counts.set(t, (m = new Map()));
+            const add = (f, w) => {
+                if (!f || !(w > 0)) return;
+                m.set(f, (m.get(f) || 0) + w);
+                this.vocab.add(f);
+            };
+            if (vocab && Array.isArray(o))
+                for (let i = 0; i < o.length; i += 2) add(vocab[o[i]], o[i + 1]);
+            else for (const [f, w] of Object.entries(o)) add(f, w);
+        }
+        for (const [t, n] of Object.entries(snap.totals || {}))
+            this.totals.set(t, (this.totals.get(t) || 0) + n);
+        for (const [t, n] of Object.entries(snap.docs || {}))
+            this.docs.set(t, (this.docs.get(t) || 0) + n);
+        if (!this.calibration && snap.calibration) {
+            this.tau = snap.tau;
+            this.gamma = snap.gamma;
+            this.calibration = { ...snap.calibration, builtIn: true };
+        }
+        this.absorbed = (this.absorbed || 0) + (snap.trainedOn || 0);
+        return this;
     }
 
     /** Априорные логарифмы и логарифмы правдоподобия по темам (без температуры). */

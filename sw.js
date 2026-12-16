@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261216-1958';
+const ASSET_QUERY_VERSION = '20261216-2011';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261216-1958';
-const VERSION = `20261216-1958`;
+const MAIN_CSS_QUERY_VERSION = '20261216-2011';
+const VERSION = `20261216-2011`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -118,7 +118,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '906c13a28b032520'],
+    ["index.html", '0f8fe4e2f1ad78c9'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -150,10 +150,11 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '18f3ce6f9fb744fc'],
+    ["js/constants-pwa.js", 'feaa586953dc1c91'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '185d9b4ce9c34f15'],
+    ["js/data/changelog.js", 'ab34f10e65a75b98'],
+    ["js/data/novice-starter.js", '16c5e936a5417dc4'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
     ["js/db/reminders.js", 'f9b26f9af433592e'],
@@ -282,13 +283,14 @@ const PRECACHE_MANIFEST = [
     ["js/features/notes-inn-check.js", '946efab84a71d6c0'],
     ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
     ["js/features/notes-snippets.js", '5f5c5de8f0771730'],
-    ["js/features/novice/novice-chat-mining.js", '3903a3de73cbc5b9'],
-    ["js/features/novice/novice-diagnosis.js", '85d36178ef3a2974'],
+    ["js/features/novice/novice-chat-mining.js", '074c5634457ccec5'],
+    ["js/features/novice/novice-diagnosis.js", '11e692b6250a3893'],
     ["js/features/novice/novice-dialogs.js", '3afc79122d4845a6'],
-    ["js/features/novice/novice-knowledge.js", '3963bbfa3300d525'],
+    ["js/features/novice/novice-knowledge.js", '7679f8c3e5511048'],
     ["js/features/novice/novice-lm.js", 'f6c6497b4d1351d6'],
     ["js/features/novice/novice-mode.js", '6fbbd5c460a9ad90'],
-    ["js/features/novice/novice-panel.js", 'cb37c21a5e6d6a2c'],
+    ["js/features/novice/novice-panel.js", '621b5dbe6bd3907d'],
+    ["js/features/novice/novice-public.js", '48be48c16d135764'],
     ["js/features/novice/novice-rewrite.js", 'c1f0d342fa072bd6'],
     ["js/features/novice/novice-slang.js", '87d17d54b7851f5f'],
     ["js/features/novice/novice-store.js", 'ff06ad8ee1c3c844'],

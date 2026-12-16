@@ -123,7 +123,7 @@ export function lineKind(text) {
 
 /** Частые имена (и разговорные формы): в рабочих чатах коллеги зовут друг друга по имени. */
 const NAMES_A =
-    'настя|анастасия|даша|дарья|лена|елена|катя|екатерина|маша|мария|оля|ольга|ира|ирина|таня|татьяна|юля|юлия|аня|анна|наташа|наталья|света|светлана|вика|виктория|полина|ксюша|ксения|алина|соня|софья|надя|галя|галина|валя|марина|кристина|карина|лиза|елизавета|саша|дима|миша|серёжа|сережа|лёша|леша|ваня|паша|рома|вова|женя|коля|никита|илья|даня|данила|гоша|петя|костя|слава|толя|стас|влад'.split(
+    'настя|анастасия|даша|дарья|лена|елена|катя|екатерина|маша|мария|оля|ольга|ира|ирина|таня|татьяна|юля|юлия|аня|анна|наташа|наталья|света|светлана|вика|виктория|полина|ксюша|ксения|алина|соня|софья|надя|галя|галина|валя|марина|кристина|карина|лиза|елизавета|саша|дима|миша|серёжа|сережа|лёша|леша|ваня|паша|рома|вова|женя|коля|никита|илья|даня|данила|гоша|петя|костя|слава|толя|стас|влад|вероника|валерия|евгения|алёна|алена|дарина|ангелина|яна|милана|ульяна|диана|эльвира|людмила|лариса|нина|тамара|оксана|зоя|жанна|вера|люба|регина|альбина|снежана|василиса|арина|варвара|кира|майя|ева|злата|олеся|инна|лилия|маргарита|рита|валентина|алла|лида|кристя|ника|настёна|леся|вася|гриша|тёма|лёва|лева'.split(
         '|',
     );
 const NAMES_C =
@@ -135,9 +135,15 @@ function nameForms() {
     const out = new Set();
     for (const n of NAMES_A) {
         const stem = n.slice(0, -1);
-        const soft = /[яь]$/.test(n) || /[гкхжшчщ]$/.test(stem);
-        for (const e of soft ? ['я', 'и', 'е', 'ю', 'ей', 'ей'] : ['а', 'ы', 'е', 'у', 'ой'])
-            out.add(stem + e);
+        // Окончания: «Юля — Юли, Юлей», «Даша — Даши, Дашу, Дашей», «Вероника — Вероники, Вероникой».
+        const ends = /[яь]$/.test(n)
+            ? ['я', 'и', 'е', 'ю', 'ей']
+            : /[гкх]$/.test(stem)
+              ? ['а', 'и', 'е', 'у', 'ой']
+              : /[жшчщ]$/.test(stem)
+                ? ['а', 'и', 'е', 'у', 'ей', 'ой']
+                : ['а', 'ы', 'е', 'у', 'ой'];
+        for (const e of ends) out.add(stem + e);
         out.add(n);
     }
     for (const n of NAMES_C) {
@@ -156,10 +162,16 @@ const NAME_RE = new RegExp(`${B}(?:${nameForms().join('|')})${E}`, 'giu');
 
 /** Имена сотрудников (в приветствии, подписи и в разговоре) заменяются на {имя}. */
 export function maskNames(text) {
-    return String(text ?? '')
-        .replace(/(Отч[её]тност[ьи],?\s+)([А-ЯЁ][а-яё]{2,15})(\s*,)/g, '$1{имя}$3')
-        .replace(/((?:меня зовут|с вами|на связи)\s+)([А-ЯЁ][а-яё]{2,15})(?![а-яё])/gi, '$1{имя}')
-        .replace(NAME_RE, '{имя}');
+    return (
+        String(text ?? '')
+            .replace(/(Отч[её]тност[ьи],?\s+)([А-ЯЁ][а-яё]{2,15})(\s*,)/g, '$1{имя}$3')
+            // Имя после «меня зовут» — только с заглавной («с вами разговаривали» не трогается).
+            .replace(
+                /((?:[Мм]еня зовут|[Сс] вами|[Нн]а связи)\s+)([А-ЯЁ][а-яё]{2,15})(?![а-яё])/g,
+                '$1{имя}',
+            )
+            .replace(NAME_RE, '{имя}')
+    );
 }
 
 const clean = (text, max = 1200) =>
@@ -213,10 +225,14 @@ const MIN_TIP_CHARS = 140;
 /**
  * Рабочий чат → пары «вопрос коллеги → ответ», фразы для клиента, памятки и правила.
  * @param {import('./novice-dialogs.js').Chat[]} chats
- * @param {{ mentorIds?: string[] }} [opts] mentorIds — наставники (их ответы помечаются)
+ * @param {{ mentorIds?: string[], onlyMentors?: boolean }} [opts] mentorIds — наставники (их
+ *        ответы помечаются); onlyMentors — фразы, правила и памятки только наставника
  */
 export function mineStaffChats(chats, opts = {}) {
     const mentors = new Set(opts.mentorIds || []);
+    // onlyMentors — брать фразы, правила и памятки только у наставника (эталон для встроенных
+    // знаний); иначе фразы для клиента берутся у всех сотрудников чата.
+    const own = (m) => !opts.onlyMentors || mentors.has(m.fromId);
     const pairs = [];
     const replies = [];
     const tips = [];
@@ -247,11 +263,11 @@ export function mineStaffChats(chats, opts = {}) {
             kinds[kind]++;
             const text = stripLinks(m.text);
             if (kind === 'noise' && !(NOTICE_RE.test(text) && !isProfane(text))) return;
-            if (kind === 'client') {
+            if (kind === 'client' && own(m)) {
                 const t = clean(text);
                 if (t.length >= 8 && once(seen.reply, t.toLowerCase())) replies.push(t);
             }
-            if (kind === 'rule') {
+            if (kind === 'rule' && own(m)) {
                 const mark = BANNED_RE.exec(text);
                 const phrase = mark?.[1]?.replace(/["«»„“]/g, '').trim();
                 if (
@@ -272,6 +288,7 @@ export function mineStaffChats(chats, opts = {}) {
                             stress: /\p{Ll}\p{Lu}/u.test(phrase),
                         });
                 } else if (
+                    own(m) &&
                     (mentors.has(m.fromId) || MARK_RE.test(text)) &&
                     !NOTICE_RE.test(text) &&
                     words(text).length >= 2
@@ -289,7 +306,8 @@ export function mineStaffChats(chats, opts = {}) {
                 (kind === 'work' || kind === 'client' || notice) &&
                 !isProfane(text) &&
                 text.length >= (notice ? 60 : MIN_TIP_CHARS) &&
-                (notice || isMemoLike(text))
+                (notice || isMemoLike(text)) &&
+                own(m)
             ) {
                 const t = clean(text, 2000);
                 if (once(seen.tip, t.slice(0, 160).toLowerCase()))

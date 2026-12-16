@@ -104,6 +104,71 @@ function memoTitle(text) {
     return clip(first.length >= 25 ? first : body, 110);
 }
 
+/** Встроенные знания приложения (js/data/novice-starter.js); нет файла — работаем без них. */
+async function loadStarter() {
+    try {
+        return (await import('../../data/novice-starter.js')).NOVICE_STARTER || null;
+    } catch (e) {
+        console.warn('[novice] встроенные знания недоступны:', e);
+        return null;
+    }
+}
+
+/** Встроенные знания — в общие источники (с пометкой builtIn и своими ключами). */
+function mergeStarter(src, st) {
+    const counts = src.counts;
+    (st.memos || []).forEach((t, i) => {
+        if (!t?.text) return;
+        src.materials.push({
+            key: `st:memo:${i}`,
+            kind: t.notice ? 'notice' : 'tip',
+            title: memoTitle(t.text),
+            text: t.text,
+            date: t.date || '',
+            boost: 1.1,
+            builtIn: true,
+        });
+    });
+    (st.advice || []).forEach((p, i) => {
+        if (!p?.q || !p?.a) return;
+        src.cases.push({
+            key: `st:qa:${i}`,
+            kind: 'colleague',
+            mentor: true,
+            title: clip(p.q, 140),
+            text: p.q,
+            answer: p.a,
+            date: p.date || '',
+            builtIn: true,
+        });
+    });
+    for (const p of st.phrases || [])
+        src.language.push({ text: p, source: 'Эталон наставника', weight: 2.5 });
+    const speech = (src.speech ||= { rules: [], banned: [] });
+    const seenRules = new Set(speech.rules.map((r) => r.toLowerCase()));
+    for (const r of st.speech?.rules || [])
+        if (!seenRules.has(r.toLowerCase())) {
+            seenRules.add(r.toLowerCase());
+            speech.rules.push(r);
+        }
+    const banned = new Map(
+        speech.banned.map((b) => [b.phrase.toLowerCase().replace(/ё/g, 'е'), { ...b }]),
+    );
+    for (const b of st.speech?.banned || []) {
+        const key = b.phrase.toLowerCase().replace(/ё/g, 'е');
+        const prev = banned.get(key);
+        if (prev) prev.count += b.count || 1;
+        else banned.set(key, { ...b });
+    }
+    speech.banned = [...banned.values()].sort((a, b) => b.count - a.count);
+    counts.builtInPhrases = (st.phrases || []).length;
+    counts.builtInAdvice = (st.advice || []).length;
+    counts.builtInMemos = (st.memos || []).length;
+    counts.builtInAppeals = st.stats?.appeals || 0;
+    counts.speechRules = speech.rules.length;
+    counts.bannedWords = speech.banned.length;
+}
+
 /** Памятка или объявление из рабочего чата. */
 const isMemoKind = (m) => m.kind === 'tip' || m.kind === 'notice';
 
@@ -560,11 +625,20 @@ export function keyQuery(index, text, k = 6) {
 export async function buildKnowledge(deps, onProgress = () => {}) {
     onProgress('Читаю базу…');
     const src = await collectSources(deps);
+    // Встроенные знания (эталон наставника и модель тем по эталонной базе): помощник умеет
+    // всё сразу и на пустой базе. deps.starter === false — без них (сборка самого файла).
+    const starter = deps.starter === false ? null : deps.starter || (await loadStarter());
+    if (starter) mergeStarter(src, starter);
     onProgress('Учу сокращения и сленг…');
     await pause();
-    const abbreviations = learnAbbreviations([
-        ...src.cases.map((c) => c.text),
-        ...src.materials.map((m) => `${m.title}\n${m.text}`),
+    const learned = learnAbbreviations([
+        ...src.cases.filter((c) => !c.builtIn).map((c) => c.text),
+        ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
+    ]);
+    // Свои сокращения важнее встроенных.
+    const abbreviations = new Map([
+        ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
+        ...learned,
     ]);
     const expand = (t) => expandSlang(t, abbreviations);
     onProgress('Индексирую материалы…');
@@ -600,12 +674,18 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     await pause();
     onProgress('Учу темы обращений…');
     // Частые обращения весомее (логарифм частоты), материалы — как один текст.
-    const topicModel = new TopicModel({ expand }).train([
-        ...src.cases.map((c) => ({ text: c.text, weight: 1 + Math.log(c.count || 1) })),
-        ...src.materials
-            .filter((m) => m.kind !== 'link' && m.kind !== 'extLink' && !isMemoKind(m))
-            .map((m) => `${m.title}\n${m.text}`),
-    ]);
+    const topicModel = new TopicModel({ expand }).train(
+        [
+            ...src.cases
+                .filter((c) => !c.builtIn)
+                .map((c) => ({ text: c.text, weight: 1 + Math.log(c.count || 1) })),
+            ...src.materials
+                .filter((m) => m.kind !== 'link' && m.kind !== 'extLink' && !isMemoKind(m))
+                .map((m) => `${m.title}\n${m.text}`),
+        ],
+        // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
+        { base: starter?.topicModel || null },
+    );
     await pause();
     onProgress('Учу формулировки ответов…');
     const lm = new PhraseModel();

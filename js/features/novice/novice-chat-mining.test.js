@@ -187,6 +187,7 @@ describe('помощник с рабочим чатом в базе', () => {
             banned: corpus.banned,
         };
         const k = await buildKnowledge({
+            starter: false,
             getAll: async () => [],
             getOne: async (store, key) => (key === 'noviceDialogs' ? dialogs : null),
         });
