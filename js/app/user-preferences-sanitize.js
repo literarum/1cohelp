@@ -26,6 +26,7 @@ const BOOLEAN_FIELDS = [
     'birthdayModeEnabled',
     'newYearModeEnabled',
     'showHeaderTimer',
+    'noviceMode',
 ];
 
 const NEW_YEAR_EFFECT_KEYS = ['snow', 'garland', 'tinsel', 'baubles'];

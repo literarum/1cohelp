@@ -16,6 +16,7 @@ export const State = {
         birthdayModeEnabled: false,
         newYearModeEnabled: true,
         showHeaderTimer: true,
+        noviceMode: false,
     },
 
     // UI состояние

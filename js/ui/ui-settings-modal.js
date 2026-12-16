@@ -182,6 +182,11 @@ export function populateModalControls(settings) {
         headerTimerToggle.checked = settings.showHeaderTimer !== false;
     }
 
+    const noviceToggle = modal.querySelector('#toggleNoviceMode');
+    if (noviceToggle) {
+        noviceToggle.checked = settings.noviceMode === true;
+    }
+
     const newYearToggle = modal.querySelector('#toggleNewYearMode');
     if (newYearToggle) {
         newYearToggle.checked = settings.newYearModeEnabled !== false;
@@ -260,6 +265,7 @@ export function getSettingsFromModal() {
     const staticHeaderToggle = modal.querySelector('#toggleStaticHeader');
     const backupReminderToggle = modal.querySelector('#toggleBackupReminder');
     const headerTimerToggle = modal.querySelector('#toggleHeaderTimer');
+    const noviceToggle = modal.querySelector('#toggleNoviceMode');
     const newYearToggle = modal.querySelector('#toggleNewYearMode');
     const newYearEffects = {};
     modal.querySelectorAll('input[name="newYearEffect"]').forEach((input) => {
@@ -321,6 +327,9 @@ export function getSettingsFromModal() {
         showHeaderTimer: headerTimerToggle
             ? headerTimerToggle.checked
             : State.currentPreviewSettings?.showHeaderTimer !== false,
+        noviceMode: noviceToggle
+            ? noviceToggle.checked
+            : State.currentPreviewSettings?.noviceMode === true,
         birthdayModeEnabled: false,
         newYearModeEnabled: newYearToggle
             ? newYearToggle.checked

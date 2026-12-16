@@ -127,6 +127,33 @@ await check('поле со ссылками: нет плавающей кноп�
     await p.evaluate(() => document.getElementById('e2eAppLinkField')?.remove());
 });
 
+await check('режим новичка: выключен по умолчанию; помощник подсказывает, «Обработать» правит выделение', async () => {
+    const p = app.page;
+    assert(!(await p.isVisible('#noviceAssistantBtn')), 'кнопка помощника видна при выключенном режиме');
+    await p.evaluate(async () => (await import('/js/features/novice/novice-mode.js')).applyNoviceMode(true));
+    await p.evaluate(() => window.setActiveTab('main'));
+    await p.fill('#clientNotes', 'Клиент не может подписать отчёт, рутокен не видит сертификат');
+    await p.click('#noviceAssistantBtn');
+    await p.waitForSelector('#noviceAssistantPanel .nv-topic', { timeout: 30000 });
+    const topic = await p.textContent('#noviceAssistantPanel .nv-topic-title');
+    assert(/подпись/i.test(topic || ''), `тема не распознана: ${topic}`);
+    await p.keyboard.press('Control+Alt+H');
+    await p.waitForTimeout(200);
+    assert(await p.evaluate(() => document.getElementById('noviceAssistantPanel').hidden), 'Ctrl+Alt+H не закрыл панель');
+    await p.fill('#clientNotes', 'щас гляну че у вас с прогой');
+    await p.focus('#clientNotes');
+    await p.keyboard.press('Control+A');
+    await p.keyboard.press('Control+Alt+P');
+    await p.waitForSelector('#noviceProcessPopover', { timeout: 5000 });
+    await p.click('#noviceProcessPopover .nv-btn--primary');
+    const fixed = await p.inputValue('#clientNotes');
+    assert(fixed === 'Сейчас проверю что у Вас с программой.', `после «Обработать»: ${JSON.stringify(fixed)}`);
+    await p.evaluate(async () => (await import('/js/features/novice/novice-mode.js')).applyNoviceMode(false));
+    await p.fill('#clientNotes', '');
+    assert(!(await p.isVisible('#noviceAssistantBtn')), 'кнопка помощника осталась после выключения');
+    assert(app.errors.length === 0, app.errors.join(' | '));
+});
+
 await check('оформление: «Отменить» откатывает, «Сохранить» сохраняет', async () => {
     const p = app.page;
     const primaryOf = (page) =>

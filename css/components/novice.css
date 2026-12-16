@@ -1,0 +1,744 @@
+/* =========================================================================
+   Режим новичка: панель «Помощник», кнопка и окно «Обработать»
+   js/features/novice/novice-panel.js, js/features/novice/novice-mode.js
+   ========================================================================= */
+
+:root {
+    --nv-surface: #ffffff;
+    --nv-surface-2: #f8fafc;
+    --nv-border: rgb(15 23 42 / 0.1);
+    --nv-text: #0f172a;
+    --nv-text-2: #475569;
+    --nv-text-3: #64748b;
+    --nv-accent: var(--color-primary, #9933ff);
+    --nv-accent-soft: color-mix(in srgb, var(--nv-accent) 10%, transparent);
+    --nv-add: #047857;
+    --nv-add-bg: rgb(16 185 129 / 0.14);
+    --nv-del: #b91c1c;
+    --nv-del-bg: rgb(239 68 68 / 0.1);
+    --nv-shadow: 0 18px 48px rgb(15 23 42 / 0.18), 0 2px 8px rgb(15 23 42 / 0.08);
+}
+html.dark {
+    --nv-surface: #1f2937;
+    --nv-surface-2: #111827;
+    --nv-border: rgb(255 255 255 / 0.09);
+    --nv-text: #f1f5f9;
+    --nv-text-2: #cbd5e1;
+    --nv-text-3: #94a3b8;
+    --nv-accent-soft: color-mix(in srgb, var(--nv-accent) 20%, transparent);
+    --nv-add: #6ee7b7;
+    --nv-add-bg: rgb(16 185 129 / 0.2);
+    --nv-del: #fca5a5;
+    --nv-del-bg: rgb(239 68 68 / 0.18);
+    --nv-shadow: 0 18px 48px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+/* Кнопка в шапке есть только в режиме новичка. */
+html:not(.novice-on) #noviceAssistantBtn {
+    display: none !important;
+}
+html.novice-panel-open #noviceAssistantBtn {
+    color: var(--nv-accent);
+    background: var(--nv-accent-soft);
+}
+
+/* ---------- Панель ---------- */
+
+.nv-panel {
+    position: fixed;
+    top: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    z-index: 80;
+    width: min(24rem, calc(100vw - 1.5rem));
+    display: flex;
+    flex-direction: column;
+    background: var(--nv-surface);
+    color: var(--nv-text);
+    border: 1px solid var(--nv-border);
+    border-radius: 1rem;
+    box-shadow: var(--nv-shadow);
+    overflow: hidden;
+    animation: motion-slide-in var(--motion-slow) var(--ease-out);
+}
+.nv-panel[hidden] {
+    display: none;
+}
+
+.nv-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.875rem 0.75rem 0.5rem 1rem;
+}
+.nv-head-icon {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+    background: var(--nv-accent-soft);
+    color: var(--nv-accent);
+    flex-shrink: 0;
+}
+.nv-head-text {
+    flex: 1;
+    min-width: 0;
+}
+.nv-head h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+.nv-sub {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+
+.nv-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.25rem;
+    margin: 0 0.75rem;
+    padding: 0.25rem;
+    border-radius: 0.75rem;
+    background: var(--nv-surface-2);
+}
+.nv-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.375rem 0.25rem;
+    border-radius: 0.5rem;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    color: var(--nv-text-2);
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
+}
+.nv-tab i {
+    font-size: 0.875rem;
+}
+.nv-tab:hover {
+    color: var(--nv-text);
+}
+.nv-tab.is-active {
+    background: var(--nv-surface);
+    color: var(--nv-accent);
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
+}
+
+.nv-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.75rem 1rem 1rem;
+    overscroll-behavior: contain;
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+.nv-body:focus {
+    outline: none;
+}
+
+.nv-section + .nv-section,
+.nv-callout + .nv-section,
+.nv-section + .nv-callout {
+    margin-top: 1rem;
+}
+.nv-h {
+    margin: 0 0 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nv-text-3);
+}
+.nv-muted {
+    color: var(--nv-text-3);
+}
+.nv-small {
+    font-size: 0.75rem;
+}
+.nv-body p {
+    margin: 0;
+}
+.nv-body p + p {
+    margin-top: 0.25rem;
+}
+.nv-error {
+    color: var(--nv-del);
+}
+
+.nv-empty,
+.nv-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 2rem 0.5rem;
+    text-align: center;
+}
+.nv-empty > i {
+    font-size: 1.75rem;
+    color: var(--nv-accent);
+    opacity: 0.7;
+}
+.nv-spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    border: 2px solid var(--nv-accent-soft);
+    border-top-color: var(--nv-accent);
+    animation: nv-spin 0.9s linear infinite;
+}
+@keyframes nv-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.nv-topic-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+.nv-bars {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+}
+.nv-bars li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 5rem 2.25rem;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+}
+.nv-bar-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nv-bar {
+    height: 0.375rem;
+    border-radius: 999px;
+    background: var(--nv-surface-2);
+    overflow: hidden;
+}
+.nv-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--nv-accent);
+    transition: width var(--motion-base) var(--ease-out);
+}
+.nv-bar-p {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.nv-callout {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.625rem;
+    background: var(--nv-accent-soft);
+    font-size: 0.8125rem;
+}
+.nv-callout > i {
+    margin-top: 0.2rem;
+    color: var(--nv-accent);
+}
+
+.nv-ask,
+.nv-reply,
+.nv-qcard,
+.nv-advice {
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.75rem;
+    background: var(--nv-surface-2);
+}
+.nv-ask + .nv-ask,
+.nv-reply + .nv-reply,
+.nv-advice + .nv-advice,
+.nv-diff + .nv-advice,
+.nv-small + .nv-advice {
+    margin-top: 0.5rem;
+}
+.nv-ask-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+.nv-ask-row p {
+    flex: 1;
+}
+.nv-q {
+    font-weight: 600;
+}
+
+.nv-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+}
+.nv-option,
+.nv-chip {
+    padding: 0.3125rem 0.625rem;
+    border-radius: 999px;
+    border: 1px solid var(--nv-border);
+    background: var(--nv-surface);
+    color: var(--nv-text);
+    font-size: 0.75rem;
+    line-height: 1.3;
+    text-align: left;
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
+}
+.nv-option:hover,
+.nv-chip:hover {
+    border-color: var(--nv-accent);
+    color: var(--nv-accent);
+}
+.nv-chip {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nv-phrases {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+}
+.nv-phrases + .nv-phrases {
+    margin-top: 0.5rem;
+}
+.nv-phrases > .nv-small {
+    flex-basis: 100%;
+}
+
+.nv-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.375rem;
+}
+.nv-item {
+    display: flex;
+    align-items: stretch;
+    gap: 0.25rem;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.75rem;
+    background: var(--nv-surface-2);
+    transition: border-color var(--motion-fast) var(--ease-standard);
+}
+.nv-item:hover {
+    border-color: color-mix(in srgb, var(--nv-accent) 45%, transparent);
+}
+.nv-item-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+    text-align: left;
+    color: inherit;
+}
+.nv-item-main:disabled {
+    cursor: default;
+}
+.nv-item > .nv-icon-btn {
+    align-self: center;
+    margin-right: 0.25rem;
+}
+.nv-kind {
+    font-size: 0.6875rem;
+    color: var(--nv-text-3);
+}
+.nv-kind--step,
+.nv-kind--algorithm,
+.nv-kind--reglament {
+    color: var(--nv-accent);
+}
+.nv-item-title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.nv-item-snippet {
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.nv-icon-btn {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex-shrink: 0;
+    border-radius: 0.5rem;
+    color: var(--nv-text-3);
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
+}
+.nv-icon-btn:hover {
+    background: var(--nv-accent-soft);
+    color: var(--nv-accent);
+}
+.nv-icon-btn.is-on {
+    color: var(--nv-accent);
+}
+
+.nv-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+}
+.nv-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--nv-border);
+    background: var(--nv-surface);
+    color: var(--nv-text);
+    font-size: 0.8125rem;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        border-color var(--motion-fast) var(--ease-standard);
+}
+.nv-btn:hover {
+    border-color: var(--nv-accent);
+}
+.nv-btn--primary {
+    background: var(--nv-accent);
+    border-color: var(--nv-accent);
+    color: #fff;
+}
+.nv-btn--primary:hover {
+    filter: brightness(1.08);
+}
+
+.nv-check,
+.nv-answers {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.375rem;
+}
+.nv-check label {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    cursor: pointer;
+}
+.nv-check input {
+    margin-top: 0.2rem;
+}
+.nv-check input:checked + span {
+    color: var(--nv-text-3);
+    text-decoration: line-through;
+}
+.nv-answers li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+}
+.nv-answers li > span {
+    flex: 1;
+}
+
+/* ---------- Ответ: черновик с автодополнением ---------- */
+
+.nv-draft-wrap {
+    position: relative;
+}
+.nv-draft,
+.nv-ghost {
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    box-sizing: border-box;
+}
+.nv-draft {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-height: 8rem;
+    resize: vertical;
+    border-color: var(--nv-border);
+    background: transparent;
+    color: var(--nv-text);
+}
+.nv-draft-wrap {
+    background: var(--nv-surface-2);
+    border-radius: 0.75rem;
+}
+.nv-draft:focus {
+    outline: 2px solid color-mix(in srgb, var(--nv-accent) 50%, transparent);
+    outline-offset: 1px;
+}
+.nv-ghost {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    color: transparent;
+}
+.nv-ghost-pre {
+    color: transparent;
+}
+.nv-ghost-add {
+    color: var(--nv-text-3);
+}
+.nv-ghost-key {
+    font-size: 0.625rem;
+    padding: 0 0.25rem;
+    margin-left: 0.25rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--nv-border);
+    color: var(--nv-text-3);
+}
+
+.nv-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+.nv-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+.nv-seg {
+    display: inline-flex;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border-radius: 0.625rem;
+    background: var(--nv-surface-2);
+    border: 1px solid var(--nv-border);
+}
+.nv-seg-btn {
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.4375rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        color var(--motion-fast) var(--ease-standard);
+}
+.nv-seg-btn[aria-checked='true'] {
+    background: var(--nv-surface);
+    color: var(--nv-text);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
+}
+
+.nv-diff {
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.75rem;
+    background: var(--nv-surface-2);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+.nv-diff ins {
+    text-decoration: none;
+    color: var(--nv-add);
+    background: var(--nv-add-bg);
+    border-radius: 0.25rem;
+}
+.nv-diff del {
+    margin-right: 0.125rem;
+    color: var(--nv-del);
+    background: var(--nv-del-bg);
+    border-radius: 0.25rem;
+}
+.nv-better {
+    margin-top: 0.25rem !important;
+    font-weight: 500;
+}
+.nv-advice i {
+    color: var(--nv-accent);
+}
+
+/* ---------- Обучение ---------- */
+
+.nv-stats {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.25rem 1rem;
+    margin: 0 0 0.5rem;
+    font-size: 0.8125rem;
+}
+.nv-stats dt {
+    color: var(--nv-text-2);
+}
+.nv-stats dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+.nv-file {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+.nv-file-label {
+    margin-top: 0.5rem;
+}
+.nv-file:focus-visible + .nv-file-label,
+.nv-file-label:focus-within {
+    outline: 2px solid var(--nv-accent);
+    outline-offset: 2px;
+}
+.nv-people {
+    display: grid;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+}
+.nv-sources {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    display: grid;
+    gap: 0.375rem;
+    font-size: 0.8125rem;
+}
+.nv-sources li {
+    display: flex;
+    flex-direction: column;
+}
+.nv-section > .nv-qcard {
+    margin-top: 0.75rem;
+}
+
+/* ---------- «Обработать»: кнопка у выделения и окно результата ---------- */
+
+.nv-process-chip {
+    position: fixed;
+    z-index: 100050;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.3125rem 0.75rem;
+    border-radius: 999px;
+    background: var(--nv-accent);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    box-shadow: var(--nv-shadow);
+    animation: motion-pop-in var(--motion-base) var(--ease-out);
+}
+.nv-process-chip[hidden] {
+    display: none;
+}
+
+.nv-popover {
+    position: fixed;
+    z-index: 100050;
+    width: min(28rem, calc(100vw - 1rem));
+    max-height: min(32rem, calc(100vh - 1rem));
+    display: flex;
+    flex-direction: column;
+    background: var(--nv-surface);
+    color: var(--nv-text);
+    border: 1px solid var(--nv-border);
+    border-radius: 1rem;
+    box-shadow: var(--nv-shadow);
+    font-size: 0.875rem;
+    line-height: 1.45;
+    animation: motion-pop-in var(--motion-base) var(--ease-out);
+}
+.nv-popover:focus {
+    outline: none;
+}
+.nv-popover-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem 0.5rem;
+}
+.nv-popover-head > i {
+    color: var(--nv-accent);
+}
+.nv-popover-head .nv-seg {
+    margin-left: auto;
+}
+.nv-popover-body {
+    overflow-y: auto;
+    padding: 0 1rem 1rem;
+}
+.nv-popover-body p {
+    margin: 0;
+}
+.nv-popover .nv-section + .nv-section {
+    margin-top: 0;
+}
+
+/* На широком экране панель — инспектор: содержимое сдвигается, заметки не перекрыты. */
+@media (min-width: 1600px) {
+    html.novice-panel-open #appContent {
+        padding-right: 25rem;
+        transition: padding-right var(--motion-slow) var(--ease-out);
+    }
+}
+
+@media (max-width: 640px) {
+    .nv-panel {
+        top: auto;
+        left: 0.5rem;
+        right: 0.5rem;
+        bottom: 0.5rem;
+        width: auto;
+        height: min(80vh, 40rem);
+        animation-name: motion-sheet-in;
+    }
+}
+
+@media print {
+    .nv-panel,
+    .nv-popover,
+    .nv-process-chip {
+        display: none !important;
+    }
+}
