@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261216-1924';
+const ASSET_QUERY_VERSION = '20261216-1958';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261216-1924';
-const VERSION = `20261216-1924`;
+const MAIN_CSS_QUERY_VERSION = '20261216-1958';
+const VERSION = `20261216-1958`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -66,7 +66,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/narrow-layout.css", '03c6226ac5bd7d78'],
     ["css/components/new-year-mode.css", 'ec11543c7892c15b'],
     ["css/components/notification-settings.css", '552d68618ed91df1'],
-    ["css/components/novice.css", 'ace5a9520cb280a0'],
+    ["css/components/novice.css", 'fc6211ac4b8a259b'],
     ["css/components/onboarding-tour.css", '1bb0c77268e3be85'],
     ["css/components/pdf-dropzone.css", 'a0379744b90ea3f6'],
     ["css/components/polish-v15.css", '5e4a0c50308fa95c'],
@@ -118,7 +118,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'e03d58b5b9c39084'],
+    ["index.html", '906c13a28b032520'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '6494cd7fe594666f'],
+    ["js/constants-pwa.js", '18f3ce6f9fb744fc'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '62368879f9b574ef'],
+    ["js/data/changelog.js", '185d9b4ce9c34f15'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
     ["js/db/reminders.js", 'f9b26f9af433592e'],
@@ -282,15 +282,16 @@ const PRECACHE_MANIFEST = [
     ["js/features/notes-inn-check.js", '946efab84a71d6c0'],
     ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
     ["js/features/notes-snippets.js", '5f5c5de8f0771730'],
+    ["js/features/novice/novice-chat-mining.js", '3903a3de73cbc5b9'],
     ["js/features/novice/novice-diagnosis.js", '85d36178ef3a2974'],
-    ["js/features/novice/novice-dialogs.js", '85cc85b720c69951'],
-    ["js/features/novice/novice-knowledge.js", '730972c87c62ee95'],
+    ["js/features/novice/novice-dialogs.js", '3afc79122d4845a6'],
+    ["js/features/novice/novice-knowledge.js", '3963bbfa3300d525'],
     ["js/features/novice/novice-lm.js", 'f6c6497b4d1351d6'],
     ["js/features/novice/novice-mode.js", '6fbbd5c460a9ad90'],
-    ["js/features/novice/novice-panel.js", '8efc637d4472ff7d'],
-    ["js/features/novice/novice-rewrite.js", '9b9ebf56fbf4eca8'],
-    ["js/features/novice/novice-slang.js", '40fb9bebf9f14eb5'],
-    ["js/features/novice/novice-store.js", '62b84584792603e2'],
+    ["js/features/novice/novice-panel.js", 'cb37c21a5e6d6a2c'],
+    ["js/features/novice/novice-rewrite.js", 'c1f0d342fa072bd6'],
+    ["js/features/novice/novice-slang.js", '87d17d54b7851f5f'],
+    ["js/features/novice/novice-store.js", 'ff06ad8ee1c3c844'],
     ["js/features/novice/novice-text.js", '73368257684f072d'],
     ["js/features/onboarding-tour.js", 'e2760abedc98e30c'],
     ["js/features/pdf-attachments.js", 'e67d2df39bd6e0b8'],

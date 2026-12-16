@@ -8,15 +8,19 @@
  *  • HTML (messages.html, messages2.html …);
  * и обычный текст: «[12.01.2025 10:22] Имя: текст», «12.01.2025, 10:22 - Имя: текст», «Имя: текст».
  *
- * Из переписки берутся пары «реплика клиента → ответ оператора» и все предложения оператора.
+ * Из переписки с клиентами берутся пары «реплика клиента → ответ оператора» и все предложения
+ * оператора. Рабочие чаты сотрудников (наставник и новички) разбирает novice-chat-mining.js.
  * Оператор определяется автоматически (участник, который есть в большинстве чатов и пишет
  * чаще всех), пользователь может выбрать другого. Личные данные (телефоны, почта, карты,
  * СНИЛС; в ответах оператора — и ИНН) маскируются ещё до сохранения; имена не сохраняются.
  */
 
 import { maskPersonal, clip } from './novice-text.js';
+import { isProfane, maskNames, mineStaffChats, detectChatKind } from './novice-chat-mining.js';
 
-/** @typedef {{ from: string, fromId: string, date: number, text: string }} ChatMessage */
+export { detectChatKind };
+
+/** @typedef {{ from: string, fromId: string, date: number, text: string, id?: number|null, replyTo?: number|null }} ChatMessage */
 /** @typedef {{ name: string, messages: ChatMessage[] }} Chat */
 
 const PAIR_GAP_MS = 3 * 60 * 60 * 1000;
@@ -47,6 +51,8 @@ function telegramChatFromJson(c) {
             fromId: String(m.from_id || m.actor_id || m.from || ''),
             date: m.date_unixtime ? Number(m.date_unixtime) * 1000 : toTime(m.date),
             text,
+            id: m.id ?? null,
+            replyTo: m.reply_to_message_id ?? null,
         });
     }
     return messages.length ? { name: String(c.name || 'Чат'), messages } : null;
@@ -224,7 +230,9 @@ export function buildDialogCorpus(chats, operatorIds) {
         for (let i = 0; i < turns.length; i++) {
             const t = turns[i];
             if (t.role !== 'op') continue;
-            const answer = clip(maskPersonal(t.text, { inn: true }), MAX_TURN_CHARS);
+            // Грубые реплики оператора не становятся образцом.
+            if (isProfane(t.text)) continue;
+            const answer = clip(maskNames(maskPersonal(t.text, { inn: true })), MAX_TURN_CHARS);
             if (answer.length >= 6) replies.push(answer);
             const prev = turns[i - 1];
             if (!prev || prev.role !== 'client') continue;
@@ -237,6 +245,23 @@ export function buildDialogCorpus(chats, operatorIds) {
     return {
         pairs,
         replies,
-        stats: { chats: chats.length, clientMessages, operatorMessages, pairs: pairs.length },
+        stats: {
+            chats: chats.length,
+            kind: 'clients',
+            clientMessages,
+            operatorMessages,
+            pairs: pairs.length,
+        },
     };
+}
+
+/**
+ * Корпус по виду переписки: с клиентами — пары «клиент → оператор»; рабочий чат
+ * сотрудников — советы коллег, фразы для клиента, памятки и отметки наставника.
+ * @param {Chat[]} chats
+ * @param {{ kind: 'clients'|'staff', operatorIds: string[] }} opts
+ */
+export function buildCorpus(chats, opts) {
+    if (opts.kind === 'staff') return mineStaffChats(chats, { mentorIds: opts.operatorIds });
+    return buildDialogCorpus(chats, opts.operatorIds);
 }

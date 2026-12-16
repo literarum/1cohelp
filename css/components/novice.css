@@ -742,3 +742,35 @@ html.novice-panel-open #noviceAssistantBtn {
         display: none !important;
     }
 }
+
+/* Памятка наставника и памятки из рабочих чатов */
+.nv-rules {
+    margin: 0.375rem 0 0;
+    padding-left: 1.125rem;
+    list-style: disc;
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+}
+.nv-rules li + li {
+    margin-top: 0.25rem;
+}
+.nv-more {
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+}
+.nv-more > summary {
+    cursor: pointer;
+    color: var(--nv-accent);
+}
+.nv-qcard + .nv-qcard {
+    margin-top: 0.5rem;
+}
+.nv-item-snippet.is-open {
+    display: block;
+    -webkit-line-clamp: unset;
+    white-space: pre-line;
+}
+.nv-kind--tip,
+.nv-kind--notice {
+    color: var(--nv-accent);
+}

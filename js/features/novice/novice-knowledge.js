@@ -32,6 +32,7 @@ import { PhraseModel } from './novice-lm.js';
 import { clip, htmlToText, sentences, stems, maskPersonal } from './novice-text.js';
 import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
 import { expandSlang, learnAbbreviations } from './novice-slang.js';
+import { isProfane } from './novice-chat-mining.js';
 
 export const SOURCE_STORES = Object.freeze([
     'algorithms',
@@ -65,7 +66,10 @@ export const KIND_LABELS = Object.freeze({
     appeal: 'Обращение',
     archive: 'Прошлое обращение',
     dialog: 'Ответ из переписки',
+    colleague: 'Совет коллеги',
     quiz: 'Кейс из теста',
+    tip: 'Памятка из рабочего чата',
+    notice: 'Объявление из чата',
 });
 
 /** Важность вида материала в подсказках (инструкции выше справочных ссылок). */
@@ -79,9 +83,29 @@ const KIND_WEIGHT = {
     link: 0.85,
     extLink: 0.8,
     snippet: 0.9,
+    tip: 0.95,
+    notice: 0.9,
 };
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
+
+/**
+ * Заголовок памятки: первая содержательная фраза без хештегов, приветствия и номера пункта;
+ * если она слишком короткая («1.», «Добрый день!») — берётся начало текста.
+ */
+function memoTitle(text) {
+    const body = String(text)
+        .replace(/(?:^|\s)#[\p{L}\d_]+/gu, ' ')
+        .replace(/^[\s⚠️❗️❗✅❌💊]+/u, '')
+        .replace(/^(?:добрый (?:день|вечер)|доброе утро|здравствуйте)[!.,]?\s*/iu, '')
+        .replace(/^\d{1,3}[.)]\s*/, '')
+        .trim();
+    const first = body.split(/(?<=[.!?])\s+|\n/)[0] || body;
+    return clip(first.length >= 25 ? first : body, 110);
+}
+
+/** Памятка или объявление из рабочего чата. */
+const isMemoKind = (m) => m.kind === 'tip' || m.kind === 'notice';
 
 function stepText(step) {
     if (!step || typeof step !== 'object') return '';
@@ -440,20 +464,53 @@ export async function collectSources(deps) {
 
     const dialogs = await safe(async () => await deps.getOne('preferences', 'noviceDialogs'));
     const pairs = Array.isArray(dialogs?.pairs) ? dialogs.pairs : [];
+    const isoDay = (t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
+    let colleague = 0;
     pairs.forEach((p, i) => {
+        // Вопрос коллеги в рабочем чате — «Совет коллеги», а не ответ клиенту.
+        const staff = p.src === 'staff' || p.src === 'mentor';
+        if (staff) colleague++;
         cases.push({
             key: `dlg:${i}`,
-            kind: 'dialog',
+            kind: staff ? 'colleague' : 'dialog',
+            mentor: p.src === 'mentor',
             title: clip(p.q, 140),
             text: p.q,
             answer: p.a,
-            date: p.date ? new Date(p.date).toISOString().slice(0, 10) : '',
+            date: isoDay(p.date),
         });
     });
-    bump('dialogPairs', pairs.length);
+    bump('dialogPairs', pairs.length - colleague);
+    bump('colleaguePairs', colleague);
     const replies = Array.isArray(dialogs?.replies) ? dialogs.replies : [];
     for (const r of replies) language.push({ text: r, source: 'Ответ из переписки', weight: 2 });
     bump('replies', replies.length);
+    // Памятки и объявления из рабочих чатов — материалы (с датой: могут устареть).
+    const tips = Array.isArray(dialogs?.tips) ? dialogs.tips : [];
+    tips.forEach((t, i) => {
+        const text = String(t?.text || '');
+        if (!text) return;
+        materials.push({
+            key: `tip:${i}`,
+            kind: t.notice ? 'notice' : 'tip',
+            title: memoTitle(text),
+            text,
+            date: isoDay(t.date),
+            boost: t.mentor ? 1.1 : 1,
+        });
+    });
+    bump('tips', tips.length);
+    const speech = {
+        // Сначала отметки наставника (❌), затем короткие правила: их проще запомнить.
+        rules: (Array.isArray(dialogs?.rules) ? dialogs.rules : [])
+            .filter(Boolean)
+            .map((r, i) => ({ r, i, mark: /❌|✅/.test(r) ? 0 : 1 }))
+            .sort((a, b) => a.mark - b.mark || a.r.length - b.r.length || a.i - b.i)
+            .map((x) => x.r),
+        banned: (Array.isArray(dialogs?.banned) ? dialogs.banned : []).filter((b) => b?.phrase),
+    };
+    bump('speechRules', speech.rules.length);
+    bump('bannedWords', speech.banned.length);
     for (const p of BUILTIN_PHRASES) language.push({ text: p, source: 'Типовая фраза', weight: 1 });
 
     // Чёрный список: только факт и ссылка на карточку (сами заметки — в разделе).
@@ -472,7 +529,7 @@ export async function collectSources(deps) {
     }
     if (blacklist.size) bump('blacklist', blacklist.size);
 
-    return { materials, cases, language, counts, clients, blacklist };
+    return { materials, cases, language, counts, clients, blacklist, speech };
 }
 
 /** Самые информативные слова текста (по редкости в индексе), с упором на конец заметок. */
@@ -521,9 +578,14 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     const quiz = new SemanticIndex(src.materials.filter((m) => m.kind === 'quiz').map(docOf), {
         learn: false,
     });
+    // Памятки из рабочих чатов — тоже отдельно: их сотни, и в общем списке они вытесняли бы
+    // закладки и регламенты (проверено на реальной базе: hit@1 материалов падал с 7 до 1 из 21).
+    const memos = new SemanticIndex(src.materials.filter(isMemoKind).map(docOf), {
+        learn: false,
+    });
     const materials = new SemanticIndex(
         src.materials
-            .filter((m) => m.kind !== 'quiz')
+            .filter((m) => m.kind !== 'quiz' && !isMemoKind(m))
             .map((m) => ({
                 id: m.key,
                 fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
@@ -541,14 +603,24 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     const topicModel = new TopicModel({ expand }).train([
         ...src.cases.map((c) => ({ text: c.text, weight: 1 + Math.log(c.count || 1) })),
         ...src.materials
-            .filter((m) => m.kind !== 'link' && m.kind !== 'extLink')
+            .filter((m) => m.kind !== 'link' && m.kind !== 'extLink' && !isMemoKind(m))
             .map((m) => `${m.title}\n${m.text}`),
     ]);
     await pause();
     onProgress('Учу формулировки ответов…');
     const lm = new PhraseModel();
     const bankItems = [];
-    for (const item of src.language) {
+    for (const raw of src.language) {
+        // Ругательства не подсказываются никогда (в том числе из загруженных ранее переписок).
+        const item = isProfane(raw.text)
+            ? {
+                  ...raw,
+                  text: sentences(raw.text)
+                      .filter((x) => !isProfane(x))
+                      .join('\n'),
+              }
+            : raw;
+        if (!item.text) continue;
         lm.learn(item.text, item.weight);
         if (item.weight >= 1)
             for (const s of sentences(item.text))
@@ -559,6 +631,8 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 });
     }
     const bank = new PhraseBank(bankItems);
+    // Отметки наставника («Угу ❌») — советы в «Обработать».
+    bank.banned = src.speech?.banned || [];
     // Ответы из переписок по темам — запасной путь для «Как отвечали раньше».
     const dialogsByTopic = new Map();
     for (const c of src.cases) {
@@ -577,6 +651,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     return {
         materials,
         quiz,
+        memos,
         cases,
         topicModel,
         lm,
@@ -587,6 +662,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         abbreviations,
         clients: src.clients,
         blacklist: src.blacklist,
+        speech: src.speech || { rules: [], banned: [] },
         counts: {
             ...src.counts,
             abbreviations: abbreviations.size,
@@ -658,6 +734,28 @@ export function advise(k, ctx) {
             .slice(0, 2);
     }
 
+    // Памятки из рабочих чатов: отдельный список и только при заметном совпадении слов.
+    let memos = [];
+    if (k.memos?.N) {
+        const mq = keyQuery(k.memos, expanded, 6);
+        const mine = new Set(stems(expanded).filter((x) => x.length > 3));
+        memos = (mq ? k.memos.search(mq, { limit: 6 }).hits : [])
+            .map((h) => ({ ...k.byKey.get(h.id), score: h.score }))
+            .filter((m) => {
+                if (!m.key || !mine.size) return false;
+                const theirs = new Set(stems(k.expand ? k.expand(m.text) : m.text));
+                let common = 0;
+                for (const x of mine) if (theirs.has(x)) common++;
+                // Длинная памятка содержит «все слова сразу»: совпадение делится на её длину.
+                return (
+                    common >= 2 &&
+                    common / mine.size >= 0.3 &&
+                    common / Math.sqrt(theirs.size) >= 0.35
+                );
+            })
+            .slice(0, 2);
+    }
+
     // Похожие случаи и как на них отвечали.
     const caseQuery = keyQuery(k.cases, expanded, 7);
     const similar = caseQuery
@@ -695,7 +793,8 @@ export function advise(k, ctx) {
             .slice(0, 2 - replies.length);
         for (const x of extra) replies.push(x.c);
     }
-    const cases = unique.filter((c) => c.kind !== 'dialog').slice(0, 4);
+    const colleagues = unique.filter((c) => c.kind === 'colleague' && c.answer).slice(0, 2);
+    const cases = unique.filter((c) => c.kind !== 'dialog' && c.kind !== 'colleague').slice(0, 4);
 
     // Что спросить: недостающие факты, затем самый информативный вопрос диагностики.
     const facts = missingFacts(notes, topicId);
@@ -738,6 +837,8 @@ export function advise(k, ctx) {
         materials,
         cases,
         replies,
+        colleagues,
+        memos,
         quiz,
         client,
         tips,

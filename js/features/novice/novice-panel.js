@@ -29,7 +29,8 @@ import {
     parseChatExport,
     participants,
     guessOperator,
-    buildDialogCorpus,
+    detectChatKind,
+    buildCorpus,
 } from './novice-dialogs.js';
 import {
     appendDialogs,
@@ -335,6 +336,18 @@ function answerButtons(q, onAnswered) {
     );
 }
 
+/** Памятка из рабочего чата: открывается прямо в списке (своей карточки у неё нет). */
+const isMemo = (m) => m.kind === 'tip' || m.kind === 'notice';
+
+function toggleMemo(btn, m) {
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    const snippet = btn.querySelector('.nv-item-snippet');
+    if (!snippet) return;
+    snippet.textContent = open ? m.text : clip(m.text, 150);
+    snippet.classList.toggle('is-open', open);
+}
+
 function renderHints() {
     const a = refreshAdvice();
     if (!a) return;
@@ -438,14 +451,19 @@ function renderHints() {
                                 {
                                     type: 'button',
                                     class: 'nv-item-main',
-                                    disabled: !m.href && !m.insert,
-                                    onClick: () =>
-                                        m.insert ? insertIntoReply(m.insert) : openMaterial(m),
+                                    disabled: !m.href && !m.insert && !isMemo(m),
+                                    'aria-expanded': isMemo(m) ? 'false' : null,
+                                    onClick: (e) => {
+                                        if (isMemo(m)) return toggleMemo(e.currentTarget, m);
+                                        return m.insert
+                                            ? insertIntoReply(m.insert)
+                                            : openMaterial(m);
+                                    },
                                 },
                                 h(
                                     'span',
                                     { class: `nv-kind nv-kind--${m.kind}` },
-                                    KIND_LABELS[m.kind] || m.kind,
+                                    `${KIND_LABELS[m.kind] || m.kind}${isMemo(m) && m.date ? ` · ${m.date}` : ''}`,
                                 ),
                                 h('span', { class: 'nv-item-title' }, m.title),
                                 h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
@@ -482,6 +500,58 @@ function renderHints() {
                             { class: 'nv-actions' },
                             textButton('В ответ', 'fa-reply', () => insertIntoReply(r.answer)),
                             textButton('Копировать', 'fa-copy', () => copyText(r.answer)),
+                        ),
+                    ),
+                ),
+            ),
+        );
+    }
+    if (a.colleagues?.length || a.memos?.length) {
+        parts.push(
+            section(
+                'Из рабочих чатов',
+                a.memos?.length
+                    ? h(
+                          'ul',
+                          { class: 'nv-list' },
+                          a.memos.map((m) =>
+                              h(
+                                  'li',
+                                  { class: 'nv-item' },
+                                  h(
+                                      'button',
+                                      {
+                                          type: 'button',
+                                          class: 'nv-item-main',
+                                          'aria-expanded': 'false',
+                                          onClick: (e) => toggleMemo(e.currentTarget, m),
+                                      },
+                                      h(
+                                          'span',
+                                          { class: `nv-kind nv-kind--${m.kind}` },
+                                          `${KIND_LABELS[m.kind]}${m.date ? ` · ${m.date}` : ''}`,
+                                      ),
+                                      h('span', { class: 'nv-item-title' }, m.title),
+                                      h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
+                                  ),
+                              ),
+                          ),
+                      )
+                    : null,
+                ...(a.colleagues || []).map((c) =>
+                    h(
+                        'div',
+                        { class: 'nv-reply' },
+                        h(
+                            'p',
+                            { class: 'nv-muted nv-small' },
+                            `${c.mentor ? 'Вопрос наставнику' : 'Вопрос в рабочем чате'}${c.date ? ` · ${c.date}` : ''}: ${clip(c.text, 160)}`,
+                        ),
+                        h('p', null, c.answer),
+                        h(
+                            'div',
+                            { class: 'nv-actions' },
+                            textButton('Копировать', 'fa-copy', () => copyText(c.answer)),
                         ),
                     ),
                 ),
@@ -899,6 +969,7 @@ function runRewrite(text) {
 const REASON_ORDER = [
     'опечатка',
     'разговорное слово',
+    'речевой стандарт',
     'слово-паразит',
     'обращение на «Вы»',
     'обращение «Вы» с заглавной',
@@ -940,15 +1011,17 @@ export function resultView(r, original, onAccept, onCancel) {
                 'div',
                 { class: 'nv-advice' },
                 h('p', null, icon('fas fa-lightbulb'), h('span', null, ` «${a.found}»: ${a.tip}`)),
-                h('p', { class: 'nv-better' }, a.better),
-                h(
-                    'div',
-                    { class: 'nv-actions' },
-                    textButton('Добавить в ответ', 'fa-plus', () => {
-                        current = `${current.trimEnd()} ${a.better}`;
-                        onAccept(current);
-                    }),
-                ),
+                a.better ? h('p', { class: 'nv-better' }, a.better) : null,
+                a.better
+                    ? h(
+                          'div',
+                          { class: 'nv-actions' },
+                          textButton('Добавить в ответ', 'fa-plus', () => {
+                              current = `${current.trimEnd()} ${a.better}`;
+                              onAccept(current);
+                          }),
+                      )
+                    : null,
             ),
         ),
         ...r.suggestions.map((s) =>
@@ -1090,7 +1163,11 @@ const COUNT_LABELS = [
     ['blacklist', 'В «Чёрном списке»'],
     ['archive', 'Архив заметок'],
     ['dialogPairs', 'Вопросы и ответы из переписок'],
-    ['replies', 'Ответы оператора'],
+    ['replies', 'Фразы оператора для клиента'],
+    ['colleaguePairs', 'Советы коллег из рабочих чатов'],
+    ['tips', 'Памятки и объявления из чатов'],
+    ['bannedWords', 'Слова, отмеченные наставником'],
+    ['speechRules', 'Правила общения'],
     ['phrases', 'Формулировок для «Обработать»'],
 ];
 
@@ -1125,6 +1202,45 @@ function qualityView(k) {
     );
 }
 
+/** Памятка наставника: отмеченные слова и правила общения из рабочих чатов. */
+function speechView(k) {
+    const banned = k.speech?.banned || [];
+    const rules = k.speech?.rules || [];
+    if (!banned.length && !rules.length) return null;
+    const list = (items) =>
+        h(
+            'ul',
+            { class: 'nv-rules' },
+            items.map((r) => h('li', null, r)),
+        );
+    return h(
+        'div',
+        { class: 'nv-qcard' },
+        h('p', { class: 'nv-q' }, 'Памятка наставника'),
+        banned.length
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  'Не говорить: ',
+                  banned
+                      .slice(0, 24)
+                      .map((b) => `«${b.phrase}»${b.count > 1 ? ` ×${b.count}` : ''}`)
+                      .join(', '),
+                  '. «Обработать» заменяет или подсвечивает эти слова.',
+              )
+            : null,
+        rules.length ? list(rules.slice(0, 8)) : null,
+        rules.length > 8
+            ? h(
+                  'details',
+                  { class: 'nv-more' },
+                  h('summary', null, `Ещё правила: ${rules.length - 8}`),
+                  list(rules.slice(8, 60)),
+              )
+            : null,
+    );
+}
+
 async function renderLearn() {
     const k = state.knowledge;
     const dialogs = await loadDialogs();
@@ -1141,6 +1257,7 @@ async function renderLearn() {
                 ]),
             ),
             qualityView(k),
+            speechView(k),
             h(
                 'p',
                 { class: 'nv-muted nv-small' },
@@ -1168,11 +1285,11 @@ async function renderLearn() {
     file.addEventListener('change', () => importFiles([...file.files]));
     parts.push(
         section(
-            'Переписки с клиентами',
+            'Переписки и рабочие чаты',
             h(
                 'p',
                 { class: 'nv-small' },
-                'Загрузите выгрузку Telegram (JSON или HTML: «Экспорт истории чата») или текст переписки. Помощник выучит, как опытные сотрудники отвечают на вопросы клиентов: это попадёт в «Как отвечали раньше», «Обработать» и автодополнение.',
+                'Загрузите выгрузку Telegram (JSON или HTML: «Экспорт истории чата») или текст переписки. Из переписок с клиентами помощник выучит, как отвечают опытные сотрудники. Из рабочего чата с наставником — фразы для клиента, советы коллег, памятки и отметки наставника («Угу ❌»). Болтовня, личное и ругательства не сохраняются.',
             ),
             h(
                 'label',
@@ -1196,13 +1313,15 @@ async function renderLearn() {
                                   h(
                                       'span',
                                       { class: 'nv-muted nv-small' },
-                                      `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · пар: ${s.pairs} · ответов: ${s.replies}`,
+                                      s.kind === 'staff'
+                                          ? `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · рабочий чат · советов: ${s.pairs} · фраз: ${s.replies} · памяток: ${s.tips || 0}`
+                                          : `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · пар: ${s.pairs} · ответов: ${s.replies}`,
                                   ),
                               ),
                           ),
                   )
                 : null,
-            dialogs.pairs.length
+            dialogs.sources.length || dialogs.pairs.length || dialogs.replies.length
                 ? h(
                       'div',
                       { class: 'nv-actions' },
@@ -1223,7 +1342,7 @@ async function renderLearn() {
             h(
                 'p',
                 { class: 'nv-muted nv-small' },
-                'Телефоны, почта, номера карт и СНИЛС скрываются до сохранения, ИНН — в ответах оператора; имена участников не сохраняются. Всё хранится только на этом компьютере и попадает в резервную копию.',
+                'Телефоны, почта, номера карт, СНИЛС, ИНН и имена в приветствиях скрываются до сохранения; имена участников не сохраняются. Всё хранится только на этом компьютере и попадает в резервную копию.',
             ),
         ),
     );
@@ -1253,6 +1372,7 @@ async function importFiles(files) {
         names: files.map((f) => f.name),
         people: participants(chats),
         operator: guessOperator(chats),
+        kind: detectChatKind(chats),
     };
     renderLearn();
 }
@@ -1280,6 +1400,30 @@ function importDraftView() {
             );
         }),
     );
+    const kinds = h(
+        'div',
+        { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Вид переписки' },
+        [
+            ['clients', 'С клиентами'],
+            ['staff', 'Рабочий чат сотрудников'],
+        ].map(([id, label]) => {
+            const b = h(
+                'button',
+                {
+                    type: 'button',
+                    role: 'radio',
+                    class: 'nv-seg-btn',
+                    'aria-checked': String(d.kind === id),
+                },
+                label,
+            );
+            b.addEventListener('click', () => {
+                d.kind = id;
+                renderLearn();
+            });
+            return b;
+        }),
+    );
     return h(
         'div',
         { class: 'nv-qcard' },
@@ -1288,10 +1432,13 @@ function importDraftView() {
             null,
             `Найдено чатов: ${d.chats.length}, сообщений: ${total.toLocaleString('ru-RU')}.`,
         ),
+        h('div', { class: 'nv-row' }, kinds),
         h(
             'p',
             { class: 'nv-small' },
-            'Кто из участников — сотрудник (его ответы помощник будет считать образцом)?',
+            d.kind === 'staff'
+                ? 'Кто из участников — наставник (его отметки и советы помощник считает образцом)?'
+                : 'Кто из участников — сотрудник (его ответы помощник будет считать образцом)?',
         ),
         list,
         h(
@@ -1301,15 +1448,25 @@ function importDraftView() {
                 'Выучить',
                 'fa-graduation-cap',
                 async () => {
-                    const corpus = buildDialogCorpus(d.chats, [d.operator]);
-                    if (!corpus.pairs.length && !corpus.replies.length) {
-                        notify.warning('У выбранного участника нет ответов в этих чатах.');
+                    const corpus = buildCorpus(d.chats, {
+                        kind: d.kind,
+                        operatorIds: [d.operator],
+                    });
+                    const tips = corpus.tips?.length || 0;
+                    if (!corpus.pairs.length && !corpus.replies.length && !tips) {
+                        notify.warning(
+                            d.kind === 'staff'
+                                ? 'В чате не нашлось рабочих сообщений.'
+                                : 'У выбранного участника нет ответов в этих чатах.',
+                        );
                         return;
                     }
                     await appendDialogs(corpus, { name: d.names.join(', '), operator: d.operator });
                     state.importDraft = null;
                     notify.success(
-                        `Выучено: вопросов и ответов — ${corpus.pairs.length}, ответов оператора — ${corpus.replies.length}.`,
+                        d.kind === 'staff'
+                            ? `Выучено: фраз для клиента — ${corpus.replies.length}, советов коллег — ${corpus.pairs.length}, памяток — ${tips}, отметок наставника — ${corpus.banned?.length || 0}. Болтовня и личное пропущены.`
+                            : `Выучено: вопросов и ответов — ${corpus.pairs.length}, ответов оператора — ${corpus.replies.length}.`,
                     );
                     state.knowledge = null;
                     renderStage();
