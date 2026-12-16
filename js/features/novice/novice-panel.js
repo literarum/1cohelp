@@ -396,6 +396,8 @@ function renderHints() {
             h('p', { class: 'nv-callout' }, icon('fas fa-circle-info'), h('span', null, tip)),
         );
 
+    if (a.client && !a.empty) parts.push(clientSection(a.client));
+
     const asks = [...a.facts.map((f) => ({ text: f.ask }))];
     if (a.question) asks.push({ text: a.question.ask, q: a.question });
     if (asks.length && !a.empty) {
@@ -486,6 +488,25 @@ function renderHints() {
             ),
         );
     }
+    if (a.quiz?.length) {
+        parts.push(
+            section(
+                'Как правильно (из тестов)',
+                ...a.quiz.map((q) =>
+                    h(
+                        'div',
+                        { class: 'nv-reply' },
+                        h(
+                            'p',
+                            { class: 'nv-muted nv-small' },
+                            `${q.source || 'Тест'}: ${clip(q.title, 220)}`,
+                        ),
+                        h('p', null, q.text.replace(/^Правильно:\s*/, '')),
+                    ),
+                ),
+            ),
+        );
+    }
     if (a.cases.length) {
         parts.push(
             section(
@@ -508,7 +529,7 @@ function renderHints() {
                                 h(
                                     'span',
                                     { class: 'nv-kind' },
-                                    `${KIND_LABELS[c.kind] || ''}${c.date ? ` · ${c.date}` : ''}`,
+                                    `${KIND_LABELS[c.kind] || ''}${c.date ? ` · ${c.date}` : ''}${c.count > 1 ? ` · похожих: ${c.count}` : ''}`,
                                 ),
                                 h('span', { class: 'nv-item-snippet' }, clip(c.text, 200)),
                             ),
@@ -1005,6 +1026,52 @@ export function attachAutocomplete(area, ghost) {
 // Обучение
 // ---------------------------------------------------------------------------
 
+/** История клиента по ИНН из заметок. */
+function clientSection(c) {
+    return section(
+        `Клиент ${c.inn}`,
+        c.blacklisted
+            ? h(
+                  'button',
+                  {
+                      type: 'button',
+                      class: 'nv-btn',
+                      onClick: () =>
+                          openMaterial({ href: c.blacklisted.href, title: 'Чёрный список' }),
+                  },
+                  icon('fas fa-user-slash'),
+                  h('span', null, 'Заметка в «Чёрном списке»'),
+              )
+            : null,
+        c.count
+            ? h('p', { class: 'nv-muted nv-small' }, `Обращений в базе: ${c.count}. Последние:`)
+            : null,
+        c.items.length
+            ? h(
+                  'ul',
+                  { class: 'nv-list' },
+                  c.items.map((x) =>
+                      h(
+                          'li',
+                          { class: 'nv-item' },
+                          h(
+                              'button',
+                              {
+                                  type: 'button',
+                                  class: 'nv-item-main',
+                                  disabled: !x.href,
+                                  onClick: () => openMaterial({ href: x.href, title: x.text }),
+                              },
+                              h('span', { class: 'nv-kind' }, x.date || ''),
+                              h('span', { class: 'nv-item-snippet' }, clip(x.text, 160)),
+                          ),
+                      ),
+                  ),
+              )
+            : null,
+    );
+}
+
 const COUNT_LABELS = [
     ['algorithms', 'Алгоритмы'],
     ['steps', 'Шаги алгоритмов'],
@@ -1014,12 +1081,49 @@ const COUNT_LABELS = [
     ['extLinks', 'Внешние ресурсы'],
     ['snippets', 'Быстрые фразы'],
     ['training', 'Учебные материалы'],
-    ['appeals', 'Обращения клиентов'],
+    ['quiz', 'Кейсы из тестов'],
+    ['clientTexts', 'Инструкции клиентам'],
+    ['favorites', 'В избранном'],
+    ['appeals', 'Обращения клиентов (без повторов)'],
+    ['appealsSkipped', 'Пропущено (без текста вопроса)'],
+    ['clients', 'Клиентов с историей'],
+    ['blacklist', 'В «Чёрном списке»'],
     ['archive', 'Архив заметок'],
     ['dialogPairs', 'Вопросы и ответы из переписок'],
     ['replies', 'Ответы оператора'],
     ['phrases', 'Формулировок для «Обработать»'],
 ];
+
+/** Качество модели тем (на отложенной части базы) и выученные сокращения. */
+function qualityView(k) {
+    const c = k.topicModel?.calibration;
+    const abbr = k.abbreviations ? [...k.abbreviations] : [];
+    return h(
+        'div',
+        { class: 'nv-qcard' },
+        c
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  `Тема обращения угадывается в ${Math.round(c.accuracy * 100)}% случаев (проверка на ${c.n.toLocaleString('ru-RU')} обращениях, отложенных при обучении). Уверенность подстроена под вашу базу.`,
+              )
+            : h(
+                  'p',
+                  { class: 'nv-small nv-muted' },
+                  'Для оценки точности нужно хотя бы 140 обращений с понятной темой.',
+              ),
+        abbr.length
+            ? h(
+                  'p',
+                  { class: 'nv-small nv-muted' },
+                  `Сокращения, найденные в вашей базе: ${abbr
+                      .slice(0, 16)
+                      .map(([a, b]) => `${a} → ${b}`)
+                      .join(', ')}.`,
+              )
+            : null,
+    );
+}
 
 async function renderLearn() {
     const k = state.knowledge;
@@ -1036,6 +1140,7 @@ async function renderLearn() {
                     h('dd', null, (k.counts[key] || 0).toLocaleString('ru-RU')),
                 ]),
             ),
+            qualityView(k),
             h(
                 'p',
                 { class: 'nv-muted nv-small' },

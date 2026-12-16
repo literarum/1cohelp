@@ -21,6 +21,8 @@ import {
 } from './novice-diagnosis.js';
 import { buildKnowledge, advise } from './novice-knowledge.js';
 import { maskPersonal } from './novice-text.js';
+import { expandSlang, learnAbbreviations } from './novice-slang.js';
+import { appealText, clientContext } from './novice-knowledge.js';
 
 describe('novice-rewrite: «Обработать»', () => {
     it('исправляет разговорную речь, опечатки, обращение на «Вы» и ИНН', () => {
@@ -303,7 +305,9 @@ describe('novice-knowledge: подсказки по всей базе', () => {
     it('узнаёт тему, находит материалы, прошлые ответы и вопрос клиенту', async () => {
         const k = await buildKnowledge(deps);
         expect(k.counts.reglaments).toBe(2);
-        expect(k.counts.appeals).toBe(60);
+        // 60 записей — три разных вопроса: одинаковые сливаются в один случай с частотой.
+        expect(k.counts.appeals).toBe(3);
+        expect([...k.byKey.values()].find((c) => c.kind === 'appeal')?.count).toBe(20);
         const a = advise(k, { notes: 'Клиент не может подписать отчёт, рутокен не видится' });
         expect(a.topicId).toBe('sign');
         expect(a.materials.length).toBeGreaterThan(0);
@@ -322,5 +326,148 @@ describe('novice-knowledge: подсказки по всей базе', () => {
         const a = advise(k, { notes: '' });
         expect(a.empty).toBe(true);
         expect(a.materials).toEqual([]);
+    });
+});
+
+describe('novice-slang: сленг операторов', () => {
+    it('дописывает полные формы, не трогая исходный текст', () => {
+        const s = expandSlang('крит - серт истек, вх запрос не пришел');
+        expect(s.startsWith('крит - серт истек, вх запрос не пришел')).toBe(true);
+        expect(s).toMatch(/сертификат/);
+        expect(s).toMatch(/входящие/);
+        expect(s).toMatch(/критическая ошибка/);
+        expect(expandSlang('обычный текст без сокращений')).toBe('обычный текст без сокращений');
+    });
+
+    it('сленг распознаётся темой: «серт» — подпись, «вх запрос» — СФР', () => {
+        const tm = new TopicModel({ expand: (t) => expandSlang(t) });
+        expect(tm.topicsOf('серт истек')).toContain('sign');
+        expect(tm.topicsOf('не пришел вх запрос')).toContain('sfr');
+    });
+
+    it('находит сокращения в текстах базы и не путает их с обычными словами', () => {
+        const texts = [];
+        for (let i = 0; i < 6; i++) {
+            texts.push('клиент прошел реорг организации, нужно перерегистрировать учетку');
+            texts.push('после реорганизации организации нужно перерегистрировать учетку');
+            texts.push('при отправке отчета ошибка, отчетность не уходит');
+        }
+        const m = learnAbbreviations(texts);
+        expect(m.get('реорг')).toBe('реорганизации');
+        expect(m.has('при')).toBe(false);
+        expect(m.has('отчет')).toBe(false);
+    });
+});
+
+describe('novice-knowledge: чистка обращений, история клиента, тесты', () => {
+    it('appealText убирает реквизиты и отбрасывает записи без вопроса', () => {
+        expect(appealText({ question: '', contextSnippet: '7707083893' })).toBe('');
+        expect(appealText({ question: 'не уходит отчет 7707083893' })).toBe('не уходит отчет');
+        expect(
+            appealText({
+                question: '12. Как запросить акт сверки? ИНН: 7707083893 13. Нет квитанции',
+            }),
+        ).toBe('');
+        expect(appealText({ question: 'пишет mail@test.ru, ошибка обмена' })).not.toMatch(/mail@/);
+    });
+
+    it('история клиента по ИНН и отметка «Чёрного списка»', async () => {
+        const stores = {
+            clientAnalyticsRecords: [
+                {
+                    id: 1,
+                    inn: '7707083893',
+                    inns: ['7707083893'],
+                    question: 'не уходит отчет в сфр',
+                    appealDate: '2026-10-02',
+                },
+                {
+                    id: 2,
+                    inn: '7707083893',
+                    inns: ['7707083893'],
+                    question: 'вх запрос не пришел',
+                    appealDate: '2026-10-05',
+                },
+                {
+                    id: 3,
+                    inn: '7707083893',
+                    inns: ['7707083893'],
+                    question: '',
+                    contextSnippet: '7707083893',
+                    appealDate: '2026-10-07',
+                },
+            ],
+            blacklistedClients: [
+                { id: 9, inn: '7707083893', organizationName: 'ООО Тест', notes: 'грубит' },
+            ],
+        };
+        const k = await buildKnowledge({
+            getAll: async (s) => stores[s] || [],
+            getOne: async () => undefined,
+        });
+        const c = clientContext(k, 'звонит ИНН 7707083893, опять не уходит');
+        expect(c.count).toBe(3);
+        expect(c.items.map((x) => x.text)).toEqual([
+            'вх запрос не пришел',
+            'не уходит отчет в сфр',
+        ]);
+        expect(c.blacklisted.href).toMatch(/^#app\/blacklistedClient\//);
+        const a = advise(k, { notes: 'ИНН 7707083893' });
+        expect(a.tips.join(' ')).toMatch(/Чёрном списке/);
+        expect(a.tips.join(' ')).not.toMatch(/грубит/);
+        expect(clientContext(k, 'ИНН 5000000000')).toBeNull();
+    });
+
+    it('кейсы из тестов — отдельный блок, только при сильном совпадении', async () => {
+        const stores = {
+            bookmarks: [
+                {
+                    id: 1,
+                    title: 'Требование ФНС и квитанция',
+                    description: 'Как ответить на требование ФНС и где квитанция',
+                },
+            ],
+            mentorQuizPackages: [
+                {
+                    id: 'p',
+                    title: 'Тест по регламентам',
+                    questions: [
+                        {
+                            question:
+                                '3. Клиент получил требование ФНС о представлении документов, но квитанцию о приеме не отправил. Что делать?',
+                            options: [
+                                'Ничего',
+                                'Отправить квитанцию о приеме требования, затем ответ',
+                            ],
+                            correctIndex: 1,
+                        },
+                    ],
+                },
+            ],
+        };
+        const k = await buildKnowledge({
+            getAll: async (s) => stores[s] || [],
+            getOne: async () => undefined,
+        });
+        expect(k.counts.quiz).toBe(1);
+        const a = advise(k, {
+            notes: 'клиент получил требование фнс о представлении документов, квитанцию о приеме не отправил',
+        });
+        expect(a.materials.every((m) => m.kind !== 'quiz')).toBe(true);
+        expect(a.quiz[0]?.text).toMatch(/Отправить квитанцию/);
+        expect(advise(k, { notes: 'рутокен не виден' }).quiz).toEqual([]);
+    });
+
+    it('модель тем калибруется на отложенной части', () => {
+        const texts = [];
+        for (let i = 0; i < 60; i++) {
+            texts.push(`не могу подписать сертификат истек вариант ${i}`);
+            texts.push(`отказ в приеме декларации ндс фнс вариант ${i}`);
+            texts.push(`вх запрос из сфр не пришел вариант ${i}`);
+        }
+        const tm = new TopicModel({ expand: (t) => expandSlang(t) }).train(texts);
+        expect(tm.calibration).not.toBeNull();
+        expect(tm.calibration.accuracy).toBeGreaterThan(0.8);
+        expect(tm.tau).toBeGreaterThan(0);
     });
 });

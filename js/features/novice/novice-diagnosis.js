@@ -33,8 +33,23 @@ function features(text) {
     return out;
 }
 
+/** Сетка температур для калибровки (чем больше, тем осторожнее вероятности). */
+const TAU_GRID = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6];
+/** Сетка показателя: как быстро растёт осторожность с длиной текста (0 — не растёт). */
+const GAMMA_GRID = [0, 0.25, 0.5, 0.75, 1];
+
 export class TopicModel {
-    constructor() {
+    /**
+     * @param {{ expand?: (text:string)=>string }} [opts] expand — дописывает полные формы
+     *        сокращений («серт» → «сертификат»), чтобы модель понимала сленг
+     */
+    constructor(opts = {}) {
+        this.expand = typeof opts.expand === 'function' ? opts.expand : (t) => t;
+        /** Температура наивного Байеса, подбирается по отложенной части данных. */
+        this.tau = 1;
+        this.gamma = 0.5;
+        /** Качество на отложенной части: точность, лог-потери, ошибка калибровки. */
+        this.calibration = null;
         /** тема → Map(признак → вес) */
         this.counts = new Map();
         /** тема → сумма весов признаков */
@@ -62,21 +77,43 @@ export class TopicModel {
         }
     }
 
+    feats(text) {
+        return features(this.expand(String(text || '')));
+    }
+
+    topicsOf(text) {
+        return classifyText(this.expand(String(text || ''))).topics;
+    }
+
     /**
-     * @param {string[]} texts тексты обращений и материалов
-     * @param {{ selfTrain?: boolean }} [opts]
+     * Обучение. Разметка — словарь тем (слабая); каждый седьмой размеченный текст сначала
+     * откладывается: на нём подбирается температура (калибровка вероятностей), потом он тоже
+     * идёт в модель.
+     * @param {Array<string|{text:string, weight?:number}>} items тексты обращений и материалов
+     * @param {{ selfTrain?: boolean, calibrate?: boolean }} [opts]
      */
-    train(texts, opts = {}) {
+    train(items, opts = {}) {
         const unlabeled = [];
-        for (const text of texts) {
-            const s = String(text || '');
+        const labeled = [];
+        for (const item of items) {
+            const s = String((typeof item === 'string' ? item : item?.text) || '');
+            const weight = typeof item === 'object' && item?.weight > 0 ? item.weight : 1;
             if (s.length < 6) continue;
-            const feats = features(s);
+            const feats = this.feats(s);
             if (!feats.size) continue;
-            const topics = classifyText(s).topics;
+            const topics = this.topicsOf(s);
             this.trainedOn++;
-            if (topics.length) this.addDoc(topics, feats, 1 / topics.length);
+            if (topics.length) labeled.push({ topics, feats, weight });
             else unlabeled.push(feats);
+        }
+        const heldOut = [];
+        labeled.forEach((d, i) => {
+            if (opts.calibrate !== false && labeled.length >= 140 && i % 7 === 3) heldOut.push(d);
+            else this.addDoc(d.topics, d.feats, d.weight / d.topics.length);
+        });
+        if (heldOut.length) {
+            this.calibrate(heldOut);
+            for (const d of heldOut) this.addDoc(d.topics, d.feats, d.weight / d.topics.length);
         }
         // Немного «прочего», чтобы модель умела сказать «тема не ясна».
         for (const feats of unlabeled.slice(0, 2000)) this.addDoc([NONE], feats, 0.3);
@@ -91,26 +128,94 @@ export class TopicModel {
         return this;
     }
 
-    /** @returns {Array<{id:string, label:string, p:number}>} */
-    posteriorFromFeatures(feats, extraLog = null) {
+    /**
+     * Подбор температуры по отложенным текстам: минимум лог-потерь, где верный ответ — любая
+     * из тем словаря. Заодно считаются точность и ошибка калибровки (ECE, 10 корзин).
+     */
+    calibrate(heldOut) {
+        // Правдоподобия не зависят от температуры — считаются один раз, перебор дешёвый.
+        const ids = this.topicIds();
+        const scored = heldOut.map((d) => ({ ...this.scores(d.feats), topics: d.topics }));
+        const probs = (sc, tau, gamma) => {
+            const temp = tau * Math.max(1, Math.pow(sc.known, gamma) / 1.5);
+            const logits = sc.prior.map((lp, i) => lp + sc.ll[i] / temp);
+            const max = Math.max(...logits);
+            const exps = logits.map((x) => Math.exp(x - max));
+            const sum = exps.reduce((a, b) => a + b, 0);
+            return exps.map((e) => e / sum);
+        };
+        let best = null;
+        for (const gamma of GAMMA_GRID)
+            for (const tau of TAU_GRID) {
+                let nll = 0;
+                for (const sc of scored) {
+                    const p = probs(sc, tau, gamma);
+                    let pt = 0;
+                    ids.forEach((id, i) => {
+                        if (sc.topics.includes(id)) pt += p[i];
+                    });
+                    nll -= Math.log(Math.max(1e-6, pt));
+                }
+                nll /= scored.length;
+                if (!best || nll < best.nll - 1e-9) best = { tau, gamma, nll };
+            }
+        this.tau = best.tau;
+        this.gamma = best.gamma;
+        const bins = Array.from({ length: 10 }, () => ({ n: 0, conf: 0, ok: 0 }));
+        let correct = 0;
+        for (const sc of scored) {
+            const p = probs(sc, best.tau, best.gamma);
+            let ti = 0;
+            for (let i = 1; i < p.length; i++) if (p[i] > p[ti]) ti = i;
+            const ok = sc.topics.includes(ids[ti]) ? 1 : 0;
+            correct += ok;
+            const b = bins[Math.min(9, Math.floor(p[ti] * 10))];
+            b.n++;
+            b.conf += p[ti];
+            b.ok += ok;
+        }
+        let ece = 0;
+        for (const b of bins)
+            if (b.n) ece += (b.n / scored.length) * Math.abs(b.conf / b.n - b.ok / b.n);
+        this.calibration = {
+            tau: best.tau,
+            gamma: best.gamma,
+            nll: best.nll,
+            accuracy: correct / scored.length,
+            ece,
+            n: scored.length,
+        };
+        return this.calibration;
+    }
+
+    /** Априорные логарифмы и логарифмы правдоподобия по темам (без температуры). */
+    scores(feats) {
         const ids = this.topicIds();
         const V = this.vocab.size + 1;
         let docTotal = 0;
         for (const id of ids) docTotal += this.docs.get(id) || 0;
-        const logits = [];
-        const known = [...feats].filter((f) => this.vocab.has(f));
-        // Температура: наивный Байес переуверен на длинных текстах.
-        const temp = Math.max(1, Math.sqrt(known.length) / 1.5);
+        const known = [];
+        for (const f of feats) if (this.vocab.has(f)) known.push(f);
+        const prior = [];
+        const ll = [];
         for (const id of ids) {
             const m = this.counts.get(id);
-            const total = this.totals.get(id) || 0;
-            let lp = Math.log(((this.docs.get(id) || 0) + 1) / (docTotal + ids.length));
-            let ll = 0;
-            for (const f of known) ll += Math.log(((m?.get(f) || 0) + 0.1) / (total + 0.1 * V));
-            lp += ll / temp;
-            if (extraLog && extraLog[id]) lp += extraLog[id];
-            logits.push(lp);
+            const denom = Math.log((this.totals.get(id) || 0) + 0.1 * V);
+            prior.push(Math.log(((this.docs.get(id) || 0) + 1) / (docTotal + ids.length)));
+            let sum = 0;
+            for (const f of known) sum += Math.log((m?.get(f) || 0) + 0.1) - denom;
+            ll.push(sum);
         }
+        return { prior, ll, known: known.length };
+    }
+
+    /** @returns {Array<{id:string, label:string, p:number}>} */
+    posteriorFromFeatures(feats, extraLog = null) {
+        const ids = this.topicIds();
+        const sc = this.scores(feats);
+        // Температура: наивный Байес переуверен на длинных текстах; tau и gamma — из калибровки.
+        const temp = this.tau * Math.max(1, Math.pow(sc.known, this.gamma) / 1.5);
+        const logits = ids.map((id, i) => sc.prior[i] + sc.ll[i] / temp + (extraLog?.[id] || 0));
         const max = Math.max(...logits);
         const exps = logits.map((x) => Math.exp(x - max));
         const sum = exps.reduce((a, b) => a + b, 0);
@@ -125,19 +230,22 @@ export class TopicModel {
      * @param {Record<string, number>} [priorBoost] выученные частоты подтверждённых тем
      */
     posterior(text, priorBoost = null) {
-        const feats = features(text);
+        const feats = this.feats(text);
         const extra = {};
-        const hitTopics = classifyText(text).topics;
-        // «Ошибки и сбои» — общая тема: если названа и конкретная область, улика за общую слабее.
+        const hitTopics = this.topicsOf(text);
+        // Слово из словаря темы — улика (×4); «Ошибки и сбои» — общая тема: если названа
+        // и конкретная область, улика за общую слабее (×1,5).
         const specific = hitTopics.some((t) => t !== 'errors');
-        for (const t of hitTopics) extra[t] = Math.log(t === 'errors' && specific ? 2 : 8);
+        for (const t of hitTopics) extra[t] = Math.log(t === 'errors' && specific ? 1.5 : 4);
         if (priorBoost)
             for (const [t, n] of Object.entries(priorBoost))
                 extra[t] = (extra[t] || 0) + Math.log(1 + n / 20);
         if (!this.vocab.size) {
             // Модель ещё не обучена — только словарь тем.
             const ids = this.topicIds();
-            const raw = ids.map((id) => (extra[id] ? 8 : id === NONE ? 1.5 : 0.2));
+            const raw = ids.map((id) =>
+                extra[id] ? Math.exp(extra[id]) * 2 : id === NONE ? 1.5 : 0.2,
+            );
             const sum = raw.reduce((a, b) => a + b, 0);
             return ids
                 .map((id, i) => ({ id, label: TOPIC_LABELS[id] || labelOf(id), p: raw[i] / sum }))
@@ -154,7 +262,7 @@ export class TopicModel {
         let otherTotal = 0;
         for (const [id, t] of this.totals) if (id !== topicId) otherTotal += t;
         const scored = [];
-        for (const f of features(text)) {
+        for (const f of this.feats(text)) {
             if (f.includes('_') || f.length < 4 || EXPLAIN_STOP.has(f)) continue;
             const pIn = ((m.get(f) || 0) + 0.1) / total;
             let outCount = 0;
