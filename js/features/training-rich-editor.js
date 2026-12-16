@@ -1,115 +1,50 @@
 'use strict';
 
 /**
- * Визуальный редактор текста шага (панель + contenteditable).
+ * Визуальный редактор текста шага и инструкций обучения — единый движок форматирования
+ * (rich-text-engine.js) с набором «структура и акценты»: заголовки, B/I/U, списки,
+ * ссылки (и на объекты приложения), код, таблицы, очистка. Цвета, шрифты и выравнивание
+ * здесь не предлагаются: учебные материалы хранятся без стилей (sanitizeTrainingBodyHtml).
  * Пользователь не видит разметку; при сохранении HTML проходит sanitizeTrainingBodyHtml.
  */
 
 import { sanitizeTrainingBodyHtml } from './training-user-curriculum.js';
+import { mountRichTextEditor, STRUCTURE_TOOLS } from './rich-text-engine.js';
 
 const DEFAULT_EMPTY = '<p><br></p>';
-
-/**
- * @param {string} label
- * @param {string} iconClass
- * @param {() => void} onActivate
- * @returns {HTMLButtonElement}
- */
-function makeToolbarButton(label, iconClass, onActivate) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'training-rich-toolbar-btn';
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
-    btn.innerHTML = `<i class="${iconClass}" aria-hidden="true"></i>`;
-    btn.addEventListener('mousedown', (e) => e.preventDefault());
-    btn.addEventListener('click', onActivate);
-    return btn;
-}
+let seq = 0;
 
 /**
  * @param {HTMLElement} hostEl
  * @param {object} [options]
  * @param {string} [options.ariaLabel]
- * @param {string} [options.placeholder] подсказка для aria (видимый placeholder в CSS)
+ * @param {string} [options.placeholder] подсказка в пустом поле
  */
 export function mountTrainingRichEditor(hostEl, options = {}) {
-    const ariaLabel = options.ariaLabel || 'Текст материала';
-    const placeholder = options.placeholder || '';
-
-    const toolbar = document.createElement('div');
-    toolbar.className = 'training-rich-toolbar';
-    toolbar.setAttribute('role', 'toolbar');
-    toolbar.setAttribute('aria-label', 'Форматирование текста');
-
-    const editable = document.createElement('div');
-    editable.className = 'training-rich-editable';
-    editable.setAttribute('contenteditable', 'true');
-    editable.setAttribute('role', 'textbox');
-    editable.setAttribute('aria-multiline', 'true');
-    editable.setAttribute('aria-label', ariaLabel);
-    if (placeholder) editable.setAttribute('data-placeholder', placeholder);
-
-    const runCmd = (cmd, value = null) => {
-        editable.focus();
-        try {
-            document.execCommand(cmd, false, value);
-        } catch {
-            /* ignore */
-        }
-    };
-
-    toolbar.appendChild(makeToolbarButton('Жирный', 'fas fa-bold', () => runCmd('bold')));
-    toolbar.appendChild(makeToolbarButton('Курсив', 'fas fa-italic', () => runCmd('italic')));
-    const sep1 = document.createElement('span');
-    sep1.className = 'training-rich-toolbar-sep';
-    sep1.setAttribute('aria-hidden', 'true');
-    toolbar.appendChild(sep1);
-    toolbar.appendChild(
-        makeToolbarButton('Маркированный список', 'fas fa-list-ul', () =>
-            runCmd('insertUnorderedList'),
-        ),
-    );
-    toolbar.appendChild(
-        makeToolbarButton('Нумерованный список', 'fas fa-list-ol', () =>
-            runCmd('insertOrderedList'),
-        ),
-    );
-    const sep2 = document.createElement('span');
-    sep2.className = 'training-rich-toolbar-sep';
-    sep2.setAttribute('aria-hidden', 'true');
-    toolbar.appendChild(sep2);
-    toolbar.appendChild(
-        makeToolbarButton('Убрать оформление', 'fas fa-remove-format', () => {
-            runCmd('removeFormat');
-            runCmd('unlink');
-        }),
-    );
-
-    editable.addEventListener('paste', (e) => {
-        e.preventDefault();
-        const t = e.clipboardData?.getData('text/plain') ?? '';
-        editable.focus();
-        try {
-            document.execCommand('insertText', false, t);
-        } catch {
-            /* ignore */
-        }
+    const n = ++seq;
+    const plain = document.createElement('textarea');
+    plain.hidden = true;
+    plain.setAttribute('aria-hidden', 'true');
+    plain.tabIndex = -1;
+    plain.dataset.noAppLinks = '';
+    hostEl.appendChild(plain);
+    const engine = mountRichTextEditor(plain, {
+        htmlName: `trainingRichHtml${n}`,
+        editorId: `trainingRichEditor${n}`,
+        ariaLabel: options.ariaLabel || 'Текст материала',
+        toolbarLabel: 'Форматирование текста',
+        placeholder: options.placeholder || '',
+        tools: STRUCTURE_TOOLS,
+        // Без CSS-стилей: <b>, <i>, <u> — их сохраняет санитайзер обучения.
+        styleWithCSS: false,
+        storeKey: `_trainingRichEditor${n}`,
+        // Свой санитайзер: учебные материалы хранят изображения, <mark>, <small>.
+        sanitize: sanitizeTrainingBodyHtml,
+        render: ({ html }) => sanitizeTrainingBodyHtml(html || ''),
+        className: 'training-rich-editor',
     });
-
-    editable.addEventListener('keydown', (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
-            e.preventDefault();
-            runCmd('bold');
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
-            e.preventDefault();
-            runCmd('italic');
-        }
-    });
-
-    hostEl.appendChild(toolbar);
-    hostEl.appendChild(editable);
+    const editable = engine.editable;
+    editable.classList.add('training-rich-editable');
 
     return {
         /** @returns {string} санитизированный HTML */
@@ -119,18 +54,19 @@ export function mountTrainingRichEditor(hostEl, options = {}) {
         /** @param {string} html */
         setHtml(html) {
             const clean = sanitizeTrainingBodyHtml(html || '');
-            editable.innerHTML = clean && clean.trim() ? clean : DEFAULT_EMPTY;
+            engine.setContent({ html: clean && clean.trim() ? clean : DEFAULT_EMPTY });
+            if (!editable.innerHTML.trim()) editable.innerHTML = DEFAULT_EMPTY;
         },
         focus() {
             editable.focus();
         },
         /** @returns {HTMLDivElement} */
         getEditable() {
-            return editable;
+            return /** @type {HTMLDivElement} */ (editable);
         },
         destroy() {
-            toolbar.remove();
-            editable.remove();
+            engine.destroy();
+            plain.remove();
         },
     };
 }

@@ -363,3 +363,16 @@ export function bookmarkDescriptionState(form) {
         hasImages: false,
     };
 }
+
+/**
+ * Вид оформленного текста (просмотр): та же типографика, что в редакторе.
+ * @param {HTMLElement} target
+ * @param {{ html?: string, text?: string, empty?: string }} content
+ */
+export function renderRichTextInto(target, { html = '', text = '', empty = '' } = {}) {
+    if (!target) return;
+    const markup = bookmarkDescriptionHtml({ description: text, descriptionHtml: html });
+    target.classList.add('bookmark-rich-content', 'rich-text-view');
+    if (markup) target.innerHTML = markup;
+    else target.textContent = empty;
+}

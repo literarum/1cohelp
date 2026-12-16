@@ -4,10 +4,10 @@
  * Внутренние ссылки: выбор объекта, вставка ссылки в текст и переход по ссылке.
  *
  *  • В полях, текст которых показывается со ссылками (шаги алгоритмов, доп. информация,
- *    закладки, регламенты, ссылки 1С, внешние ресурсы), при фокусе появляется кнопка «Ссылка».
- *    Ещё быстрее — набрать «[[»: откроется тот же поиск по всему, что проиндексировано.
- *    Выделенный текст становится текстом ссылки.
- *  • В оформленном тексте закладок — кнопка на панели форматирования (bookmark-rich-editor.js).
+ *    ссылки 1С, внешние ресурсы), — набрать «[[» или нажать Ctrl+Shift+K: откроется поиск
+ *    по всему, что проиндексировано. Выделенный текст становится текстом ссылки.
+ *  • В оформленном тексте (закладки, регламенты) — кнопка на панели форматирования
+ *    (rich-text-engine.js).
  *  • Щелчок по ссылке открывает объект. Если ссылка внутри окна, исходное окно остаётся на
  *    экране рядом (становится плавающим), а для окна того же вида (закладка → закладка)
  *    рядом остаётся его копия.
@@ -305,7 +305,6 @@ function openForField(field, { removeBefore = 0 } = {}) {
     const end = field.selectionEnd;
     const range = { start: field.selectionStart - removeBefore, end, replaceTrigger: removeBefore > 0 };
     const r = field.getBoundingClientRect();
-    hideFab();
     openAppLinkPicker({
         anchorRect: { left: r.left, right: r.right, top: r.top, bottom: Math.min(r.bottom, r.top + 120) },
         onPick: ({ href, label }) => {
@@ -315,67 +314,6 @@ function openForField(field, { removeBefore = 0 } = {}) {
             if (reason !== 'picked') field.focus({ preventScroll: true });
         },
     });
-}
-
-let fab = null;
-let fabField = null;
-/** Следит, не исчезло ли поле (смена вкладки, закрытие окна): blur при этом не приходит. */
-let fabFieldObserver = null;
-
-function unobserveFabField() {
-    fabFieldObserver?.disconnect();
-}
-
-function observeFabField(field) {
-    if (typeof IntersectionObserver !== 'function') return;
-    fabFieldObserver ||= new IntersectionObserver((entries) => {
-        const last = entries[entries.length - 1];
-        if (last && !last.isIntersecting && last.target === fabField) hideFab();
-    });
-    fabFieldObserver.disconnect();
-    fabFieldObserver.observe(field);
-}
-
-function hideFab() {
-    if (fab) fab.hidden = true;
-    fabField = null;
-    unobserveFabField();
-}
-
-function showFab(field) {
-    if (!fab) {
-        fab = document.createElement('button');
-        fab.type = 'button';
-        fab.className = 'al-fab';
-        fab.innerHTML =
-            '<i class="fas fa-link" aria-hidden="true"></i><span>Ссылка</span><kbd aria-hidden="true">[[</kbd>';
-        fab.title = 'Ссылка на закладку, алгоритм, регламент и любой другой объект приложения (или наберите [[)';
-        fab.setAttribute('aria-label', 'Вставить ссылку на объект приложения');
-        fab.addEventListener('mousedown', (e) => e.preventDefault());
-        fab.addEventListener('click', () => {
-            if (fabField) openForField(fabField);
-        });
-        document.body.append(fab);
-    }
-    fabField = field;
-    observeFabField(field);
-    placeFab();
-}
-
-function placeFab() {
-    if (!fab || !fabField || !fabField.isConnected) return hideFab();
-    if (!fabField.getClientRects().length || document.activeElement !== fabField) {
-        // Поле скрыто (окно закрыто/свёрнуто) или фокус ушёл — кнопка не нужна.
-        if (document.activeElement !== fab) return hideFab();
-    }
-    const r = fabField.getBoundingClientRect();
-    if (r.width < 160 || r.height < 30 || r.bottom < 0 || r.top > window.innerHeight) {
-        fab.hidden = true;
-        return;
-    }
-    fab.hidden = false;
-    fab.style.left = `${Math.round(r.right - 104)}px`;
-    fab.style.top = `${Math.round(r.bottom - 30)}px`;
 }
 
 // ---------------------------------------------------------------------------
@@ -451,17 +389,20 @@ export function initAppLinks() {
     if (started || typeof document === 'undefined') return;
     started = true;
     document.addEventListener('click', onDocumentClick);
-    document.addEventListener('focusin', (e) => {
-        if (isLinkField(e.target)) showFab(e.target);
-        else if (e.target !== fab && !picker?.el.contains(e.target)) hideFab();
-    });
-    document.addEventListener('focusout', (e) => {
-        if (e.target === fabField) {
-            setTimeout(() => {
-                if (document.activeElement !== fabField && document.activeElement !== fab) hideFab();
-            }, 120);
-        }
-    });
+    // Плавающей кнопки «Ссылка» у поля больше нет: она висела поверх текста в правом нижнем
+    // углу. В оформленном тексте ссылка — кнопка на панели форматирования (rich-text-engine.js),
+    // в простых полях — «[[» или Ctrl+Shift+K.
+    document.addEventListener(
+        'keydown',
+        (e) => {
+            if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.code !== 'KeyK') return;
+            if (!isLinkField(e.target) || isAppLinkPickerOpen()) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openForField(e.target);
+        },
+        true,
+    );
     document.addEventListener(
         'input',
         (e) => {
@@ -475,11 +416,4 @@ export function initAppLinks() {
         },
         true,
     );
-    document.addEventListener('app:modal-visibility', (e) => {
-        if (!e.detail?.shown && fabField && e.detail.modal?.contains(fabField)) hideFab();
-    });
-    // Переключение раздела скрывает поле без blur — кнопка не должна оставаться на экране.
-    document.addEventListener('copilot1co:tabShown', placeFab);
-    window.addEventListener('scroll', placeFab, { passive: true, capture: true });
-    window.addEventListener('resize', placeFab);
 }

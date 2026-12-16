@@ -1364,51 +1364,6 @@ html.dark a[href^='#app/'] {
     color: #93c5fd;
 }
 
-/* Кнопка «Ссылка» у поля ввода */
-.al-fab {
-    position: fixed;
-    z-index: 330;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 9px;
-    border-radius: 999px;
-    border: 1px solid rgba(15, 23, 42, 0.12);
-    background: rgba(255, 255, 255, 0.95);
-    color: #1e3a8a;
-    font-size: 11.5px;
-    font-weight: 600;
-    box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.35);
-    opacity: 0.88;
-    transition:
-        opacity var(--motion-fast) var(--ease-standard),
-        transform var(--motion-fast) var(--ease-standard);
-}
-.al-fab[hidden] {
-    /* display: inline-flex выше перебивал [hidden] из Tailwind — кнопка не пряталась. */
-    display: none;
-}
-.al-fab:hover,
-.al-fab:focus-visible {
-    opacity: 1;
-    transform: translateY(-1px);
-}
-.al-fab kbd {
-    font: inherit;
-    font-weight: 500;
-    font-size: 10.5px;
-    color: #475569;
-}
-html.dark .al-fab {
-    background: rgba(31, 41, 55, 0.96);
-    color: #bfdbfe;
-    border-color: rgba(255, 255, 255, 0.14);
-}
-html.dark .al-fab kbd {
-    color: #cbd5e1;
-}
-
 /* Выбор объекта для ссылки */
 .al-picker {
     position: fixed;

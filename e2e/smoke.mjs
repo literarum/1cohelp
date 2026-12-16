@@ -98,7 +98,7 @@ await check('заметки сохраняются и переживают пе�
     assert(value === 'E2E: ИНН 7707083893', `после перезагрузки: ${JSON.stringify(value)}`);
 });
 
-await check('кнопка «Ссылка» не остаётся на экране после смены раздела', async () => {
+await check('поле со ссылками: нет плавающей кнопки «Ссылка», выбор открывают «[[» и Ctrl+Shift+K', async () => {
     const p = app.page;
     await p.evaluate(() => window.setActiveTab('reglaments'));
     await p.evaluate(() => {
@@ -110,11 +110,20 @@ await check('кнопка «Ссылка» не остаётся на экран
     });
     await p.focus('#e2eAppLinkField');
     await p.waitForTimeout(300);
-    const shown = () => p.evaluate(() => Boolean(document.querySelector('.al-fab')?.getClientRects().length));
-    assert(await shown(), 'кнопка не появилась у поля');
-    await p.evaluate(() => window.setActiveTab('links'));
-    await p.waitForTimeout(500);
-    assert(!(await shown()), 'кнопка осталась видна в другом разделе');
+    const fab = await p.evaluate(() => Boolean(document.querySelector('.al-fab')));
+    assert(!fab, 'у поля снова появилась плавающая кнопка «Ссылка»');
+    const pickerOpen = () => p.evaluate(() => Boolean(document.querySelector('.al-picker')?.getClientRects().length));
+    await p.keyboard.type('см. [[');
+    await p.waitForTimeout(300);
+    assert(await pickerOpen(), '«[[» не открыл выбор объекта');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    assert(!(await pickerOpen()), 'Escape не закрыл выбор объекта');
+    await p.focus('#e2eAppLinkField');
+    await p.keyboard.press('Control+Shift+K');
+    await p.waitForTimeout(300);
+    assert(await pickerOpen(), 'Ctrl+Shift+K не открыл выбор объекта');
+    await p.keyboard.press('Escape');
     await p.evaluate(() => document.getElementById('e2eAppLinkField')?.remove());
 });
 
