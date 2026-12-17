@@ -129,16 +129,30 @@ export class Speller {
         if (!w) return true;
         const hit = this.cache.get(w);
         if (hit !== undefined) return hit;
-        const ok =
-            this.freq.has(w) ||
-            this.inDictionary(w) ||
-            (w.length >= 6 &&
-                (this.prefixes.has(w.slice(0, -1)) ||
-                    this.prefixes.has(w.slice(0, -2)) ||
-                    this.prefixes.has(w.slice(0, -3))));
+        let ok = this.freq.has(w) || this.inDictionary(w);
+        // Словоформа рабочего слова («автонастройку» от «автонастройка») — но не опечатка в нём:
+        // «отчетнось» тоже начинается с «отчетнос», а от «отчетность» её отделяет одна буква.
+        if (
+            !ok &&
+            w.length >= 6 &&
+            (this.prefixes.has(w.slice(0, -1)) ||
+                this.prefixes.has(w.slice(0, -2)) ||
+                this.prefixes.has(w.slice(0, -3)))
+        )
+            ok = !this.nearWorkWord(w);
         if (this.cache.size > 20000) this.cache.clear();
         this.cache.set(w, ok);
         return ok;
+    }
+
+    /** Есть частое рабочее слово на расстоянии одной правки (вставка, замена, перестановка). */
+    nearWorkWord(w) {
+        for (const c of this.edits(w).keys()) {
+            // «отправкам» / «отправка» — другое окончание, а не опечатка.
+            if (c.startsWith(w) || w.startsWith(c) || c.slice(0, -1) === w.slice(0, -1)) continue;
+            if ((this.freq.get(c) || 0) >= 3) return true;
+        }
+        return false;
     }
 
     /** Варианты на расстоянии одной правки, с ценой правки. */
@@ -227,6 +241,33 @@ export class Speller {
             confident,
         };
     }
+}
+
+/**
+ * Добавить рабочие слова базы. Частая опечатка («пожалуйсто») словом не становится: если
+ * словарь уверенно исправляет её на слово, которое в базе встречается в 10 раз чаще, — пропуск.
+ * @param {Speller} speller
+ * @param {Iterable<[string, number]>} words
+ * @returns {number} сколько слов добавлено
+ */
+export function addWorkWords(speller, words) {
+    if (!speller?.ready) return 0;
+    const list = [...(words || [])].filter(([w]) => w && !speller.freq.has(String(w)));
+    const incoming = new Map(list.map(([w, n]) => [String(w).toLowerCase(), n]));
+    let added = 0;
+    for (const [w0, n] of list) {
+        const w = String(w0).toLowerCase();
+        if (!speller.inDictionary(w)) {
+            const c = speller.check(w);
+            const best = c.suggestions?.[0]?.word;
+            const bestFreq = (best && (speller.freq.get(best) || incoming.get(best))) || 0;
+            if (!c.ok && c.confident && best && bestFreq >= 10 * n) continue;
+        }
+        speller.addWord(w, n);
+        added++;
+    }
+    if (added) speller.cache.clear();
+    return added;
 }
 
 let loading = null;

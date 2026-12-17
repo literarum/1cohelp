@@ -248,7 +248,7 @@ function onOutside(e) {
 
 async function openPopover(sel) {
     closePopover();
-    const [{ rewriteText, TONES }, panel, { h, icon }] = await Promise.all([
+    const [{ rewriteText, TONES, ruleKey }, panel, { h, icon }] = await Promise.all([
         import('./novice-rewrite.js'),
         panelModule(),
         import('../../ui/kit/dom.js'),
@@ -258,6 +258,13 @@ async function openPopover(sel) {
         panel.getPhraseBank(),
         new Promise((r) => setTimeout(() => r(null), 400)),
     ]);
+    // Словарь для опечаток: если ещё грузится — результат пересчитается, когда загрузится.
+    let speller = await Promise.race([
+        panel.getSpeller(),
+        new Promise((r) => setTimeout(() => r(null), 300)),
+    ]);
+    const skip = new Set(panel.rejectedRules());
+    const prefer = panel.trustedRules();
     popover = h('div', {
         class: 'nv-popover',
         id: 'noviceProcessPopover',
@@ -268,7 +275,7 @@ async function openPopover(sel) {
     const content = h('div', { class: 'nv-popover-body' });
     const tones = h('div', { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Тон' });
     const draw = () => {
-        const r = rewriteText(sel.text, { tone, bank });
+        const r = rewriteText(sel.text, { tone, bank, speller, skip, prefer });
         tones.replaceChildren(
             ...Object.values(TONES).map((t) => {
                 const b = h(
@@ -297,6 +304,16 @@ async function openPopover(sel) {
                     replaceSelection(sel, keepEdges(sel.text, text));
                 },
                 () => closePopover(sel.el),
+                {
+                    onUndo: (c) => {
+                        skip.add(ruleKey(c.from, c.to));
+                        draw();
+                    },
+                    onPick: (c) => {
+                        prefer.add(ruleKey(c.from, c.to));
+                        draw();
+                    },
+                },
             ),
         );
     };
@@ -318,6 +335,12 @@ async function openPopover(sel) {
         }
     });
     draw();
+    if (!speller)
+        panel.getSpeller().then((sp) => {
+            if (!sp || !popover) return;
+            speller = sp;
+            draw();
+        });
     document.body.append(popover);
     const r = anchorRect(sel);
     const pw = popover.offsetWidth;

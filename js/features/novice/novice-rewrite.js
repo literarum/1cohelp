@@ -587,13 +587,37 @@ function matchCase(found, repl) {
     return repl;
 }
 
+/**
+ * Ключ правки для обучения: «нету→нет». Правки, которые специалист отменяет (✕ у правки
+ * в результате), копят отрицательные отзывы; уверенно отвергнутые «Обработать» не делает.
+ */
+export const ruleKey = (from, to) =>
+    `${String(from).toLowerCase().replace(/ё/g, 'е').trim()}→${String(to)
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .trim()}`;
+
+/** Отвергнутые правки текущего вызова rewriteText (JS однопоточный — достаточно модуля). */
+let skipRules = null;
+/** Принятые специалистом исправления «возможных опечаток» — делаются автоматически. */
+let preferRules = null;
+const skipped = (from, to) => Boolean(skipRules?.size) && skipRules.has(ruleKey(from, to));
+/** От правки слова отказались — советы по нему тоже не показываются. */
+const skippedWord = (w) => {
+    if (!skipRules?.size) return false;
+    const head = `${String(w).toLowerCase().replace(/ё/g, 'е').trim()}→`;
+    for (const k of skipRules) if (k.startsWith(head)) return true;
+    return false;
+};
+
 function applyRules(text, rules, reason, changes, { noYo = false, exactCase = false } = {}) {
     let s = text;
     for (const [src, repl0] of rules) {
         const repl = noYo ? repl0.replace(/ё/g, 'е') : repl0;
         s = s.replace(word(src), (m) => {
             const to = exactCase ? repl : matchCase(m, repl);
-            if (to !== m) changes.push({ from: m, to, reason });
+            if (to === m || skipped(m, to)) return m;
+            changes.push({ from: m, to, reason });
             return to;
         });
     }
@@ -1042,11 +1066,22 @@ function fixSpelling(text, speller, changes, doubts) {
         if (r.ok) return w;
         if (r.confident) {
             const to = r.suggestions[0].word;
+            if (skipped(w, to)) return w;
             changes.push({ from: w, to, reason: 'опечатка' });
             return to;
         }
+        const learned = preferRules?.size
+            ? r.suggestions.find((x) => preferRules.has(ruleKey(w, x.word)))
+            : null;
+        if (learned) {
+            changes.push({ from: w, to: learned.word, reason: 'опечатка' });
+            return learned.word;
+        }
         if (r.suggestions.length && r.suggestions[0].cost < 1)
-            doubts.push({ found: w, suggestions: r.suggestions.map((x) => x.word) });
+            doubts.push({
+                found: w,
+                suggestions: r.suggestions.map((x) => x.word).filter((x) => !skipped(w, x)),
+            });
         return w;
     });
 }
@@ -1056,12 +1091,27 @@ function fixSpelling(text, speller, changes, doubts) {
  * @param {string} text
  * @param {{ tone?: 'professional'|'friendly'|'concise', capitalYou?: boolean,
  *           greet?: boolean, close?: boolean, bank?: PhraseBank|null,
- *           banned?: Array<{phrase:string, count?:number, stress?:boolean}> }} [opts]
+ *           banned?: Array<{phrase:string, count?:number, stress?:boolean}>,
+ *           skip?: Set<string>|string[], prefer?: Set<string>|string[] }} [opts] — skip:
+ *           ключи правок (ruleKey), которые не делать (специалист их отменял); prefer —
+ *           исправления возможных опечаток, которые специалист принимал (делать сразу)
  * @returns {{ text: string, changes: Array<{from:string,to:string,reason:string}>,
  *            advice: Array<{found:string, tip:string, better:string}>,
  *            suggestions: Array<{sentence:string, better:string, source:string, score:number}> }}
  */
 export function rewriteText(text, opts = {}) {
+    const prev = [skipRules, preferRules];
+    const asSet = (x) => (x instanceof Set ? x : x ? new Set(x) : null);
+    skipRules = asSet(opts.skip);
+    preferRules = asSet(opts.prefer);
+    try {
+        return rewriteCore(text, opts);
+    } finally {
+        [skipRules, preferRules] = prev;
+    }
+}
+
+function rewriteCore(text, opts) {
     const tone = TONES[opts.tone] ? opts.tone : 'professional';
     const changes = [];
     const source = String(text ?? '').replace(/\r/g, '');
@@ -1144,7 +1194,7 @@ export function rewriteText(text, opts = {}) {
     const advised = new Set(advice.map((a) => a.found.toLowerCase()));
     for (const [src, a] of Object.entries(SPEECH_ADVICE)) {
         const m = word(src).exec(s);
-        if (m && !advised.has(m[0].toLowerCase())) {
+        if (m && !advised.has(m[0].toLowerCase()) && !skippedWord(m[0])) {
             advised.add(m[0].toLowerCase());
             advice.push({ found: m[0], tip: a.tip, better: a.better });
         }
@@ -1155,7 +1205,7 @@ export function rewriteText(text, opts = {}) {
         const phrase = String(b?.phrase || '').trim();
         if (!phrase || phrase.length < 2) continue;
         const m = word(escapeRe(phrase).replace(/\\s+/g, '\\s+')).exec(s);
-        if (!m || advised.has(m[0].toLowerCase())) continue;
+        if (!m || advised.has(m[0].toLowerCase()) || skippedWord(m[0])) continue;
         advised.add(m[0].toLowerCase());
         const times = b.count > 1 ? ` (${b.count} ${plural(b.count, 'раз', 'раза', 'раз')})` : '';
         advice.push({

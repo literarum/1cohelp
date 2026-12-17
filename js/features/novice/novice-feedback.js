@@ -124,6 +124,39 @@ export function isRejected(learning, kind, item, ctx = null, now = Date.now()) {
 }
 
 /**
+ * Все уверенно отвергнутые подсказки вида kind (по общему опыту) — например, правки текста,
+ * которые специалист раз за разом отменяет: «Обработать» перестаёт их делать.
+ * @returns {Set<string>}
+ */
+export function rejectedItems(learning, kind, now = Date.now()) {
+    const out = new Set();
+    const prefix = `${kind}|_|`;
+    for (const k of Object.keys(learning?.feedback || {}))
+        if (k.startsWith(prefix)) {
+            const item = k.slice(prefix.length);
+            if (isRejected(learning, kind, item, null, now)) out.add(item);
+        }
+    return out;
+}
+
+/**
+ * Подсказки, которые специалист уверенно принимает (p ≥ 0.8 при n ≥ 1.5): например, исправление
+ * «возможной опечатки», которое он выбирал несколько раз, — дальше делается автоматически.
+ * @returns {Set<string>}
+ */
+export function trustedItems(learning, kind, now = Date.now()) {
+    const out = new Set();
+    const prefix = `${kind}|_|`;
+    for (const k of Object.keys(learning?.feedback || {}))
+        if (k.startsWith(prefix)) {
+            const item = k.slice(prefix.length);
+            const { p, n } = feedbackStats(learning, kind, item, null, now);
+            if (n >= 1.5 && p >= 0.8) out.add(item);
+        }
+    return out;
+}
+
+/**
  * Переранжировать список по отзывам. score(x) — исходный балл, id(x) — ключ подсказки.
  * Уверенно отвергнутые убираются; weight — насколько сильно отзывы двигают порядок.
  */

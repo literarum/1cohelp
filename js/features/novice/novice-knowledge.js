@@ -663,6 +663,29 @@ export function keyQuery(index, text, k = 6) {
 }
 
 /**
+ * Словарь рабочих слов для орфографии: встроенный (по эталонной базе) и слова вашей базы,
+ * которые много раз пишутся строчными в разных текстах (названия, имена — с заглавной —
+ * не попадают). Частоты — для выбора исправления.
+ * @returns {Array<[string, number]>}
+ */
+export function workLexicon(texts, builtin = []) {
+    const freq = new Map();
+    const docs = new Map();
+    for (const t of texts) {
+        const seen = new Set();
+        for (const m of String(t || '').matchAll(/(?<![\p{L}\d-])[а-яё]{3,30}(?![\p{L}\d])/gu)) {
+            const w = m[0];
+            freq.set(w, (freq.get(w) || 0) + 1);
+            seen.add(w);
+        }
+        for (const w of seen) docs.set(w, (docs.get(w) || 0) + 1);
+    }
+    const out = new Map(Array.isArray(builtin) ? builtin : []);
+    for (const [w, n] of freq) if (n >= 3 && (docs.get(w) || 0) >= 3 && !out.has(w)) out.set(w, n);
+    return [...out];
+}
+
+/**
  * Полная сборка знаний.
  * @param {{ getAll, getOne }} deps
  * @param {(stage:string)=>void} [onProgress]
@@ -771,6 +794,11 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     }
     // Справочник номеров для маршрутизации — из ваших же материалов и переписок.
     const phones = buildPhoneBook(src.materials, src.phones);
+    // Орфография: рабочие слова базы («автонастройка», «переотправить») — не опечатки.
+    const lexicon = workLexicon(
+        [...src.materials, ...src.cases].map((x) => x.text),
+        starter?.lexicon,
+    );
     const byKey = new Map();
     for (const m of src.materials) byKey.set(m.key, m);
     for (const c of src.cases) byKey.set(c.key, c);
@@ -791,6 +819,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         blacklist: src.blacklist,
         phones,
         speech: src.speech || { rules: [], banned: [] },
+        lexicon,
         counts: {
             ...src.counts,
             abbreviations: abbreviations.size,

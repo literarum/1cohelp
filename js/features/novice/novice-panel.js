@@ -29,7 +29,7 @@ import {
     nextQuestion,
     confidenceLabel,
 } from './novice-diagnosis.js';
-import { rewriteText, diffWords, TONES, BUILTIN_PHRASES } from './novice-rewrite.js';
+import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
 import {
     parseChatExport,
     participants,
@@ -50,7 +50,7 @@ import {
 import { clip } from './novice-text.js';
 import { currentCall } from '../client-notes-calls.js';
 import { minePhones, formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
-import { feedbackSummary, FEEDBACK_KINDS } from './novice-feedback.js';
+import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './novice-feedback.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
@@ -82,6 +82,10 @@ const state = {
     callIndex: 0,
     callTotal: 1,
     advice: null,
+    /** Правки, отменённые в этом окне (до порога «уверенно отвергнуто»). */
+    skipNow: new Set(),
+    /** Варианты «возможной опечатки», выбранные в этом окне. */
+    preferNow: new Set(),
     tone: 'professional',
     greet: false,
     close: false,
@@ -980,6 +984,17 @@ function renderReply() {
     area.addEventListener('input', () => {
         replyDraft = area.value;
     });
+    const live = h('div', { class: 'nv-live', 'aria-live': 'polite' });
+    const refreshLive = attachLiveSuggestions(area, live, () => ({
+        tone: state.tone,
+        speller: spellerReady,
+        skip: new Set([...rejectedRules(), ...state.skipNow]),
+        prefer: trustedRules(),
+        onDismiss: (c) => state.skipNow.add(ruleKey(c.from, c.to)),
+        onChange: () => (replyDraft = area.value),
+    }));
+    // Словарь опечаток грузится при первом открытии вкладки «Ответ».
+    if (!spellerReady) getSpeller().then((sp) => sp && area.isConnected && refreshLive());
 
     const tones = h(
         'div',
@@ -1039,6 +1054,7 @@ function renderReply() {
                     renderReply();
                 }),
             ),
+            live,
             h(
                 'p',
                 { class: 'nv-muted nv-small' },
@@ -1059,6 +1075,18 @@ function renderReply() {
                 () => {
                     replyResult = null;
                     renderReply();
+                },
+                {
+                    onUndo: (c) => {
+                        state.skipNow.add(ruleKey(c.from, c.to));
+                        runRewrite(area.value);
+                        renderReply();
+                    },
+                    onPick: (c) => {
+                        state.preferNow.add(ruleKey(c.from, c.to));
+                        runRewrite(area.value);
+                        renderReply();
+                    },
                 },
             ),
         );
@@ -1089,13 +1117,29 @@ function renderReply() {
     body.replaceChildren(...parts);
 }
 
+/** Правки текста, которые специалист раз за разом отменял: «Обработать» их не делает. */
+export function rejectedRules() {
+    return rejectedItems(state.learning, 'rule');
+}
+
 function runRewrite(text) {
     replyResult = rewriteText(text, {
         tone: state.tone,
         greet: state.greet,
         close: state.close,
         bank: state.knowledge?.bank || null,
+        speller: spellerReady,
+        skip: new Set([...rejectedRules(), ...state.skipNow]),
+        prefer: trustedRules(),
     });
+    // Словарь ещё грузится — пересчитать, когда загрузится (опечатки по словарю).
+    if (!spellerReady)
+        getSpeller().then((sp) => {
+            if (sp && replyResult && state.tab === 'reply') {
+                runRewrite(replyDraft || text);
+                renderReply();
+            }
+        });
 }
 
 const REASON_ORDER = [
@@ -1120,7 +1164,42 @@ const REASON_ORDER = [
  * Результат «Обработать»: правки подсвечены, ниже — советы и формулировки из базы.
  * @param {ReturnType<typeof rewriteText>} r
  */
-export function resultView(r, original, onAccept, onCancel) {
+/** Правки, которые можно отменить по одной (пунктуация и рамка ответа — целиком). */
+const UNDO_SKIP_REASONS = new Set(['пунктуация', 'приветствие', 'завершение ответа']);
+export function undoableChanges(r) {
+    const seen = new Set();
+    return r.changes.filter((c) => {
+        if (!c.from || UNDO_SKIP_REASONS.has(c.reason) || !/\p{L}/u.test(c.from)) return false;
+        const k = ruleKey(c.from, c.to);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+    });
+}
+
+/** «Возможно, опечатка» — варианты исправления (до двух на слово), выбираются кликом. */
+export function doubtEdits(r) {
+    return (r.spelling || []).flatMap((d) =>
+        (d.suggestions || [])
+            .slice(0, 2)
+            .map((to) => ({ from: d.found, to, reason: 'возможно, опечатка', doubt: true })),
+    );
+}
+
+/** Исправления опечаток, которые специалист выбирал не раз, — делаются сразу. */
+export function trustedRules() {
+    return new Set([...trustedItems(state.learning, 'rule'), ...state.preferNow]);
+}
+
+/** Отзыв о правках «Обработать»: принято — награда правилам, отменено — штраф. */
+export function rateRules(changes, sig) {
+    const evs = changes
+        .slice(0, 40)
+        .map((c) => ({ kind: 'rule', item: ruleKey(c.from, c.to), signal: sig }));
+    if (evs.length) giveFeedback(evs).then((l) => (state.learning = l));
+}
+
+export function resultView(r, original, onAccept, onCancel, opts = {}) {
     const diff = h(
         'p',
         { class: 'nv-diff' },
@@ -1135,10 +1214,69 @@ export function resultView(r, original, onAccept, onCancel) {
         .map(([reason, n]) => `${reason}${n > 1 ? ` ×${n}` : ''}`)
         .join(' · ');
     let current = r.text;
+    const undoable = opts.onUndo ? undoableChanges(r) : [];
+    const accept = (text) => {
+        rateRules(undoable, 'accept');
+        onAccept(text);
+    };
     const box = section(
         'Результат',
         diff,
         h('p', { class: 'nv-muted nv-small' }, summary || 'Текст уже в порядке — правок нет.'),
+        undoable.length
+            ? h(
+                  'div',
+                  { class: 'nv-edits', role: 'list', 'aria-label': 'Правки' },
+                  undoable.map((c) =>
+                      h(
+                          'span',
+                          { class: 'nv-edit', role: 'listitem', title: c.reason },
+                          h('del', null, c.from),
+                          ' → ',
+                          h('ins', null, c.to || '∅'),
+                          h(
+                              'button',
+                              {
+                                  type: 'button',
+                                  class: 'nv-edit-undo',
+                                  title: 'Не исправлять так (помощник запомнит)',
+                                  'aria-label': `Отменить правку «${c.from}» → «${c.to}»`,
+                                  onClick: () => {
+                                      rateRules([c], 'down');
+                                      opts.onUndo(c);
+                                  },
+                              },
+                              icon('fas fa-xmark'),
+                          ),
+                      ),
+                  ),
+              )
+            : null,
+        opts.onPick && r.spelling?.length
+            ? h(
+                  'div',
+                  { class: 'nv-edits', role: 'list', 'aria-label': 'Возможные опечатки' },
+                  h('span', { class: 'nv-muted nv-small' }, 'Возможно, опечатка:'),
+                  doubtEdits(r).map((c) =>
+                      h(
+                          'button',
+                          {
+                              type: 'button',
+                              class: 'nv-edit nv-edit--doubt',
+                              role: 'listitem',
+                              title: 'Исправить (помощник запомнит выбор)',
+                              onClick: () => {
+                                  rateRules([c], 'up');
+                                  opts.onPick(c);
+                              },
+                          },
+                          h('del', null, c.from),
+                          ' → ',
+                          h('ins', null, c.to),
+                      ),
+                  ),
+              )
+            : null,
         ...r.advice.map((a) =>
             h(
                 'div',
@@ -1156,7 +1294,7 @@ export function resultView(r, original, onAccept, onCancel) {
                           { class: 'nv-actions' },
                           textButton('Добавить в ответ', 'fa-plus', () => {
                               current = `${current.trimEnd()} ${a.better}`;
-                              onAccept(current);
+                              accept(current);
                           }),
                       )
                     : null,
@@ -1173,7 +1311,7 @@ export function resultView(r, original, onAccept, onCancel) {
                     { class: 'nv-actions' },
                     textButton('Заменить предложение', 'fa-right-left', () => {
                         current = current.replace(s.sentence, s.better);
-                        onAccept(current);
+                        accept(current);
                     }),
                 ),
             ),
@@ -1181,11 +1319,143 @@ export function resultView(r, original, onAccept, onCancel) {
         h(
             'div',
             { class: 'nv-actions' },
-            textButton('Принять', 'fa-check', () => onAccept(current), true),
+            textButton('Принять', 'fa-check', () => accept(current), true),
             textButton('Оставить как было', 'fa-rotate-left', onCancel),
         ),
     );
     return box;
+}
+
+/** Позиция слова целиком (кириллица: границы по буквам, а не \b). */
+function findWord(text, w, from = 0) {
+    const re = new RegExp(
+        `(?<![\\p{L}\\d])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+        'gu',
+    );
+    re.lastIndex = from;
+    const m = re.exec(text);
+    return m ? m.index : -1;
+}
+
+/** Заменить первое вхождение слова в поле, сохранив курсор и историю правки (Ctrl+Z). */
+function applyEdit(area, c) {
+    const at = findWord(area.value, c.from);
+    if (at < 0) return false;
+    const caret = area.selectionStart;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(at, at + c.from.length);
+    const ok = document.execCommand?.('insertText', false, c.to);
+    if (!ok) area.setRangeText(c.to, at, at + c.from.length, 'end');
+    const shift = c.to.length - c.from.length;
+    const pos = caret > at ? Math.max(at, caret + shift) : caret;
+    area.setSelectionRange(pos, pos);
+    if (!ok) area.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+}
+
+/**
+ * Подсказки по ходу набора: под полем — правки «было → стало» по законченным словам
+ * (слово, которое ещё набирается, не трогается). Клик — применить, ✕ — не исправлять так
+ * (отзыв в обучение), «Исправить всё» — все правки разом. Кнопка «Обработать» остаётся
+ * для готовых длинных текстов: пунктуация, структура, приветствие.
+ * @param {HTMLTextAreaElement} area
+ * @param {HTMLElement} box
+ * @param {() => {tone?:string, speller?:any, skip?:Set<string>, onDismiss?:Function, onChange?:Function}} getOpts
+ */
+export function attachLiveSuggestions(area, box, getOpts) {
+    let timer = null;
+    const refresh = () => {
+        const text = area.value;
+        const o = getOpts() || {};
+        if (!text.trim() || text.length > 6000) return box.replaceChildren();
+        // Слово под курсором ещё набирается: проверяется текст до его начала и после.
+        const caret = area.selectionStart ?? text.length;
+        let cut = caret;
+        while (cut > 0 && /[\p{L}\d-]/u.test(text[cut - 1])) cut--;
+        const typingWord = caret === text.length || !/[\p{L}\d]/u.test(text[caret] || '');
+        const r = rewriteText(text, {
+            tone: o.tone,
+            greet: false,
+            close: false,
+            speller: o.speller,
+            skip: o.skip,
+            prefer: o.prefer,
+        });
+        const edits = [...undoableChanges(r), ...doubtEdits(r)].filter((c) => {
+            const at = findWord(text, c.from);
+            if (at < 0) return false;
+            // Ещё набирается — не мешать.
+            return !(typingWord && at === cut && at + c.from.length >= caret);
+        });
+        if (!edits.length) return box.replaceChildren();
+        // «Исправить всё» — только уверенные правки; опечатку с вариантами выбирают сами.
+        const sure = edits.filter((c) => !c.doubt);
+        const applyAll = () => {
+            let n = 0;
+            for (const c of sure) if (applyEdit(area, c)) n++;
+            if (n) rateRules(sure, 'accept');
+            o.onChange?.();
+            schedule();
+        };
+        box.replaceChildren(
+            h('span', { class: 'nv-muted nv-small' }, icon('fas fa-spell-check'), ' '),
+            ...edits.slice(0, 8).map((c) =>
+                h(
+                    'span',
+                    { class: 'nv-edit nv-edit--live', title: c.reason },
+                    h(
+                        'button',
+                        {
+                            type: 'button',
+                            class: 'nv-edit-apply',
+                            title: `Исправить: ${c.reason}`,
+                            onClick: () => {
+                                if (applyEdit(area, c)) rateRules([c], c.doubt ? 'up' : 'accept');
+                                o.onChange?.();
+                                schedule();
+                            },
+                        },
+                        h('del', null, c.from),
+                        ' → ',
+                        h('ins', null, c.to || '∅'),
+                    ),
+                    h(
+                        'button',
+                        {
+                            type: 'button',
+                            class: 'nv-edit-undo',
+                            title: 'Не исправлять так (помощник запомнит)',
+                            'aria-label': `Не исправлять «${c.from}»`,
+                            onClick: () => {
+                                rateRules([c], 'down');
+                                o.onDismiss?.(c);
+                                schedule();
+                            },
+                        },
+                        icon('fas fa-xmark'),
+                    ),
+                ),
+            ),
+            sure.length > 1
+                ? h(
+                      'button',
+                      { type: 'button', class: 'nv-chip nv-live-all', onClick: applyAll },
+                      `Исправить всё (${sure.length})`,
+                  )
+                : null,
+        );
+    };
+    const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 300);
+    };
+    area.addEventListener('input', schedule);
+    area.addEventListener('keyup', (e) => {
+        if (e.key === ' ' || e.key === 'Enter' || /^[.,!?;:]$/.test(e.key)) schedule();
+    });
+    area.addEventListener('blur', schedule);
+    schedule();
+    return refresh;
 }
 
 /** Серый «призрачный» текст продолжения поверх поля; Tab — принять, Esc — скрыть. */
@@ -1849,6 +2119,40 @@ export function toggleNovicePanel() {
 }
 
 /** Знания для «Обработать» в любом поле (база формулировок). */
+/**
+ * Орфографический словарь (Hunspell + рабочие слова). Грузится лениво при первом
+ * «Обработать»; рабочие слова базы добавляются порциями, чтобы не подвешивать интерфейс.
+ */
+let spellerPromise = null;
+let spellerReady = null;
+const spellerFed = new WeakSet();
+export function getSpeller() {
+    if (!spellerPromise)
+        spellerPromise = (async () => {
+            const { loadSpeller } = await import('./novice-spell.js');
+            const { NOVICE_STARTER } = await import('../../data/novice-starter.js').catch(() => ({
+                NOVICE_STARTER: null,
+            }));
+            const sp = await loadSpeller(NOVICE_STARTER?.lexicon || []);
+            if (!sp) spellerPromise = null;
+            spellerReady = sp;
+            return sp;
+        })();
+    return spellerPromise.then(async (sp) => {
+        const k = state.knowledge;
+        if (sp && k?.lexicon && !spellerFed.has(k)) {
+            spellerFed.add(k);
+            const { addWorkWords } = await import('./novice-spell.js');
+            const fresh = k.lexicon.filter(([w]) => !sp.freq.has(w));
+            for (let i = 0; i < fresh.length; i += 150) {
+                addWorkWords(sp, fresh.slice(i, i + 150));
+                await new Promise((r) => setTimeout(r, 0));
+            }
+        }
+        return sp;
+    });
+}
+
 export async function getPhraseBank() {
     try {
         return (await ensureKnowledge())?.bank || null;

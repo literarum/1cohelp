@@ -189,7 +189,10 @@ export function markHelpful(topicId, docKey, delta = 1) {
  * @param {{kind:string, item:string, ctx?:string|null, signal:string}} ev
  */
 export function giveFeedback(ev) {
-    return updateLearning((l) => recordFeedback(l, ev));
+    const list = Array.isArray(ev) ? ev : [ev];
+    return updateLearning((l) => {
+        for (const e of list) recordFeedback(l, e);
+    });
 }
 
 /** Забыть все отзывы (кнопка во вкладке «Обучение»). */
