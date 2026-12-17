@@ -38,6 +38,58 @@ import { feedbackBoost, isRejected, rerank } from './novice-feedback.js';
 import { buildPhoneBook, routeCall } from './novice-routing.js';
 import { chunkPdfPages, ensurePdfTexts } from './novice-pdf.js';
 import { KB_ID, isTocText, mineSpeechTable } from './novice-kb.js';
+import { ruStem } from './novice-stem.js';
+import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
+import { burstsFor, detectBursts } from './novice-trends.js';
+
+/**
+ * Кэш дорогих этапов сборки по отпечатку их входных данных. Знания пересобираются при любом
+ * изменении базы, а модель тем на реальной базе учится 2–3 секунды: когда изменились ссылки,
+ * «Чёрный список» или избранное, модель тем, сокращения и индекс обращений те же.
+ */
+const stageCache = new Map();
+function fingerprint(parts) {
+    let h = 0x811c9dc5;
+    let n = 0;
+    for (const p of parts) {
+        const str = String(p ?? '');
+        for (let i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i);
+            h = Math.imul(h, 0x01000193);
+        }
+        h ^= 0x1f;
+        h = Math.imul(h, 0x01000193);
+        n += str.length;
+    }
+    return `${(h >>> 0).toString(36)}:${n}:${parts.length}`;
+}
+/** Номер набора встроенных знаний (разные наборы — разные модели тем). */
+const starterIds = new WeakMap();
+let starterSeq = 0;
+function starterId(starter) {
+    if (!starter) return 'none';
+    if (!starterIds.has(starter)) starterIds.set(starter, `s${++starterSeq}`);
+    return starterIds.get(starter);
+}
+function cachedStage(name, key, make) {
+    const hit = stageCache.get(name);
+    if (hit && hit.key === key) return hit.value;
+    const value = make();
+    stageCache.set(name, { key, value });
+    return value;
+}
+
+/** Сколько последних дней журнала обращений держать для поиска массовых проблем. */
+const TREND_DAYS = 40;
+
+/** Вес голосов похожих прошлых вопросов относительно лучшего совпадения по словам. */
+const ASSOC_WEIGHT = 1.2;
+
+/**
+ * Индексы подсказок: точные основы плюс другие формы слова (класс Snowball) чуть ниже —
+ * «внешних компоненты» находит «Ошибка установки внешней компоненты».
+ */
+const INDEX_OPTS = Object.freeze({ conflate: ruStem });
 
 export const SOURCE_STORES = Object.freeze([
     'algorithms',
@@ -360,6 +412,7 @@ export async function collectSources(deps) {
             }),
             boost: (fav ? 1.15 : 1) * (/временн|друго/i.test(folder) ? 0.85 : 1),
             ...(forClient && text ? { insert: text } : {}),
+            ...(/^https?:\/\//i.test(String(b.url || '')) ? { url: String(b.url) } : {}),
         });
         if (forClient && text) {
             language.push({
@@ -379,6 +432,7 @@ export async function collectSources(deps) {
             title: l.title || 'Ссылка 1С',
             text: clip([l.description, l.link].filter(Boolean).join('\n'), 1500),
             href: buildAppLinkHref({ type: 'link', section: 'links', id: l.id }),
+            ...(/^https?:\/\//i.test(String(l.link || '')) ? { url: String(l.link) } : {}),
         });
         bump('links');
     }
@@ -389,6 +443,7 @@ export async function collectSources(deps) {
             title: l.title || 'Ресурс',
             text: clip([l.description, l.url].filter(Boolean).join('\n'), 1500),
             href: buildAppLinkHref({ type: 'extLink', section: 'extLinks', id: l.id }),
+            ...(/^https?:\/\//i.test(String(l.url || '')) ? { url: String(l.url) } : {}),
         });
         bump('extLinks');
     }
@@ -480,9 +535,16 @@ export async function collectSources(deps) {
     };
     const byText = new Map();
     let skipped = 0;
+    /** Обращения последних дней (от самой свежей даты) — для поиска массовых проблем. */
+    const trendRecords = [];
+    const lastDay = Date.parse(String(dateOf(records[0]) || '').slice(0, 10)) || 0;
     for (const r of records) {
         const text = appealText(r);
         const date = String(dateOf(r) || '').slice(0, 10);
+        if (text && lastDay && lastDay - Date.parse(date) <= TREND_DAYS * 86400000) {
+            const inn = innsOf(r).values().next().value;
+            trendRecords.push({ day: date, text, ...(inn ? { client: inn } : {}) });
+        }
         for (const inn of innsOf(r)) addClient(inn, { date, text: text || '', id: r.id });
         if (!text) {
             skipped++;
@@ -542,10 +604,18 @@ export async function collectSources(deps) {
     const pairs = Array.isArray(dialogs?.pairs) ? dialogs.pairs : [];
     const isoDay = (t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
     let colleague = 0;
+    /** Вопросы, на которые наставник ответил ссылкой, — для ассоциаций (в конце сборки). */
+    const refPairs = [];
     pairs.forEach((p, i) => {
         // Вопрос коллеги в рабочем чате — «Совет коллеги», а не ответ клиенту.
         const staff = p.src === 'staff' || p.src === 'mentor';
         if (staff) colleague++;
+        if (Array.isArray(p.refs) && p.refs.length)
+            refPairs.push({
+                q: p.q,
+                refs: p.refs,
+                w: p.src === 'mentor' || p.src === 'thread' ? 1 : 0.7,
+            });
         cases.push({
             key: `dlg:${i}`,
             kind: staff ? 'colleague' : 'dialog',
@@ -691,12 +761,38 @@ export async function collectSources(deps) {
         bump('docSpeech', docSpeech.length);
     }
 
+    // Ассоциации «вопрос коллеги → статья или закладка из ответа наставника».
+    const byUrl = new Map();
+    for (const m of materials) {
+        const u = urlKey(m.url);
+        // Статья базы знаний — её первый фрагмент (разделы одной страницы делят адрес).
+        if (u && (!byUrl.has(u) || (/:0$/.test(m.key) && !/:0$/.test(byUrl.get(u)))))
+            byUrl.set(u, m.key);
+    }
+    const assoc = [];
+    for (const p of refPairs) {
+        const items = new Set(p.refs.map((r) => byUrl.get(urlKey(r))).filter(Boolean));
+        for (const item of items) assoc.push({ q: p.q, item, w: p.w });
+    }
+    bump('assoc', assoc.length);
+
     // Номера поддержек из выученных переписок (хранятся только локально, в noviceDialogs).
     const phones = (Array.isArray(dialogs?.phones) ? dialogs.phones : []).filter(
         (x) => x?.route && x?.phone,
     );
 
-    return { materials, cases, language, counts, clients, blacklist, speech, phones };
+    return {
+        materials,
+        cases,
+        language,
+        counts,
+        clients,
+        blacklist,
+        speech,
+        phones,
+        assoc,
+        trendRecords,
+    };
 }
 
 /**
@@ -824,10 +920,13 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     if (starter) mergeStarter(src, starter);
     onProgress('Учу сокращения и сленг…');
     await pause();
-    const learned = learnAbbreviations([
+    const abbrInput = [
         ...src.cases.filter((c) => !c.builtIn).map((c) => c.text),
         ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
-    ]);
+    ];
+    const learned = cachedStage('abbr', fingerprint(abbrInput), () =>
+        learnAbbreviations(abbrInput),
+    );
     // Свои сокращения важнее встроенных.
     const abbreviations = new Map([
         ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
@@ -843,11 +942,13 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     // Кейсы из тестов — отдельный индекс: их много и они короткие, в общем индексе они
     // искажали бы редкость слов и вытесняли инструкции.
     const quiz = new SemanticIndex(src.materials.filter((m) => m.kind === 'quiz').map(docOf), {
+        ...INDEX_OPTS,
         learn: false,
     });
     // Памятки из рабочих чатов — тоже отдельно: их сотни, и в общем списке они вытесняли бы
     // закладки и регламенты (проверено на реальной базе: hit@1 материалов падал с 7 до 1 из 21).
     const memos = new SemanticIndex(src.materials.filter(isMemoKind).map(docOf), {
+        ...INDEX_OPTS,
         learn: false,
     });
     const materials = new SemanticIndex(
@@ -857,6 +958,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 id: m.key,
                 fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
             })),
+        INDEX_OPTS,
     );
     // Слова названий материалов — термины базы: в запросе они весомее (keyQuery).
     // Названия из 3+ слов — для точного совпадения, когда в заметку вставлен текст ошибки.
@@ -874,26 +976,57 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 titlePhrases.set(ph, m.key);
         }
     }
+    // Вес слова в ассоциациях — его редкость в материалах (неизвестное базе слово — редкое).
+    const maxIdf = Math.log(1 + (materials.N + 0.5) / 1.5);
+    const assocWeight = (w) => materials.idf(prepareText(w).stems[0] || '') || maxIdf;
+    const assoc = buildAssoc(
+        (src.assoc || []).map((e) => ({ ...e, q: expand(e.q) })),
+        assocWeight,
+    );
+    // Массовые проблемы: всплески обращений за последние дни. Одиночное слово — только
+    // термин базы (есть в названиях материалов).
+    const isTerm = (w) => materials.titleStems.has(prepareText(w).stems[0] || '');
+    const bursts = detectBursts(src.trendRecords || [], {
+        // Пока материалов почти нет, терминов базы не знаем — без этого фильтра.
+        isTerm: materials.titleStems.size >= 30 ? isTerm : null,
+        ...(deps.now ? { now: deps.now } : {}),
+    });
     await pause();
     onProgress('Индексирую обращения и переписки…');
-    const cases = new SemanticIndex(
-        src.cases.map((c) => ({ id: c.key, fields: [{ text: expand(c.text), weight: 1 }] })),
-        { learn: false },
+    // Отпечаток словаря сокращений: от него зависит раскрытие текста в индексах и модели.
+    const abbrKey = fingerprint([...abbreviations].map(([a, b]) => `${a}=${b}`));
+    const cases = cachedStage(
+        'cases',
+        fingerprint([abbrKey, ...src.cases.flatMap((c) => [c.key, c.text])]),
+        () =>
+            new SemanticIndex(
+                src.cases.map((c) => ({
+                    id: c.key,
+                    fields: [{ text: expand(c.text), weight: 1 }],
+                })),
+                { ...INDEX_OPTS, learn: false },
+            ),
     );
     await pause();
     onProgress('Учу темы обращений…');
     // Частые обращения весомее (логарифм частоты), материалы — как один текст.
-    const topicModel = new TopicModel({ expand }).train(
-        [
-            ...src.cases
-                .filter((c) => !c.builtIn)
-                .map((c) => ({ text: c.text, weight: 1 + Math.log(c.count || 1) })),
-            ...src.materials
-                .filter((m) => m.kind !== 'link' && m.kind !== 'extLink' && !isMemoKind(m))
-                .map((m) => `${m.title}\n${m.text}`),
-        ],
+    const topicInput = [
+        ...src.cases
+            .filter((c) => !c.builtIn)
+            .map((c) => ({ text: c.text, weight: 1 + Math.log(c.count || 1) })),
+        ...src.materials
+            .filter((m) => m.kind !== 'link' && m.kind !== 'extLink' && !isMemoKind(m))
+            .map((m) => `${m.title}\n${m.text}`),
+    ];
+    const topicModel = cachedStage(
+        'topics',
+        fingerprint([
+            abbrKey,
+            starterId(starter),
+            ...topicInput.map((x) => (typeof x === 'string' ? x : `${x.weight}|${x.text}`)),
+        ]),
         // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
-        { base: starter?.topicModel || null },
+        () => new TopicModel({ expand }).train(topicInput, { base: starter?.topicModel || null }),
     );
     await pause();
     onProgress('Учу формулировки ответов…');
@@ -947,6 +1080,10 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     return {
         materials,
         titlePhrases,
+        assoc,
+        assocWeight,
+        isTerm,
+        bursts,
         quiz,
         memos,
         cases,
@@ -1026,6 +1163,22 @@ export function advise(k, ctx) {
         }
     }
     if (topicId) addHits(`${top.label} ${evidence.join(' ')}`, 0.6);
+    // Похожие прошлые вопросы: материал, который помог тогда (ссылка наставника, 👍 или
+    // открытие специалистом), предлагается снова; 👎 по похожему вопросу опускает его.
+    const votes = assocVotes(k.assoc, expanded);
+    for (const [item, v] of assocVotes(learnedAssoc(k, learning), expanded))
+        votes.set(item, (votes.get(item) || 0) + v);
+    for (const [item, v] of votes) {
+        const m = k.byKey.get(item);
+        if (!m || m.kind === 'quiz') continue;
+        const add = ASSOC_WEIGHT * Math.max(-1.2, Math.min(1.5, v));
+        const prev = hits.get(item);
+        if (prev) {
+            prev.score += add;
+            if (add > 0) prev.why = [...(prev.why || []), 'помогало в похожих вопросах'];
+        } else if (add > 0.05 && !isRejected(learning, 'material', item, topicId))
+            hits.set(item, { ...m, score: add, why: ['помогало в похожих вопросах'] });
+    }
     const ranked = [...hits.values()].sort((a, b) => b.score - a.score);
     // Кейсы из тестов — отдельно («Как правильно»): коротких вопросов теста много, в общем
     // списке они вытесняли бы инструкции. Показываются только при сильном совпадении.
@@ -1157,6 +1310,12 @@ export function advise(k, ctx) {
 
     const client = clientContext(k, notes);
     const tips = [];
+    // Массовая проблема: таких обращений сейчас много — решение, скорее всего, общее.
+    const trend = burstsFor(k.bursts, expanded)[0] || null;
+    if (trend)
+        tips.push(
+            `Похоже на массовую проблему: «${trend.label}» — ${trend.count} ${plural(trend.count, 'клиент', 'клиента', 'клиентов')} за последние дни (обычно ${trend.expected < 1 ? 'меньше одного' : `около ${Math.round(trend.expected)}`}). Проверьте объявления и памятки; если решения нет — сообщите наставнику.`,
+        );
     if (client?.blacklisted)
         tips.push(
             `Клиент есть в «Чёрном списке»${client.blacklisted.name ? ` (${client.blacklisted.name})` : ''}: прочитайте заметку о нём, говорите спокойно и фиксируйте договорённости письменно.`,
@@ -1180,6 +1339,8 @@ export function advise(k, ctx) {
 
     return {
         empty: !notes.trim(),
+        // Ключевые слова обращения — для ассоциаций, когда специалист выберет материал.
+        query: keyQuery(k.materials, expanded, 10),
         intent: { id: cls.intent, label: INTENT_LABELS[cls.intent] || '' },
         mood: { urgency: cls.urgency, negativity: cls.negativity },
         topics: posterior.filter((t) => t.id !== '_none').slice(0, 3),
@@ -1199,8 +1360,34 @@ export function advise(k, ctx) {
         quiz,
         client,
         tips,
+        trend,
+        trends: k.bursts || [],
         routes: routeCall(notes, { phones: k.phones, learning, topicId }),
     };
+}
+
+function plural(n, one, few, many) {
+    const a = Math.abs(n) % 100;
+    const b = a % 10;
+    if (a > 10 && a < 20) return many;
+    if (b > 1 && b < 5) return few;
+    return b === 1 ? one : many;
+}
+
+/** Ассоциации из действий специалиста: перестраиваются только при изменении списка. */
+const learnedCache = new WeakMap();
+function learnedAssoc(k, learning) {
+    const list = learning?.assoc;
+    if (!Array.isArray(list) || !list.length || !k.assocWeight) return null;
+    const sig = `${list.length}|${list.reduce((a, x) => a + (x.t || 0) + x.w, 0)}`;
+    const hit = learnedCache.get(list);
+    if (hit && hit.sig === sig && hit.k === k) return hit.assoc;
+    const assoc = buildAssoc(
+        list.map((e) => ({ ...e, q: k.expand ? k.expand(e.q) : e.q })),
+        k.assocWeight,
+    );
+    learnedCache.set(list, { sig, k, assoc });
+    return assoc;
 }
 
 /**

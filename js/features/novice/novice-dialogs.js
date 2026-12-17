@@ -20,7 +20,7 @@ import { isProfane, maskNames, mineStaffChats, detectChatKind } from './novice-c
 
 export { detectChatKind };
 
-/** @typedef {{ from: string, fromId: string, date: number, text: string, id?: number|null, replyTo?: number|null }} ChatMessage */
+/** @typedef {{ from: string, fromId: string, date: number, text: string, id?: number|null, replyTo?: number|null, links?: string[] }} ChatMessage */
 /** @typedef {{ name: string, messages: ChatMessage[] }} Chat */
 
 const PAIR_GAP_MS = 3 * 60 * 60 * 1000;
@@ -30,6 +30,16 @@ function telegramText(t) {
     if (typeof t === 'string') return t;
     if (Array.isArray(t)) return t.map((p) => (typeof p === 'string' ? p : p?.text || '')).join('');
     return '';
+}
+
+/** Адреса ссылок «под текстом» (text_link): в тексте сообщения видно только слово. */
+function telegramLinks(t) {
+    if (!Array.isArray(t)) return [];
+    const out = [];
+    for (const p of t)
+        if (p && typeof p === 'object' && /^https?:\/\//i.test(String(p.href || '')))
+            out.push(String(p.href));
+    return out;
 }
 
 function toTime(v) {
@@ -46,7 +56,9 @@ function telegramChatFromJson(c) {
         if (!m || m.type !== 'message') continue;
         const text = telegramText(m.text).trim();
         if (!text) continue;
+        const links = telegramLinks(m.text);
         messages.push({
+            ...(links.length ? { links } : {}),
             from: String(m.from || m.actor || 'Без имени'),
             fromId: String(m.from_id || m.actor_id || m.from || ''),
             date: m.date_unixtime ? Number(m.date_unixtime) * 1000 : toTime(m.date),
@@ -96,7 +108,11 @@ export function parseTelegramHtml(html) {
         const text = (textEl?.innerText ?? textEl?.textContent ?? '').trim();
         if (!text || !lastFrom) continue;
         const dateEl = el.querySelector('.date[title], .pull_right.date');
+        const links = [...(textEl?.querySelectorAll('a[href^="http"]') || [])].map((a) =>
+            a.getAttribute('href'),
+        );
         messages.push({
+            ...(links.length ? { links } : {}),
             from: lastFrom,
             fromId: lastFrom,
             date: telegramHtmlDate(dateEl?.getAttribute('title')),

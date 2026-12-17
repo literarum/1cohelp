@@ -264,6 +264,48 @@ function setSub(text) {
     if (el) el.textContent = text;
 }
 
+function pluralRu(n, one, few, many) {
+    const a = Math.abs(n) % 100;
+    const b = a % 10;
+    if (a > 10 && a < 20) return many;
+    if (b > 1 && b < 5) return few;
+    return b === 1 ? one : many;
+}
+
+/**
+ * «Сейчас часто обращаются»: всплески похожих обращений за последние дни (novice-trends.js).
+ * Специалист заранее знает о массовой проблеме и не ищет решение с нуля.
+ */
+function trendsSection(trends) {
+    return section(
+        'Сейчас часто обращаются',
+        h(
+            'ul',
+            { class: 'nv-trends' },
+            ...trends.map((t) =>
+                h(
+                    'li',
+                    { class: 'nv-trend' },
+                    h('span', { class: 'nv-trend-label' }, capital(t.label)),
+                    h(
+                        'span',
+                        { class: 'nv-trend-count' },
+                        `${t.count} ${pluralRu(t.count, 'клиент', 'клиента', 'клиентов')}`,
+                    ),
+                    t.examples?.[0]
+                        ? h('span', { class: 'nv-trend-example nv-muted' }, `«${t.examples[0]}»`)
+                        : null,
+                ),
+            ),
+        ),
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'За последние два дня — заметно больше обычного. Похоже на массовую проблему: проверьте объявления и памятки.',
+        ),
+    );
+}
+
 function section(title, ...children) {
     return h(
         'section',
@@ -342,9 +384,14 @@ function refreshAdvice() {
 /** Неявный сигнал (вставил, скопировал, открыл) — слабее, чем 👍. */
 function signal(kind, item, sig) {
     if (!item) return;
-    giveFeedback({ kind, item, ctx: state.advice?.topicId || null, signal: sig }).then(
-        (l) => (state.learning = l),
-    );
+    giveFeedback({
+        kind,
+        item,
+        ctx: state.advice?.topicId || null,
+        signal: sig,
+        // Слова обращения: материал запомнится для похожих вопросов (novice-assoc.js).
+        query: state.advice?.query || '',
+    }).then((l) => (state.learning = l));
 }
 
 function copyText(text, what = 'Скопировано') {
@@ -361,7 +408,9 @@ function displayWord(stem) {
 
 async function openMaterial(m) {
     if (!m.href) return;
-    markHelpful(state.advice?.topicId, m.key, 0.5).then((l) => (state.learning = l));
+    markHelpful(state.advice?.topicId, m.key, 0.5, state.advice?.query || '').then(
+        (l) => (state.learning = l),
+    );
     try {
         const { followAppLink } = await import('../app-link-picker.js');
         await followAppLink(m.href, { label: m.title });
@@ -496,6 +545,7 @@ function renderHints() {
                 ),
             ),
         );
+        if (a.trends?.length) parts.push(trendsSection(a.trends));
     } else {
         const head = h('div', { class: 'nv-topic' });
         if (a.topicId) {
@@ -543,10 +593,17 @@ function renderHints() {
                 ` Обращение ${state.callIndex + 1} из ${state.callTotal}: подсказки только по нему. Ctrl+Enter в заметках — новый звонок.`,
             ),
         );
-    for (const tip of a.empty ? [] : a.tips)
+    for (const tip of a.empty ? [] : a.tips) {
+        const mass = a.trend && tip.startsWith('Похоже на массовую проблему');
         parts.push(
-            h('p', { class: 'nv-callout' }, icon('fas fa-circle-info'), h('span', null, tip)),
+            h(
+                'p',
+                { class: mass ? 'nv-callout nv-callout--warn' : 'nv-callout' },
+                icon(mass ? 'fas fa-tower-broadcast' : 'fas fa-circle-info'),
+                h('span', null, tip),
+            ),
         );
+    }
 
     const routes = (a.routes || []).filter(notHidden('route'));
     if (routes.length && !a.empty) parts.push(routesSection(routes));
@@ -865,10 +922,11 @@ function iconButton(ic, label, onClick) {
  */
 function rateButtons(kind, item, hostSel) {
     const ctx = state.advice?.topicId || null;
+    const query = state.advice?.query || '';
     const box = h('span', { class: 'nv-rate', role: 'group', 'aria-label': 'Оценить подсказку' });
     const up = iconButton('fa-thumbs-up', 'Полезно — показывать выше', () => {
         if (up.classList.contains('is-on')) return;
-        giveFeedback({ kind, item, ctx, signal: 'up' }).then((l) => (state.learning = l));
+        giveFeedback({ kind, item, ctx, signal: 'up', query }).then((l) => (state.learning = l));
         up.classList.add('is-on');
         down.classList.remove('is-on');
         up.setAttribute('aria-pressed', 'true');
@@ -876,7 +934,7 @@ function rateButtons(kind, item, hostSel) {
     });
     const down = iconButton('fa-thumbs-down', 'Не подходит — убрать и реже предлагать', () => {
         if (down.classList.contains('is-on')) return;
-        giveFeedback({ kind, item, ctx, signal: 'down' }).then((l) => (state.learning = l));
+        giveFeedback({ kind, item, ctx, signal: 'down', query }).then((l) => (state.learning = l));
         down.classList.add('is-on');
         up.classList.remove('is-on');
         down.setAttribute('aria-pressed', 'true');
@@ -1947,6 +2005,7 @@ const COUNT_LABELS = [
     ['dialogPairs', 'Вопросы и ответы из переписок'],
     ['replies', 'Фразы оператора для клиента'],
     ['colleaguePairs', 'Советы коллег из рабочих чатов'],
+    ['assoc', 'Вопросы коллег со ссылкой наставника на статью'],
     ['tips', 'Памятки и объявления из чатов'],
     ['bannedWords', 'Слова, отмеченные наставником'],
     ['speechRules', 'Правила общения'],
@@ -2087,7 +2146,14 @@ function feedbackView(learning) {
                   `Не подходит: ${sum.worst.slice(0, 3).map(label).join('; ')}`,
               )
             : null,
-        sum.total
+        learning?.assoc?.length
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  `Запомнено связей «вопрос → материал»: ${learning.assoc.length}. В похожем обращении помощник сразу предложит материал, который вы открыли или отметили 👍.`,
+              )
+            : null,
+        sum.total || learning?.assoc?.length
             ? h(
                   'div',
                   { class: 'nv-actions' },
