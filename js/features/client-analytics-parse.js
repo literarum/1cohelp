@@ -7,6 +7,7 @@
  */
 
 import { cleanDisplayText } from './client-analytics-text.js';
+import { stripCallSeparators } from './client-notes-calls.js';
 
 /** Версия разборщика: записи со старой версией можно переобработать из исходного текста файла. */
 export const CA_PARSER_VERSION = 4;
@@ -359,7 +360,8 @@ export function hasNumberedAppealFormat(text) {
  */
 export function splitIntoNumberedBlocks(fullText) {
     if (!fullText || typeof fullText !== 'string') return [];
-    const normalized = fullText.replace(/\r\n/g, '\n');
+    // Линия Ctrl+Enter (новое обращение) — граница, а не текст обращения.
+    const normalized = stripCallSeparators(fullText.replace(/\r\n/g, '\n'));
     const parts = normalized.split(/(?=\n[ \t]*\d+\)\.?\s+)/);
     return parts.map((c) => c.trim()).filter((c) => c.length > 0);
 }
@@ -372,7 +374,9 @@ export function splitIntoNumberedBlocks(fullText) {
 export function splitIntoSegments(fullText) {
     if (!fullText || typeof fullText !== 'string') return [];
     const normalized = fullText.replace(/\r\n/g, '\n');
-    const chunks = normalized.split(/(?:\n{3,}|(?:^|\n)---+\s*|\n___+\s*|(?:^|\n)====+\s*)/);
+    const chunks = normalized.split(
+        /(?:\n{3,}|(?:^|\n)---+\s*|\n___+\s*|(?:^|\n)====+\s*|(?:^|\n)[ \t]*[─━═]{3,}[ \t]*(?=\n|$))/,
+    );
     return chunks.map((c) => c.trim()).filter((c) => c.length > 0);
 }
 

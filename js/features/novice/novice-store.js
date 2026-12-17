@@ -9,6 +9,7 @@
  */
 
 import { getFromIndexedDB, saveToIndexedDB } from '../../db/indexeddb.js';
+import { migrateHelpful, recordFeedback } from './novice-feedback.js';
 
 export const DIALOGS_ID = 'noviceDialogs';
 export const LEARNING_ID = 'noviceLearning';
@@ -32,7 +33,15 @@ export function emptyDialogs() {
 }
 
 export function emptyLearning() {
-    return { id: LEARNING_ID, version: 1, topics: {}, helpful: {}, updatedAt: null };
+    return {
+        id: LEARNING_ID,
+        version: 2,
+        topics: {},
+        helpful: {},
+        feedback: {},
+        feedbackMigrated: true,
+        updatedAt: null,
+    };
 }
 
 export async function loadDialogs() {
@@ -99,6 +108,7 @@ export async function appendDialogs(corpus, source) {
         tips: [...tips, ...curTips].slice(0, MAX_TIPS),
         rules: [...rules, ...curRules].slice(0, MAX_RULES),
         banned: [...banned.values()].sort((a, b) => b.count - a.count).slice(0, MAX_BANNED),
+        phones: mergePhones(cur.phones, corpus.phones),
         sources: [
             {
                 name: String(source.name || 'Переписка').slice(0, 120),
@@ -118,6 +128,19 @@ export async function appendDialogs(corpus, source) {
     return next;
 }
 
+/** Номера поддержек по маршрутам: одинаковые пары складываются, не больше 100. */
+function mergePhones(a, b) {
+    const m = new Map();
+    for (const x of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
+        if (!x?.route || !x?.phone) continue;
+        const k = `${x.route}|${x.phone}`;
+        const prev = m.get(k);
+        if (prev) prev.n += x.n || 1;
+        else m.set(k, { route: x.route, phone: x.phone, n: x.n || 1 });
+    }
+    return [...m.values()].sort((x, y) => y.n - x.n).slice(0, 100);
+}
+
 export async function clearDialogs() {
     await saveToIndexedDB('preferences', {
         ...emptyDialogs(),
@@ -125,18 +148,21 @@ export async function clearDialogs() {
     });
 }
 
+let pending = null;
+let learningCache = null;
+
 export async function loadLearning() {
+    // Пока есть несохранённые изменения, источник правды — кэш (запись отложена на 600 мс).
+    if (learningCache) return learningCache;
     try {
         const row = await getFromIndexedDB('preferences', LEARNING_ID);
-        if (row && typeof row === 'object') return { ...emptyLearning(), ...row };
+        if (row && typeof row === 'object')
+            return migrateHelpful({ ...emptyLearning(), feedbackMigrated: false, ...row });
     } catch {
         /* нет данных */
     }
     return emptyLearning();
 }
-
-let pending = null;
-let learningCache = null;
 
 /** Изменение обучения с отложенной записью (частые клики не пишут в БД каждый раз). */
 export async function updateLearning(mutate) {
@@ -152,11 +178,26 @@ export async function updateLearning(mutate) {
     return learningCache;
 }
 
-/** Материал помог (или нет) по теме: влияет на порядок подсказок. */
+/** Материал помог (или нет) по теме: влияет на порядок подсказок (через модель отзывов). */
 export function markHelpful(topicId, docKey, delta = 1) {
+    const signal = delta >= 1 ? 'up' : delta > 0 ? 'open' : 'down';
+    return giveFeedback({ kind: 'material', item: docKey, ctx: topicId, signal });
+}
+
+/**
+ * Отзыв о подсказке (👍/👎 или неявный сигнал): см. novice-feedback.js.
+ * @param {{kind:string, item:string, ctx?:string|null, signal:string}} ev
+ */
+export function giveFeedback(ev) {
+    return updateLearning((l) => recordFeedback(l, ev));
+}
+
+/** Забыть все отзывы (кнопка во вкладке «Обучение»). */
+export function resetFeedback() {
     return updateLearning((l) => {
-        const k = `${topicId || '_'}|${docKey}`;
-        l.helpful[k] = Math.max(-5, Math.min(50, (l.helpful[k] || 0) + delta));
+        l.feedback = {};
+        l.helpful = {};
+        l.feedbackMigrated = true;
     });
 }
 

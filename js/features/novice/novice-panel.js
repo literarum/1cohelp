@@ -38,9 +38,16 @@ import {
     loadDialogs,
     loadLearning,
     markHelpful,
+    giveFeedback,
+    resetFeedback,
     confirmTopic,
 } from './novice-store.js';
 import { clip } from './novice-text.js';
+import { currentCall } from '../client-notes-calls.js';
+import { minePhones, formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
+import { feedbackSummary, FEEDBACK_KINDS } from './novice-feedback.js';
+
+const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
 const deps = {
     getAll: (s) => getAllFromIndexedDB(s),
@@ -57,6 +64,12 @@ const state = {
     answers: {},
     checked: new Set(),
     lastNotes: '',
+    /** Обращение в заметках (между линиями Ctrl+Enter), которое разбирает помощник. */
+    callKey: '',
+    /** Подсказки, убранные 👎 в текущем звонке (вид|ключ). */
+    hidden: new Set(),
+    callIndex: 0,
+    callTotal: 1,
     advice: null,
     tone: 'professional',
     greet: false,
@@ -81,7 +94,26 @@ const signature = () =>
         .join('.');
 const notesField = () =>
     /** @type {HTMLTextAreaElement|null} */ (document.getElementById('clientNotes'));
-const currentNotes = () => notesField()?.value || '';
+/**
+ * Текст текущего обращения. Ctrl+Enter в заметках ставит линию — новый звонок: помощник
+ * разбирает только обращение, в котором стоит курсор (обычно последнее), а не все звонки дня.
+ * Сменилось обращение — ответы диагностики и отметки начинаются заново.
+ */
+function currentNotes() {
+    const f = notesField();
+    if (!f) return '';
+    const call = currentCall(f.value, f.selectionStart);
+    const key = `${call.index}:${call.start}`;
+    if (state.callKey && state.callKey !== key && call.index !== state.callIndex) {
+        state.answers = {};
+        state.checked.clear();
+        state.hidden.clear();
+    }
+    state.callKey = key;
+    state.callIndex = call.index;
+    state.callTotal = call.total;
+    return call.text;
+}
 
 async function ensureKnowledge(force = false) {
     const sig = signature();
@@ -277,6 +309,14 @@ function refreshAdvice() {
     return state.advice;
 }
 
+/** Неявный сигнал (вставил, скопировал, открыл) — слабее, чем 👍. */
+function signal(kind, item, sig) {
+    if (!item) return;
+    giveFeedback({ kind, item, ctx: state.advice?.topicId || null, signal: sig }).then(
+        (l) => (state.learning = l),
+    );
+}
+
 function copyText(text, what = 'Скопировано') {
     navigator.clipboard?.writeText(text).then(
         () => notify.success(what),
@@ -291,7 +331,7 @@ function displayWord(stem) {
 
 async function openMaterial(m) {
     if (!m.href) return;
-    markHelpful(state.advice?.topicId, m.key, 0.5);
+    markHelpful(state.advice?.topicId, m.key, 0.5).then((l) => (state.learning = l));
     try {
         const { followAppLink } = await import('../app-link-picker.js');
         await followAppLink(m.href, { label: m.title });
@@ -404,10 +444,22 @@ function renderHints() {
         head.append(topicBars(a.topics));
         parts.push(section(null, head));
     }
+    if (state.callTotal > 1)
+        parts.unshift(
+            h(
+                'p',
+                { class: 'nv-muted nv-small nv-call-mark' },
+                icon('fas fa-phone'),
+                ` Обращение ${state.callIndex + 1} из ${state.callTotal}: подсказки только по нему. Ctrl+Enter в заметках — новый звонок.`,
+            ),
+        );
     for (const tip of a.empty ? [] : a.tips)
         parts.push(
             h('p', { class: 'nv-callout' }, icon('fas fa-circle-info'), h('span', null, tip)),
         );
+
+    const routes = (a.routes || []).filter(notHidden('route'));
+    if (routes.length && !a.empty) parts.push(routesSection(routes));
 
     if (a.client && !a.empty) parts.push(clientSection(a.client));
 
@@ -442,7 +494,7 @@ function renderHints() {
                 h(
                     'ul',
                     { class: 'nv-list' },
-                    a.materials.map((m) =>
+                    a.materials.filter(notHidden('material')).map((m) =>
                         h(
                             'li',
                             { class: 'nv-item' },
@@ -468,17 +520,7 @@ function renderHints() {
                                 h('span', { class: 'nv-item-title' }, m.title),
                                 h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
                             ),
-                            iconButton(
-                                'fa-thumbs-up',
-                                'Помогло — показывать выше по этой теме',
-                                (e) => {
-                                    markHelpful(a.topicId, m.key, 1);
-                                    e.currentTarget.classList.add('is-on');
-                                    notify.success(
-                                        'Учту: этот материал будет выше в похожих обращениях.',
-                                    );
-                                },
-                            ),
+                            rateButtons('material', m.key, '.nv-item'),
                         ),
                     ),
                 ),
@@ -489,7 +531,7 @@ function renderHints() {
         parts.push(
             section(
                 'Как отвечали раньше',
-                ...a.replies.map((r) =>
+                ...a.replies.filter(notHidden('reply')).map((r) =>
                     h(
                         'div',
                         { class: 'nv-reply' },
@@ -498,8 +540,15 @@ function renderHints() {
                         h(
                             'div',
                             { class: 'nv-actions' },
-                            textButton('В ответ', 'fa-reply', () => insertIntoReply(r.answer)),
-                            textButton('Копировать', 'fa-copy', () => copyText(r.answer)),
+                            textButton('В ответ', 'fa-reply', () => {
+                                signal('reply', r.key, 'insert');
+                                insertIntoReply(r.answer);
+                            }),
+                            textButton('Копировать', 'fa-copy', () => {
+                                signal('reply', r.key, 'copy');
+                                copyText(r.answer);
+                            }),
+                            rateButtons('reply', r.key, '.nv-reply'),
                         ),
                     ),
                 ),
@@ -514,7 +563,7 @@ function renderHints() {
                     ? h(
                           'ul',
                           { class: 'nv-list' },
-                          a.memos.map((m) =>
+                          a.memos.filter(notHidden('tip')).map((m) =>
                               h(
                                   'li',
                                   { class: 'nv-item' },
@@ -534,11 +583,12 @@ function renderHints() {
                                       h('span', { class: 'nv-item-title' }, m.title),
                                       h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
                                   ),
+                                  rateButtons('tip', m.key, '.nv-item'),
                               ),
                           ),
                       )
                     : null,
-                ...(a.colleagues || []).map((c) =>
+                ...(a.colleagues || []).filter(notHidden('reply')).map((c) =>
                     h(
                         'div',
                         { class: 'nv-reply' },
@@ -551,7 +601,11 @@ function renderHints() {
                         h(
                             'div',
                             { class: 'nv-actions' },
-                            textButton('Копировать', 'fa-copy', () => copyText(c.answer)),
+                            textButton('Копировать', 'fa-copy', () => {
+                                signal('reply', c.key, 'copy');
+                                copyText(c.answer);
+                            }),
+                            rateButtons('reply', c.key, '.nv-reply'),
                         ),
                     ),
                 ),
@@ -584,7 +638,7 @@ function renderHints() {
                 h(
                     'ul',
                     { class: 'nv-list' },
-                    a.cases.map((c) =>
+                    a.cases.filter(notHidden('case')).map((c) =>
                         h(
                             'li',
                             { class: 'nv-item' },
@@ -603,6 +657,7 @@ function renderHints() {
                                 ),
                                 h('span', { class: 'nv-item-snippet' }, clip(c.text, 200)),
                             ),
+                            rateButtons('case', c.key, '.nv-item'),
                         ),
                     ),
                 ),
@@ -656,6 +711,45 @@ function iconButton(ic, label, onClick) {
     return b;
 }
 
+/**
+ * 👍/👎 к подсказке — обучение с подкреплением (novice-feedback.js). 👎 убирает подсказку
+ * из этого звонка сразу, а после нескольких 👎 она перестаёт предлагаться совсем.
+ * @param {string} kind вид подсказки (material, reply, case, route, tip, phrase…)
+ * @param {string} item ключ подсказки
+ * @param {string} [hostSel] селектор элемента подсказки, который скрыть по 👎
+ */
+function rateButtons(kind, item, hostSel) {
+    const ctx = state.advice?.topicId || null;
+    const box = h('span', { class: 'nv-rate', role: 'group', 'aria-label': 'Оценить подсказку' });
+    const up = iconButton('fa-thumbs-up', 'Полезно — показывать выше', () => {
+        if (up.classList.contains('is-on')) return;
+        giveFeedback({ kind, item, ctx, signal: 'up' }).then((l) => (state.learning = l));
+        up.classList.add('is-on');
+        down.classList.remove('is-on');
+        up.setAttribute('aria-pressed', 'true');
+        notify.success('Учту: такие подсказки будут выше в похожих обращениях.');
+    });
+    const down = iconButton('fa-thumbs-down', 'Не подходит — убрать и реже предлагать', () => {
+        if (down.classList.contains('is-on')) return;
+        giveFeedback({ kind, item, ctx, signal: 'down' }).then((l) => (state.learning = l));
+        down.classList.add('is-on');
+        up.classList.remove('is-on');
+        down.setAttribute('aria-pressed', 'true');
+        state.hidden.add(`${kind}|${item}`);
+        const host = hostSel ? box.closest(hostSel) : null;
+        if (host) host.classList.add('nv-dismissed');
+        notify.info('Учту: эта подсказка будет реже. В этом звонке она скрыта.');
+        if (host) setTimeout(() => host.remove(), 320);
+    });
+    up.setAttribute('aria-pressed', 'false');
+    down.setAttribute('aria-pressed', 'false');
+    box.append(up, down);
+    return box;
+}
+
+/** Подсказка скрыта 👎 в текущем звонке. */
+const notHidden = (kind) => (x) => !state.hidden.has(`${kind}|${x.key || x.id}`);
+
 function textButton(label, ic, onClick, primary = false) {
     const b = h(
         'button',
@@ -678,6 +772,13 @@ function renderDiag() {
     const post = applyAnswers(prior, state.answers).filter((t) => t.id !== '_none');
     const nq = nextQuestion(applyAnswers(prior, state.answers), state.answers);
     const parts = [];
+    // Продукт или вопрос не нашей линии (Астрал.Отчет, 1С-ЭДО, оплата…) — сначала маршрут.
+    const routes = routeCall(notes, {
+        phones: k.phones,
+        learning: state.learning,
+        topicId: post[0]?.id || null,
+    }).filter(notHidden('route'));
+    if (routes.length) parts.push(routesSection(routes));
     parts.push(
         section(
             'Вероятные причины',
@@ -1100,6 +1201,73 @@ export function attachAutocomplete(area, ghost) {
 // ---------------------------------------------------------------------------
 
 /** История клиента по ИНН из заметок. */
+/**
+ * «Куда направить»: продукт или ситуация не нашей линии — что сказать, какой номер
+ * продиктовать, можно ли перевести (правила наставника, novice-routing.js).
+ */
+function routesSection(routes) {
+    return section(
+        'Куда направить',
+        ...routes.map((r) => {
+            const say = r.say.join('. ').replace(/\.\./g, '.');
+            return h(
+                'div',
+                { class: `nv-route nv-route--${r.kind}` },
+                h(
+                    'p',
+                    { class: 'nv-route-head' },
+                    icon(
+                        `fas ${r.kind === 'transfer' ? 'fa-phone-volume' : r.kind === 'internal' ? 'fa-people-arrows' : r.kind === 'dictate' ? 'fa-hashtag' : 'fa-comment-dots'}`,
+                    ),
+                    h('strong', null, r.label),
+                    h('span', { class: 'nv-kind' }, ROUTE_KIND_LABELS[r.kind] || ''),
+                ),
+                r.phone
+                    ? h(
+                          'p',
+                          { class: 'nv-route-phone' },
+                          'Номер: ',
+                          h('strong', null, formatPhone(r.phone)),
+                          ' ',
+                          iconButton('fa-copy', 'Скопировать номер', () => {
+                              signal('route', r.id, 'copy');
+                              copyText(formatPhone(r.phone), 'Номер скопирован');
+                          }),
+                      )
+                    : r.kind === 'transfer' || r.kind === 'dictate'
+                      ? h(
+                            'p',
+                            { class: 'nv-muted nv-small' },
+                            'Номер возьмите в справочнике (Манго). Добавьте его в закладку или регламент рядом с названием продукта — помощник будет подставлять его сам.',
+                        )
+                      : null,
+                h(
+                    'ol',
+                    { class: 'nv-route-steps' },
+                    r.steps.map((t) => h('li', null, t)),
+                ),
+                h('p', { class: 'nv-route-say' }, say),
+                r.comment
+                    ? h('p', { class: 'nv-muted nv-small' }, `Комментарий к переводу: ${r.comment}`)
+                    : null,
+                h(
+                    'div',
+                    { class: 'nv-actions' },
+                    textButton('В ответ', 'fa-reply', () => {
+                        signal('route', r.id, 'insert');
+                        insertIntoReply(say);
+                    }),
+                    textButton('Копировать', 'fa-copy', () => {
+                        signal('route', r.id, 'copy');
+                        copyText(say);
+                    }),
+                    rateButtons('route', r.id, '.nv-route'),
+                ),
+            );
+        }),
+    );
+}
+
 function clientSection(c) {
     return section(
         `Клиент ${c.inn}`,
@@ -1261,6 +1429,60 @@ function speechView(k) {
     );
 }
 
+/** Отзывы специалиста (👍/👎 и неявные сигналы): чему помощник научился на них. */
+function feedbackView(learning) {
+    const sum = feedbackSummary(learning);
+    const rows = Object.entries(sum.byKind).filter(([, v]) => v.up + v.down >= 0.5);
+    const label = (x) => {
+        if (x.kind === 'route') return ROUTES_LABEL.get(x.item) || x.item;
+        const m = state.knowledge?.byKey?.get(x.item);
+        return clip(m?.title || m?.answer || m?.text || x.item, 80);
+    };
+    return section(
+        'Обучение на ваших оценках',
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            '👍 поднимает подсказку выше в похожих обращениях, 👎 опускает (после нескольких 👎 подсказка не предлагается). Копирование, вставка в ответ и открытие материала считаются слабым «полезно». Старые оценки постепенно забываются — помощник подстраивается под новые правила.',
+        ),
+        rows.length
+            ? h(
+                  'dl',
+                  { class: 'nv-stats' },
+                  rows.map(([kind, v]) => [
+                      h('dt', null, FEEDBACK_KINDS[kind] || kind),
+                      h('dd', null, `👍 ${Math.round(v.up)} · 👎 ${Math.round(v.down)}`),
+                  ]),
+              )
+            : h('p', { class: 'nv-muted nv-small' }, 'Оценок пока нет.'),
+        sum.best.length
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  `Чаще помогает: ${sum.best.slice(0, 3).map(label).join('; ')}`,
+              )
+            : null,
+        sum.worst.length
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  `Не подходит: ${sum.worst.slice(0, 3).map(label).join('; ')}`,
+              )
+            : null,
+        sum.total
+            ? h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Забыть оценки', 'fa-eraser', async () => {
+                      state.learning = await resetFeedback();
+                      notify.success('Оценки забыты: порядок подсказок — как до обучения.');
+                      renderLearn();
+                  }),
+              )
+            : null,
+    );
+}
+
 async function renderLearn() {
     const k = state.knowledge;
     const dialogs = await loadDialogs();
@@ -1296,6 +1518,7 @@ async function renderLearn() {
             ),
         ),
     );
+    parts.push(feedbackView(await loadLearning()));
     const file = h('input', {
         type: 'file',
         accept: '.json,.html,.htm,.txt',
@@ -1482,6 +1705,11 @@ function importDraftView() {
                         );
                         return;
                     }
+                    // Номера поддержек рядом с названиями продуктов — для «Куда направить».
+                    // Только бесплатные линии 8-800 (номера компаний, не личные); хранятся локально.
+                    corpus.phones = minePhones(
+                        d.chats.flatMap((c) => (c.messages || []).map((m) => m.text || '')),
+                    ).filter((x) => x.phone.startsWith('8800'));
                     await appendDialogs(corpus, { name: d.names.join(', '), operator: d.operator });
                     state.importDraft = null;
                     notify.success(
@@ -1517,6 +1745,20 @@ function onNotesInput(e) {
     }, 650);
 }
 
+/** Курсор перешёл в другое обращение заметок (щелчок, стрелки) — подсказки по нему. */
+function onNotesCaret(e) {
+    if (e.target?.id !== 'clientNotes' || !root || root.hidden || !state.knowledge) return;
+    const f = notesField();
+    if (!f) return;
+    const call = currentCall(f.value, f.selectionStart);
+    if (call.index === state.callIndex && call.total === state.callTotal) return;
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(() => {
+        if (state.tab === 'hints') renderHints();
+        else if (state.tab === 'diag') renderDiag();
+    }, 120);
+}
+
 function onRemoteWrite() {
     // Запись в соседнем окне не меняет местные версии хранилищ — знания помечаются устаревшими.
     state.signature = '';
@@ -1546,6 +1788,8 @@ export function openNovicePanel(tab) {
     document.documentElement.classList.add('novice-panel-open');
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
+    document.addEventListener('keyup', onNotesCaret, true);
+    document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
     if (state.knowledge && signature() !== state.signature) scheduleRevalidate();
 }
@@ -1557,6 +1801,8 @@ export function closeNovicePanel() {
     const btn = document.getElementById('noviceAssistantBtn');
     btn?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('input', onNotesInput, true);
+    document.removeEventListener('keyup', onNotesCaret, true);
+    document.removeEventListener('mouseup', onNotesCaret, true);
     if (root.contains(document.activeElement)) btn?.focus();
 }
 

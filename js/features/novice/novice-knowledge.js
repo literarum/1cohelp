@@ -33,6 +33,8 @@ import { clip, htmlToText, sentences, stems, maskPersonal } from './novice-text.
 import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
 import { expandSlang, learnAbbreviations } from './novice-slang.js';
 import { isProfane } from './novice-chat-mining.js';
+import { feedbackBoost, isRejected, rerank } from './novice-feedback.js';
+import { buildPhoneBook, routeCall } from './novice-routing.js';
 
 export const SOURCE_STORES = Object.freeze([
     'algorithms',
@@ -594,7 +596,12 @@ export async function collectSources(deps) {
     }
     if (blacklist.size) bump('blacklist', blacklist.size);
 
-    return { materials, cases, language, counts, clients, blacklist, speech };
+    // Номера поддержек из выученных переписок (хранятся только локально, в noviceDialogs).
+    const phones = (Array.isArray(dialogs?.phones) ? dialogs.phones : []).filter(
+        (x) => x?.route && x?.phone,
+    );
+
+    return { materials, cases, language, counts, clients, blacklist, speech, phones };
 }
 
 /** Самые информативные слова текста (по редкости в индексе), с упором на конец заметок. */
@@ -724,6 +731,8 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             if (list.length < 2000) list.push(entry);
         }
     }
+    // Справочник номеров для маршрутизации — из ваших же материалов и переписок.
+    const phones = buildPhoneBook(src.materials, src.phones);
     const byKey = new Map();
     for (const m of src.materials) byKey.set(m.key, m);
     for (const c of src.cases) byKey.set(c.key, c);
@@ -742,6 +751,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         abbreviations,
         clients: src.clients,
         blacklist: src.blacklist,
+        phones,
         speech: src.speech || { rules: [], banned: [] },
         counts: {
             ...src.counts,
@@ -780,10 +790,11 @@ export function advise(k, ctx) {
         for (const h of res.hits) {
             const m = k.byKey.get(h.id);
             if (!m) continue;
-            const helpful = learning.helpful?.[`${topicId || '_'}|${h.id}`] || 0;
+            // Отзывы специалиста (👍/👎, открытия): обучение с подкреплением, novice-feedback.js.
+            if (isRejected(learning, 'material', h.id, topicId)) continue;
             const score =
                 (h.score / best) * factor * (KIND_WEIGHT[m.kind] || 1) * (m.boost || 1) +
-                Math.max(-0.3, helpful * 0.12);
+                0.15 * feedbackBoost(learning, 'material', h.id, topicId);
             const prev = hits.get(h.id);
             if (!prev || prev.score < score) hits.set(h.id, { ...m, score, why: h.why || [] });
         }
@@ -875,6 +886,17 @@ export function advise(k, ctx) {
     }
     const colleagues = unique.filter((c) => c.kind === 'colleague' && c.answer).slice(0, 2);
     const cases = unique.filter((c) => c.kind !== 'dialog' && c.kind !== 'colleague').slice(0, 4);
+    // Отзывы специалиста меняют порядок: 👎 — ниже (уверенно отвергнутое — скрыто), 👍 — выше.
+    const fbOpts = (kind) => ({
+        learning,
+        kind,
+        ctx: topicId,
+        id: (x) => x.key,
+        score: (x, i) => -0.35 * i,
+    });
+    const rankedReplies = rerank(replies, fbOpts('reply'));
+    const rankedCases = rerank(cases, fbOpts('case'));
+    const rankedMemos = rerank(memos, fbOpts('tip'));
 
     // Что спросить: недостающие факты, затем самый информативный вопрос диагностики.
     const facts = missingFacts(notes, topicId);
@@ -915,13 +937,14 @@ export function advise(k, ctx) {
         facts,
         question: nq?.question || null,
         materials,
-        cases,
-        replies,
-        colleagues,
-        memos,
+        cases: rankedCases,
+        replies: rankedReplies,
+        colleagues: rerank(colleagues, fbOpts('reply')),
+        memos: rankedMemos,
         quiz,
         client,
         tips,
+        routes: routeCall(notes, { phones: k.phones, learning, topicId }),
     };
 }
 
