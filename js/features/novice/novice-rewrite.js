@@ -1208,6 +1208,29 @@ function rewriteCore(text, opts) {
         if (!m || advised.has(m[0].toLowerCase()) || skippedWord(m[0])) continue;
         advised.add(m[0].toLowerCase());
         const times = b.count > 1 ? ` (${b.count} ${plural(b.count, 'раз', 'раза', 'раз')})` : '';
+        if (b.better && /[…?]|\.\.\./.test(b.better)) {
+            // Шаблон фразы («Правильно ли я вас понимаю…?») — подсказка, а не замена слова.
+            advice.push({
+                found: m[0],
+                tip: `По документу «${b.doc || 'речевой стандарт'}» вместо «${m[0]}» лучше сказать иначе.`,
+                better: b.better,
+            });
+            continue;
+        }
+        if (b.better) {
+            // Таблица замен из документа (речевой стандарт): готовая замена слова.
+            advice.push({
+                found: m[0],
+                tip: `По документу «${b.doc || 'речевой стандарт'}»: лучше «${b.better}».`,
+                better: '',
+                // Регистр по исходному слову: «шлёпнуть» → «поставить отметку», но «USB…» — как есть.
+                replace:
+                    m[0][0] === m[0][0].toLowerCase() && /^\p{Lu}\p{Ll}/u.test(b.better)
+                        ? b.better[0].toLowerCase() + b.better.slice(1)
+                        : matchCase(m[0], b.better),
+            });
+            continue;
+        }
         advice.push({
             found: m[0],
             tip: b.stress

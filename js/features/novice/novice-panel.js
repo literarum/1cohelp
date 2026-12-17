@@ -394,7 +394,7 @@ function answerButtons(q, onAnswered) {
 /** Памятка из рабочего чата: открывается прямо в списке (своей карточки у неё нет). */
 const isMemo = (m) => m.kind === 'tip' || m.kind === 'notice';
 /** Раскрывается по клику: памятки и фрагменты PDF (полный текст — прямо в подсказке). */
-const isExpandable = (m) => isMemo(m) || m.kind === 'pdf';
+const isExpandable = (m) => isMemo(m) || m.kind === 'pdf' || m.kind === 'kb';
 
 function toggleMemo(btn, m) {
     const open = btn.getAttribute('aria-expanded') !== 'true';
@@ -1288,6 +1288,21 @@ export function resultView(r, original, onAccept, onCancel, opts = {}) {
                     h('span', null, a.found ? ` «${a.found}»: ${a.tip}` : ` ${a.tip}`),
                 ),
                 a.better ? h('p', { class: 'nv-better' }, a.better) : null,
+                a.replace
+                    ? h(
+                          'div',
+                          { class: 'nv-actions' },
+                          textButton(`Заменить на «${a.replace}»`, 'fa-right-left', () => {
+                              const at = findWord(current, a.found);
+                              if (at >= 0)
+                                  current =
+                                      current.slice(0, at) +
+                                      a.replace +
+                                      current.slice(at + a.found.length);
+                              accept(current);
+                          }),
+                      )
+                    : null,
                 a.better && a.kind !== 'structure'
                     ? h(
                           'div',
@@ -1381,7 +1396,10 @@ export function attachLiveSuggestions(area, box, getOpts) {
             skip: o.skip,
             prefer: o.prefer,
         });
-        const edits = [...undoableChanges(r), ...doubtEdits(r)].filter((c) => {
+        const fromDocs = r.advice
+            .filter((a) => a.replace)
+            .map((a) => ({ from: a.found, to: a.replace, reason: 'по документу' }));
+        const edits = [...undoableChanges(r), ...fromDocs, ...doubtEdits(r)].filter((c) => {
             const at = findWord(text, c.from);
             if (at < 0) return false;
             // Ещё набирается — не мешать.
@@ -1644,6 +1662,10 @@ const COUNT_LABELS = [
     ['bannedWords', 'Слова, отмеченные наставником'],
     ['speechRules', 'Правила общения'],
     ['phrases', 'Формулировок для «Обработать»'],
+    ['pdfDocs', 'PDF-документы (прочитан текст)'],
+    ['pdfChunks', 'Фрагменты PDF'],
+    ['kbArticles', 'Статьи загруженной базы знаний'],
+    ['docSpeech', 'Замены из речевых стандартов'],
 ];
 
 /** Качество модели тем (на отложенной части базы) и выученные сокращения. */
@@ -1897,7 +1919,110 @@ async function renderLearn() {
             ),
         ),
     );
+    parts.push(await kbSection());
     body.replaceChildren(...parts);
+}
+
+/** Раздел «База знаний и документы»: импорт выгрузок с решениями ошибок и инструкций. */
+async function kbSection() {
+    const { loadKb } = await import('./novice-kb.js');
+    const kb = await loadKb();
+    const file = h('input', {
+        type: 'file',
+        accept: '.json,.html,.htm,.md,.txt,.csv,.tsv,.xlsx,.xls,.pdf,.docx',
+        multiple: true,
+        class: 'nv-file',
+        id: 'noviceKbFiles',
+    });
+    file.addEventListener('change', () => importKbFiles([...file.files]));
+    return section(
+        'База знаний и документы',
+        h(
+            'p',
+            { class: 'nv-small' },
+            'Загрузите выгрузку базы знаний с решениями ошибок, инструкции или регламенты: JSON (любая структура, в том числе резервная копия приложения), HTML, Markdown, TXT, CSV/XLSX (строка — «ошибка → решение»), PDF, DOCX. Помощник разобьёт их на статьи и будет находить нужную по записям в заметках. Номера поддержек из статей попадут в маршрутизацию, таблицы «как говорить нельзя → как правильно» — в «Обработать».',
+        ),
+        h(
+            'label',
+            { class: 'nv-btn nv-btn--primary nv-file-label', for: 'noviceKbFiles' },
+            icon('fas fa-book-medical'),
+            h('span', null, 'Загрузить базу знаний'),
+        ),
+        file,
+        kb.sources.length
+            ? h(
+                  'ul',
+                  { class: 'nv-sources' },
+                  kb.sources
+                      .slice(0, 20)
+                      .map((s) =>
+                          h(
+                              'li',
+                              null,
+                              h('span', null, s.name),
+                              h(
+                                  'span',
+                                  { class: 'nv-muted nv-small' },
+                                  `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · статей: ${s.articles}`,
+                              ),
+                          ),
+                      ),
+              )
+            : null,
+        kb.articles.length
+            ? h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Забыть базу знаний', 'fa-trash-can', async () => {
+                      if (
+                          !window.confirm(
+                              'Удалить загруженную базу знаний? Материалы приложения останутся.',
+                          )
+                      )
+                          return;
+                      const { clearKb } = await import('./novice-kb.js');
+                      await clearKb();
+                      state.knowledge = null;
+                      await ensureKnowledge(true);
+                      switchTab('learn');
+                  }),
+              )
+            : null,
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'Статьи хранятся только на этом компьютере (в резервной копии приложения) и никуда не отправляются. PDF, прикреплённые к закладкам, помощник читает сам — загружать их сюда не нужно.',
+        ),
+    );
+}
+
+async function importKbFiles(files) {
+    if (!files.length) return;
+    const { parseKbFile, appendKb } = await import('./novice-kb.js');
+    let total = 0;
+    for (const f of files) {
+        try {
+            state.stage = `Читаю «${f.name}»…`;
+            renderStage();
+            const articles = await parseKbFile(f);
+            if (!articles.length) {
+                notify.warning(`В «${f.name}» не нашлось статей с текстом.`);
+                continue;
+            }
+            await appendKb(f.name, articles);
+            total += articles.length;
+        } catch (e) {
+            console.warn('[novice] не удалось разобрать базу знаний', f.name, e);
+            notify.warning(
+                `Не удалось прочитать «${f.name}»: ${e?.message || 'неизвестный формат'}.`,
+            );
+        }
+    }
+    state.stage = '';
+    state.knowledge = null;
+    await ensureKnowledge(true);
+    if (total) notify.success(`Выучено статей: ${total.toLocaleString('ru-RU')}.`);
+    switchTab('learn');
 }
 
 async function importFiles(files) {

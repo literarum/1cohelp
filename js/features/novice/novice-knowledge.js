@@ -36,6 +36,7 @@ import { isProfane } from './novice-chat-mining.js';
 import { feedbackBoost, isRejected, rerank } from './novice-feedback.js';
 import { buildPhoneBook, routeCall } from './novice-routing.js';
 import { chunkPdfPages, ensurePdfTexts } from './novice-pdf.js';
+import { KB_ID, mineSpeechTable } from './novice-kb.js';
 
 export const SOURCE_STORES = Object.freeze([
     'algorithms',
@@ -75,6 +76,7 @@ export const KIND_LABELS = Object.freeze({
     tip: 'Памятка из рабочего чата',
     notice: 'Объявление из чата',
     pdf: 'PDF-документ',
+    kb: 'База знаний',
 });
 
 /** Важность вида материала в подсказках (инструкции выше справочных ссылок). */
@@ -91,6 +93,7 @@ const KIND_WEIGHT = {
     tip: 0.95,
     notice: 0.9,
     pdf: 0.95,
+    kb: 1.05,
 };
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
@@ -609,7 +612,11 @@ export async function collectSources(deps) {
         ]),
     );
     const seenPdf = new Set();
+    /** Таблицы замен речевого стандарта из документов: слово → { better, doc }. */
+    const docSpeech = [];
     for (const doc of await safe(() => ensurePdfTexts(deps, deps.onPdfProgress))) {
+        for (const x of mineSpeechTable(doc.pages.join('\n')))
+            docSpeech.push({ ...x, doc: doc.title });
         if (seenPdf.has(doc.hash)) continue;
         seenPdf.add(doc.hash);
         const parent = parentHref.get(`${doc.parentType}:${doc.parentId}`);
@@ -632,6 +639,35 @@ export async function collectSources(deps) {
         });
         bump('pdfDocs');
         bump('pdfChunks', parts.length);
+    }
+
+    // Импортированная база знаний (выгрузки с решениями ошибок, инструкции): статья — материал,
+    // длинная статья — фрагменты по ~900 знаков.
+    const kb = await safe(async () => await deps.getOne('preferences', KB_ID));
+    (Array.isArray(kb?.articles) ? kb.articles : []).forEach((a, i) => {
+        if (!a?.text) return;
+        const parts = a.text.length > 1500 ? chunkPdfPages([a.text]) : [{ text: a.text }];
+        parts.forEach((part, n) => {
+            materials.push({
+                key: `kb:${i}:${n}`,
+                kind: 'kb',
+                title: parts.length > 1 ? `${a.title} (${n + 1}/${parts.length})` : a.title,
+                text: part.text,
+                source: a.src,
+            });
+        });
+        for (const x of mineSpeechTable(a.text)) docSpeech.push({ ...x, doc: a.src || a.title });
+        bump('kbArticles');
+    });
+    if (docSpeech.length) {
+        const known = new Set(speech.banned.map((b) => String(b.phrase).toLowerCase()));
+        for (const x of docSpeech) {
+            const k = x.phrase.toLowerCase();
+            if (known.has(k)) continue;
+            known.add(k);
+            speech.banned.push({ phrase: x.phrase, better: x.better, doc: x.doc, count: 1 });
+        }
+        bump('docSpeech', docSpeech.length);
     }
 
     // Номера поддержек из выученных переписок (хранятся только локально, в noviceDialogs).
