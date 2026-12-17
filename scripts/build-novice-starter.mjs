@@ -33,6 +33,54 @@ const { buildKnowledge, collectSources } =
 const { parseChatExport } = await import('../js/features/novice/novice-dialogs.js');
 const { mineStaffChats, isProfane } = await import('../js/features/novice/novice-chat-mining.js');
 const { sanitizePublic, placeholderCount } = await import('../js/features/novice/novice-public.js');
+const { maskNames } = await import('../js/features/novice/novice-chat-mining.js');
+const { Speller } = await import('../js/features/novice/novice-spell.js');
+
+/**
+ * Словарь рабочих слов для орфографии: только слова, которые много раз встречаются строчными
+ * в разных текстах (без имён, фамилий и ругательств), с частотами.
+ */
+function buildLexicon(allTexts) {
+    const lower = new Map();
+    const docs = new Map();
+    const capital = new Map();
+    for (const t of allTexts) {
+        const seen = new Set();
+        const str = String(t || '');
+        for (const m of str.matchAll(/(?<![\p{L}\d])[\p{L}\d]*\p{L}[\p{L}\d]*(?![\p{L}\d])/gu)) {
+            const w = m[0];
+            const k = w.toLowerCase();
+            if (k.length < 2 || k.length > 30) continue;
+            if (w === k) {
+                lower.set(k, (lower.get(k) || 0) + 1);
+                seen.add(k);
+            } else capital.set(k, (capital.get(k) || 0) + 1);
+        }
+        for (const k of seen) docs.set(k, (docs.get(k) || 0) + 1);
+    }
+    const V = join(root, 'vendor/hunspell-ru/');
+    const sp = new Speller({
+        aff: readFileSync(V + 'index.aff', 'utf8'),
+        dic: readFileSync(V + 'index.dic', 'utf8'),
+        lexicon: [...lower].filter(([k, n]) => n >= 30),
+    });
+    const lexicon = [];
+    for (const [k, n] of lower) {
+        if (n < 3 || (docs.get(k) || 0) < 5 || k.length < 3) continue;
+        if (!/^[а-яё]+(?:-[а-яё]+)?$/u.test(k)) continue;
+        if ((capital.get(k) || 0) > n) continue;
+        if (isProfane(k) || maskNames(k) !== k) continue;
+        // Частая опечатка («пожалуйсто») не становится «правильным» словом.
+        const c = sp.check(k);
+        if (!c.ok && c.confident) {
+            const best = c.suggestions[0]?.word;
+            if (best && (lower.get(best) || 0) >= 10 * n) continue;
+        }
+        lexicon.push([k, n]);
+    }
+    lexicon.sort((a, b) => b[1] - a[1]);
+    return { lexicon };
+}
 
 function args() {
     const out = { chat: [] };
@@ -160,8 +208,15 @@ async function main() {
         ([a, b]) => usable(a, 0) && usable(b, 0) && a.length >= 3 && (wordFreq.get(b) || 0) >= 20,
     );
 
+    // Орфографический словарь — из базы и текстов наставника (не из болтовни в чатах).
+    const { lexicon } = buildLexicon([
+        ...texts,
+        ...mined.replies,
+        ...mined.tips.map((t) => t.text),
+        ...mined.pairs.map((p) => p.a),
+    ]);
     const starter = {
-        version: 1,
+        version: 2,
         builtAt: new Date().toISOString().slice(0, 10),
         topicModel,
         abbreviations,
@@ -169,6 +224,7 @@ async function main() {
         phrases,
         advice,
         memos,
+        lexicon,
         stats: {
             appeals: src.counts.appeals || 0,
             features: keep.size,
@@ -178,6 +234,7 @@ async function main() {
             rules: rules.length,
             banned: banned.length,
             abbreviations: abbreviations.length,
+            lexicon: lexicon.length,
             accuracy: topicModel.calibration?.accuracy ?? null,
         },
     };
@@ -191,7 +248,8 @@ async function main() {
  *
  * Собрано: ${starter.builtAt}. Обращений: ${starter.stats.appeals}; признаков модели тем: ${starter.stats.features};
  * фраз наставника: ${phrases.length}; ответов наставника: ${advice.length}; памяток: ${memos.length};
- * правил: ${rules.length}; отмеченных слов: ${banned.length}; сокращений: ${abbreviations.length}.
+ * правил: ${rules.length}; отмеченных слов: ${banned.length}; сокращений: ${abbreviations.length};
+ * рабочих слов для орфографии: ${lexicon.length}.
  */
 
 /* eslint-disable */

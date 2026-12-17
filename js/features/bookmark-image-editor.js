@@ -30,6 +30,7 @@ import {
 import { openBookmarkImageCrop } from './bookmark-image-crop.js';
 
 const TEXT_BLOCK = /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE)$/;
+const LIST_BLOCK = /^(OL|UL)$/;
 const SIZE_PRESETS = [25, 50, 75, 100];
 const SNAP = [25, 33, 50, 66, 75, 100];
 const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/bmp';
@@ -336,6 +337,71 @@ export function attachBookmarkInlineImages(ctx) {
     }
 
     /** Вставка блока в позицию курсора: выделенный текст заменяется, абзац делится. */
+    /**
+     * Курсор в пункте списка: изображение встаёт сразу после этого пункта, а не в конец списка.
+     * Список делится на два; нумерация второй части продолжается (start), так что пункты
+     * после изображения сохраняют свои номера. Пустой пункт (Enter перед вставкой) заменяется
+     * изображением.
+     */
+    function placeInList(fig, list, node) {
+        let li = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        while (li && li.parentElement !== list) li = li.parentElement;
+        if (!li || li.tagName !== 'LI') {
+            list.after(fig);
+            return;
+        }
+        const items = Array.from(list.children).filter((c) => c.tagName === 'LI');
+        const first = listStart(list);
+        let idx = items.indexOf(li);
+        if (isEmptyBlock(li)) {
+            li.remove();
+            idx -= 1;
+        }
+        const rest = [];
+        for (let n = idx >= 0 ? items[idx].nextElementSibling : list.firstElementChild; n; ) {
+            const next = n.nextElementSibling;
+            if (n.isConnected && n.parentElement === list) rest.push(n);
+            n = next;
+        }
+        if (!rest.length) {
+            if (list.children.length) list.after(fig);
+            else list.replaceWith(fig);
+            return;
+        }
+        const tail = list.cloneNode(false);
+        tail.removeAttribute('id');
+        if (list.tagName === 'OL') tail.setAttribute('start', String(first + idx + 1));
+        tail.append(...rest);
+        if (list.children.length) {
+            list.after(fig);
+            fig.after(tail);
+        } else {
+            list.replaceWith(fig);
+            fig.after(tail);
+        }
+    }
+    /** Номер первого пункта нумерованного списка. */
+    function listStart(list) {
+        const n = Number(list.getAttribute('start'));
+        return Number.isInteger(n) && n > 0 ? n : 1;
+    }
+    /**
+     * После удаления изображения между частями одного списка части снова сливаются
+     * (нумерованный — только если вторая часть продолжает нумерацию первой).
+     */
+    function mergeSplitLists() {
+        for (const list of editable.querySelectorAll(':scope > ol, :scope > ul')) {
+            const next = list.nextElementSibling;
+            if (!list.isConnected || !next || next.tagName !== list.tagName) continue;
+            if (
+                list.tagName === 'OL' &&
+                listStart(next) !== listStart(list) + list.querySelectorAll(':scope > li').length
+            )
+                continue;
+            list.append(...next.childNodes);
+            next.remove();
+        }
+    }
     function placeAtCaret(fig) {
         const range = getRange();
         if (!range || !editable.contains(range.startContainer)) {
@@ -350,6 +416,10 @@ export function attachBookmarkInlineImages(ctx) {
         const block = topBlock(range.startContainer);
         if (!block) {
             editable.append(fig);
+            return;
+        }
+        if (block.nodeType === Node.ELEMENT_NODE && LIST_BLOCK.test(block.tagName)) {
+            placeInList(fig, block, range.startContainer);
             return;
         }
         if (block.nodeType !== Node.ELEMENT_NODE || !TEXT_BLOCK.test(block.tagName)) {
@@ -705,6 +775,7 @@ export function attachBookmarkInlineImages(ctx) {
         deselect();
         fig.remove();
         ensureSlots({ cleanup: true });
+        mergeSplitLists();
         editable.focus({ preventScroll: true });
         if (next?.isConnected && TEXT_BLOCK.test(next.tagName)) caretTo(next, false);
         else if (prev?.isConnected && TEXT_BLOCK.test(prev.tagName)) caretTo(prev, true);

@@ -141,7 +141,94 @@ const SLANG = [
     ['чекнуть|чекните', 'проверить'],
     ['апдейт|апдейтнуть', 'обновление'],
     ['пароль-то', 'пароль'],
+    ['виндус|виндоус', 'Windows'],
+    ['тчо', 'что'],
 ];
+
+/**
+ * Рабочий жаргон операторов — клиенту пишется полным словом (в нужном падеже).
+ * Так пишет наставник: «сертификат», «заявление», «учетная запись», «руководитель».
+ */
+const JARGON = [
+    ['серт', 'сертификат'],
+    ['серта', 'сертификата'],
+    ['серту', 'сертификату'],
+    ['сертом', 'сертификатом'],
+    ['серте', 'сертификате'],
+    ['серты', 'сертификаты'],
+    ['сертов', 'сертификатов'],
+    ['сертам', 'сертификатам'],
+    ['сертами', 'сертификатами'],
+    ['сертах', 'сертификатах'],
+    ['заява', 'заявление'],
+    ['заявы', 'заявления'],
+    ['заяву', 'заявление'],
+    ['заяве', 'заявлении'],
+    ['заявой', 'заявлением'],
+    ['заяв', 'заявлений'],
+    ['учетка|учётка', 'учетная запись'],
+    ['учетки|учётки', 'учетной записи'],
+    ['учетку|учётку', 'учетную запись'],
+    ['учеткой|учёткой', 'учетной записью'],
+    ['учетке|учётке', 'учетной записи'],
+    ['рукль|рукаль', 'руководитель'],
+    ['рукля', 'руководителя'],
+    ['руклю', 'руководителю'],
+    ['руклем', 'руководителем'],
+    ['рукле', 'руководителе'],
+    ['орга', 'организация'],
+    ['орги', 'организации'],
+    ['оргу', 'организацию'],
+    ['оргой', 'организацией'],
+    ['орге', 'организации'],
+    ['крипта|крипту|крипты|крипте|криптой', 'КриптоПро'],
+    ['лицуха|лицуху', 'лицензия'],
+    ['лицухи|лицухе', 'лицензии'],
+    ['лицухой', 'лицензией'],
+    ['конфа', 'конфигурация'],
+    ['конфу', 'конфигурацию'],
+    ['конфе|конфы', 'конфигурации'],
+    ['увед|уведа', 'уведомление'],
+    ['уведы', 'уведомления'],
+    ['уведом', 'уведомлением'],
+    ['вх\\.? запрос', 'входящий запрос'],
+    ['вх\\.? запроса', 'входящего запроса'],
+    ['вх\\.? запросу', 'входящему запросу'],
+    ['вх\\.? запросом', 'входящим запросом'],
+    ['вх\\.? запросе', 'входящем запросе'],
+    ['вх\\.? запросы', 'входящие запросы'],
+    ['вх\\.? запросов', 'входящих запросов'],
+    ['перерег', 'перерегистрация'],
+    ['первичку', 'первичную регистрацию'],
+    ['физик|физлицо', 'физическое лицо'],
+    ['юрик|юрлицо', 'юридическое лицо'],
+    ['юрика', 'юридического лица'],
+    ['перезагрузка компа', 'перезагрузка компьютера'],
+];
+
+/** Названия продуктов и аббревиатуры — так, как их пишут в поддержке. */
+const TERMS = [
+    ['1[сc][- ]?отч[её]тность|1со[- ]отч[её]тность', '1С-Отчетность'],
+    ['1со|1c[оo]|1сo', '1СО'],
+    ['1с|1c', '1С'],
+    ['криптопро|крипто про|крипто-про|cryptopro|crypto pro|криптапро', 'КриптоПро'],
+    ['джакарта|jacarta|джакарту|джакарте|джакартой', 'JaCarta'],
+    ['энидеск|анидеск|эни деск|ани деск|эни-деск|anydesk|энидэск|анидэск', 'AnyDesk'],
+    ['випнет|vipnet', 'ViPNet'],
+    ['эдо', 'ЭДО'],
+    ['сэдо', 'СЭДО'],
+    ['уц', 'УЦ'],
+    ['эп', 'ЭП'],
+    ['эцп', 'ЭЦП'],
+    ['тп', 'ТП'],
+    ['лк', 'ЛК'],
+    ['сбис', 'СБИС'],
+    ['мпр', 'МПР'],
+    ['суц', 'СУЦ'],
+    ['ерн', 'ЕРН'],
+];
+/** Имена собственные в любом падеже: «рутокена» → «Рутокена». */
+const PROPER_RE = /(?<![\p{L}\d])(рутокен|астрал|госуслуг|калуг[аеиу](?= астрал))(\p{L}*)/giu;
 
 /** «Ты» → «Вы» (обращение к клиенту). */
 const TY_TO_VY = [
@@ -200,11 +287,10 @@ const PROFESSIONAL = [
     ['надо', 'необходимо'],
     ['ждите', 'ожидайте'],
     ['фирма', 'организация'],
-    ['фирмы', 'организации'],
+    ['фирмы(?! «?1[сc])', 'организации'],
     ['фирму', 'организацию'],
-    ['фирме', 'организации'],
+    ['фирме(?! «?1[сc])', 'организации'],
     ['фирмой', 'организацией'],
-    ['эцп', 'электронная подпись'],
     ['на мыло', 'на электронную почту'],
     ['по-любому|полюбому', 'в любом случае'],
     ['норм|нормас|нормалек', 'в порядке'],
@@ -284,7 +370,7 @@ const CONCISE = [
 
 /** Слова-паразиты: удаляются только в «безопасном» положении (в начале или между запятыми). */
 const FILLERS = [
-    ['короче', true],
+    ['короче', false],
     ['типа', true],
     ['как бы', true],
     ['в общем-то', false],
@@ -380,11 +466,12 @@ function matchCase(found, repl) {
     return repl;
 }
 
-function applyRules(text, rules, reason, changes) {
+function applyRules(text, rules, reason, changes, { noYo = false, exactCase = false } = {}) {
     let s = text;
-    for (const [src, repl] of rules) {
+    for (const [src, repl0] of rules) {
+        const repl = noYo ? repl0.replace(/ё/g, 'е') : repl0;
         s = s.replace(word(src), (m) => {
-            const to = matchCase(m, repl);
+            const to = exactCase ? repl : matchCase(m, repl);
             if (to !== m) changes.push({ from: m, to, reason });
             return to;
         });
@@ -440,9 +527,10 @@ const ABBR_LOWER_RE = new RegExp(
 function fixCaps(text, changes) {
     return text.replace(/[^.!?\n]+[.!?]?/g, (sentence) => {
         const letters = sentence.match(/\p{L}/gu) || [];
-        if (letters.length < 12) return sentence;
+        if (letters.length < 15) return sentence;
         const upper = letters.filter((c) => c !== c.toLowerCase()).length;
-        if (upper / letters.length < 0.6) return sentence;
+        // Отдельные слова КАПСом — выделение («ЗАПОЛНЯТЬ ЗАНОВО»): не трогаем.
+        if (upper / letters.length < 0.85) return sentence;
         const to = sentence.replace(/[\p{L}\d-]+/gu, (w) =>
             ABBR.has(w.toUpperCase()) ? w : w.toLowerCase(),
         );
@@ -476,7 +564,7 @@ const ABBR_DOT_RE =
     /(?:^|[\s(])(?:т\.\s?е|т\.\s?д|т\.\s?п|т\.\s?к|г|гг|руб|коп|др|пр|см|стр|ул|д|тел|напр|им|ок|рис|п|пп|ст)\.\s+$/i;
 
 /** Знаки, пробелы, заглавные буквы. */
-function tidy(text, { tone }) {
+function tidy(text, { tone, finalPeriod }) {
     let s = text;
     s = s.replace(/[ \t]+/g, ' ');
     s = s
@@ -485,14 +573,16 @@ function tidy(text, { tone }) {
         .replace(/\?!+|!\?+/g, '?');
     s = s.replace(/\.{4,}/g, '...');
     s = stripSmileys(s, tone === 'friendly');
-    s = s.replace(/[ \t]+([,.!?:;…])/g, '$1');
+    // Пробел перед знаком убирается; многоточие «до ...» не трогается.
+    s = s.replace(/[ \t]+([,!?:;]|\.(?!\.))/g, '$1');
     // Пробел после запятой и точки с запятой; двоеточие — кроме «1С:Предприятие», времени, ссылок.
     s = s.replace(/([,;])(?=[\p{L}])/gu, '$1 ');
     s = s.replace(/(?<!1[сcСC]|https?|ftp):(?=[\p{L}])/gu, ': ');
     s = s.replace(/,{2,}/g, ',').replace(/,\s*([.!?])/g, '$1');
     s = s.replace(/^[ \t,]+/gm, '');
     // Заглавная в начале текста и после конца предложения (не после «т. е.», «г.», «руб.»).
-    s = s.replace(/(^|[.!?…]\s+|\n\s*)(\p{Ll})/gu, (m, pre, ch, offset, whole) => {
+    // После многоточия предложение может продолжаться («до ... числа») — регистр не меняется.
+    s = s.replace(/(^|(?<![.…])[.!?]\s+|\n\s*)(\p{Ll})/gu, (m, pre, ch, offset, whole) => {
         if (
             pre &&
             /\.\s+$/.test(pre) &&
@@ -505,20 +595,10 @@ function tidy(text, { tone }) {
         .replace(/ +\n/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
-    if (tone !== 'friendly' && /[\p{L}\d)»"]$/u.test(s)) s += '.';
+    // Точку в конце наставник ставит не всегда («Проверю заявление, ожидайте, пожалуйста»):
+    // она добавляется, только если finalPeriod задан явно.
+    if (tone !== 'friendly' && finalPeriod && /[\p{L}\d)»"\uE000-\uF7FF]$/u.test(s)) s += '.';
     return s;
-}
-
-/** «вы/вас/вам/ваш…» с заглавной — вежливое обращение к одному клиенту. */
-function capitalYou(text, changes) {
-    return text.replace(
-        /(?<![\p{L}\d])(вы|вас|вам|вами|ваш|ваша|ваше|ваши|вашего|вашей|ваших|вашим|вашими|вашу|вашем)(?![\p{L}\d])/gu,
-        (m) => {
-            const to = capitalize(m);
-            changes.push({ from: m, to, reason: 'обращение «Вы» с заглавной' });
-            return to;
-        },
-    );
 }
 
 const POLITE_VERBS =
@@ -552,6 +632,286 @@ function punctuatePolite(text, changes) {
     return s;
 }
 
+// ---------------------------------------------------------------------------
+// Надёжность: что нельзя трогать
+// ---------------------------------------------------------------------------
+
+/**
+ * Ссылки, почта, пути, имена файлов, номера версий, заглушки {имя} и текст в кавычках
+ * (названия кнопок, текст ошибки, цитата клиента) не меняются: на время правок они
+ * заменяются символами из области частного использования Unicode.
+ */
+const PROTECT_RE = new RegExp(
+    [
+        '(?:https?:\\/\\/|www\\.)[^\\s<>"«»]+[^\\s<>"«».,;:!?)]',
+        'e1cib\\/[^\\s<>"«»]+',
+        '[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+',
+        '[A-Za-z]:\\\\[^\\s"«»]+',
+        '\\{[^{}\\s]{1,20}\\}',
+        '«[^«»\\n]{1,160}»',
+        '"[^"\\n]{1,160}"',
+        '„[^“\\n]{1,160}“',
+        '(?<![\\p{L}\\d])\\d+(?:\\.\\d+){2,}(?![\\p{L}\\d])',
+        '(?<![\\p{L}\\d])[\\w-]+\\.(?:xml|zip|pdf|txt|cer|crt|p7s|p7m|sig|exe|msi|log|xlsx?|docx?|png|jpe?g|cfg|ini|json)(?![\\p{L}\\d])',
+        '(?<![\\p{L}\\d])[a-z][a-z\\d-]*(?:\\.[a-z][a-z\\d-]*)*\\.(?:ru|рф|com|org|net|su|gov\\.ru)(?:\\/[^\\s<>"«»]*)?',
+    ].join('|'),
+    'giu',
+);
+const PUA = 0xe000;
+
+function protect(text) {
+    const kept = [];
+    const out = text.replace(PROTECT_RE, (m) => {
+        if (kept.length >= 6000) return m;
+        kept.push(m);
+        return String.fromCharCode(PUA + kept.length - 1);
+    });
+    const re = /[\uE000-\uF7FF]/g;
+    const restore = (x) => String(x ?? '').replace(re, (c) => kept[c.charCodeAt(0) - PUA] ?? c);
+    return { text: out, restore };
+}
+
+// ---------------------------------------------------------------------------
+// Стиль наставника
+// ---------------------------------------------------------------------------
+
+const YOU_FORMS =
+    'вы|вас|вам|вами|ваш|ваша|ваше|ваши|вашего|вашей|ваших|вашим|вашими|вашу|вашем|вашему';
+/** «вы» в середине предложения (после буквы, цифры, запятой, тире). */
+const YOU_MID_RE = new RegExp(
+    `(?<=[\\p{L}\\d,;:—–)\\uE000-\\uF7FF]\\s+)(${YOU_FORMS})(?![\\p{L}\\d])`,
+    'giu',
+);
+
+/**
+ * Обращение «вы»: наставник пишет со строчной. capitalYou: true — всегда «Вы», false — всегда
+ * «вы», 'auto' (по умолчанию) — как чаще написано в самом тексте; если поровну — как у наставника.
+ */
+function normalizeYou(text, mode, changes) {
+    let lower = 0;
+    let upper = 0;
+    for (const m of text.matchAll(YOU_MID_RE)) m[0][0] === 'В' ? upper++ : lower++;
+    const cap = mode === true || (mode === 'auto' && upper > lower);
+    if (mode === 'auto' && !(upper && lower)) return text;
+    return text.replace(YOU_MID_RE, (m) => {
+        const to = cap ? capitalize(m) : m.toLowerCase();
+        if (to !== m)
+            changes.push({
+                from: m,
+                to,
+                reason: cap ? 'обращение «Вы» с заглавной' : 'обращение «вы» как у наставника',
+            });
+        return to;
+    });
+}
+
+/** Вводные слова в начале предложения — с запятой («К сожалению, …»). */
+const INTRO =
+    'к сожалению|например|кстати|возможно|скорее всего|соответственно|во-первых|во-вторых|в-третьих|к примеру|по всей видимости|видимо|вероятно|таким образом|кроме того|хорошо|понятно|конечно|да|итак|впрочем|разумеется|безусловно';
+const INTRO_RE = new RegExp(
+    `(^|[.!?…]\\s+|\\n)(${INTRO})(?=\\s+[\\p{L}\\d«"\\uE000-\\uF7FF])(?!\\s+(?:же|ли|бы|и|или|нет)(?![\\p{L}]))`,
+    'giu',
+);
+
+/** Слова, перед которыми запятая не ставится (союз уже есть или это часть оборота). */
+const NO_COMMA_BEFORE =
+    'и|а|но|или|либо|не|ни|да|то|что|как|же|ли|бы|даже|лишь|только|именно|также|тоже|причем|так|потому|ровно|чем|в|во|на|с|со|по|для|о|об|от|до|из|к|ко|у|за|под|над|перед|при|через|без|про|между|после|кроме|вот|это|все|всё|и т|почти|уже|еще|ещё';
+const NO_COMMA_SET = new Set(NO_COMMA_BEFORE.split('|'));
+/** Союзы и союзные слова, перед которыми в середине предложения нужна запятая. */
+const COMMA_BEFORE_RE = new RegExp(
+    `(?<=[\\p{L}\\d»"\\uE000-\\uF7FF])([ \\t]+)(но|чтобы|потому что|так как|поэтому|а также|если|когда|который|которая|которое|которые|которую|которому|которым|которыми|пока не|после того как|прежде чем|так что)(?![\\p{L}\\d])`,
+    'gu',
+);
+/** «вижу что» → «вижу, что»: глаголы, после которых «что» начинает придаточное. */
+const THAT_RE =
+    /(?<![\p{L}])(вижу|видно|видите|видим|проверил|проверила|проверили|уточните|уточню|подскажите|скажите|сообщаю|сообщите|убедитесь|убедился|убедилась|думаю|понимаю|знаю|знаете|означает|оказалось|получается|похоже|кажется|заметил|заметила|обратите внимание|учтите|напоминаю|информирую|отмечу|уверен|уверена|видно было|наблюдаю|озвучили|озвучил|озвучила|говорили|сказали|писали|указали|сообщили|понятно|проверю|посмотрю|уточню|ясно|выяснилось|подтверждаю|подсказать|уточнить|узнать|понять|сообщить|посмотреть|проверить|объяснить|напомнить)([ \t]+)(что|где|куда|когда|какой|какая|какое|какие|как|почему|зачем|сколько|ли)(?![\p{L}])/giu;
+/** Перед «ожидайте» после слова — запятая: «Проверю заявление, ожидайте, пожалуйста». */
+const WAIT_RE =
+    /(?<=[\p{L}\d»"\uE000-\uF7FF])([ \t]+)(ожидайте|подождите|оставайтесь на линии)(?![\p{L}])/gu;
+
+function addCommas(text, changes) {
+    let s = text;
+    s = s.replace(INTRO_RE, (m, pre, w) => {
+        // «Да» и «Хорошо» — вводные только в начале реплики-ответа (не «Да будет…»).
+        changes.push({ from: w, to: `${w},`, reason: 'пунктуация' });
+        return `${pre}${w},`;
+    });
+    s = s.replace(COMMA_BEFORE_RE, (m, sp, conj, offset, whole) => {
+        const before = whole.slice(Math.max(0, offset - 24), offset);
+        const prev = (before.match(/([\p{L}]+)$/u) || [])[1]?.toLowerCase();
+        if (!prev || prev.length < 2 || NO_COMMA_SET.has(prev)) return m;
+        // «так же, как», «не только …, но» — оставить; «а если» — уже союз.
+        if (/^(?:но|однако)$/i.test(conj) && /(?:не только|не столько)\s+\S+$/iu.test(before))
+            return m;
+        changes.push({ from: `${prev} ${conj}`, to: `${prev}, ${conj}`, reason: 'пунктуация' });
+        return `,${sp}${conj}`;
+    });
+    // Предлог перед «который»: «документ в котором» → «документ, в котором».
+    s = s.replace(
+        /(?<=[\p{L}\d»"])([ \t]+)(в|во|на|с|со|по|для|о|об|от|до|из|к|у|за|под|при|через)([ \t]+)(котор\p{L}+)(?![\p{L}])/gu,
+        (m, sp1, prep, sp2, w) => {
+            changes.push({ from: `${prep} ${w}`, to: `, ${prep} ${w}`, reason: 'пунктуация' });
+            return `,${sp1}${prep}${sp2}${w}`;
+        },
+    );
+    s = s.replace(THAT_RE, (m, verb, sp, conj, offset, whole) => {
+        if (/^ли$/i.test(conj)) return m;
+        if (whole[offset + m.length] === ',') return m;
+        changes.push({ from: m, to: `${verb}, ${conj}`, reason: 'пунктуация' });
+        return `${verb},${sp}${conj}`;
+    });
+    s = s.replace(WAIT_RE, (m, sp, w, offset, whole) => {
+        const prev = (whole.slice(Math.max(0, offset - 20), offset).match(/([\p{L}]+)$/u) ||
+            [])[1]?.toLowerCase();
+        if (!prev || NO_COMMA_SET.has(prev) || /^(пожалуйста|не)$/.test(prev)) return m;
+        changes.push({ from: `${prev} ${w}`, to: `${prev}, ${w}`, reason: 'пунктуация' });
+        return `,${sp}${w}`;
+    });
+    // «пожалуйста» в середине предложения выделяется запятыми с обеих сторон.
+    s = s.replace(
+        /(?<=[\p{L}\d»"\uE000-\uF7FF])([ \t]+)пожалуйста(?![\p{L}])/gu,
+        (m, sp, offset, whole) => {
+            const prev = (whole.slice(Math.max(0, offset - 20), offset).match(/(\p{L}+)$/u) ||
+                [])[1]?.toLowerCase();
+            if (!prev || /^(?:не|ну|вот|да|и|а|спасибо|благодарю)$/.test(prev)) return m;
+            changes.push({
+                from: `${prev} пожалуйста`,
+                to: `${prev}, пожалуйста`,
+                reason: 'пунктуация',
+            });
+            return ', пожалуйста';
+        },
+    );
+    s = s.replace(/(,[ \t]+пожалуйста)(?=[ \t]+[\p{Ll}\d«"\uE000-\uF7FF])/gu, (m) => {
+        changes.push({ from: 'пожалуйста', to: 'пожалуйста,', reason: 'пунктуация' });
+        return `${m},`;
+    });
+    s = s.replace(
+        /(уточните|подскажите|скажите|назовите|продиктуйте)(,[ \t]+пожалуйста)(?=[:;—])/giu,
+        '$1$2',
+    );
+    // «Если …, то …»: запятая перед «то» в той же фразе.
+    s = s.replace(
+        /(^|[.!?…]\s+|\n)((?:если|когда|раз)[ \t][^.!?\n]{3,160}?)[ \t]то(?=[ \t]+(?!есть)[\p{L}\d«"])/giu,
+        (m, pre, cond, offset, whole) => {
+            if (/,$/.test(cond)) return m;
+            changes.push({ from: 'то', to: ', то', reason: 'пунктуация' });
+            return `${pre}${cond}, то`;
+        },
+    );
+    // Запятая не ставится дважды и не перед уже стоящим знаком.
+    return s.replace(/,\s*,/g, ',').replace(/([,;:—–-])\s*,/g, '$1');
+}
+
+/** Повтор слова подряд: «не не работает» → «не работает». */
+function dedupeWords(text, changes) {
+    return text.replace(/(?<![\p{L}\d])(\p{Ll}+)([ \t]+)\1(?![\p{L}\d])/gu, (m, w) => {
+        if (
+            /^(?:да|нет|так|ну|очень|еще|ещё|все|всё|тут|там|кто|где|много|давно|чуть|только|едва|пока|точно|вот)$/i.test(
+                w,
+            )
+        )
+            return m;
+        changes.push({ from: m, to: w, reason: 'повтор слова' });
+        return w;
+    });
+}
+
+/** Типографика наставника: тире «—» вместо дефиса между словами, пробел после точки. */
+function typography(text, changes) {
+    // Строку с путём по меню («Отчеты - Настройки - Обмен») оставляем как есть: там дефис —
+    // разделитель.
+    let s = text.replace(/[^\n]+/g, (sentence) =>
+        (sentence.match(/ (?:-|–) /g) || []).length >= 2
+            ? sentence
+            : sentence.replace(
+                  /(?<=[\p{L}\d»")\uE000-\uF7FF]) (?:-|--|–) (?=[\p{L}\d«"(\uE000-\uF7FF])/gu,
+                  () => {
+                      changes.push({ from: ' - ', to: ' — ', reason: 'типографика' });
+                      return ' — ';
+                  },
+              ),
+    );
+    // «проверю.Ожидайте» → «проверю. Ожидайте» (но не «Астрал.Подпись», «т.е.», домены).
+    s = s.replace(/(?<=(?<![\p{L}])\p{Ll}{2,})([.!?,;])(?=\p{L}{2,})/gu, (m, p, offset, whole) => {
+        const left = whole.slice(Math.max(0, offset - 6), offset);
+        if (p === '.' && /(?:т|т\. ?е|т\. ?д|т\. ?п|т\. ?к|т\.е|т\.д|т\.п|т\.к)$/i.test(left))
+            return m;
+        if (p === '.' && /^\p{Ll}/u.test(whole[offset + 1])) return m;
+        changes.push({ from: p, to: `${p} `, reason: 'пробел после знака' });
+        return `${p} `;
+    });
+    return s;
+}
+
+/**
+ * Длинный текст со списком в одну строку («1) … 2) … 3) …») — пункты с новой строки.
+ * Только если пунктов не меньше трёх и они идут по порядку.
+ */
+function splitInlineLists(text, changes) {
+    return text
+        .split('\n')
+        .map((line) => {
+            if (line.length < 120) return line;
+            const marks = [...line.matchAll(/(?<=\s)(\d{1,2})[).](?=\s+\p{L})/gu)];
+            if (marks.length < 2) return line;
+            const nums = marks.map((m) => Number(m[1]));
+            const first = line.match(/^\s*(\d{1,2})[).]\s/u);
+            const seq = first ? [Number(first[1]), ...nums] : nums;
+            if (seq.length < 3 || seq[0] !== 1 || seq.some((n, i) => n !== i + 1)) return line;
+            changes.push({
+                from: 'список в строку',
+                to: 'пункты с новой строки',
+                reason: 'структура',
+            });
+            return line.replace(/\s+(?=(\d{1,2})[).]\s+\p{L})/gu, (m, n) =>
+                Number(n) > 1 ? '\n' : m,
+            );
+        })
+        .join('\n');
+}
+
+/** Названия продуктов и имена собственные: «криптопро» → «КриптоПро», «рутокена» → «Рутокена». */
+function fixTerms(text, changes) {
+    let s = applyRules(text, TERMS, 'написание', changes, { exactCase: true });
+    s = s.replace(PROPER_RE, (m) => {
+        const to = capitalize(m.toLowerCase());
+        if (to !== m && m === m.toLowerCase()) {
+            changes.push({ from: m, to, reason: 'написание' });
+            return to;
+        }
+        return m;
+    });
+    return s;
+}
+
+/**
+ * Опечатки по словарю. Уверенные исправления применяются, остальные возвращаются списком
+ * «возможно, опечатка». Слова с заглавной в середине предложения (фамилии, названия) не
+ * проверяются.
+ */
+function fixSpelling(text, speller, changes, doubts) {
+    if (!speller?.ready) return text;
+    return text.replace(/(?<![\p{L}\d\-])[\p{L}]{4,}(?![\p{L}\d\-])/gu, (w, offset, whole) => {
+        if (/[^а-яё]/iu.test(w)) return w;
+        const atStart = /(?:^|[.!?…]\s+|\n\s*)$/u.test(
+            whole.slice(Math.max(0, offset - 4), offset),
+        );
+        if (w[0] !== w[0].toLowerCase() && !atStart) return w;
+        if (w.length > 2 && w === w.toUpperCase()) return w;
+        const r = speller.check(w);
+        if (r.ok) return w;
+        if (r.confident) {
+            const to = r.suggestions[0].word;
+            changes.push({ from: w, to, reason: 'опечатка' });
+            return to;
+        }
+        if (r.suggestions.length && r.suggestions[0].cost < 1)
+            doubts.push({ found: w, suggestions: r.suggestions.map((x) => x.word) });
+        return w;
+    });
+}
+
 /**
  * Переписать текст.
  * @param {string} text
@@ -565,11 +925,21 @@ function punctuatePolite(text, changes) {
 export function rewriteText(text, opts = {}) {
     const tone = TONES[opts.tone] ? opts.tone : 'professional';
     const changes = [];
-    let s = String(text ?? '').replace(/\r/g, '');
-    if (!s.trim()) return { text: '', changes, advice: [], suggestions: [] };
-    s = applyRules(s, TYPOS, 'опечатка', changes);
-    s = applyRules(s, SLANG, 'разговорное слово', changes);
-    s = applyRules(s, SPEECH, 'речевой стандарт', changes);
+    const source = String(text ?? '').replace(/\r/g, '');
+    if (!source.trim()) return { text: '', changes, advice: [], suggestions: [], spelling: [] };
+    // Ссылки, пути, почта, цитаты в кавычках, {заглушки} — не меняются.
+    const guard = protect(source);
+    let s = guard.text;
+    // Буква «ё»: если автор её не пишет, замены тоже без «ё» (как у наставника).
+    const noYo = !/ё/i.test(source);
+    const rules = (list, reason) => (s = applyRules(s, list, reason, changes, { noYo }));
+    rules(TYPOS, 'опечатка');
+    rules(SLANG, 'разговорное слово');
+    rules(JARGON, 'рабочий жаргон');
+    rules(SPEECH, 'речевой стандарт');
+    s = fixTerms(s, changes);
+    const spelling = [];
+    s = fixSpelling(s, opts.speller, changes, spelling);
     s = removeFillers(s, FILLERS, 'слово-паразит', changes);
     s = fixCaps(s, changes);
     s = s.replace(ABBR_LOWER_RE, (m) => {
@@ -582,10 +952,11 @@ export function rewriteText(text, opts = {}) {
         changes.push({ from: m.trim(), to: ',', reason: 'слово-паразит' });
         return ', ';
     });
-    if (tone !== 'friendly') s = applyRules(s, TY_TO_VY, 'обращение на «Вы»', changes);
-    if (tone === 'professional') s = applyRules(s, PROFESSIONAL, 'деловой стиль', changes);
+    s = dedupeWords(s, changes);
+    if (tone !== 'friendly') rules(TY_TO_VY, 'обращение на «Вы»');
+    if (tone === 'professional') rules(PROFESSIONAL, 'деловой стиль');
     if (tone === 'concise') {
-        s = applyRules(s, CONCISE, 'короче и проще', changes);
+        rules(CONCISE, 'короче и проще');
         s = removeFillers(s, CONCISE_FILLERS, 'лишний оборот', changes);
     }
     // «Ок»/«ага» — только целой репликой или в начале фразы, «нажмите ОК» не трогается.
@@ -597,9 +968,18 @@ export function rewriteText(text, opts = {}) {
             return pre + to;
         },
     );
-    if (tone !== 'friendly' && opts.capitalYou !== false) s = capitalYou(s, changes);
+    if (tone !== 'friendly')
+        s = normalizeYou(s, opts.capitalYou === undefined ? 'auto' : opts.capitalYou, changes);
     s = punctuatePolite(s, changes);
-    s = tidy(s, { tone });
+    s = addCommas(s, changes);
+    s = typography(s, changes);
+    s = splitInlineLists(s, changes);
+    s = tidy(s, { tone, finalPeriod: opts.finalPeriod });
+    s = guard.restore(s);
+    for (const c of changes) {
+        c.from = guard.restore(c.from);
+        c.to = guard.restore(c.to);
+    }
     if (opts.greet && !GREETING_RE.test(s)) {
         s = `Здравствуйте! ${s}`;
         changes.push({ from: '', to: 'Здравствуйте!', reason: 'приветствие' });
@@ -609,7 +989,7 @@ export function rewriteText(text, opts = {}) {
             tone === 'friendly'
                 ? 'Если появятся вопросы — пишите, с радостью поможем!'
                 : 'Если останутся вопросы, обращайтесь — будем рады помочь.';
-        s = `${s} ${closing}`;
+        s = `${/[.!?…]$/.test(s) ? s : `${s}.`} ${closing}`;
         changes.push({ from: '', to: closing, reason: 'завершение ответа' });
     }
     const advice = [];
@@ -644,7 +1024,7 @@ export function rewriteText(text, opts = {}) {
         });
     }
     const suggestions = opts.bank ? opts.bank.suggest(s) : [];
-    return { text: s, changes, advice, suggestions };
+    return { text: s, changes, advice, suggestions, spelling };
 }
 
 // ---------------------------------------------------------------------------
@@ -674,6 +1054,16 @@ export const BUILTIN_PHRASES = Object.freeze([
     'Если останутся вопросы, обращайтесь — будем рады помочь.',
     'Хорошего дня!',
 ]);
+
+/** Числа и аббревиатуры предложения (ФНС, 1СО, 6215): по ним видно, о чём именно речь. */
+function keyMarks(text) {
+    const out = new Set();
+    for (const m of String(text).matchAll(
+        /(?<![\p{L}\d])(?:\d{2,}|\p{Lu}{2,}\p{L}*)(?![\p{L}\d])/gu,
+    ))
+        out.add(m[0].toUpperCase().replace(/Ё/g, 'Е'));
+    return out;
+}
 
 /**
  * База формулировок: предложения из ответов оператора, шаблонов и регламентов.
@@ -714,18 +1104,37 @@ export class PhraseBank {
         return this.items.length;
     }
 
-    /** Лучшее совпадение для одного предложения (коэффициент Дайса по стемам). */
-    nearest(sentence, minScore = 0.5) {
+    /** Вес основы: редкие слова важнее частых («вас», «пожалуйста»). */
+    idf(stem) {
+        const n = this.inv.get(stem)?.length || 0;
+        return Math.log(1 + (this.items.length + 1) / (n + 1));
+    }
+
+    /**
+     * Лучшее совпадение для одного предложения: коэффициент Дайса по основам с весами IDF.
+     * Числа и аббревиатуры из черновика должны быть и в формулировке — иначе она про другое.
+     */
+    nearest(sentence, minScore = 0.55) {
         const st = new Set(stems(sentence));
         if (st.size < 2) return null;
+        const w = new Map([...st].map((x) => [x, this.idf(x)]));
+        let mine = 0;
+        for (const v of w.values()) mine += v;
         const votes = new Map();
-        for (const s of st)
-            for (const i of this.inv.get(s) || []) votes.set(i, (votes.get(i) || 0) + 1);
+        for (const x of st)
+            for (const i of this.inv.get(x) || []) votes.set(i, (votes.get(i) || 0) + w.get(x));
+        const marks = keyMarks(sentence);
         let best = null;
         for (const [i, common] of votes) {
             const it = this.items[i];
-            const score = ((2 * common) / (st.size + it.stems.size)) * Math.min(1.15, it.weight);
-            if (!best || score > best.score) best = { item: it, score };
+            if (it.mass === undefined) {
+                it.mass = 0;
+                for (const x of it.stems) it.mass += this.idf(x);
+            }
+            const score = ((2 * common) / (mine + it.mass)) * Math.min(1.15, it.weight);
+            if (best && score <= best.score) continue;
+            if (marks.size && [...marks].some((m) => !keyMarks(it.text).has(m))) continue;
+            best = { item: it, score };
         }
         if (!best || best.score < minScore) return null;
         return { text: best.item.text, source: best.item.source, score: Math.min(1, best.score) };

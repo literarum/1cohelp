@@ -274,6 +274,9 @@ function visibleFloating() {
 }
 
 function clampRect(r) {
+    // Развёрнутое окно занимает всю область до краёв — рамки окна для него не действуют.
+    const full = maxRect();
+    if (r.x === full.x && r.y === full.y && r.w === full.w && r.h === full.h) return { ...r };
     const W = vw();
     const H = vh();
     const w = Math.max(MIN_W, Math.min(r.w, W - EDGE * 2));
@@ -769,8 +772,26 @@ function workArea({ withDock = false } = {}) {
     return { x: EDGE, y: TOP_GAP, w: W - EDGE * 2, h: Math.max(MIN_H, H - TOP_GAP - EDGE - dockReserve) };
 }
 
-/** Прямоугольник зоны прилипания. */
-export function zoneRect(zone, area = workArea()) {
+/**
+ * Развёрнутое окно: от края до края и до низа экрана (или до дока), сверху — ровно столько,
+ * сколько нужно панели управления окном (кнопки над окном, .mw-bar: 28px + отступ).
+ */
+const MAX_TOP = 36;
+function maxRect() {
+    const W = vw();
+    const H = vh();
+    const dockShown = dock && !dock.hidden;
+    const dockH = dockShown ? Math.round(dock.getBoundingClientRect().height) : 0;
+    const dockReserve = dockShown ? (dockH || DOCK_H) + 22 : 0;
+    return { x: 0, y: MAX_TOP, w: W, h: Math.max(MIN_H, H - MAX_TOP - dockReserve) };
+}
+
+/** Прямоугольник зоны прилипания. Без явной области «развернуть» — на весь экран без зазоров. */
+export function zoneRect(zone, area) {
+    if (!area) {
+        if (zone === 'max') return maxRect();
+        area = workArea();
+    }
     const halfW = Math.floor((area.w - SNAP_GAP) / 2);
     const halfH = Math.floor((area.h - ROW_GAP) / 2);
     const right = area.x + area.w - halfW;

@@ -90,8 +90,24 @@ export function initOverlayScrollbar() {
     const schedule = () => {
         if (!raf) raf = requestAnimationFrame(render);
     };
+    // Пока открыто окно (модалка или плавающее окно), бегунок страницы не показывается: у окна
+    // свой бегунок, и две параллельные полосы у правого края путали.
+    const windowOpen = () =>
+        document.body.classList.contains('modal-open') ||
+        Array.from(document.querySelectorAll('div[role="dialog"].fixed.inset-0')).some(
+            (o) =>
+                o.id !== 'commandPaletteModal' &&
+                !o.classList.contains('hidden') &&
+                o.dataset.mwDocked !== '1' &&
+                getComputedStyle(o).display !== 'none' &&
+                getComputedStyle(o).visibility !== 'hidden',
+        );
     const show = () => {
         if (!geo.scrollable) return;
+        if (!drag && windowOpen()) {
+            bar.dataset.visible = 'false';
+            return;
+        }
         bar.dataset.visible = 'true';
         clearTimeout(hideTimer);
         hideTimer = window.setTimeout(() => {
