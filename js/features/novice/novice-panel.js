@@ -260,8 +260,9 @@ function section(title, ...children) {
     );
 }
 
-function renderStage() {
-    if (!body || state.knowledge) return;
+/** Экран ожидания; force — и при готовых знаниях (долгий импорт выгрузки). */
+function renderStage(force = false) {
+    if (!body || (state.knowledge && !force)) return;
     body.replaceChildren(
         h(
             'div',
@@ -551,6 +552,21 @@ function renderHints() {
                                           title: `Открыть «${m.source || 'карточку'}» с документом`,
                                           'aria-label': 'Открыть карточку с документом',
                                           onClick: () => openMaterial(m),
+                                      },
+                                      icon('fas fa-up-right-from-square'),
+                                  )
+                                : null,
+                            m.kind === 'kb' && m.url
+                                ? h(
+                                      'a',
+                                      {
+                                          class: ui('btn ghost icon round'),
+                                          href: m.url,
+                                          target: '_blank',
+                                          rel: 'noopener noreferrer',
+                                          title: `Открыть статью в базе знаний${m.source ? ` (${m.source})` : ''}`,
+                                          'aria-label': 'Открыть статью в базе знаний',
+                                          onClick: () => signal('material', m.key, 'open'),
                                       },
                                       icon('fas fa-up-right-from-square'),
                                   )
@@ -1929,7 +1945,7 @@ async function kbSection() {
     const kb = await loadKb();
     const file = h('input', {
         type: 'file',
-        accept: '.json,.html,.htm,.md,.txt,.csv,.tsv,.xlsx,.xls,.pdf,.docx',
+        accept: '.zip,.json,.html,.htm,.md,.txt,.csv,.tsv,.xlsx,.xls,.pdf,.docx',
         multiple: true,
         class: 'nv-file',
         id: 'noviceKbFiles',
@@ -1940,7 +1956,7 @@ async function kbSection() {
         h(
             'p',
             { class: 'nv-small' },
-            'Загрузите выгрузку базы знаний с решениями ошибок, инструкции или регламенты: JSON (любая структура, в том числе резервная копия приложения), HTML, Markdown, TXT, CSV/XLSX (строка — «ошибка → решение»), PDF, DOCX. Помощник разобьёт их на статьи и будет находить нужную по записям в заметках. Номера поддержек из статей попадут в маршрутизацию, таблицы «как говорить нельзя → как правильно» — в «Обработать».',
+            'Загрузите выгрузку базы знаний с решениями ошибок, инструкции или регламенты: ZIP-архив выгрузки целиком (в том числе выгрузку Confluence в Markdown и вложенные архивы), JSON (любая структура, в том числе резервная копия приложения), HTML, Markdown, TXT, CSV/XLSX (строка — «ошибка → решение»), PDF, DOCX. Помощник разобьёт их на статьи и разделы и будет находить нужную по записям в заметках. Номера поддержек из статей попадут в маршрутизацию, таблицы «как говорить нельзя → как правильно» — в «Обработать». Выгрузки чатов Telegram из архива сразу переходят к обучению на переписках.',
         ),
         h(
             'label',
@@ -1998,12 +2014,33 @@ async function kbSection() {
 
 async function importKbFiles(files) {
     if (!files.length) return;
-    const { parseKbFile, appendKb } = await import('./novice-kb.js');
+    const { parseKbFile, parseKbArchive, appendKb } = await import('./novice-kb.js');
     let total = 0;
+    const chatFiles = [];
+    const failed = [];
+    let skipped = 0;
+    const stage = (text) => {
+        state.stage = text;
+        if (text) renderStage(true);
+    };
     for (const f of files) {
         try {
-            state.stage = `Читаю «${f.name}»…`;
-            renderStage();
+            stage(`Читаю «${f.name}»…`);
+            if (/\.zip$/i.test(f.name)) {
+                const res = await parseKbArchive(f, {
+                    onFile: (name, n, all) =>
+                        stage(`Читаю архив «${f.name}»: ${n} из ${all} — ${name}`),
+                });
+                for (const g of res.groups) {
+                    stage(`Сохраняю «${g.name}»…`);
+                    await appendKb(`${f.name} · ${g.name}`, g.articles);
+                    total += g.articles.length;
+                }
+                chatFiles.push(...res.chats);
+                failed.push(...res.failed.map((x) => `${x.name} (${x.error})`));
+                skipped += res.skipped.length;
+                continue;
+            }
             const articles = await parseKbFile(f);
             if (!articles.length) {
                 notify.warning(`В «${f.name}» не нашлось статей с текстом.`);
@@ -2018,10 +2055,29 @@ async function importKbFiles(files) {
             );
         }
     }
-    state.stage = '';
-    state.knowledge = null;
-    await ensureKnowledge(true);
-    if (total) notify.success(`Выучено статей: ${total.toLocaleString('ru-RU')}.`);
+    stage('');
+    if (failed.length)
+        notify.warning(
+            `Не удалось прочитать: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? '…' : ''}`,
+        );
+    if (total) {
+        state.knowledge = null;
+        await ensureKnowledge(true);
+        notify.success(
+            `Выучено статей и разделов: ${total.toLocaleString('ru-RU')}.${skipped ? ` Картинки и другие файлы без текста пропущены: ${skipped}.` : ''}`,
+        );
+    }
+    // Чаты из архива — к обычному обучению на переписках (выбор наставника, затем «Выучить»).
+    if (chatFiles.length) {
+        notify.info(
+            `В архиве есть выгрузки чатов: ${chatFiles.length}. Выберите наставника и нажмите «Выучить».`,
+        );
+        switchTab('learn');
+        stage('Читаю выгрузки чатов…');
+        await importFiles(chatFiles);
+        stage('');
+        return;
+    }
     switchTab('learn');
 }
 
@@ -2056,26 +2112,54 @@ async function importFiles(files) {
 function importDraftView() {
     const d = state.importDraft;
     const total = d.chats.reduce((n, c) => n + c.messages.length, 0);
+    const option = (p) => {
+        const r = h('input', {
+            type: 'radio',
+            name: 'nvOperator',
+            value: p.id,
+            class: ui('check'),
+            checked: p.id === d.operator,
+        });
+        r.addEventListener('change', () => (d.operator = p.id));
+        return h(
+            'label',
+            { class: 'nv-opt' },
+            r,
+            h('span', null, `${p.name} — чатов: ${p.chats}, сообщений: ${p.messages}`),
+        );
+    };
+    /** Самые активные участники и выбранный; в больших чатах — поиск по имени. */
+    const shown = () => {
+        const q = String(d.filter || '')
+            .trim()
+            .toLowerCase();
+        const match = q ? d.people.filter((p) => p.name.toLowerCase().includes(q)) : d.people;
+        const top = match.slice(0, 12);
+        const chosen = d.people.find((p) => p.id === d.operator);
+        if (!q && chosen && !top.includes(chosen)) top.push(chosen);
+        return top.length
+            ? top.map(option)
+            : [h('p', { class: 'nv-muted nv-small' }, 'Никого не нашлось.')];
+    };
     const list = h(
         'div',
         { class: 'nv-people', role: 'radiogroup', 'aria-label': 'Кто из участников — оператор' },
-        d.people.slice(0, 12).map((p) => {
-            const r = h('input', {
-                type: 'radio',
-                name: 'nvOperator',
-                value: p.id,
-                class: ui('check'),
-                checked: p.id === d.operator,
-            });
-            r.addEventListener('change', () => (d.operator = p.id));
-            return h(
-                'label',
-                { class: 'nv-opt' },
-                r,
-                h('span', null, `${p.name} — чатов: ${p.chats}, сообщений: ${p.messages}`),
-            );
-        }),
+        shown(),
     );
+    const finder =
+        d.people.length > 12
+            ? h('input', {
+                  type: 'search',
+                  class: ui('field compact', 'w-full nv-people-find'),
+                  placeholder: `Найти участника (всего ${d.people.length})`,
+                  'aria-label': 'Найти участника по имени',
+                  value: d.filter || '',
+                  onInput: (e) => {
+                      d.filter = e.target.value;
+                      list.replaceChildren(...shown());
+                  },
+              })
+            : null;
     const kinds = h(
         'div',
         { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Вид переписки' },
@@ -2116,6 +2200,7 @@ function importDraftView() {
                 ? 'Кто из участников — наставник (его отметки и советы помощник считает образцом)?'
                 : 'Кто из участников — сотрудник (его ответы помощник будет считать образцом)?',
         ),
+        finder,
         list,
         h(
             'div',
@@ -2124,6 +2209,13 @@ function importDraftView() {
                 'Выучить',
                 'fa-graduation-cap',
                 async () => {
+                    // Большие выгрузки (сотни тысяч сообщений) разбираются несколько секунд.
+                    const total = d.chats.reduce((n, c) => n + c.messages.length, 0);
+                    if (total > 20000) {
+                        state.stage = `Разбираю ${total.toLocaleString('ru-RU')} сообщений…`;
+                        renderStage(true);
+                        await new Promise((r) => setTimeout(r, 50));
+                    }
                     const corpus = buildCorpus(d.chats, {
                         kind: d.kind,
                         operatorIds: [d.operator],
@@ -2135,6 +2227,8 @@ function importDraftView() {
                                 ? 'В чате не нашлось рабочих сообщений.'
                                 : 'У выбранного участника нет ответов в этих чатах.',
                         );
+                        state.stage = '';
+                        renderLearn();
                         return;
                     }
                     // Номера поддержек рядом с названиями продуктов — для «Куда направить».

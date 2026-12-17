@@ -55,7 +55,10 @@ function telegramChatFromJson(c) {
             replyTo: m.reply_to_message_id ?? null,
         });
     }
-    return messages.length ? { name: String(c.name || 'Чат'), messages } : null;
+    if (!messages.length) return null;
+    // Канал (объявления, вики) — рабочие материалы сотрудников, а не переписка с клиентами.
+    const channel = /channel/i.test(String(c.type || ''));
+    return { name: String(c.name || 'Чат'), messages, ...(channel ? { channel: true } : {}) };
 }
 
 /** @returns {Chat[]} */

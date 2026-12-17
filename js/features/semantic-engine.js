@@ -37,6 +37,13 @@ import {
 
 const K1 = 1.2;
 const B = 0.55;
+/**
+ * Мягкий режим (match: 'some'): вес документа с частью слов запроса = SOFT_BASE + SOFT_SPAN × доля
+ * совпавших слов; со всеми словами — полный. Подобрано на базе пользователя: точность по фрагментам
+ * не падает, а статья без одного редкого слова запроса («УОПП») больше не теряется.
+ */
+const SOFT_BASE = 0.2;
+const SOFT_SPAN = 0.5;
 
 const W = {
     exact: 1,
@@ -535,11 +542,20 @@ export class SemanticIndex {
             const out = [];
             for (const [di, a] of acc) {
                 if (a.matched < need) continue;
-                out.push({ di, a, score: mode === 'all' ? a.score : a.score * 0.6 });
+                // Мягкий режим подсказок: все слова — полный вес, часть — меньше по доле слов.
+                const k =
+                    mode === 'all' || (opts.match === 'some' && a.matched === n)
+                        ? 1
+                        : opts.match === 'some'
+                          ? SOFT_BASE + SOFT_SPAN * (a.matched / n)
+                          : 0.6;
+                out.push({ di, a, score: a.score * k });
             }
             return out;
         };
-        let scored = run('all');
+        // match: 'some' — ранжирование по числу и весу совпавших слов без отсечения документов,
+        // где нет редкого слова запроса (подсказки по свободному тексту заметок).
+        let scored = opts.match === 'some' && n > 1 ? run('some') : run('all');
         let soft = false;
         if (!scored.length && n > 1) {
             scored = run('some');

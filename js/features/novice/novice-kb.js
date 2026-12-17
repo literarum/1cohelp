@@ -245,7 +245,235 @@ export function rowsToArticles(rows, src = 'Таблица') {
 }
 
 // ---------------------------------------------------------------------------
-// DOCX: ZIP (центральный каталог) + word/document.xml
+// Выгрузка Confluence в Markdown («LoadBase Knowledge Part»): статья начинается строками
+// «## Заголовок», «Source URL: …», «Article ID: …», затем служебные блоки (метаданные JSON,
+// хлебные крошки, ссылки на картинки и вложения, координаты ячеек таблиц), затем текст.
+// ---------------------------------------------------------------------------
+
+const LB_START = /^##[ \t]+(.+)\n+Source URL:[ \t]*(\S+)[ \t]*\nArticle ID:[ \t]*(\S+)/gm;
+/** Служебные списки «- Image ID: …» с отступом под каждым пунктом. */
+const LB_LIST_BLOCK =
+    /^(Internal links|Image references|Attachment references|External links):\s*$/;
+const LB_META_LINE =
+    /^(Extracted at|Source HTML SHA-256|Extracted content SHA-256|Image content\/OCR|Part):/;
+const LB_TABLE_CELL = /^Row (\d+), column (\d+), (?:header|cell)[^:]*:\s?(.*)$/;
+/** Подписи раскрывающихся блоков Confluence — не заголовки. */
+const LB_UI_LABEL =
+    /^(смотреть|скрытый раздел.*|нажмите здесь для раскрытия.*|развернуть|свернуть|показать|подробнее|пример|спойлер)$/i;
+const SECTION_SPLIT = 3200;
+
+/** Похоже ли на выгрузку LoadBase. */
+export function isLoadBase(text) {
+    const head = String(text ?? '').slice(0, 20000);
+    return /^Article ID:[ \t]*\S+/m.test(head) && /^Source URL:[ \t]*https?:/m.test(head);
+}
+
+/** Строка Markdown → текст: без ссылок-разметки, выделения, экранирования, служебных отметок. */
+function lbInline(line) {
+    return line
+        .replace(/\[(?:Source formatting:[^\]]*|End source formatting)\]/g, '')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+        .replace(/\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, (_, t) => t)
+        .replace(/\*\*|__/g, '')
+        .replace(/(^|[\s(«])_([^_\n]+)_(?=$|[\s.,:;!?)»])/g, '$1$2')
+        .replace(/\\([\\.\-_*[\]()#+!>|{}~`=:])/g, '$1')
+        .replace(/[ \t\u00a0]+/g, ' ')
+        .replace(/ ([.,;:!?])(?=\s|$)/g, '$1')
+        .trim();
+}
+
+/** Текст одной статьи LoadBase: служебные блоки убраны, таблицы — строками «ячейка — ячейка». */
+export function cleanLoadBaseBody(raw) {
+    const lines = String(raw ?? '')
+        .replace(/\r/g, '')
+        .split('\n');
+    const out = [];
+    let path = '';
+    let space = '';
+    let i = 0;
+    let lastHead = '';
+    const push = (s) => {
+        if (s || out[out.length - 1]) out.push(s);
+    };
+    while (i < lines.length) {
+        const line = lines[i];
+        const t = line.trim();
+        if (/^Source metadata\b/.test(t)) {
+            // JSON метаданных: до закрывающей скобки верхнего уровня.
+            let j = i + 1;
+            while (j < lines.length && !/^\{/.test(lines[j])) j++;
+            for (j++; j < lines.length && !/^\}/.test(lines[j]); j++) {
+                const m = /"value":\s*"([^"]*)"/.exec(lines[j]);
+                if (m && /"ajs-space-name"/.test(lines[j - 1] || '')) space = m[1];
+            }
+            i = j + 1;
+            continue;
+        }
+        if (/^Breadcrumbs:/.test(t)) {
+            const crumbs = t.replace(/^Breadcrumbs:\s*/, '').split(/\s+>\s+/);
+            const at = crumbs.lastIndexOf('Страницы');
+            path = crumbs.slice(at >= 0 ? at + 1 : Math.max(0, crumbs.length - 4), -1).join(' › ');
+            i++;
+            continue;
+        }
+        if (LB_META_LINE.test(t) || /^Source URL:|^Article ID:/.test(t)) {
+            i++;
+            continue;
+        }
+        if (LB_LIST_BLOCK.test(t)) {
+            i++;
+            while (i < lines.length && (!lines[i].trim() || /^(- |\s{2,}\S)/.test(lines[i]))) i++;
+            continue;
+        }
+        if (/^Table cells \(source coordinates\):/.test(t)) {
+            const rows = new Map();
+            i++;
+            for (; i < lines.length; i++) {
+                const m = LB_TABLE_CELL.exec(lines[i].trim());
+                if (!m) break;
+                const r = Number(m[1]);
+                if (!rows.has(r)) rows.set(r, []);
+                const v = lbInline(m[3]);
+                if (v) rows.get(r).push(v);
+            }
+            for (const cells of rows.values()) if (cells.length) push(`• ${cells.join(' — ')}`);
+            continue;
+        }
+        // Видео-вставки: «video resource» и строка «Source: …mp4».
+        if (/^video resource$/i.test(t) || /^Source:\s*https?:\/\//.test(t)) {
+            i++;
+            continue;
+        }
+        const head = /^(?:-\s+)?#{1,6}\s*(.*)$/.exec(t);
+        if (head) {
+            let h = lbInline(head[1]).replace(/^Раздел:\s*/i, '');
+            if (!h || LB_UI_LABEL.test(h) || h === lastHead) {
+                i++;
+                continue;
+            }
+            lastHead = h;
+            push('');
+            push(`## ${h}`);
+            i++;
+            continue;
+        }
+        const text = lbInline(t);
+        if (text && !/^\*+$/.test(text)) {
+            lastHead = '';
+            push(/^[-*+]\s+/.test(text) ? `• ${text.replace(/^[-*+]\s+/, '')}` : text);
+        } else push('');
+        i++;
+    }
+    while (out.length && !out[out.length - 1]) out.pop();
+    return {
+        text: out
+            .join('\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim(),
+        path,
+        space,
+    };
+}
+
+/** Разделы статьи по заголовкам «## …» (длинные статьи), короткие разделы сливаются. */
+function splitSections(text) {
+    const parts = [];
+    let cur = { head: '', lines: [] };
+    for (const line of text.split('\n')) {
+        const m = /^## (.+)$/.exec(line);
+        if (m) {
+            parts.push(cur);
+            cur = { head: m[1], lines: [] };
+        } else cur.lines.push(line);
+    }
+    parts.push(cur);
+    const out = [];
+    for (const p of parts) {
+        const body = p.lines.join('\n').trim();
+        const prev = out[out.length - 1];
+        if (prev && (body.length < 250 || prev.text.length < 250) && prev.text.length < 2400) {
+            prev.text = `${prev.text}\n${p.head ? `${p.head}\n` : ''}${body}`.trim();
+            continue;
+        }
+        if (!body && !p.head) continue;
+        out.push({ head: p.head, text: body });
+    }
+    return out.filter((p) => p.text);
+}
+
+/**
+ * Оглавление: большинство строк-пунктов — названия других статей той же базы (страница
+ * раздела Confluence со ссылками на статьи). Справочные списки (коды, контакты) — не оглавление.
+ * @param {string} text
+ * @param {Set<string>} titles — названия статей в нижнем регистре
+ */
+export function isTocText(text, titles) {
+    const items = String(text ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => /^•\s/.test(l))
+        .map((l) =>
+            l
+                .replace(/^•\s+/, '')
+                .toLowerCase()
+                .replace(/[.:;]+$/, ''),
+        );
+    if (items.length < 6) return false;
+    return items.filter((x) => titles.has(x)).length / items.length >= 0.5;
+}
+
+/** Длинный текст → части не длиннее max по границам абзацев (строк). */
+function paragraphPieces(text, max) {
+    if (text.length <= max) return [text];
+    const out = [];
+    let cur = '';
+    for (const line of text.split('\n')) {
+        if (cur && cur.length + line.length + 1 > max) {
+            out.push(cur.trim());
+            cur = '';
+        }
+        cur += `${line.slice(0, max)}\n`;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+}
+
+/**
+ * Статьи выгрузки LoadBase. Длинная статья делится на разделы по заголовкам: «Статья — раздел».
+ * У каждой статьи — ссылка на исходную страницу (url), путь в пространстве (path), id.
+ */
+export function parseLoadBase(text, src = 'База знаний') {
+    const s = String(text ?? '').replace(/\r/g, '');
+    const starts = [...s.matchAll(LB_START)];
+    const out = [];
+    starts.forEach((m, n) => {
+        const end = n + 1 < starts.length ? starts[n + 1].index : s.length;
+        const title = lbInline(m[1]).slice(0, MAX_TITLE);
+        const url = /^https?:\/\//.test(m[2]) ? m[2] : '';
+        const id = String(m[3]);
+        const { text: body, path } = cleanLoadBaseBody(s.slice(m.index + m[0].length, end));
+        const plain = body.replace(/^## /gm, '');
+        const extra = { url, path, id };
+        if (plain.length <= SECTION_SPLIT) {
+            const a = article(title, plain, src);
+            if (a) out.push({ ...a, ...extra });
+            return;
+        }
+        let k = 0;
+        for (const p of splitSections(body)) {
+            const head = p.head && p.head !== title ? `${title} — ${p.head}` : title;
+            const parts = paragraphPieces(p.text, MAX_TEXT / 2);
+            parts.forEach((piece, j) => {
+                const a = article(parts.length > 1 ? `${head} (ч. ${j + 1})` : head, piece, src);
+                if (a) out.push({ ...a, ...extra, id: `${id}#${k++}` });
+            });
+        }
+    });
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// ZIP: центральный каталог, чтение отдельных файлов
 // ---------------------------------------------------------------------------
 
 async function inflateRaw(bytes) {
@@ -254,9 +482,27 @@ async function inflateRaw(bytes) {
     return new Uint8Array(buf);
 }
 
-/** Один файл из ZIP-архива. */
-export async function unzipEntry(buffer, path) {
-    const u8 = new Uint8Array(buffer);
+/** Имя файла в архиве: UTF-8, иначе CP866 (архиватор Windows); «#U0412» (7-Zip) → «В». */
+function zipName(bytes, utf8) {
+    let name;
+    try {
+        name = new TextDecoder('utf-8', { fatal: !utf8 }).decode(bytes);
+    } catch {
+        try {
+            name = new TextDecoder('ibm866').decode(bytes);
+        } catch {
+            name = new TextDecoder().decode(bytes);
+        }
+    }
+    return name.replace(/#U([0-9a-f]{4})/gi, (_, x) => String.fromCharCode(parseInt(x, 16)));
+}
+
+/**
+ * Файлы ZIP-архива (центральный каталог): имя, размер и чтение содержимого по требованию.
+ * @returns {Array<{ name: string, size: number, dir: boolean, read: () => Promise<Uint8Array> }>}
+ */
+export function zipEntries(buffer) {
+    const u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     let eocd = -1;
     for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--)
@@ -267,28 +513,40 @@ export async function unzipEntry(buffer, path) {
     if (eocd < 0) throw new Error('Не ZIP-архив');
     const count = dv.getUint16(eocd + 10, true);
     let p = dv.getUint32(eocd + 16, true);
-    const dec = new TextDecoder();
+    const out = [];
     for (let n = 0; n < count; n++) {
-        if (dv.getUint32(p, true) !== 0x02014b50) break;
+        if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) break;
+        const flags = dv.getUint16(p + 8, true);
         const method = dv.getUint16(p + 10, true);
         const size = dv.getUint32(p + 20, true);
         const nameLen = dv.getUint16(p + 28, true);
         const extraLen = dv.getUint16(p + 30, true);
         const commentLen = dv.getUint16(p + 32, true);
         const local = dv.getUint32(p + 42, true);
-        const name = dec.decode(u8.subarray(p + 46, p + 46 + nameLen));
-        if (name === path) {
-            const lNameLen = dv.getUint16(local + 26, true);
-            const lExtraLen = dv.getUint16(local + 28, true);
-            const start = local + 30 + lNameLen + lExtraLen;
-            const data = u8.subarray(start, start + size);
-            if (method === 0) return data;
-            if (method === 8) return inflateRaw(data);
-            throw new Error(`Сжатие ${method} не поддерживается`);
-        }
+        const name = zipName(u8.subarray(p + 46, p + 46 + nameLen), (flags & 0x800) !== 0);
+        out.push({
+            name,
+            size: dv.getUint32(p + 24, true),
+            dir: name.endsWith('/'),
+            read: async () => {
+                const lNameLen = dv.getUint16(local + 26, true);
+                const lExtraLen = dv.getUint16(local + 28, true);
+                const start = local + 30 + lNameLen + lExtraLen;
+                const data = u8.subarray(start, start + size);
+                if (method === 0) return data;
+                if (method === 8) return inflateRaw(data);
+                throw new Error(`Сжатие ${method} не поддерживается`);
+            },
+        });
         p += 46 + nameLen + extraLen + commentLen;
     }
-    return null;
+    return out;
+}
+
+/** Один файл из ZIP-архива. */
+export async function unzipEntry(buffer, path) {
+    const e = zipEntries(buffer).find((x) => x.name === path);
+    return e ? e.read() : null;
 }
 
 /** Абзацы DOCX: заголовки (стиль Heading/Заголовок) отмечаются «# ». */
@@ -374,7 +632,70 @@ export async function parseKbFile(file, deps = {}) {
     if (e === 'csv' || e === 'tsv') return rowsToArticles(parseCsv(text), name);
     if (e === 'html' || e === 'htm' || /^<(!doctype|html)/i.test(head))
         return parseKbHtml(text, name);
+    if (isLoadBase(text)) return parseLoadBase(text, name);
     return parseKbText(text, name);
+}
+
+const KB_EXT = /^(json|html?|md|markdown|txt|csv|tsv|xlsx|xls|pdf|docx)$/;
+const SKIP_EXT =
+    /^(png|jpe?g|gif|bmp|webp|svg|ico|tiff?|mp4|mov|avi|mkv|webm|mp3|wav|ogg|exe|dll|msi)$/;
+/** Выгрузка Telegram: «messages» — массив сообщений (по началу файла, без полного разбора). */
+const isChatJson = (head) =>
+    /"messages"\s*:\s*\[/.test(head) &&
+    /"type"\s*:\s*"(personal_chat|private_|public_|bot_|saved_|chats)/.test(head);
+
+const fileLike = (name, bytes) => ({
+    name,
+    size: bytes.length,
+    text: async () => new TextDecoder().decode(bytes),
+    arrayBuffer: async () => bytes.slice().buffer,
+});
+
+/**
+ * Архив выгрузки (ZIP, в том числе вложенные архивы): статьи из всех файлов базы знаний,
+ * выгрузки чатов Telegram — отдельно (их разбирает обучение на переписках).
+ * @param {{ name: string, arrayBuffer: () => Promise<ArrayBuffer> }} file
+ * @param {{ pdfjs?: any, XLSX?: any, onFile?: (name: string, n: number, total: number) => void }} [deps]
+ * @returns {Promise<{ groups: Array<{ name: string, articles: any[] }>, chats: any[], skipped: string[], failed: Array<{ name: string, error: string }> }>}
+ */
+export async function parseKbArchive(file, deps = {}) {
+    const res = { groups: [], chats: [], skipped: [], failed: [] };
+    const walk = async (buffer, prefix, depth) => {
+        const entries = zipEntries(buffer).filter(
+            (x) => !x.dir && !/(^|\/)(__MACOSX|\.)/.test(x.name),
+        );
+        let n = 0;
+        for (const entry of entries) {
+            n++;
+            const short = entry.name.split('/').pop();
+            const full = prefix ? `${prefix}/${short}` : short;
+            const e = ext(short);
+            deps.onFile?.(full, n, entries.length);
+            try {
+                if (e === 'zip' && depth < 3) {
+                    await walk(await entry.read(), full, depth + 1);
+                    continue;
+                }
+                if (SKIP_EXT.test(e) || !KB_EXT.test(e)) {
+                    res.skipped.push(full);
+                    continue;
+                }
+                const bytes = await entry.read();
+                const f = fileLike(short, bytes);
+                if (e === 'json' && isChatJson(new TextDecoder().decode(bytes.subarray(0, 2000)))) {
+                    res.chats.push(f);
+                    continue;
+                }
+                const articles = await parseKbFile(f, deps);
+                if (articles.length) res.groups.push({ name: full, articles });
+                else res.skipped.push(full);
+            } catch (err) {
+                res.failed.push({ name: full, error: err?.message || String(err) });
+            }
+        }
+    };
+    await walk(await file.arrayBuffer(), '', 0);
+    return res;
 }
 
 // ---------------------------------------------------------------------------
@@ -443,12 +764,14 @@ export async function appendKb(name, articles) {
     const cur = await loadKb();
     const kept = cur.articles.filter((a) => a.src !== name);
     const seen = new Set(kept.map((a) => `${a.title}\u0001${a.text.slice(0, 200)}`));
-    const fresh = articles.filter((a) => {
-        const k = `${a.title}\u0001${a.text.slice(0, 200)}`;
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-    });
+    const fresh = articles
+        .map((a) => ({ ...a, src: name }))
+        .filter((a) => {
+            const k = `${a.title}\u0001${a.text.slice(0, 200)}`;
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+        });
     const next = {
         ...cur,
         articles: [...fresh, ...kept].slice(0, MAX_ARTICLES),

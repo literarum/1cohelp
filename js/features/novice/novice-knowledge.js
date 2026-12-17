@@ -36,7 +36,7 @@ import { isProfane } from './novice-chat-mining.js';
 import { feedbackBoost, isRejected, rerank } from './novice-feedback.js';
 import { buildPhoneBook, routeCall } from './novice-routing.js';
 import { chunkPdfPages, ensurePdfTexts } from './novice-pdf.js';
-import { KB_ID, mineSpeechTable } from './novice-kb.js';
+import { KB_ID, isTocText, mineSpeechTable } from './novice-kb.js';
 
 export const SOURCE_STORES = Object.freeze([
     'algorithms',
@@ -644,16 +644,35 @@ export async function collectSources(deps) {
     // Импортированная база знаний (выгрузки с решениями ошибок, инструкции): статья — материал,
     // длинная статья — фрагменты по ~900 знаков.
     const kb = await safe(async () => await deps.getOne('preferences', KB_ID));
-    (Array.isArray(kb?.articles) ? kb.articles : []).forEach((a, i) => {
+    const kbArticles = Array.isArray(kb?.articles) ? kb.articles : [];
+    const kbTitles = new Set(
+        kbArticles.map((a) =>
+            String(a?.title || '')
+                .split(' — ')[0]
+                .toLowerCase(),
+        ),
+    );
+    kbArticles.forEach((a, i) => {
         if (!a?.text) return;
         const parts = a.text.length > 1500 ? chunkPdfPages([a.text]) : [{ text: a.text }];
+        // Ключ по id статьи (выгрузка Confluence) — оценки 👍/👎 переживают повторный импорт.
+        const id = a.id
+            ? String(a.id)
+                  .replace(/[^\w#.-]/g, '')
+                  .slice(0, 40)
+            : '';
+        const url = /^https?:\/\//.test(String(a.url || '')) ? String(a.url) : '';
+        const toc = isTocText(a.text, kbTitles);
         parts.forEach((part, n) => {
             materials.push({
-                key: `kb:${i}:${n}`,
+                key: id ? `kb:${id}:${n}` : `kb:${i}:${n}`,
                 kind: 'kb',
                 title: parts.length > 1 ? `${a.title} (${n + 1}/${parts.length})` : a.title,
                 text: part.text,
-                source: a.src,
+                source: a.path || a.src,
+                ...(url ? { url } : {}),
+                // Оглавление раздела — ниже настоящих инструкций.
+                ...(toc ? { boost: 0.55 } : {}),
             });
         });
         for (const x of mineSpeechTable(a.text)) docSpeech.push({ ...x, doc: a.src || a.title });
@@ -678,7 +697,39 @@ export async function collectSources(deps) {
     return { materials, cases, language, counts, clients, blacklist, speech, phones };
 }
 
-/** Самые информативные слова текста (по редкости в индексе), с упором на конец заметок. */
+/**
+ * Разговорные слова вопросов в чате и заметок («подскажите», «понимаю», «тут», «можем»): в
+ * инструкциях их почти нет, поэтому по редкости они казались бы самыми важными и вытесняли
+ * слова по делу. Проверено на вопросах из рабочих чатов со ссылкой на статью базы знаний.
+ */
+const CHAT_WORDS =
+    `подскажите подсказать подскажи пожалуйста коллеги коллега добрый доброе добрый день
+утро вечер здравствуйте здрасте привет всем спасибо благодарю понимаю понял поняла правильно
+понимаете можем можно могу может могут нужно надо необходимо тут там здесь вот это этот эта эти
+этого этой такой такая такое такие так как какой какая какие каким что чтобы чем почему зачем
+где когда куда кто кого кому если или либо ещё еще уже опять снова сейчас вчера сегодня завтра
+раньше потом теперь делать сделать делаем делают помогаем помочь помогите хочет хотят хочу
+хотел хотела звонит звонил звонила позвонил позвонила клиент клиенту клиента клиентка говорит говорят сказал сказала пишет пишут спрашивает просит просят вопрос вопросы
+никак никто ничего ничем всё все весь вся всего очень просто прям совсем вообще кстати вроде
+типа короче ладно ок окей нет да был была было были будет будут есть нету нет ли же бы ведь
+прикол ситуация случай момент подходит получается получилось выходит знаю знает знаете помню
+помнишь подсказка срочный срочно тупой глупый честно наверное видимо кажется походу никогда
+всегда иногда больше меньше лучше хуже первый второй один одна два две него нее неё ему ей
+его ее её им их они мы вы он она оно я меня мне нам вам нас вас проблема проблемы проблему найти
+нашел нашла нашли пробовал пробовали пробовала обычно обычное обычный отдельно отдельными
+договориться захотелось потенциальный потенциальному интересует интересуется уточнить уточните`
+        .split(/\s+/)
+        .filter(Boolean);
+let chatStems = null;
+const isChatWord = (stem) => {
+    if (!chatStems) chatStems = new Set(CHAT_WORDS.flatMap((w) => prepareText(w).stems));
+    return chatStems.has(stem);
+};
+
+/**
+ * Самые информативные слова текста (по редкости в индексе), с упором на конец заметок.
+ * Разговорные слова пропускаются; слова из названий материалов (термины базы) весомее.
+ */
 export function keyQuery(index, text, k = 6) {
     const tail = String(text || '').slice(-700);
     const { words, stems } = prepareText(tail);
@@ -688,8 +739,10 @@ export function keyQuery(index, text, k = 6) {
         const s = stems[i];
         if (!s || s.length < 3 || /^\d+$/.test(s) || seen.has(s) || !index.post?.has(s)) continue;
         seen.add(s);
+        if (isChatWord(s)) continue;
         const recency = 0.6 + 0.4 * (i / Math.max(1, stems.length - 1));
-        scored.push([words[i], index.idf(s) * recency]);
+        const term = index.titleStems?.has(s) ? 1.5 : 1;
+        scored.push([words[i], index.idf(s) * recency * term]);
     }
     return scored
         .sort((a, b) => b[1] - a[1])
@@ -697,6 +750,40 @@ export function keyQuery(index, text, k = 6) {
         .map(([w]) => w)
         .join(' ');
 }
+
+/** Латинские буквы-двойники внутри русских слов («Cведения» с латинской C) → кириллица. */
+const HOMO = {
+    a: 'а',
+    c: 'с',
+    e: 'е',
+    o: 'о',
+    p: 'р',
+    x: 'х',
+    y: 'у',
+    k: 'к',
+    m: 'м',
+    t: 'т',
+    b: 'в',
+    h: 'н',
+};
+export function fixHomoglyphs(text) {
+    return String(text ?? '').replace(/[\p{L}]+/gu, (w) =>
+        /[а-яё]/i.test(w) && /[a-z]/i.test(w) && /^[а-яёacepoxykmtbh]+$/i.test(w)
+            ? w.replace(/[acepoxykmtbh]/gi, (ch) => {
+                  const r = HOMO[ch.toLowerCase()];
+                  return ch === ch.toLowerCase() ? r : r.toUpperCase();
+              })
+            : w,
+    );
+}
+
+/** Нормализованная фраза для точного совпадения названия: слова через пробел. */
+const phraseOf = (t) =>
+    ` ${fixHomoglyphs(String(t ?? ''))
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/[^\p{L}\d]+/gu, ' ')
+        .trim()} `;
 
 /**
  * Словарь рабочих слов для орфографии: встроенный (по эталонной базе) и слова вашей базы,
@@ -744,7 +831,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
         ...learned,
     ]);
-    const expand = (t) => expandSlang(t, abbreviations);
+    const expand = (t) => expandSlang(fixHomoglyphs(t), abbreviations);
     onProgress('Индексирую материалы…');
     await pause();
     const docOf = (m) => ({
@@ -769,6 +856,22 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
             })),
     );
+    // Слова названий материалов — термины базы: в запросе они весомее (keyQuery).
+    // Названия из 3+ слов — для точного совпадения, когда в заметку вставлен текст ошибки.
+    materials.titleStems = new Set();
+    const titlePhrases = new Map();
+    for (const m of src.materials) {
+        if (m.kind === 'quiz' || isMemoKind(m) || !m.title) continue;
+        for (const s of prepareText(expand(m.title)).stems) materials.titleStems.add(s);
+        const base = String(m.title)
+            .replace(/\s+\((?:\d+\/\d+|ч\. \d+)\)/g, '')
+            .trim();
+        for (const t of new Set([base, ...base.split(' — ').slice(1)])) {
+            const ph = phraseOf(t);
+            if (ph.trim().split(' ').length >= 3 && ph.length >= 18 && !titlePhrases.has(ph))
+                titlePhrases.set(ph, m.key);
+        }
+    }
     await pause();
     onProgress('Индексирую обращения и переписки…');
     const cases = new SemanticIndex(
@@ -841,6 +944,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     onProgress('');
     return {
         materials,
+        titlePhrases,
         quiz,
         memos,
         cases,
@@ -888,7 +992,7 @@ export function advise(k, ctx) {
     const hits = new Map();
     const addHits = (query, factor) => {
         if (!query.trim()) return;
-        const res = k.materials.search(query, { limit: 40 });
+        const res = k.materials.search(query, { limit: 40, match: 'some' });
         const best = res.hits[0]?.score || 1;
         for (const h of res.hits) {
             const m = k.byKey.get(h.id);
@@ -903,17 +1007,32 @@ export function advise(k, ctx) {
         }
     };
     addHits(keyQuery(k.materials, expanded), 1);
+    // Текст ошибки, совпавший с названием материала целиком, — самый надёжный признак.
+    if (k.titlePhrases?.size && notes.length >= 15) {
+        const ph = phraseOf(notes);
+        for (const [title, key] of k.titlePhrases) {
+            if (!ph.includes(title)) continue;
+            const m = k.byKey.get(key);
+            if (!m || isRejected(learning, 'material', key, topicId)) continue;
+            const words = title.trim().split(' ').length;
+            const score = Math.min(1.6, 0.9 + 0.08 * words) * (m.boost || 1);
+            const prev = hits.get(key);
+            if (!prev || prev.score < score)
+                hits.set(key, { ...m, score, why: [...(prev?.why || []), 'название'] });
+        }
+    }
     if (topicId) addHits(`${top.label} ${evidence.join(' ')}`, 0.6);
     const ranked = [...hits.values()].sort((a, b) => b.score - a.score);
     // Кейсы из тестов — отдельно («Как правильно»): коротких вопросов теста много, в общем
     // списке они вытесняли бы инструкции. Показываются только при сильном совпадении.
-    // Не больше двух фрагментов одного PDF: остальные места — другим материалам.
+    // Не больше двух фрагментов одного PDF или одной статьи базы знаний (её разделов и частей):
+    // остальные места — другим материалам.
     const perDoc = new Map();
     const materials = ranked
         .filter((m) => {
             if (m.kind === 'quiz') return false;
-            if (m.kind !== 'pdf') return true;
-            const doc = m.key.split(':')[1];
+            if (m.kind !== 'pdf' && m.kind !== 'kb') return true;
+            const doc = `${m.kind}:${m.key.split(':')[1].split('#')[0]}`;
             const n = (perDoc.get(doc) || 0) + 1;
             perDoc.set(doc, n);
             return n <= 2;

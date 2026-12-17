@@ -191,8 +191,15 @@ const stripLinks = (text) =>
  * @returns {'staff'|'clients'}
  */
 export function detectChatKind(chats) {
+    // Каналы Telegram (новости, вики поддержки) — объявления для сотрудников.
+    if (
+        chats.length &&
+        chats.every((c) => c.channel || /^channel/.test(c.messages[0]?.fromId || ''))
+    )
+        return 'staff';
     const per = new Map();
     for (const c of chats) {
+        if (c.channel) continue;
         for (const m of c.messages) {
             let p = per.get(m.fromId);
             if (!p) per.set(m.fromId, (p = { n: 0, informal: 0 }));
