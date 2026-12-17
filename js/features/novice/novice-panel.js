@@ -1075,6 +1075,7 @@ const REASON_ORDER = [
     'обращение на «Вы»',
     'обращение «Вы» с заглавной',
     'деловой стиль',
+    'как пишет наставник',
     'короче и проще',
     'лишний оборот',
     'текст без КАПСа',
@@ -1111,9 +1112,14 @@ export function resultView(r, original, onAccept, onCancel) {
             h(
                 'div',
                 { class: 'nv-advice' },
-                h('p', null, icon('fas fa-lightbulb'), h('span', null, ` «${a.found}»: ${a.tip}`)),
+                h(
+                    'p',
+                    null,
+                    icon('fas fa-lightbulb'),
+                    h('span', null, a.found ? ` «${a.found}»: ${a.tip}` : ` ${a.tip}`),
+                ),
                 a.better ? h('p', { class: 'nv-better' }, a.better) : null,
-                a.better
+                a.better && a.kind !== 'structure'
                     ? h(
                           'div',
                           { class: 'nv-actions' },
@@ -1706,10 +1712,10 @@ function importDraftView() {
                         return;
                     }
                     // Номера поддержек рядом с названиями продуктов — для «Куда направить».
-                    // Только бесплатные линии 8-800 (номера компаний, не личные); хранятся локально.
+                    // Мобильные (8-9xx) пропускаются — это личные номера; остальные хранятся только локально.
                     corpus.phones = minePhones(
                         d.chats.flatMap((c) => (c.messages || []).map((m) => m.text || '')),
-                    ).filter((x) => x.phone.startsWith('8800'));
+                    ).filter((x) => !/^89/.test(x.phone));
                     await appendDialogs(corpus, { name: d.names.join(', '), operator: d.operator });
                     state.importDraft = null;
                     notify.success(
