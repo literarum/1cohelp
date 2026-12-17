@@ -1401,7 +1401,7 @@ export async function ingestTxtFile(file, opts = {}) {
             let appeals = 0;
             let maxLevel = 0;
             for (const row of parsed) {
-                const m = matchRecordToFrogs(row, idx);
+                const m = matchRecordToFrogs(row, idx, { namesOnlyIfStrong: true });
                 if (!m.level) continue;
                 appeals++;
                 maxLevel = Math.max(maxLevel, m.level);
@@ -1575,7 +1575,7 @@ export async function getClientAnalyticsAppealCountsByBlacklistEntry() {
     const map = new Map();
     if (idx.frogs.length) {
         for (const r of records) {
-            const m = matchRecordToFrogs(r, idx);
+            const m = matchRecordToFrogs(r, idx, { namesOnlyIfStrong: true });
             if (!m.level) continue;
             const when = r.appealDate || String(r.uploadedAt || '').slice(0, 10);
             for (const id of m.entries) {

@@ -141,9 +141,38 @@ export class SemanticIndex {
         this.assoc = new Map();
         this._vocab = null;
         this._byLen = null;
+        this.N = 0;
+        this.avgLen = 1;
+        if (docs.length) for (const _ of this._indexDocs(docs));
+    }
 
-        for (let di = 0; di < docs.length; di++) {
-            const d = docs[di];
+    /**
+     * Собрать индекс по частям, отдавая управление браузеру (ввод не ждёт сборки большого
+     * индекса). yieldFn — пауза между частями; по умолчанию части по ~10 мс.
+     * @param {Array<{id:any, fields:Array<string|{text:string,weight?:number}>}>} docs
+     * @param {object} [opts] как у конструктора
+     * @param {() => Promise<void>} [yieldFn]
+     */
+    static async build(docs, opts = {}, yieldFn = null, sliceMs = 10) {
+        const index = new SemanticIndex([], opts);
+        if (!yieldFn) {
+            for (const _ of index._indexDocs(docs));
+            return index;
+        }
+        let t = performance.now();
+        for (const _ of index._indexDocs(docs)) {
+            if (performance.now() - t > sliceMs) {
+                await yieldFn();
+                t = performance.now();
+            }
+        }
+        return index;
+    }
+
+    /** Добавление документов; генератор отдаёт управление после каждого документа. */
+    *_indexDocs(docs) {
+        for (let di = this.docs.length, k = 0; k < docs.length; di++, k++) {
+            const d = docs[k];
             const fields = (d.fields || []).map(normField);
             // Телефоны в любом виде («+7 (912) 345-67-89») — ещё и сплошными цифрами.
             const digits = [];
@@ -183,9 +212,10 @@ export class SemanticIndex {
             }
             this.docs.push({ id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: tf });
             this.totalLen += Math.max(1, len);
+            this.N = this.docs.length;
+            this.avgLen = this.N ? this.totalLen / this.N : 1;
+            yield;
         }
-        this.N = this.docs.length;
-        this.avgLen = this.N ? this.totalLen / this.N : 1;
     }
 
     idf(stem) {

@@ -94,6 +94,28 @@ export class TopicModel {
      *        встроенной модели (TopicModel#snapshot)
      */
     train(items, opts = {}) {
+        for (const _ of this._trainSteps(items, opts));
+        return this;
+    }
+
+    /**
+     * То же обучение по частям: между частями (~10 мс) управление отдаётся браузеру, и ввод
+     * не ждёт обучения на большой базе.
+     * @param {() => Promise<void>} yieldFn
+     */
+    async trainAsync(items, opts = {}, yieldFn = null, sliceMs = 10) {
+        if (!yieldFn) return this.train(items, opts);
+        let t = performance.now();
+        for (const _ of this._trainSteps(items, opts)) {
+            if (performance.now() - t > sliceMs) {
+                await yieldFn();
+                t = performance.now();
+            }
+        }
+        return this;
+    }
+
+    *_trainSteps(items, opts = {}) {
         // Встроенные знания — до калибровки: температура подбирается уже для общей модели.
         if (opts.base) this.absorb(opts.base);
         const unlabeled = [];
@@ -102,43 +124,57 @@ export class TopicModel {
             const s = String((typeof item === 'string' ? item : item?.text) || '');
             const weight = typeof item === 'object' && item?.weight > 0 ? item.weight : 1;
             if (s.length < 6) continue;
-            const feats = this.feats(s);
+            // Сленг раскрывается один раз на текст (раскрытие — самая дорогая часть обучения).
+            const expanded = this.expand(s);
+            const feats = features(expanded);
             if (!feats.size) continue;
-            const topics = this.topicsOf(s);
+            const topics = classifyText(expanded).topics;
             this.trainedOn++;
             if (topics.length) labeled.push({ topics, feats, weight });
             else unlabeled.push(feats);
+            yield;
         }
         const heldOut = [];
-        labeled.forEach((d, i) => {
+        for (let i = 0; i < labeled.length; i++) {
+            const d = labeled[i];
             if (opts.calibrate !== false && labeled.length >= 140 && i % 7 === 3) heldOut.push(d);
             else this.addDoc(d.topics, d.feats, d.weight / d.topics.length);
-        });
+            if (i % 50 === 49) yield;
+        }
         if (heldOut.length) {
-            this.calibrate(heldOut);
+            const scored = [];
+            for (const d of heldOut) {
+                scored.push({ ...this.scores(d.feats), topics: d.topics });
+                yield;
+            }
+            this.calibrate(heldOut, scored);
             for (const d of heldOut) this.addDoc(d.topics, d.feats, d.weight / d.topics.length);
         }
         // Немного «прочего», чтобы модель умела сказать «тема не ясна».
-        for (const feats of unlabeled.slice(0, 2000)) this.addDoc([NONE], feats, 0.3);
+        for (const feats of unlabeled.slice(0, 2000)) {
+            this.addDoc([NONE], feats, 0.3);
+            yield;
+        }
         if (opts.selfTrain !== false && this.vocab.size) {
             // Самообучение: уверенно распознанные неразмеченные тексты добавляются с весом 0,5.
             for (const feats of unlabeled.slice(0, 6000)) {
                 const post = this.posteriorFromFeatures(feats);
                 const top = post[0];
                 if (top && top.id !== NONE && top.p >= 0.85) this.addDoc([top.id], feats, 0.5);
+                yield;
             }
         }
-        return this;
     }
 
     /**
      * Подбор температуры по отложенным текстам: минимум лог-потерь, где верный ответ — любая
      * из тем словаря. Заодно считаются точность и ошибка калибровки (ECE, 10 корзин).
      */
-    calibrate(heldOut) {
+    calibrate(heldOut, precomputed = null) {
         // Правдоподобия не зависят от температуры — считаются один раз, перебор дешёвый.
         const ids = this.topicIds();
-        const scored = heldOut.map((d) => ({ ...this.scores(d.feats), topics: d.topics }));
+        const scored =
+            precomputed || heldOut.map((d) => ({ ...this.scores(d.feats), topics: d.topics }));
         const probs = (sc, tau, gamma) => {
             const temp = tau * Math.max(1, Math.pow(sc.known, gamma) / 1.5);
             const logits = sc.prior.map((lp, i) => lp + sc.ll[i] / temp);
@@ -233,6 +269,71 @@ export class TopicModel {
             totals,
             docs,
         };
+    }
+
+    /**
+     * Точный снимок обученной модели (без округлений) — чтобы не обучать модель заново при
+     * каждом запуске, пока база не изменилась. Восстанавливается TopicModel.revive.
+     */
+    serialize() {
+        const index = new Map();
+        const vocab = [];
+        const counts = {};
+        for (const [t, m] of this.counts) {
+            const flat = [];
+            for (const [f, w] of m) {
+                let i = index.get(f);
+                if (i === undefined) {
+                    i = vocab.length;
+                    index.set(f, i);
+                    vocab.push(f);
+                }
+                flat.push(i, w);
+            }
+            counts[t] = flat;
+        }
+        // Признаки без весов (встречаются только в словаре) тоже сохраняются.
+        const extra = [];
+        for (const f of this.vocab) if (!index.has(f)) extra.push(f);
+        return {
+            v: 1,
+            tau: this.tau,
+            gamma: this.gamma,
+            calibration: this.calibration,
+            trainedOn: this.trainedOn,
+            absorbed: this.absorbed || 0,
+            vocab,
+            extra,
+            counts,
+            totals: Object.fromEntries(this.totals),
+            docs: Object.fromEntries(this.docs),
+        };
+    }
+
+    /**
+     * @param {ReturnType<TopicModel['serialize']>} data
+     * @param {{ expand?: (text:string)=>string }} [opts]
+     * @returns {TopicModel|null}
+     */
+    static revive(data, opts = {}) {
+        if (!data || data.v !== 1 || !Array.isArray(data.vocab) || !data.counts) return null;
+        const m = new TopicModel(opts);
+        m.tau = data.tau;
+        m.gamma = data.gamma;
+        m.calibration = data.calibration || null;
+        m.trainedOn = data.trainedOn || 0;
+        if (data.absorbed) m.absorbed = data.absorbed;
+        const vocab = data.vocab;
+        for (const [t, flat] of Object.entries(data.counts)) {
+            const map = new Map();
+            for (let i = 0; i < flat.length; i += 2) map.set(vocab[flat[i]], flat[i + 1]);
+            m.counts.set(t, map);
+        }
+        m.vocab = new Set(vocab);
+        for (const f of data.extra || []) m.vocab.add(f);
+        m.totals = new Map(Object.entries(data.totals || {}));
+        m.docs = new Map(Object.entries(data.docs || {}));
+        return m;
     }
 
     /**

@@ -349,6 +349,71 @@ export function bookmarkDescriptionHtml(bookmark) {
     return bookmark?.description ? `<p>${linkify(String(bookmark.description))}</p>` : '';
 }
 
+const previewCache = new Map();
+const PREVIEW_CACHE_MAX = 400;
+
+/** Удаляет всё, что идёт в документе после узла (узел остаётся). */
+function dropFollowing(node, root) {
+    for (let n = node; n && n !== root; n = n.parentNode)
+        while (n.nextSibling) n.nextSibling.remove();
+}
+
+/**
+ * Начало оформленного текста для карточки закладки. Карточка показывает лишь первые строки
+ * (max-height 6rem, изображения скрыты), поэтому в DOM не нужно класть весь текст: длинная
+ * закладка давала сотни узлов на карточку и замедляла вкладку. Обрезка идёт с запасом — видимая
+ * часть совпадает с полным текстом. Результат кэшируется по содержимому.
+ * @param {{description?: string, descriptionHtml?: string|null}} bookmark
+ * @param {{maxChars?: number, maxNodes?: number}} [opts]
+ */
+export function bookmarkPreviewHtml(bookmark, { maxChars = 900, maxNodes = 80 } = {}) {
+    const key = `${maxChars}|${maxNodes}|${bookmark?.descriptionHtml || ''}\u0000${bookmark?.description || ''}`;
+    const hit = previewCache.get(key);
+    if (hit !== undefined) return hit;
+    let html = bookmarkDescriptionHtml(bookmark);
+    if (html && typeof document !== 'undefined') {
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        const root = template.content;
+        const walker = document.createTreeWalker(
+            root,
+            NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+        );
+        let chars = 0;
+        let nodes = 0;
+        let cut = false;
+        while (walker.nextNode()) {
+            const n = walker.currentNode;
+            if (n.nodeType === 3) {
+                const len = n.data.length;
+                if (chars + len > maxChars) {
+                    n.data = n.data.slice(0, Math.max(0, maxChars - chars)) + '…';
+                    dropFollowing(n, root);
+                    cut = true;
+                    break;
+                }
+                chars += len;
+            } else if (++nodes > maxNodes) {
+                // Пустой элемент сверх лимита не нужен; всё после него — тоже.
+                const prev = n.previousSibling || n.parentNode;
+                n.remove();
+                if (prev && prev !== root) dropFollowing(prev, root);
+                else while (root.lastChild && root.lastChild !== prev) root.lastChild.remove();
+                cut = true;
+                break;
+            }
+        }
+        if (cut) {
+            const div = document.createElement('div');
+            div.append(root);
+            html = div.innerHTML;
+        }
+    }
+    if (previewCache.size >= PREVIEW_CACHE_MAX) previewCache.clear();
+    previewCache.set(key, html);
+    return html;
+}
+
 export function bookmarkDescriptionState(form) {
     const rich = form?.elements.bookmarkDescriptionHtml;
     if (rich) {

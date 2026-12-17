@@ -46,6 +46,14 @@ describe('жабы: сопоставление', () => {
         expect(matchRecordToFrogs({ inn: '1111111111', question: 'Ромашка' }, idx).entries).toEqual([]);
     });
 
+    it('namesOnlyIfStrong: без сильного совпадения названия не разбираются, с ним — как обычно', () => {
+        const idx = buildFrogIndex(FROGS);
+        const weakOnly = { inn: '', question: 'Звонили из Ромашка Плюс по поводу ЭЦП' };
+        expect(matchRecordToFrogs(weakOnly, idx, { namesOnlyIfStrong: true })).toEqual({ level: 0, weakLevel: 0, via: [], entries: [] });
+        const both = { inn: '', phones: ['79031112233'], question: 'Звонили из Ромашка Плюс' };
+        expect(matchRecordToFrogs(both, idx, { namesOnlyIfStrong: true })).toEqual(matchRecordToFrogs(both, idx));
+    });
+
     it('карта телефонов для значков на карточках', () => {
         const m = buildFrogPhoneLevelMap(FROGS);
         expect(m.get('79031112233')).toBe(1);

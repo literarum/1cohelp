@@ -51,7 +51,33 @@ import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
+/**
+ * Обученные модели между запусками (модель тем на реальной базе учится секунды): хранятся
+ * в Cache Storage браузера — не в базе приложения, поэтому не попадают в резервные копии.
+ * Ключ — отпечаток данных: изменилась база — модель обучится заново.
+ */
+const MODEL_CACHE = 'copilot-novice-models-v1';
+const modelUrl = (name) => new URL(`./__novice-model/${name}.json`, location.href).href;
+const persist = {
+    async get(name) {
+        if (typeof caches === 'undefined') return null;
+        const res = await (await caches.open(MODEL_CACHE)).match(modelUrl(name));
+        return res ? res.json() : null;
+    },
+    async set(name, key, data) {
+        if (typeof caches === 'undefined') return;
+        const body = JSON.stringify({ key, data });
+        await (
+            await caches.open(MODEL_CACHE)
+        ).put(
+            modelUrl(name),
+            new Response(body, { headers: { 'content-type': 'application/json' } }),
+        );
+    },
+};
+
 const deps = {
+    persist,
     getAll: (s) => getAllFromIndexedDB(s),
     getOne: (s, k) => getFromIndexedDB(s, k),
     // Кэш текста PDF (preferences.novicePdfText) — извлечённый текст не разбирается повторно.
@@ -468,6 +494,8 @@ export function materialDisplay(m) {
         kind = `Шаг ${step[2]} · ${clip(alg, 40)}`;
         title = step[3] || `Шаг ${step[2]}`;
     }
+    // Место материала, где есть слова обращения (novice-passage.js), — вместо начала текста.
+    if (m.passage) return { kind, title, snippet: m.passage };
     let text = String(m.text || '').trim();
     const head = title.trim().toLowerCase();
     if (head && text.toLowerCase().startsWith(head))
@@ -2820,6 +2848,17 @@ function scheduleRevalidate() {
             /* оставим прежние знания */
         }
     }, 1500);
+}
+
+/**
+ * Изучить базу заранее, в свободное время (режим новичка включён): первое открытие помощника
+ * и подсказки по Tab — без ожидания.
+ */
+export function prewarmNoviceKnowledge() {
+    return ensureKnowledge().then(
+        () => true,
+        () => false,
+    );
 }
 
 export function isNovicePanelOpen() {

@@ -17,6 +17,7 @@
  */
 
 import { SemanticIndex } from '../semantic-engine.js';
+import { ASSET_QUERY_VERSION } from '../../constants-pwa.js';
 import { prepareText } from '../search-text-utils.js';
 import { buildAppLinkHref } from '../app-links.js';
 import {
@@ -41,6 +42,7 @@ import { KB_ID, isTocText, mineSpeechTable } from './novice-kb.js';
 import { ruStem } from './novice-stem.js';
 import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
 import { burstsFor, detectBursts } from './novice-trends.js';
+import { bestPassage } from './novice-passage.js';
 
 /**
  * Кэш дорогих этапов сборки по отпечатку их входных данных. Знания пересобираются при любом
@@ -71,12 +73,70 @@ function starterId(starter) {
     if (!starterIds.has(starter)) starterIds.set(starter, `s${++starterSeq}`);
     return starterIds.get(starter);
 }
-function cachedStage(name, key, make) {
+async function cachedStage(name, key, make) {
     const hit = stageCache.get(name);
     if (hit && hit.key === key) return hit.value;
-    const value = make();
+    const value = await make();
     stageCache.set(name, { key, value });
     return value;
+}
+
+/**
+ * Отдать управление браузеру между частями сборки. scheduler.yield и MessageChannel не
+ * замедляются во фоновой вкладке (в отличие от setTimeout, который там ждёт до секунды).
+ */
+let yieldChannel = null;
+const yieldQueue = [];
+export function yieldToBrowser() {
+    if (typeof globalThis.scheduler?.yield === 'function') return globalThis.scheduler.yield();
+    if (typeof globalThis.setImmediate === 'function')
+        return new Promise((r) => globalThis.setImmediate(r));
+    if (typeof MessageChannel === 'function') {
+        if (!yieldChannel) {
+            yieldChannel = new MessageChannel();
+            yieldChannel.port1.onmessage = () => yieldQueue.shift()?.();
+        }
+        return new Promise((r) => {
+            yieldQueue.push(r);
+            yieldChannel.port2.postMessage(0);
+        });
+    }
+    return new Promise((r) => setTimeout(r, 0));
+}
+
+const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** Длинный цикл: раз в ~10 мс отдать управление браузеру (await tick() в начале шага). */
+function slicer(ms = 10) {
+    let t = nowMs();
+    return async () => {
+        if (nowMs() - t < ms) return;
+        await yieldToBrowser();
+        t = nowMs();
+    };
+}
+
+/**
+ * Сохранённые между запусками модели (deps.persist): ключ — отпечаток входных данных и версия
+ * приложения, так что изменение базы или обновление приложения обучают модель заново.
+ */
+async function persistedGet(deps, name, key) {
+    try {
+        const saved = await deps.persist?.get(name);
+        return saved && saved.key === key ? saved.data : null;
+    } catch {
+        return null;
+    }
+}
+function persistLater(deps, name, key, makeData) {
+    if (!deps.persist?.set) return;
+    // После сборки, в свободное время: сериализация не задерживает первые подсказки.
+    setTimeout(() => {
+        try {
+            Promise.resolve(deps.persist.set(name, key, makeData())).catch(() => {});
+        } catch {
+            /* не удалось — обучим в следующий раз */
+        }
+    }, deps.persistDelayMs ?? 1500);
 }
 
 /** Сколько последних дней журнала обращений держать для поиска массовых проблем. */
@@ -538,7 +598,9 @@ export async function collectSources(deps) {
     /** Обращения последних дней (от самой свежей даты) — для поиска массовых проблем. */
     const trendRecords = [];
     const lastDay = Date.parse(String(dateOf(records[0]) || '').slice(0, 10)) || 0;
+    const tick = slicer();
     for (const r of records) {
+        await tick();
         const text = appealText(r);
         const date = String(dateOf(r) || '').slice(0, 10);
         if (text && lastDay && lastDay - Date.parse(date) <= TREND_DAYS * 86400000) {
@@ -864,14 +926,20 @@ const HOMO = {
     b: 'в',
     h: 'н',
 };
+/**
+ * Слово из одних «двойников» и кириллицы, где есть и те и другие буквы. Первая латинская буква
+ * в таком слове стоит после одних кириллических (и наоборот) — это и проверяют опережающие
+ * проверки; разбирать каждое слово текста не нужно.
+ */
+const MIXED_WORD_RE =
+    /(?<!\p{L})(?=[а-яё]*[acepoxykmtbh])(?=[acepoxykmtbh]*[а-яё])[а-яёacepoxykmtbh]+(?!\p{L})/giu;
 export function fixHomoglyphs(text) {
-    return String(text ?? '').replace(/[\p{L}]+/gu, (w) =>
-        /[а-яё]/i.test(w) && /[a-z]/i.test(w) && /^[а-яёacepoxykmtbh]+$/i.test(w)
-            ? w.replace(/[acepoxykmtbh]/gi, (ch) => {
-                  const r = HOMO[ch.toLowerCase()];
-                  return ch === ch.toLowerCase() ? r : r.toUpperCase();
-              })
-            : w,
+    const s = String(text ?? '');
+    return s.replace(MIXED_WORD_RE, (w) =>
+        w.replace(/[acepoxykmtbh]/gi, (ch) => {
+            const r = HOMO[ch.toLowerCase()];
+            return ch === ch.toLowerCase() ? r : r.toUpperCase();
+        }),
     );
 }
 
@@ -924,58 +992,88 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         ...src.cases.filter((c) => !c.builtIn).map((c) => c.text),
         ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
     ];
-    const learned = cachedStage('abbr', fingerprint(abbrInput), () =>
-        learnAbbreviations(abbrInput),
-    );
+    const abbrInputKey = fingerprint([ASSET_QUERY_VERSION, ...abbrInput]);
+    const learned = await cachedStage('abbr', abbrInputKey, async () => {
+        const saved = await persistedGet(deps, 'abbr', abbrInputKey);
+        if (Array.isArray(saved)) return new Map(saved);
+        const made = learnAbbreviations(abbrInput);
+        persistLater(deps, 'abbr', abbrInputKey, () => [...made]);
+        return made;
+    });
     // Свои сокращения важнее встроенных.
     const abbreviations = new Map([
         ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
         ...learned,
     ]);
-    const expand = (t) => expandSlang(fixHomoglyphs(t), abbreviations);
+    // Один и тот же текст раскрывается в нескольких индексах и в модели тем — запоминаем.
+    const expanded = new Map();
+    const expand = (t) => {
+        const key = String(t ?? '');
+        let v = expanded.get(key);
+        if (v === undefined) {
+            v = expandSlang(fixHomoglyphs(key), abbreviations);
+            expanded.set(key, v);
+        }
+        return v;
+    };
     onProgress('Индексирую материалы…');
     await pause();
-    const docOf = (m) => ({
-        id: m.key,
-        fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
-    });
-    // Кейсы из тестов — отдельный индекс: их много и они короткие, в общем индексе они
-    // искажали бы редкость слов и вытесняли инструкции.
-    const quiz = new SemanticIndex(src.materials.filter((m) => m.kind === 'quiz').map(docOf), {
-        ...INDEX_OPTS,
-        learn: false,
-    });
-    // Памятки из рабочих чатов — тоже отдельно: их сотни, и в общем списке они вытесняли бы
-    // закладки и регламенты (проверено на реальной базе: hit@1 материалов падал с 7 до 1 из 21).
-    const memos = new SemanticIndex(src.materials.filter(isMemoKind).map(docOf), {
-        ...INDEX_OPTS,
-        learn: false,
-    });
-    const materials = new SemanticIndex(
-        src.materials
-            .filter((m) => m.kind !== 'quiz' && !isMemoKind(m))
-            .map((m) => ({
+    // Отпечаток словаря сокращений: от него зависит раскрытие текста в индексах и модели.
+    const abbrKey = fingerprint([...abbreviations].map(([a, b]) => `${a}=${b}`));
+    // Индексы материалов не пересобираются, пока не изменились сами материалы (новые обращения,
+    // отметки и правки клиентов их не затрагивают).
+    const { quiz, memos, materials, titlePhrases } = await cachedStage(
+        'materials',
+        fingerprint([abbrKey, ...src.materials.flatMap((m) => [m.key, m.kind, m.title, m.text])]),
+        async () => {
+            const docOf = (m) => ({
                 id: m.key,
                 fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
-            })),
-        INDEX_OPTS,
+            });
+            // Кейсы из тестов — отдельный индекс: их много и они короткие, в общем индексе они
+            // искажали бы редкость слов и вытесняли инструкции.
+            const quiz = new SemanticIndex(
+                src.materials.filter((m) => m.kind === 'quiz').map(docOf),
+                {
+                    ...INDEX_OPTS,
+                    learn: false,
+                },
+            );
+            // Памятки из рабочих чатов — тоже отдельно: их сотни, и в общем списке они вытесняли бы
+            // закладки и регламенты (проверено на реальной базе: hit@1 материалов падал с 7 до 1 из 21).
+            const memos = new SemanticIndex(src.materials.filter(isMemoKind).map(docOf), {
+                ...INDEX_OPTS,
+                learn: false,
+            });
+            // Самый большой индекс (с базой знаний — тысячи статей) собирается частями.
+            const materials = await SemanticIndex.build(
+                src.materials.filter((m) => m.kind !== 'quiz' && !isMemoKind(m)).map(docOf),
+                INDEX_OPTS,
+                yieldToBrowser,
+            );
+            // Слова названий материалов — термины базы: в запросе они весомее (keyQuery).
+            // Названия из 3+ слов — для точного совпадения, когда в заметку вставлен текст ошибки.
+            materials.titleStems = new Set();
+            const titlePhrases = new Map();
+            for (const m of src.materials) {
+                if (m.kind === 'quiz' || isMemoKind(m) || !m.title) continue;
+                for (const s of prepareText(expand(m.title)).stems) materials.titleStems.add(s);
+                const base = String(m.title)
+                    .replace(/\s+\((?:\d+\/\d+|ч\. \d+)\)/g, '')
+                    .trim();
+                for (const t of new Set([base, ...base.split(' — ').slice(1)])) {
+                    const ph = phraseOf(t);
+                    if (
+                        ph.trim().split(' ').length >= 3 &&
+                        ph.length >= 18 &&
+                        !titlePhrases.has(ph)
+                    )
+                        titlePhrases.set(ph, m.key);
+                }
+            }
+            return { quiz, memos, materials, titlePhrases };
+        },
     );
-    // Слова названий материалов — термины базы: в запросе они весомее (keyQuery).
-    // Названия из 3+ слов — для точного совпадения, когда в заметку вставлен текст ошибки.
-    materials.titleStems = new Set();
-    const titlePhrases = new Map();
-    for (const m of src.materials) {
-        if (m.kind === 'quiz' || isMemoKind(m) || !m.title) continue;
-        for (const s of prepareText(expand(m.title)).stems) materials.titleStems.add(s);
-        const base = String(m.title)
-            .replace(/\s+\((?:\d+\/\d+|ч\. \d+)\)/g, '')
-            .trim();
-        for (const t of new Set([base, ...base.split(' — ').slice(1)])) {
-            const ph = phraseOf(t);
-            if (ph.trim().split(' ').length >= 3 && ph.length >= 18 && !titlePhrases.has(ph))
-                titlePhrases.set(ph, m.key);
-        }
-    }
     // Вес слова в ассоциациях — его редкость в материалах (неизвестное базе слово — редкое).
     const maxIdf = Math.log(1 + (materials.N + 0.5) / 1.5);
     const assocWeight = (w) => materials.idf(prepareText(w).stems[0] || '') || maxIdf;
@@ -993,18 +1091,17 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     });
     await pause();
     onProgress('Индексирую обращения и переписки…');
-    // Отпечаток словаря сокращений: от него зависит раскрытие текста в индексах и модели.
-    const abbrKey = fingerprint([...abbreviations].map(([a, b]) => `${a}=${b}`));
-    const cases = cachedStage(
+    const cases = await cachedStage(
         'cases',
         fingerprint([abbrKey, ...src.cases.flatMap((c) => [c.key, c.text])]),
         () =>
-            new SemanticIndex(
+            SemanticIndex.build(
                 src.cases.map((c) => ({
                     id: c.key,
                     fields: [{ text: expand(c.text), weight: 1 }],
                 })),
                 { ...INDEX_OPTS, learn: false },
+                yieldToBrowser,
             ),
     );
     await pause();
@@ -1018,15 +1115,29 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             .filter((m) => m.kind !== 'link' && m.kind !== 'extLink' && !isMemoKind(m))
             .map((m) => `${m.title}\n${m.text}`),
     ];
-    const topicModel = cachedStage(
+    const topicInputKey = fingerprint([
+        abbrKey,
+        ...topicInput.map((x) => (typeof x === 'string' ? x : `${x.weight}|${x.text}`)),
+    ]);
+    // Между запусками: та же версия приложения (а с ней встроенные знания и словарь тем).
+    const topicSavedKey = `${ASSET_QUERY_VERSION}|${starter ? 'starter' : 'none'}|${topicInputKey}`;
+    const topicModel = await cachedStage(
         'topics',
-        fingerprint([
-            abbrKey,
-            starterId(starter),
-            ...topicInput.map((x) => (typeof x === 'string' ? x : `${x.weight}|${x.text}`)),
-        ]),
-        // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
-        () => new TopicModel({ expand }).train(topicInput, { base: starter?.topicModel || null }),
+        `${starterId(starter)}|${topicInputKey}`,
+        async () => {
+            const saved = TopicModel.revive(await persistedGet(deps, 'topics', topicSavedKey), {
+                expand,
+            });
+            if (saved) return saved;
+            // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
+            const model = await new TopicModel({ expand }).trainAsync(
+                topicInput,
+                { base: starter?.topicModel || null },
+                yieldToBrowser,
+            );
+            persistLater(deps, 'topics', topicSavedKey, () => model.serialize());
+            return model;
+        },
     );
     await pause();
     onProgress('Учу формулировки ответов…');
@@ -1195,6 +1306,15 @@ export function advise(k, ctx) {
             return n <= 2;
         })
         .slice(0, 8);
+    // Слова обращения для «помогло» и для фрагмента, отвечающего на вопрос.
+    const adviceQuery = keyQuery(k.materials, expanded, 10);
+    for (const m of materials) {
+        if (String(m.text || '').length <= 150) continue;
+        const passage = bestPassage(m.text, adviceQuery, (st) => k.materials.idf(st), {
+            expand: k.expand,
+        });
+        if (passage) m.passage = passage;
+    }
     let quiz = [];
     if (k.quiz?.N) {
         const qq = keyQuery(k.quiz, expanded, 5);
@@ -1340,7 +1460,7 @@ export function advise(k, ctx) {
     return {
         empty: !notes.trim(),
         // Ключевые слова обращения — для ассоциаций, когда специалист выберет материал.
-        query: keyQuery(k.materials, expanded, 10),
+        query: adviceQuery,
         intent: { id: cls.intent, label: INTENT_LABELS[cls.intent] || '' },
         mood: { urgency: cls.urgency, negativity: cls.negativity },
         topics: posterior.filter((t) => t.id !== '_none').slice(0, 3),

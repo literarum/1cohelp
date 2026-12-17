@@ -5,7 +5,7 @@ import { renderSearchHint } from '../features/search-hint.js';
 import { escapeHtml as escapeHtmlText, truncateText } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { extractRichMediaText } from '../features/search-query-rewrite.js';
-import { bookmarkDescriptionHtml, bookmarkDescriptionState } from '../features/bookmark-rich-text.js';
+import { bookmarkDescriptionState, bookmarkPreviewHtml } from '../features/bookmark-rich-text.js';
 
 import {
     getAllFromIndexedDB,
@@ -408,7 +408,8 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
 
     const safeTitle = escapeHtml(bookmark.title || 'Без названия');
     const safeDescription = escapeHtml(bookmark.description || '');
-    const descriptionLinked = bookmarkDescriptionHtml(bookmark);
+    // Карточка показывает только начало текста — в DOM кладётся лишь оно.
+    const descriptionLinked = viewMode === 'cards' ? bookmarkPreviewHtml(bookmark) : '';
     const tagList = coerceTagsArray(bookmark.tags);
     const tagsChipsHtml =
         tagList.length > 0
