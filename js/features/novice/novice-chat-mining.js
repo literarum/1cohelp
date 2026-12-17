@@ -191,8 +191,15 @@ const stripLinks = (text) =>
  * @returns {'staff'|'clients'}
  */
 export function detectChatKind(chats) {
+    // Каналы Telegram (новости, вики поддержки) — объявления для сотрудников.
+    if (
+        chats.length &&
+        chats.every((c) => c.channel || /^channel/.test(c.messages[0]?.fromId || ''))
+    )
+        return 'staff';
     const per = new Map();
     for (const c of chats) {
+        if (c.channel) continue;
         for (const m of c.messages) {
             let p = per.get(m.fromId);
             if (!p) per.set(m.fromId, (p = { n: 0, informal: 0 }));
@@ -218,6 +225,11 @@ function isMemoLike(text) {
 }
 
 const PAIR_WINDOW_MS = 15 * 60 * 1000;
+/** Сообщения коллеги перед вопросом (текст ошибки, «клиент пишет…») — часть вопроса. */
+const QUESTION_LEAD_MS = 3 * 60 * 1000;
+/** Разбор: диалог коллеги с наставником без перерывов дольше 20 минут, всего до 45 минут. */
+const THREAD_GAP_MS = 20 * 60 * 1000;
+const THREAD_SPAN_MS = 45 * 60 * 1000;
 /** Вопрос о собеседнике, а не о работе. */
 const PERSONAL_Q_RE = rx(`${B}(?:ты|тебя|тебе|тобой|вы с|у тебя)${E}|протокол встречи`);
 const MIN_TIP_CHARS = 140;
@@ -350,7 +362,17 @@ export function mineStaffChats(chats, opts = {}) {
             );
             if (!good.length) return;
             const answer = clean(good.map((j) => stripLinks(msgs[j].text)).join('\n'));
-            const question = clean(text);
+            // Вопрос часто начинается раньше: «клиент пишет: …», текст ошибки — и только потом
+            // «что делать?». Предыдущие сообщения того же коллеги (до 3 минут) — часть вопроса.
+            const lead = [];
+            for (let j = i - 1; j >= 0 && lead.length < 3; j--) {
+                const p = msgs[j];
+                if (p.fromId !== m.fromId) break;
+                if (p.date && m.date && m.date - p.date > QUESTION_LEAD_MS) break;
+                if (kindOf[j] === 'noise' || isProfane(p.text)) break;
+                lead.unshift(stripLinks(p.text));
+            }
+            const question = clean([...lead, text].join('\n'));
             if (words(answer).length < 3 || question.length < 8) return;
             if (!once(seen.pair, `${question}\u0001${answer}`.toLowerCase())) return;
             pairs.push({
@@ -360,6 +382,17 @@ export function mineStaffChats(chats, opts = {}) {
                 src: mentors.has(msgs[good[0]].fromId) ? 'mentor' : 'staff',
             });
         });
+    }
+    // Разборы наставника: диалог «коллега ↔ наставник» целиком (уточнения, несколько ответов
+    // подряд). Пара «вопрос → ответ» берёт только первый ответ; в разборе виден весь ход:
+    // что спросил коллега, что уточнил наставник, к чему пришли.
+    const threads = mentors.size && opts.threads !== false ? mineThreads(chats, mentors) : [];
+    for (const t of threads) {
+        if (!once(seen.pair, `${t.q}\u0001${t.a}`.toLowerCase())) continue;
+        // Пара с тем же ответом уже есть — разбор полнее, он её заменяет.
+        const dup = pairs.findIndex((p) => t.a.includes(p.a.slice(0, 120)));
+        if (dup >= 0) pairs.splice(dup, 1);
+        pairs.push(t);
     }
     const total = Object.values(kinds).reduce((a, b) => a + b, 0);
     return {
@@ -374,8 +407,103 @@ export function mineStaffChats(chats, opts = {}) {
             messages: total,
             kinds,
             pairs: pairs.length,
+            threads: threads.length,
             clientMessages: 0,
             operatorMessages: total,
         },
     };
+}
+
+/**
+ * Разборы: коллега задаёт рабочий вопрос, наставник отвечает, они обмениваются уточнениями.
+ * Цепочка заканчивается, когда вмешивается третий участник с рабочим сообщением, перерыв
+ * дольше 20 минут или разговор длится дольше 45 минут.
+ * @returns {Array<{q:string, a:string, date:number, src:'thread', turns:number}>}
+ */
+export function mineThreads(chats, mentors) {
+    const out = [];
+    for (const chat of chats) {
+        const msgs = chat.messages;
+        const kindOf = msgs.map((m) => lineKind(m.text));
+        let i = 0;
+        while (i < msgs.length) {
+            const m = msgs[i];
+            // Разбор начинается с рабочего вопроса коллеги.
+            if (
+                mentors.has(m.fromId) ||
+                kindOf[i] !== 'work' ||
+                isProfane(m.text) ||
+                !QUESTION_RE.test(m.text) ||
+                PERSONAL_Q_RE.test(m.text) ||
+                words(m.text).length < 4
+            ) {
+                i++;
+                continue;
+            }
+            const asker = m.fromId;
+            const ask = [];
+            // Начало вопроса — предыдущие сообщения того же коллеги (до 3 минут): «клиент
+            // пишет: …», текст ошибки.
+            for (let k = i - 1; k >= 0 && ask.length < 3; k--) {
+                const p = msgs[k];
+                if (p.fromId !== asker || mentors.has(p.fromId)) break;
+                if (p.date && m.date && m.date - p.date > QUESTION_LEAD_MS) break;
+                if (kindOf[k] === 'noise' || isProfane(p.text)) break;
+                ask.unshift(stripLinks(p.text).trim());
+            }
+            const answer = [];
+            let mentorId = null;
+            let last = m.date || 0;
+            let j = i;
+            for (; j < msgs.length; j++) {
+                const x = msgs[j];
+                if (x.date && last && x.date - last > THREAD_GAP_MS) break;
+                if (x.date && m.date && x.date - m.date > THREAD_SPAN_MS) break;
+                const isMentor = mentors.has(x.fromId) && (!mentorId || x.fromId === mentorId);
+                if (x.fromId !== asker && !isMentor) {
+                    if (kindOf[j] === 'noise') continue;
+                    break;
+                }
+                // Наставник не ответил за 15 минут — это не разбор.
+                if (!mentorId && x.date && m.date && x.date - m.date > PAIR_WINDOW_MS) break;
+                // Коллега после ответов наставника пишет не вопрос — разговор ушёл в сторону.
+                if (
+                    x.fromId === asker &&
+                    answer.length >= 2 &&
+                    !QUESTION_RE.test(x.text) &&
+                    kindOf[j] !== 'noise'
+                )
+                    break;
+                last = x.date || last;
+                if (kindOf[j] === 'noise' || isProfane(x.text)) continue;
+                const t = stripLinks(x.text).trim();
+                if (!t) continue;
+                if (isMentor) {
+                    mentorId = x.fromId;
+                    // Объявления (#Горячее) и короткие реплики «ну да, ща отправит» — не разбор.
+                    if (!NOTICE_RE.test(t) && kindOf[j] !== 'rule' && words(t).length >= 3)
+                        answer.push(t);
+                } else if (!answer.length || ask.length < 6) ask.push(t);
+            }
+            // Разбор — это обмен: минимум два сообщения коллеги и два наставника, есть вопрос.
+            const asked = ask.some((t) => QUESTION_RE.test(t));
+            const statements = answer.filter((t) => !/\?\s*\)?\s*$/.test(t));
+            if (asked && ask.length >= 2 && answer.length >= 2 && statements.length) {
+                const q = clean(ask.slice(0, 6).join('\n'), 1500);
+                const a = clean(statements.slice(0, 5).join('\n'), 2000);
+                // Разбор о работе: в вопросе или ответе узнаётся тема обращений.
+                const onTopic = classifyText(`${q}\n${a}`).topics.length > 0;
+                if (onTopic && words(a).length >= 8 && words(q).length >= 5)
+                    out.push({
+                        q,
+                        a,
+                        date: msgs[i].date || 0,
+                        src: 'thread',
+                        turns: ask.length + answer.length,
+                    });
+            }
+            i = Math.max(i + 1, j);
+        }
+    }
+    return out;
 }

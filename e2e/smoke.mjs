@@ -147,7 +147,8 @@ await check('режим новичка: выключен по умолчанию
     await p.waitForSelector('#noviceProcessPopover', { timeout: 5000 });
     await p.click('#noviceProcessPopover .nv-btn--primary');
     const fixed = await p.inputValue('#clientNotes');
-    assert(fixed === 'Сейчас проверю что у Вас с программой.', `после «Обработать»: ${JSON.stringify(fixed)}`);
+    // Как пишет наставник: запятая перед «что», «вы» строчными, без точки в конце реплики.
+    assert(fixed === 'Сейчас проверю, что у вас с программой', `после «Обработать»: ${JSON.stringify(fixed)}`);
     await p.evaluate(async () => (await import('/js/features/novice/novice-mode.js')).applyNoviceMode(false));
     await p.fill('#clientNotes', '');
     assert(!(await p.isVisible('#noviceAssistantBtn')), 'кнопка помощника осталась после выключения');

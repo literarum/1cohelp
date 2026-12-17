@@ -7,6 +7,7 @@ import {
     maskNames,
     detectChatKind,
     mineStaffChats,
+    mineThreads,
 } from './novice-chat-mining.js';
 import { parseTelegramJson, buildCorpus } from './novice-dialogs.js';
 import { rewriteText, BUILTIN_PHRASES } from './novice-rewrite.js';
@@ -202,5 +203,98 @@ describe('помощник с рабочим чатом в базе', () => {
         expect(a.materials.some((m) => m.kind === 'tip')).toBe(false);
         const b = advise(k, { notes: 'где посмотреть отправленные заявления в 1СО' });
         expect(b.colleagues.length).toBe(1);
+    });
+});
+
+describe('разборы наставника в рабочем чате', () => {
+    /** Вымышленный разбор: коллега (u2) спрашивает, наставник (u1) уточняет и объясняет. */
+    function threadExport(extra = []) {
+        let id = 0;
+        const t0 = Date.UTC(2026, 2, 3, 10, 0) / 1000;
+        const msg = (from, text, dt = 40) => ({
+            id: ++id,
+            type: 'message',
+            date_unixtime: String(t0 + id * dt),
+            from: from,
+            from_id: from,
+            text,
+        });
+        return {
+            name: 'Разборы',
+            type: 'personal_chat',
+            id: 2,
+            messages: [
+                msg('u2', 'Клиент пишет, что заявление на подключение к 1С-Отчетности отклонено'),
+                msg('u2', 'Что ему сказать, куда смотреть в программе?'),
+                msg(
+                    'u1',
+                    'Открой список заявлений и посмотри причину отклонения в самом заявлении.',
+                ),
+                msg(
+                    'u2',
+                    'Там написано, что не совпадает СНИЛС руководителя, это клиенту исправлять?',
+                ),
+                msg(
+                    'u1',
+                    'Да, необходимо исправить СНИЛС в карточке организации и отправить заявление повторно.',
+                ),
+                msg(
+                    'u1',
+                    'Клиенту объясняешь, что данные проверяются в ФНС, поэтому сведения должны совпадать.',
+                ),
+                ...extra.map(([from, text]) => msg(from, text)),
+            ],
+        };
+    }
+
+    it('диалог «коллега ↔ наставник» собирается целиком, вместе с началом вопроса', () => {
+        const chats = parseTelegramJson(threadExport());
+        const c = mineStaffChats(chats, { mentorIds: ['u1'] });
+        const thread = c.pairs.find((p) => p.src === 'thread');
+        expect(thread).toBeTruthy();
+        expect(thread.q).toContain('отклонено');
+        expect(thread.q).toContain('СНИЛС');
+        expect(thread.a).toContain('список заявлений');
+        expect(thread.a).toContain('повторно');
+        expect(thread.turns).toBeGreaterThanOrEqual(5);
+        expect(c.stats.threads).toBe(1);
+        // Пара с тем же первым ответом заменена разбором — без дубля.
+        expect(c.pairs.filter((p) => p.a.includes('список заявлений'))).toHaveLength(1);
+    });
+
+    it('без ответа наставника и вне рабочих тем разбор не создаётся', () => {
+        const quiet = parseTelegramJson({
+            name: 'x',
+            type: 'personal_chat',
+            id: 3,
+            messages: [
+                {
+                    id: 1,
+                    type: 'message',
+                    date_unixtime: '1772532000',
+                    from_id: 'u2',
+                    from: 'u2',
+                    text: 'Кто-нибудь знает, когда будет собрание отдела сегодня?',
+                },
+                {
+                    id: 2,
+                    type: 'message',
+                    date_unixtime: '1772532060',
+                    from_id: 'u3',
+                    from: 'u3',
+                    text: 'Вроде в три часа, но точно не уверен пока что',
+                },
+            ],
+        });
+        expect(mineThreads(quiet, new Set(['u1']))).toHaveLength(0);
+    });
+
+    it('вступает третий участник — разбор обрывается на нём', () => {
+        const chats = parseTelegramJson(
+            threadExport([['u3', 'А у меня клиент спрашивает про отчёт в СФР, что ответить?']]),
+        );
+        const t = mineThreads(chats, new Set(['u1']));
+        expect(t).toHaveLength(1);
+        expect(t[0].q).not.toContain('СФР');
     });
 });

@@ -1075,6 +1075,14 @@ html.dark .mw-snap-preview {
 div.mw-floating.mw-snapped[role='dialog']:not(#mw-none) .mw-panel {
     border-radius: 12px !important;
 }
+/* Развёрнутое окно стоит вплотную к краям экрана: скругление только сверху, по бокам и снизу
+   углы прямые — иначе в углах просвечивала бы страница. */
+div.mw-floating.mw-snapped[role='dialog'][data-mw-snap='max']:not(#mw-none) .mw-panel {
+    border-radius: 12px 12px 0 0 !important;
+    border-left-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 0;
+}
 
 /* ---------- Копия окна ---------- */
 .mw-clone-badge {

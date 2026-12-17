@@ -185,6 +185,33 @@ describe('editor: images between lines', () => {
         expect(hud.hidden).toBe(false);
     });
 
+    it('in a numbered list goes right after the current item, numbering continues; delete merges back', async () => {
+        const { form, editor } = mountEditor();
+        editor.setContent({ descriptionHtml: '<ol><li>один</li><li>два</li><li>три</li></ol>' });
+        placeCaret(editor.editable.querySelectorAll('li')[0].firstChild, 4);
+        await editor.inlineImages.insertBlobs([new Blob(['img'], { type: 'image/webp' })], { processed: true });
+        const kids = Array.from(editor.editable.children).map((n) => n.tagName);
+        expect(kids).toEqual(['OL', 'FIGURE', 'OL']);
+        expect(editor.editable.firstElementChild.textContent).toBe('один');
+        expect(editor.editable.lastElementChild.getAttribute('start')).toBe('2');
+        expect(form.elements.bookmarkDescriptionHtml.value).toMatch(/<ol start="2"><li>два<\/li><li>три<\/li><\/ol>/);
+        const fig = editor.editable.querySelector('figure');
+        key(fig, 'Delete');
+        expect(editor.editable.querySelector('figure')).toBeNull();
+        expect(editor.editable.querySelectorAll('ol').length).toBe(1);
+        expect(editor.editable.querySelectorAll('li').length).toBe(3);
+    });
+
+    it('an empty list item is replaced by the image', async () => {
+        const { editor } = mountEditor();
+        editor.setContent({ descriptionHtml: '<ol><li>один</li><li><br></li><li>три</li></ol>' });
+        placeCaret(editor.editable.querySelectorAll('li')[1], 0);
+        await editor.inlineImages.insertBlobs([new Blob(['img'], { type: 'image/webp' })], { processed: true });
+        const kids = Array.from(editor.editable.children).map((n) => n.tagName);
+        expect(kids).toEqual(['OL', 'FIGURE', 'OL']);
+        expect(editor.editable.querySelectorAll('li').length).toBe(2);
+    });
+
     it('changes alignment and size from the panel and undoes everything step by step', async () => {
         const { form, editor } = mountEditor();
         editor.setContent({ descriptionHtml: '<p>Текст</p><figure data-shot="5"></figure><p>Ещё</p>' });

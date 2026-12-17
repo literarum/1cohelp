@@ -7,6 +7,7 @@
 
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import { buildClientNotesInputCompositeHandler } from './client-notes-input-debounce.js';
+import { nextCallInsertion } from './client-notes-calls.js';
 import {
     installClientNotesUnloadGuard,
     pickNewestNotes,
@@ -302,33 +303,8 @@ export async function initClientDataSystem() {
             const value = textarea.value;
             const start = textarea.selectionStart;
             const end = textarea.selectionEnd;
-            const textBeforeCursor = value.substring(0, start);
-            const regex = /(?:^|\n)\s*(\d+)([).])\s/g;
-            let lastNum = 0;
-            let delimiter = ')';
-            let match;
-            while ((match = regex.exec(textBeforeCursor)) !== null) {
-                const currentNum = parseInt(match[1], 10);
-                if (currentNum >= lastNum) {
-                    lastNum = currentNum;
-                    delimiter = match[2];
-                }
-            }
-            const nextNum = lastNum + 1;
-            let prefix = '\n\n';
-            if (start === 0) {
-                prefix = '';
-            } else {
-                const charBefore = value.substring(start - 1, start);
-                if (charBefore === '\n') {
-                    if (start >= 2 && value.substring(start - 2, start) === '\n\n') {
-                        prefix = '';
-                    } else {
-                        prefix = '\n';
-                    }
-                }
-            }
-            const insertionText = prefix + nextNum + delimiter + ' ';
+            // Новое обращение: разделительная линия и следующий пункт (см. client-notes-calls.js).
+            const insertionText = nextCallInsertion(value, start);
             textarea.value = value.substring(0, start) + insertionText + value.substring(end);
             textarea.selectionStart = textarea.selectionEnd = start + insertionText.length;
             textarea.scrollTop = textarea.scrollHeight;

@@ -12,6 +12,8 @@ Third-party libraries are stored here so the site can work without depending on 
 | SheetJS (xlsx)      | 0.20.3            | `xlsx/0.20.3/xlsx.full.min.js`                    | cdn.sheetjs.com     |
 | Font Awesome        | 6.4.0             | `fontawesome/6.4.0/css/all.min.css` + `webfonts/` | cdnjs               |
 | Tailwind (fallback) | Play CDN snapshot | `tailwind-fallback/tailwind.min.js`               | cdn.tailwindcss.com |
+| Hunspell ru_RU      | dictionary-ru 3.0.0 | `hunspell-ru/index.aff`, `index.dic` (BSD-3, `license`) | npm `dictionary-ru` |
+| pdf.js (pdfjs-dist) | 6.5.438           | `pdfjs/pdf.min.mjs`, `pdfjs/pdf.worker.min.mjs` (Apache-2.0, `LICENSE`) | npm `pdfjs-dist` — текст PDF для помощника новичка, грузится лениво |
 
 ## Switching CDN vs local
 

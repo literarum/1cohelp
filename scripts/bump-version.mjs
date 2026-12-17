@@ -50,6 +50,8 @@ const LAZY_VENDOR = [
     'vendor/fontkit/',
     'vendor/pdf-lib/',
     'vendor/tailwind-fallback/',
+    'vendor/hunspell-ru/',
+    'vendor/pdfjs/',
 ];
 const SKIP_FILE = /(\.test\.js|\.md|\.DS_Store|\.map)$/;
 

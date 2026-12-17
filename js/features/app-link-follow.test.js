@@ -41,6 +41,21 @@ describe('переход по внутренней ссылке из окна', 
         await followAppLink('#app/bookmark/-/5', { sourceEl: link });
         expect(mw.minimizeModal).not.toHaveBeenCalled();
     });
+    it('в то же окно — одна копия, ключ окна сброшен (openBeside второй копии не сделает)', async () => {
+        const modal = document.getElementById('bookmarkDetailModal');
+        modal.id = 'reglamentDetailModal';
+        modal.dataset.mwKey = '3';
+        await followAppLink('#app/reglament/-/7', { sourceEl: link });
+        expect(mw.cloneModalWindow).toHaveBeenCalledTimes(1);
+        expect(modal.dataset.mwKey).toBeUndefined();
+    });
+    it('в то же окно на ту же запись — без копии', async () => {
+        const modal = document.getElementById('bookmarkDetailModal');
+        modal.id = 'reglamentDetailModal';
+        modal.dataset.mwKey = '7';
+        await followAppLink('#app/reglament/-/7', { sourceEl: link });
+        expect(mw.cloneModalWindow).not.toHaveBeenCalled();
+    });
     it('на телефоне (дока нет) — окно-источник закрывается своей кнопкой', async () => {
         mw.minimizeModal.mockReturnValueOnce(false);
         const modal = document.getElementById('bookmarkDetailModal');

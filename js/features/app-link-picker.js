@@ -340,7 +340,17 @@ export async function followAppLink(href, opts = {}) {
             if (!minimizeModal(source, { reason: 'link' })) closeLinkSource(source);
         } else if (targetModal === source.id) {
             // То же окно будет переиспользовано — оставляем рядом копию текущего содержимого.
-            cloneModalWindow(source);
+            // Ровно одну: модуль окна (регламент, алгоритм) при показе зовёт openBeside, который
+            // тоже копирует прежнюю запись, если ключ окна сменился. Копия уже сделана здесь —
+            // ключ сбрасываем, иначе окон стало бы три (копия, копия копии и целевое).
+            // Ссылка на ту же запись копию не создаёт — окно и так её показывает.
+            const prevKey = source.dataset.mwKey || '';
+            const sameRecord =
+                prevKey && ref.id != null && prevKey.split(':').pop() === String(ref.id);
+            if (!sameRecord) {
+                cloneModalWindow(source);
+                delete source.dataset.mwKey;
+            }
         } else if (!isFloating(source)) {
             detachModal(source);
         }

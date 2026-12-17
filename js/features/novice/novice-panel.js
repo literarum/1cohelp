@@ -15,7 +15,12 @@
 import { h, icon } from '../../ui/kit/dom.js';
 import { ui } from '../../ui/kit/recipes.js';
 import { notify } from '../../ui/kit/notify.js';
-import { getAllFromIndexedDB, getFromIndexedDB, getStoreVersion } from '../../db/indexeddb.js';
+import {
+    getAllFromIndexedDB,
+    getFromIndexedDB,
+    getStoreVersion,
+    saveToIndexedDB,
+} from '../../db/indexeddb.js';
 import { buildKnowledge, advise, KIND_LABELS, SOURCE_STORES } from './novice-knowledge.js';
 import {
     QUESTIONS,
@@ -24,27 +29,34 @@ import {
     nextQuestion,
     confidenceLabel,
 } from './novice-diagnosis.js';
-import { rewriteText, diffWords, TONES, BUILTIN_PHRASES } from './novice-rewrite.js';
-import {
-    parseChatExport,
-    participants,
-    guessOperator,
-    detectChatKind,
-    buildCorpus,
-} from './novice-dialogs.js';
+import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
+import { parseChatExport, guessOperator, detectChatKind, buildCorpus } from './novice-dialogs.js';
 import {
     appendDialogs,
     clearDialogs,
     loadDialogs,
     loadLearning,
     markHelpful,
+    giveFeedback,
+    resetFeedback,
     confirmTopic,
 } from './novice-store.js';
 import { clip } from './novice-text.js';
+import { currentCall } from '../client-notes-calls.js';
+import { minePhones, formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
+import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './novice-feedback.js';
+
+const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
 const deps = {
     getAll: (s) => getAllFromIndexedDB(s),
     getOne: (s, k) => getFromIndexedDB(s, k),
+    // Кэш текста PDF (preferences.novicePdfText) — извлечённый текст не разбирается повторно.
+    save: (s, v) => saveToIndexedDB(s, v),
+    onPdfProgress: (stage) => {
+        state.stage = stage;
+        if (state.tab === 'hints' || state.tab === 'learn') renderStage();
+    },
 };
 
 /** Состояние помощника (одно на приложение). */
@@ -57,7 +69,17 @@ const state = {
     answers: {},
     checked: new Set(),
     lastNotes: '',
+    /** Обращение в заметках (между линиями Ctrl+Enter), которое разбирает помощник. */
+    callKey: '',
+    /** Подсказки, убранные 👎 в текущем звонке (вид|ключ). */
+    hidden: new Set(),
+    callIndex: 0,
+    callTotal: 1,
     advice: null,
+    /** Правки, отменённые в этом окне (до порога «уверенно отвергнуто»). */
+    skipNow: new Set(),
+    /** Варианты «возможной опечатки», выбранные в этом окне. */
+    preferNow: new Set(),
     tone: 'professional',
     greet: false,
     close: false,
@@ -81,7 +103,26 @@ const signature = () =>
         .join('.');
 const notesField = () =>
     /** @type {HTMLTextAreaElement|null} */ (document.getElementById('clientNotes'));
-const currentNotes = () => notesField()?.value || '';
+/**
+ * Текст текущего обращения. Ctrl+Enter в заметках ставит линию — новый звонок: помощник
+ * разбирает только обращение, в котором стоит курсор (обычно последнее), а не все звонки дня.
+ * Сменилось обращение — ответы диагностики и отметки начинаются заново.
+ */
+function currentNotes() {
+    const f = notesField();
+    if (!f) return '';
+    const call = currentCall(f.value, f.selectionStart);
+    const key = `${call.index}:${call.start}`;
+    if (state.callKey && state.callKey !== key && call.index !== state.callIndex) {
+        state.answers = {};
+        state.checked.clear();
+        state.hidden.clear();
+    }
+    state.callKey = key;
+    state.callIndex = call.index;
+    state.callTotal = call.total;
+    return call.text;
+}
 
 async function ensureKnowledge(force = false) {
     const sig = signature();
@@ -213,8 +254,9 @@ function section(title, ...children) {
     );
 }
 
-function renderStage() {
-    if (!body || state.knowledge) return;
+/** Экран ожидания; force — и при готовых знаниях (долгий импорт выгрузки). */
+function renderStage(force = false) {
+    if (!body || (state.knowledge && !force)) return;
     body.replaceChildren(
         h(
             'div',
@@ -277,6 +319,14 @@ function refreshAdvice() {
     return state.advice;
 }
 
+/** Неявный сигнал (вставил, скопировал, открыл) — слабее, чем 👍. */
+function signal(kind, item, sig) {
+    if (!item) return;
+    giveFeedback({ kind, item, ctx: state.advice?.topicId || null, signal: sig }).then(
+        (l) => (state.learning = l),
+    );
+}
+
 function copyText(text, what = 'Скопировано') {
     navigator.clipboard?.writeText(text).then(
         () => notify.success(what),
@@ -291,7 +341,7 @@ function displayWord(stem) {
 
 async function openMaterial(m) {
     if (!m.href) return;
-    markHelpful(state.advice?.topicId, m.key, 0.5);
+    markHelpful(state.advice?.topicId, m.key, 0.5).then((l) => (state.learning = l));
     try {
         const { followAppLink } = await import('../app-link-picker.js');
         await followAppLink(m.href, { label: m.title });
@@ -338,6 +388,8 @@ function answerButtons(q, onAnswered) {
 
 /** Памятка из рабочего чата: открывается прямо в списке (своей карточки у неё нет). */
 const isMemo = (m) => m.kind === 'tip' || m.kind === 'notice';
+/** Раскрывается по клику: памятки и фрагменты PDF (полный текст — прямо в подсказке). */
+const isExpandable = (m) => isMemo(m) || m.kind === 'pdf' || m.kind === 'kb';
 
 function toggleMemo(btn, m) {
     const open = btn.getAttribute('aria-expanded') !== 'true';
@@ -404,10 +456,22 @@ function renderHints() {
         head.append(topicBars(a.topics));
         parts.push(section(null, head));
     }
+    if (state.callTotal > 1)
+        parts.unshift(
+            h(
+                'p',
+                { class: 'nv-muted nv-small nv-call-mark' },
+                icon('fas fa-phone'),
+                ` Обращение ${state.callIndex + 1} из ${state.callTotal}: подсказки только по нему. Ctrl+Enter в заметках — новый звонок.`,
+            ),
+        );
     for (const tip of a.empty ? [] : a.tips)
         parts.push(
             h('p', { class: 'nv-callout' }, icon('fas fa-circle-info'), h('span', null, tip)),
         );
+
+    const routes = (a.routes || []).filter(notHidden('route'));
+    if (routes.length && !a.empty) parts.push(routesSection(routes));
 
     if (a.client && !a.empty) parts.push(clientSection(a.client));
 
@@ -442,7 +506,7 @@ function renderHints() {
                 h(
                     'ul',
                     { class: 'nv-list' },
-                    a.materials.map((m) =>
+                    a.materials.filter(notHidden('material')).map((m) =>
                         h(
                             'li',
                             { class: 'nv-item' },
@@ -451,10 +515,15 @@ function renderHints() {
                                 {
                                     type: 'button',
                                     class: 'nv-item-main',
-                                    disabled: !m.href && !m.insert && !isMemo(m),
-                                    'aria-expanded': isMemo(m) ? 'false' : null,
+                                    disabled: !m.href && !m.insert && !isExpandable(m),
+                                    'aria-expanded': isExpandable(m) ? 'false' : null,
                                     onClick: (e) => {
-                                        if (isMemo(m)) return toggleMemo(e.currentTarget, m);
+                                        if (isExpandable(m)) {
+                                            const btn = e.currentTarget;
+                                            if (btn.getAttribute('aria-expanded') !== 'true')
+                                                signal('material', m.key, 'open');
+                                            return toggleMemo(e.currentTarget, m);
+                                        }
                                         return m.insert
                                             ? insertIntoReply(m.insert)
                                             : openMaterial(m);
@@ -463,22 +532,40 @@ function renderHints() {
                                 h(
                                     'span',
                                     { class: `nv-kind nv-kind--${m.kind}` },
-                                    `${KIND_LABELS[m.kind] || m.kind}${isMemo(m) && m.date ? ` · ${m.date}` : ''}`,
+                                    KIND_LABELS[m.kind] || m.kind,
                                 ),
                                 h('span', { class: 'nv-item-title' }, m.title),
                                 h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
                             ),
-                            iconButton(
-                                'fa-thumbs-up',
-                                'Помогло — показывать выше по этой теме',
-                                (e) => {
-                                    markHelpful(a.topicId, m.key, 1);
-                                    e.currentTarget.classList.add('is-on');
-                                    notify.success(
-                                        'Учту: этот материал будет выше в похожих обращениях.',
-                                    );
-                                },
-                            ),
+                            m.kind === 'pdf' && m.href
+                                ? h(
+                                      'button',
+                                      {
+                                          type: 'button',
+                                          class: ui('btn ghost icon round'),
+                                          title: `Открыть «${m.source || 'карточку'}» с документом`,
+                                          'aria-label': 'Открыть карточку с документом',
+                                          onClick: () => openMaterial(m),
+                                      },
+                                      icon('fas fa-up-right-from-square'),
+                                  )
+                                : null,
+                            m.kind === 'kb' && m.url
+                                ? h(
+                                      'a',
+                                      {
+                                          class: ui('btn ghost icon round'),
+                                          href: m.url,
+                                          target: '_blank',
+                                          rel: 'noopener noreferrer',
+                                          title: `Открыть статью в базе знаний${m.source ? ` (${m.source})` : ''}`,
+                                          'aria-label': 'Открыть статью в базе знаний',
+                                          onClick: () => signal('material', m.key, 'open'),
+                                      },
+                                      icon('fas fa-up-right-from-square'),
+                                  )
+                                : null,
+                            rateButtons('material', m.key, '.nv-item'),
                         ),
                     ),
                 ),
@@ -489,7 +576,7 @@ function renderHints() {
         parts.push(
             section(
                 'Как отвечали раньше',
-                ...a.replies.map((r) =>
+                ...a.replies.filter(notHidden('reply')).map((r) =>
                     h(
                         'div',
                         { class: 'nv-reply' },
@@ -498,8 +585,15 @@ function renderHints() {
                         h(
                             'div',
                             { class: 'nv-actions' },
-                            textButton('В ответ', 'fa-reply', () => insertIntoReply(r.answer)),
-                            textButton('Копировать', 'fa-copy', () => copyText(r.answer)),
+                            textButton('В ответ', 'fa-reply', () => {
+                                signal('reply', r.key, 'insert');
+                                insertIntoReply(r.answer);
+                            }),
+                            textButton('Копировать', 'fa-copy', () => {
+                                signal('reply', r.key, 'copy');
+                                copyText(r.answer);
+                            }),
+                            rateButtons('reply', r.key, '.nv-reply'),
                         ),
                     ),
                 ),
@@ -514,7 +608,7 @@ function renderHints() {
                     ? h(
                           'ul',
                           { class: 'nv-list' },
-                          a.memos.map((m) =>
+                          a.memos.filter(notHidden('tip')).map((m) =>
                               h(
                                   'li',
                                   { class: 'nv-item' },
@@ -529,16 +623,17 @@ function renderHints() {
                                       h(
                                           'span',
                                           { class: `nv-kind nv-kind--${m.kind}` },
-                                          `${KIND_LABELS[m.kind]}${m.date ? ` · ${m.date}` : ''}`,
+                                          KIND_LABELS[m.kind],
                                       ),
                                       h('span', { class: 'nv-item-title' }, m.title),
                                       h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
                                   ),
+                                  rateButtons('tip', m.key, '.nv-item'),
                               ),
                           ),
                       )
                     : null,
-                ...(a.colleagues || []).map((c) =>
+                ...(a.colleagues || []).filter(notHidden('reply')).map((c) =>
                     h(
                         'div',
                         { class: 'nv-reply' },
@@ -551,7 +646,11 @@ function renderHints() {
                         h(
                             'div',
                             { class: 'nv-actions' },
-                            textButton('Копировать', 'fa-copy', () => copyText(c.answer)),
+                            textButton('Копировать', 'fa-copy', () => {
+                                signal('reply', c.key, 'copy');
+                                copyText(c.answer);
+                            }),
+                            rateButtons('reply', c.key, '.nv-reply'),
                         ),
                     ),
                 ),
@@ -584,7 +683,7 @@ function renderHints() {
                 h(
                     'ul',
                     { class: 'nv-list' },
-                    a.cases.map((c) =>
+                    a.cases.filter(notHidden('case')).map((c) =>
                         h(
                             'li',
                             { class: 'nv-item' },
@@ -603,6 +702,7 @@ function renderHints() {
                                 ),
                                 h('span', { class: 'nv-item-snippet' }, clip(c.text, 200)),
                             ),
+                            rateButtons('case', c.key, '.nv-item'),
                         ),
                     ),
                 ),
@@ -656,6 +756,45 @@ function iconButton(ic, label, onClick) {
     return b;
 }
 
+/**
+ * 👍/👎 к подсказке — обучение с подкреплением (novice-feedback.js). 👎 убирает подсказку
+ * из этого звонка сразу, а после нескольких 👎 она перестаёт предлагаться совсем.
+ * @param {string} kind вид подсказки (material, reply, case, route, tip, phrase…)
+ * @param {string} item ключ подсказки
+ * @param {string} [hostSel] селектор элемента подсказки, который скрыть по 👎
+ */
+function rateButtons(kind, item, hostSel) {
+    const ctx = state.advice?.topicId || null;
+    const box = h('span', { class: 'nv-rate', role: 'group', 'aria-label': 'Оценить подсказку' });
+    const up = iconButton('fa-thumbs-up', 'Полезно — показывать выше', () => {
+        if (up.classList.contains('is-on')) return;
+        giveFeedback({ kind, item, ctx, signal: 'up' }).then((l) => (state.learning = l));
+        up.classList.add('is-on');
+        down.classList.remove('is-on');
+        up.setAttribute('aria-pressed', 'true');
+        notify.success('Учту: такие подсказки будут выше в похожих обращениях.');
+    });
+    const down = iconButton('fa-thumbs-down', 'Не подходит — убрать и реже предлагать', () => {
+        if (down.classList.contains('is-on')) return;
+        giveFeedback({ kind, item, ctx, signal: 'down' }).then((l) => (state.learning = l));
+        down.classList.add('is-on');
+        up.classList.remove('is-on');
+        down.setAttribute('aria-pressed', 'true');
+        state.hidden.add(`${kind}|${item}`);
+        const host = hostSel ? box.closest(hostSel) : null;
+        if (host) host.classList.add('nv-dismissed');
+        notify.info('Учту: эта подсказка будет реже. В этом звонке она скрыта.');
+        if (host) setTimeout(() => host.remove(), 320);
+    });
+    up.setAttribute('aria-pressed', 'false');
+    down.setAttribute('aria-pressed', 'false');
+    box.append(up, down);
+    return box;
+}
+
+/** Подсказка скрыта 👎 в текущем звонке. */
+const notHidden = (kind) => (x) => !state.hidden.has(`${kind}|${x.key || x.id}`);
+
 function textButton(label, ic, onClick, primary = false) {
     const b = h(
         'button',
@@ -678,6 +817,13 @@ function renderDiag() {
     const post = applyAnswers(prior, state.answers).filter((t) => t.id !== '_none');
     const nq = nextQuestion(applyAnswers(prior, state.answers), state.answers);
     const parts = [];
+    // Продукт или вопрос не нашей линии (Астрал.Отчет, 1С-ЭДО, оплата…) — сначала маршрут.
+    const routes = routeCall(notes, {
+        phones: k.phones,
+        learning: state.learning,
+        topicId: post[0]?.id || null,
+    }).filter(notHidden('route'));
+    if (routes.length) parts.push(routesSection(routes));
     parts.push(
         section(
             'Вероятные причины',
@@ -848,6 +994,17 @@ function renderReply() {
     area.addEventListener('input', () => {
         replyDraft = area.value;
     });
+    const live = h('div', { class: 'nv-live', 'aria-live': 'polite' });
+    const refreshLive = attachLiveSuggestions(area, live, () => ({
+        tone: state.tone,
+        speller: spellerReady,
+        skip: new Set([...rejectedRules(), ...state.skipNow]),
+        prefer: trustedRules(),
+        onDismiss: (c) => state.skipNow.add(ruleKey(c.from, c.to)),
+        onChange: () => (replyDraft = area.value),
+    }));
+    // Словарь опечаток грузится при первом открытии вкладки «Ответ».
+    if (!spellerReady) getSpeller().then((sp) => sp && area.isConnected && refreshLive());
 
     const tones = h(
         'div',
@@ -907,6 +1064,7 @@ function renderReply() {
                     renderReply();
                 }),
             ),
+            live,
             h(
                 'p',
                 { class: 'nv-muted nv-small' },
@@ -927,6 +1085,18 @@ function renderReply() {
                 () => {
                     replyResult = null;
                     renderReply();
+                },
+                {
+                    onUndo: (c) => {
+                        state.skipNow.add(ruleKey(c.from, c.to));
+                        runRewrite(area.value);
+                        renderReply();
+                    },
+                    onPick: (c) => {
+                        state.preferNow.add(ruleKey(c.from, c.to));
+                        runRewrite(area.value);
+                        renderReply();
+                    },
                 },
             ),
         );
@@ -957,13 +1127,29 @@ function renderReply() {
     body.replaceChildren(...parts);
 }
 
+/** Правки текста, которые специалист раз за разом отменял: «Обработать» их не делает. */
+export function rejectedRules() {
+    return rejectedItems(state.learning, 'rule');
+}
+
 function runRewrite(text) {
     replyResult = rewriteText(text, {
         tone: state.tone,
         greet: state.greet,
         close: state.close,
         bank: state.knowledge?.bank || null,
+        speller: spellerReady,
+        skip: new Set([...rejectedRules(), ...state.skipNow]),
+        prefer: trustedRules(),
     });
+    // Словарь ещё грузится — пересчитать, когда загрузится (опечатки по словарю).
+    if (!spellerReady)
+        getSpeller().then((sp) => {
+            if (sp && replyResult && state.tab === 'reply') {
+                runRewrite(replyDraft || text);
+                renderReply();
+            }
+        });
 }
 
 const REASON_ORDER = [
@@ -974,6 +1160,7 @@ const REASON_ORDER = [
     'обращение на «Вы»',
     'обращение «Вы» с заглавной',
     'деловой стиль',
+    'как пишет наставник',
     'короче и проще',
     'лишний оборот',
     'текст без КАПСа',
@@ -987,7 +1174,42 @@ const REASON_ORDER = [
  * Результат «Обработать»: правки подсвечены, ниже — советы и формулировки из базы.
  * @param {ReturnType<typeof rewriteText>} r
  */
-export function resultView(r, original, onAccept, onCancel) {
+/** Правки, которые можно отменить по одной (пунктуация и рамка ответа — целиком). */
+const UNDO_SKIP_REASONS = new Set(['пунктуация', 'приветствие', 'завершение ответа']);
+export function undoableChanges(r) {
+    const seen = new Set();
+    return r.changes.filter((c) => {
+        if (!c.from || UNDO_SKIP_REASONS.has(c.reason) || !/\p{L}/u.test(c.from)) return false;
+        const k = ruleKey(c.from, c.to);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+    });
+}
+
+/** «Возможно, опечатка» — варианты исправления (до двух на слово), выбираются кликом. */
+export function doubtEdits(r) {
+    return (r.spelling || []).flatMap((d) =>
+        (d.suggestions || [])
+            .slice(0, 2)
+            .map((to) => ({ from: d.found, to, reason: 'возможно, опечатка', doubt: true })),
+    );
+}
+
+/** Исправления опечаток, которые специалист выбирал не раз, — делаются сразу. */
+export function trustedRules() {
+    return new Set([...trustedItems(state.learning, 'rule'), ...state.preferNow]);
+}
+
+/** Отзыв о правках «Обработать»: принято — награда правилам, отменено — штраф. */
+export function rateRules(changes, sig) {
+    const evs = changes
+        .slice(0, 40)
+        .map((c) => ({ kind: 'rule', item: ruleKey(c.from, c.to), signal: sig }));
+    if (evs.length) giveFeedback(evs).then((l) => (state.learning = l));
+}
+
+export function resultView(r, original, onAccept, onCancel, opts = {}) {
     const diff = h(
         'p',
         { class: 'nv-diff' },
@@ -1002,23 +1224,102 @@ export function resultView(r, original, onAccept, onCancel) {
         .map(([reason, n]) => `${reason}${n > 1 ? ` ×${n}` : ''}`)
         .join(' · ');
     let current = r.text;
+    const undoable = opts.onUndo ? undoableChanges(r) : [];
+    const accept = (text) => {
+        rateRules(undoable, 'accept');
+        onAccept(text);
+    };
     const box = section(
         'Результат',
         diff,
         h('p', { class: 'nv-muted nv-small' }, summary || 'Текст уже в порядке — правок нет.'),
+        undoable.length
+            ? h(
+                  'div',
+                  { class: 'nv-edits', role: 'list', 'aria-label': 'Правки' },
+                  undoable.map((c) =>
+                      h(
+                          'span',
+                          { class: 'nv-edit', role: 'listitem', title: c.reason },
+                          h('del', null, c.from),
+                          ' → ',
+                          h('ins', null, c.to || '∅'),
+                          h(
+                              'button',
+                              {
+                                  type: 'button',
+                                  class: 'nv-edit-undo',
+                                  title: 'Не исправлять так (помощник запомнит)',
+                                  'aria-label': `Отменить правку «${c.from}» → «${c.to}»`,
+                                  onClick: () => {
+                                      rateRules([c], 'down');
+                                      opts.onUndo(c);
+                                  },
+                              },
+                              icon('fas fa-xmark'),
+                          ),
+                      ),
+                  ),
+              )
+            : null,
+        opts.onPick && r.spelling?.length
+            ? h(
+                  'div',
+                  { class: 'nv-edits', role: 'list', 'aria-label': 'Возможные опечатки' },
+                  h('span', { class: 'nv-muted nv-small' }, 'Возможно, опечатка:'),
+                  doubtEdits(r).map((c) =>
+                      h(
+                          'button',
+                          {
+                              type: 'button',
+                              class: 'nv-edit nv-edit--doubt',
+                              role: 'listitem',
+                              title: 'Исправить (помощник запомнит выбор)',
+                              onClick: () => {
+                                  rateRules([c], 'up');
+                                  opts.onPick(c);
+                              },
+                          },
+                          h('del', null, c.from),
+                          ' → ',
+                          h('ins', null, c.to),
+                      ),
+                  ),
+              )
+            : null,
         ...r.advice.map((a) =>
             h(
                 'div',
                 { class: 'nv-advice' },
-                h('p', null, icon('fas fa-lightbulb'), h('span', null, ` «${a.found}»: ${a.tip}`)),
+                h(
+                    'p',
+                    null,
+                    icon('fas fa-lightbulb'),
+                    h('span', null, a.found ? ` «${a.found}»: ${a.tip}` : ` ${a.tip}`),
+                ),
                 a.better ? h('p', { class: 'nv-better' }, a.better) : null,
-                a.better
+                a.replace
+                    ? h(
+                          'div',
+                          { class: 'nv-actions' },
+                          textButton(`Заменить на «${a.replace}»`, 'fa-right-left', () => {
+                              const at = findWord(current, a.found);
+                              if (at >= 0)
+                                  current =
+                                      current.slice(0, at) +
+                                      a.replace +
+                                      current.slice(at + a.found.length);
+                              accept(current);
+                          }),
+                      )
+                    : null,
+                a.better && a.kind !== 'structure'
                     ? h(
                           'div',
                           { class: 'nv-actions' },
                           textButton('Добавить в ответ', 'fa-plus', () => {
                               current = `${current.trimEnd()} ${a.better}`;
-                              onAccept(current);
+                              accept(current);
                           }),
                       )
                     : null,
@@ -1035,7 +1336,7 @@ export function resultView(r, original, onAccept, onCancel) {
                     { class: 'nv-actions' },
                     textButton('Заменить предложение', 'fa-right-left', () => {
                         current = current.replace(s.sentence, s.better);
-                        onAccept(current);
+                        accept(current);
                     }),
                 ),
             ),
@@ -1043,11 +1344,146 @@ export function resultView(r, original, onAccept, onCancel) {
         h(
             'div',
             { class: 'nv-actions' },
-            textButton('Принять', 'fa-check', () => onAccept(current), true),
+            textButton('Принять', 'fa-check', () => accept(current), true),
             textButton('Оставить как было', 'fa-rotate-left', onCancel),
         ),
     );
     return box;
+}
+
+/** Позиция слова целиком (кириллица: границы по буквам, а не \b). */
+function findWord(text, w, from = 0) {
+    const re = new RegExp(
+        `(?<![\\p{L}\\d])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+        'gu',
+    );
+    re.lastIndex = from;
+    const m = re.exec(text);
+    return m ? m.index : -1;
+}
+
+/** Заменить первое вхождение слова в поле, сохранив курсор и историю правки (Ctrl+Z). */
+function applyEdit(area, c) {
+    const at = findWord(area.value, c.from);
+    if (at < 0) return false;
+    const caret = area.selectionStart;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(at, at + c.from.length);
+    const ok = document.execCommand?.('insertText', false, c.to);
+    if (!ok) area.setRangeText(c.to, at, at + c.from.length, 'end');
+    const shift = c.to.length - c.from.length;
+    const pos = caret > at ? Math.max(at, caret + shift) : caret;
+    area.setSelectionRange(pos, pos);
+    if (!ok) area.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+}
+
+/**
+ * Подсказки по ходу набора: под полем — правки «было → стало» по законченным словам
+ * (слово, которое ещё набирается, не трогается). Клик — применить, ✕ — не исправлять так
+ * (отзыв в обучение), «Исправить всё» — все правки разом. Кнопка «Обработать» остаётся
+ * для готовых длинных текстов: пунктуация, структура, приветствие.
+ * @param {HTMLTextAreaElement} area
+ * @param {HTMLElement} box
+ * @param {() => {tone?:string, speller?:any, skip?:Set<string>, onDismiss?:Function, onChange?:Function}} getOpts
+ */
+export function attachLiveSuggestions(area, box, getOpts) {
+    let timer = null;
+    const refresh = () => {
+        const text = area.value;
+        const o = getOpts() || {};
+        if (!text.trim() || text.length > 6000) return box.replaceChildren();
+        // Слово под курсором ещё набирается: проверяется текст до его начала и после.
+        const caret = area.selectionStart ?? text.length;
+        let cut = caret;
+        while (cut > 0 && /[\p{L}\d-]/u.test(text[cut - 1])) cut--;
+        const typingWord = caret === text.length || !/[\p{L}\d]/u.test(text[caret] || '');
+        const r = rewriteText(text, {
+            tone: o.tone,
+            greet: false,
+            close: false,
+            speller: o.speller,
+            skip: o.skip,
+            prefer: o.prefer,
+        });
+        const fromDocs = r.advice
+            .filter((a) => a.replace)
+            .map((a) => ({ from: a.found, to: a.replace, reason: 'по документу' }));
+        const edits = [...undoableChanges(r), ...fromDocs, ...doubtEdits(r)].filter((c) => {
+            const at = findWord(text, c.from);
+            if (at < 0) return false;
+            // Ещё набирается — не мешать.
+            return !(typingWord && at === cut && at + c.from.length >= caret);
+        });
+        if (!edits.length) return box.replaceChildren();
+        // «Исправить всё» — только уверенные правки; опечатку с вариантами выбирают сами.
+        const sure = edits.filter((c) => !c.doubt);
+        const applyAll = () => {
+            let n = 0;
+            for (const c of sure) if (applyEdit(area, c)) n++;
+            if (n) rateRules(sure, 'accept');
+            o.onChange?.();
+            schedule();
+        };
+        box.replaceChildren(
+            h('span', { class: 'nv-muted nv-small' }, icon('fas fa-spell-check'), ' '),
+            ...edits.slice(0, 8).map((c) =>
+                h(
+                    'span',
+                    { class: 'nv-edit nv-edit--live', title: c.reason },
+                    h(
+                        'button',
+                        {
+                            type: 'button',
+                            class: 'nv-edit-apply',
+                            title: `Исправить: ${c.reason}`,
+                            onClick: () => {
+                                if (applyEdit(area, c)) rateRules([c], c.doubt ? 'up' : 'accept');
+                                o.onChange?.();
+                                schedule();
+                            },
+                        },
+                        h('del', null, c.from),
+                        ' → ',
+                        h('ins', null, c.to || '∅'),
+                    ),
+                    h(
+                        'button',
+                        {
+                            type: 'button',
+                            class: 'nv-edit-undo',
+                            title: 'Не исправлять так (помощник запомнит)',
+                            'aria-label': `Не исправлять «${c.from}»`,
+                            onClick: () => {
+                                rateRules([c], 'down');
+                                o.onDismiss?.(c);
+                                schedule();
+                            },
+                        },
+                        icon('fas fa-xmark'),
+                    ),
+                ),
+            ),
+            sure.length > 1
+                ? h(
+                      'button',
+                      { type: 'button', class: 'nv-chip nv-live-all', onClick: applyAll },
+                      `Исправить всё (${sure.length})`,
+                  )
+                : null,
+        );
+    };
+    const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 300);
+    };
+    area.addEventListener('input', schedule);
+    area.addEventListener('keyup', (e) => {
+        if (e.key === ' ' || e.key === 'Enter' || /^[.,!?;:]$/.test(e.key)) schedule();
+    });
+    area.addEventListener('blur', schedule);
+    schedule();
+    return refresh;
 }
 
 /** Серый «призрачный» текст продолжения поверх поля; Tab — принять, Esc — скрыть. */
@@ -1100,6 +1536,73 @@ export function attachAutocomplete(area, ghost) {
 // ---------------------------------------------------------------------------
 
 /** История клиента по ИНН из заметок. */
+/**
+ * «Куда направить»: продукт или ситуация не нашей линии — что сказать, какой номер
+ * продиктовать, можно ли перевести (правила наставника, novice-routing.js).
+ */
+function routesSection(routes) {
+    return section(
+        'Куда направить',
+        ...routes.map((r) => {
+            const say = r.say.join('. ').replace(/\.\./g, '.');
+            return h(
+                'div',
+                { class: `nv-route nv-route--${r.kind}` },
+                h(
+                    'p',
+                    { class: 'nv-route-head' },
+                    icon(
+                        `fas ${r.kind === 'transfer' ? 'fa-phone-volume' : r.kind === 'internal' ? 'fa-people-arrows' : r.kind === 'dictate' ? 'fa-hashtag' : 'fa-comment-dots'}`,
+                    ),
+                    h('strong', null, r.label),
+                    h('span', { class: 'nv-kind' }, ROUTE_KIND_LABELS[r.kind] || ''),
+                ),
+                r.phone
+                    ? h(
+                          'p',
+                          { class: 'nv-route-phone' },
+                          'Номер: ',
+                          h('strong', null, formatPhone(r.phone)),
+                          ' ',
+                          iconButton('fa-copy', 'Скопировать номер', () => {
+                              signal('route', r.id, 'copy');
+                              copyText(formatPhone(r.phone), 'Номер скопирован');
+                          }),
+                      )
+                    : r.kind === 'transfer' || r.kind === 'dictate'
+                      ? h(
+                            'p',
+                            { class: 'nv-muted nv-small' },
+                            'Номер возьмите в справочнике (Манго). Добавьте его в закладку или регламент рядом с названием продукта — помощник будет подставлять его сам.',
+                        )
+                      : null,
+                h(
+                    'ol',
+                    { class: 'nv-route-steps' },
+                    r.steps.map((t) => h('li', null, t)),
+                ),
+                h('p', { class: 'nv-route-say' }, say),
+                r.comment
+                    ? h('p', { class: 'nv-muted nv-small' }, `Комментарий к переводу: ${r.comment}`)
+                    : null,
+                h(
+                    'div',
+                    { class: 'nv-actions' },
+                    textButton('В ответ', 'fa-reply', () => {
+                        signal('route', r.id, 'insert');
+                        insertIntoReply(say);
+                    }),
+                    textButton('Копировать', 'fa-copy', () => {
+                        signal('route', r.id, 'copy');
+                        copyText(say);
+                    }),
+                    rateButtons('route', r.id, '.nv-route'),
+                ),
+            );
+        }),
+    );
+}
+
 function clientSection(c) {
     return section(
         `Клиент ${c.inn}`,
@@ -1169,6 +1672,10 @@ const COUNT_LABELS = [
     ['bannedWords', 'Слова, отмеченные наставником'],
     ['speechRules', 'Правила общения'],
     ['phrases', 'Формулировок для «Обработать»'],
+    ['pdfDocs', 'PDF-документы (прочитан текст)'],
+    ['pdfChunks', 'Фрагменты PDF'],
+    ['kbArticles', 'Статьи загруженной базы знаний'],
+    ['docSpeech', 'Замены из речевых стандартов'],
 ];
 
 /** Качество модели тем (на отложенной части базы) и выученные сокращения. */
@@ -1261,6 +1768,60 @@ function speechView(k) {
     );
 }
 
+/** Отзывы специалиста (👍/👎 и неявные сигналы): чему помощник научился на них. */
+function feedbackView(learning) {
+    const sum = feedbackSummary(learning);
+    const rows = Object.entries(sum.byKind).filter(([, v]) => v.up + v.down >= 0.5);
+    const label = (x) => {
+        if (x.kind === 'route') return ROUTES_LABEL.get(x.item) || x.item;
+        const m = state.knowledge?.byKey?.get(x.item);
+        return clip(m?.title || m?.answer || m?.text || x.item, 80);
+    };
+    return section(
+        'Обучение на ваших оценках',
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            '👍 поднимает подсказку выше в похожих обращениях, 👎 опускает (после нескольких 👎 подсказка не предлагается). Копирование, вставка в ответ и открытие материала считаются слабым «полезно». Старые оценки постепенно забываются — помощник подстраивается под новые правила.',
+        ),
+        rows.length
+            ? h(
+                  'dl',
+                  { class: 'nv-stats' },
+                  rows.map(([kind, v]) => [
+                      h('dt', null, FEEDBACK_KINDS[kind] || kind),
+                      h('dd', null, `👍 ${Math.round(v.up)} · 👎 ${Math.round(v.down)}`),
+                  ]),
+              )
+            : h('p', { class: 'nv-muted nv-small' }, 'Оценок пока нет.'),
+        sum.best.length
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  `Чаще помогает: ${sum.best.slice(0, 3).map(label).join('; ')}`,
+              )
+            : null,
+        sum.worst.length
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  `Не подходит: ${sum.worst.slice(0, 3).map(label).join('; ')}`,
+              )
+            : null,
+        sum.total
+            ? h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Забыть оценки', 'fa-eraser', async () => {
+                      state.learning = await resetFeedback();
+                      notify.success('Оценки забыты: порядок подсказок — как до обучения.');
+                      renderLearn();
+                  }),
+              )
+            : null,
+    );
+}
+
 async function renderLearn() {
     const k = state.knowledge;
     const dialogs = await loadDialogs();
@@ -1296,6 +1857,7 @@ async function renderLearn() {
             ),
         ),
     );
+    parts.push(feedbackView(await loadLearning()));
     const file = h('input', {
         type: 'file',
         accept: '.json,.html,.htm,.txt',
@@ -1367,7 +1929,150 @@ async function renderLearn() {
             ),
         ),
     );
+    parts.push(await kbSection());
     body.replaceChildren(...parts);
+}
+
+/** Раздел «База знаний и документы»: импорт выгрузок с решениями ошибок и инструкций. */
+async function kbSection() {
+    const { loadKb } = await import('./novice-kb.js');
+    const kb = await loadKb();
+    const file = h('input', {
+        type: 'file',
+        accept: '.zip,.json,.html,.htm,.md,.txt,.csv,.tsv,.xlsx,.xls,.pdf,.docx',
+        multiple: true,
+        class: 'nv-file',
+        id: 'noviceKbFiles',
+    });
+    file.addEventListener('change', () => importKbFiles([...file.files]));
+    return section(
+        'База знаний и документы',
+        h(
+            'p',
+            { class: 'nv-small' },
+            'Загрузите выгрузку базы знаний с решениями ошибок, инструкции или регламенты: ZIP-архив выгрузки целиком (в том числе выгрузку Confluence в Markdown и вложенные архивы), JSON (любая структура, в том числе резервная копия приложения), HTML, Markdown, TXT, CSV/XLSX (строка — «ошибка → решение»), PDF, DOCX. Помощник разобьёт их на статьи и разделы и будет находить нужную по записям в заметках. Номера поддержек из статей попадут в маршрутизацию, таблицы «как говорить нельзя → как правильно» — в «Обработать». Выгрузки чатов Telegram из архива сразу переходят к обучению на переписках.',
+        ),
+        h(
+            'label',
+            { class: 'nv-btn nv-btn--primary nv-file-label', for: 'noviceKbFiles' },
+            icon('fas fa-book-medical'),
+            h('span', null, 'Загрузить базу знаний'),
+        ),
+        file,
+        kb.sources.length
+            ? h(
+                  'ul',
+                  { class: 'nv-sources' },
+                  kb.sources
+                      .slice(0, 20)
+                      .map((s) =>
+                          h(
+                              'li',
+                              null,
+                              h('span', null, s.name),
+                              h(
+                                  'span',
+                                  { class: 'nv-muted nv-small' },
+                                  `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · статей: ${s.articles}`,
+                              ),
+                          ),
+                      ),
+              )
+            : null,
+        kb.articles.length
+            ? h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Забыть базу знаний', 'fa-trash-can', async () => {
+                      if (
+                          !window.confirm(
+                              'Удалить загруженную базу знаний? Материалы приложения останутся.',
+                          )
+                      )
+                          return;
+                      const { clearKb } = await import('./novice-kb.js');
+                      await clearKb();
+                      state.knowledge = null;
+                      await ensureKnowledge(true);
+                      switchTab('learn');
+                  }),
+              )
+            : null,
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'Статьи хранятся только на этом компьютере (в резервной копии приложения) и никуда не отправляются. PDF, прикреплённые к закладкам, помощник читает сам — загружать их сюда не нужно.',
+        ),
+    );
+}
+
+async function importKbFiles(files) {
+    if (!files.length) return;
+    const { parseKbFile, parseKbArchive, appendKb } = await import('./novice-kb.js');
+    let total = 0;
+    const chatFiles = [];
+    const failed = [];
+    let skipped = 0;
+    const stage = (text) => {
+        state.stage = text;
+        if (text) renderStage(true);
+    };
+    for (const f of files) {
+        try {
+            stage(`Читаю «${f.name}»…`);
+            if (/\.zip$/i.test(f.name)) {
+                const res = await parseKbArchive(f, {
+                    onFile: (name, n, all) =>
+                        stage(`Читаю архив «${f.name}»: ${n} из ${all} — ${name}`),
+                });
+                for (const g of res.groups) {
+                    stage(`Сохраняю «${g.name}»…`);
+                    await appendKb(`${f.name} · ${g.name}`, g.articles);
+                    total += g.articles.length;
+                }
+                chatFiles.push(...res.chats);
+                failed.push(...res.failed.map((x) => `${x.name} (${x.error})`));
+                skipped += res.skipped.length;
+                continue;
+            }
+            const articles = await parseKbFile(f);
+            if (!articles.length) {
+                notify.warning(`В «${f.name}» не нашлось статей с текстом.`);
+                continue;
+            }
+            await appendKb(f.name, articles);
+            total += articles.length;
+        } catch (e) {
+            console.warn('[novice] не удалось разобрать базу знаний', f.name, e);
+            notify.warning(
+                `Не удалось прочитать «${f.name}»: ${e?.message || 'неизвестный формат'}.`,
+            );
+        }
+    }
+    stage('');
+    if (failed.length)
+        notify.warning(
+            `Не удалось прочитать: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? '…' : ''}`,
+        );
+    if (total) {
+        state.knowledge = null;
+        await ensureKnowledge(true);
+        notify.success(
+            `Выучено статей и разделов: ${total.toLocaleString('ru-RU')}.${skipped ? ` Картинки и другие файлы без текста пропущены: ${skipped}.` : ''}`,
+        );
+    }
+    // Чаты из архива — к обычному обучению на переписках (выбор наставника, затем «Выучить»).
+    if (chatFiles.length) {
+        notify.info(
+            `В архиве есть выгрузки чатов: ${chatFiles.length}. Нажмите «Выучить» — помощник возьмёт только содержание, без имён и дат.`,
+        );
+        switchTab('learn');
+        stage('Читаю выгрузки чатов…');
+        await importFiles(chatFiles);
+        stage('');
+        return;
+    }
+    switchTab('learn');
 }
 
 async function importFiles(files) {
@@ -1388,39 +2093,13 @@ async function importFiles(files) {
         );
         return;
     }
-    state.importDraft = {
-        chats,
-        names: files.map((f) => f.name),
-        people: participants(chats),
-        operator: guessOperator(chats),
-        kind: detectChatKind(chats),
-    };
+    state.importDraft = { chats, kind: detectChatKind(chats) };
     renderLearn();
 }
 
 function importDraftView() {
     const d = state.importDraft;
     const total = d.chats.reduce((n, c) => n + c.messages.length, 0);
-    const list = h(
-        'div',
-        { class: 'nv-people', role: 'radiogroup', 'aria-label': 'Кто из участников — оператор' },
-        d.people.slice(0, 12).map((p) => {
-            const r = h('input', {
-                type: 'radio',
-                name: 'nvOperator',
-                value: p.id,
-                class: ui('check'),
-                checked: p.id === d.operator,
-            });
-            r.addEventListener('change', () => (d.operator = p.id));
-            return h(
-                'label',
-                { class: 'nv-opt' },
-                r,
-                h('span', null, `${p.name} — чатов: ${p.chats}, сообщений: ${p.messages}`),
-            );
-        }),
-    );
     const kinds = h(
         'div',
         { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Вид переписки' },
@@ -1457,11 +2136,8 @@ function importDraftView() {
         h(
             'p',
             { class: 'nv-small' },
-            d.kind === 'staff'
-                ? 'Кто из участников — наставник (его отметки и советы помощник считает образцом)?'
-                : 'Кто из участников — сотрудник (его ответы помощник будет считать образцом)?',
+            'Помощник учится только на содержании: решения, формулировки, памятки. Кто, где и когда это написал, не сохраняется — имена, даты и названия чатов отбрасываются.',
         ),
-        list,
         h(
             'div',
             { class: 'nv-actions' },
@@ -1469,10 +2145,25 @@ function importDraftView() {
                 'Выучить',
                 'fa-graduation-cap',
                 async () => {
+                    // Большие выгрузки (сотни тысяч сообщений) разбираются несколько секунд.
+                    const total = d.chats.reduce((n, c) => n + c.messages.length, 0);
+                    if (total > 20000) {
+                        state.stage = `Разбираю ${total.toLocaleString('ru-RU')} сообщений…`;
+                        renderStage(true);
+                        await new Promise((r) => setTimeout(r, 50));
+                    }
+                    // Без выбора людей: в переписке с клиентами сторона сотрудника определяется
+                    // сама (guessOperator), в рабочем чате все сообщения равноправны.
                     const corpus = buildCorpus(d.chats, {
                         kind: d.kind,
-                        operatorIds: [d.operator],
+                        operatorIds: d.kind === 'staff' ? [] : [guessOperator(d.chats)],
                     });
+                    // Обезличивание: без дат сообщений и признаков автора.
+                    for (const list of [corpus.pairs, corpus.tips || []])
+                        for (const x of list) {
+                            delete x.date;
+                            delete x.mentor;
+                        }
                     const tips = corpus.tips?.length || 0;
                     if (!corpus.pairs.length && !corpus.replies.length && !tips) {
                         notify.warning(
@@ -1480,9 +2171,18 @@ function importDraftView() {
                                 ? 'В чате не нашлось рабочих сообщений.'
                                 : 'У выбранного участника нет ответов в этих чатах.',
                         );
+                        state.stage = '';
+                        renderLearn();
                         return;
                     }
-                    await appendDialogs(corpus, { name: d.names.join(', '), operator: d.operator });
+                    // Номера поддержек рядом с названиями продуктов — для «Куда направить».
+                    // Мобильные (8-9xx) пропускаются — это личные номера; остальные хранятся только локально.
+                    corpus.phones = minePhones(
+                        d.chats.flatMap((c) => (c.messages || []).map((m) => m.text || '')),
+                    ).filter((x) => !/^89/.test(x.phone));
+                    await appendDialogs(corpus, {
+                        name: d.kind === 'staff' ? 'Рабочие чаты' : 'Переписки с клиентами',
+                    });
                     state.importDraft = null;
                     notify.success(
                         d.kind === 'staff'
@@ -1517,6 +2217,20 @@ function onNotesInput(e) {
     }, 650);
 }
 
+/** Курсор перешёл в другое обращение заметок (щелчок, стрелки) — подсказки по нему. */
+function onNotesCaret(e) {
+    if (e.target?.id !== 'clientNotes' || !root || root.hidden || !state.knowledge) return;
+    const f = notesField();
+    if (!f) return;
+    const call = currentCall(f.value, f.selectionStart);
+    if (call.index === state.callIndex && call.total === state.callTotal) return;
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(() => {
+        if (state.tab === 'hints') renderHints();
+        else if (state.tab === 'diag') renderDiag();
+    }, 120);
+}
+
 function onRemoteWrite() {
     // Запись в соседнем окне не меняет местные версии хранилищ — знания помечаются устаревшими.
     state.signature = '';
@@ -1546,6 +2260,8 @@ export function openNovicePanel(tab) {
     document.documentElement.classList.add('novice-panel-open');
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
+    document.addEventListener('keyup', onNotesCaret, true);
+    document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
     if (state.knowledge && signature() !== state.signature) scheduleRevalidate();
 }
@@ -1557,6 +2273,8 @@ export function closeNovicePanel() {
     const btn = document.getElementById('noviceAssistantBtn');
     btn?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('input', onNotesInput, true);
+    document.removeEventListener('keyup', onNotesCaret, true);
+    document.removeEventListener('mouseup', onNotesCaret, true);
     if (root.contains(document.activeElement)) btn?.focus();
 }
 
@@ -1566,6 +2284,40 @@ export function toggleNovicePanel() {
 }
 
 /** Знания для «Обработать» в любом поле (база формулировок). */
+/**
+ * Орфографический словарь (Hunspell + рабочие слова). Грузится лениво при первом
+ * «Обработать»; рабочие слова базы добавляются порциями, чтобы не подвешивать интерфейс.
+ */
+let spellerPromise = null;
+let spellerReady = null;
+const spellerFed = new WeakSet();
+export function getSpeller() {
+    if (!spellerPromise)
+        spellerPromise = (async () => {
+            const { loadSpeller } = await import('./novice-spell.js');
+            const { NOVICE_STARTER } = await import('../../data/novice-starter.js').catch(() => ({
+                NOVICE_STARTER: null,
+            }));
+            const sp = await loadSpeller(NOVICE_STARTER?.lexicon || []);
+            if (!sp) spellerPromise = null;
+            spellerReady = sp;
+            return sp;
+        })();
+    return spellerPromise.then(async (sp) => {
+        const k = state.knowledge;
+        if (sp && k?.lexicon && !spellerFed.has(k)) {
+            spellerFed.add(k);
+            const { addWorkWords } = await import('./novice-spell.js');
+            const fresh = k.lexicon.filter(([w]) => !sp.freq.has(w));
+            for (let i = 0; i < fresh.length; i += 150) {
+                addWorkWords(sp, fresh.slice(i, i + 150));
+                await new Promise((r) => setTimeout(r, 0));
+            }
+        }
+        return sp;
+    });
+}
+
 export async function getPhraseBank() {
     try {
         return (await ensureKnowledge())?.bank || null;
