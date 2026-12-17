@@ -124,7 +124,12 @@ async function main() {
     const opt = args();
     const db = JSON.parse(readFileSync(opt.db, 'utf8')).data || {};
     const chats = opt.chat.flatMap((f) => parseChatExport(f, readFileSync(f, 'utf8')));
-    const mined = mineStaffChats(chats, { mentorIds: [opt.mentor], onlyMentors: true });
+    const mined = mineStaffChats(chats, {
+        mentorIds: [opt.mentor],
+        onlyMentors: true,
+        // Разборы-ветки содержат реплики коллег: в публичный набор — только ответы наставника.
+        threads: false,
+    });
 
     // Знания по базе пользователя + чатам (как в приложении), без уже встроенных знаний.
     const dialogs = {
@@ -178,7 +183,10 @@ async function main() {
     const uniq = (list) => [...new Set(list.filter(Boolean))];
 
     const phrases = uniq(mined.replies.map((r) => clean(r, 1))).filter((p) => !MEMO_REJECT.test(p));
-    const advice = mined.pairs
+    // Разборы-ветки (src: 'thread') содержат реплики коллег — в публичный стартовый набор
+    // попадают только ответы наставника; ветки доступны лишь через локальный импорт чатов.
+    const mentorPairs = mined.pairs.filter((p) => p.src !== 'thread');
+    const advice = mentorPairs
         .map((p) => ({
             q: clean(p.q),
             a: clean(p.a),
@@ -213,7 +221,7 @@ async function main() {
         ...texts,
         ...mined.replies,
         ...mined.tips.map((t) => t.text),
-        ...mined.pairs.map((p) => p.a),
+        ...mentorPairs.map((p) => p.a),
     ]);
     const starter = {
         version: 2,
