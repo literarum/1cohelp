@@ -23,7 +23,6 @@ import {
     saveToIndexedDB,
 } from '../db/indexeddb.js';
 import { escapeHtml } from '../utils/html.js';
-import { remapBookmarkInlineShotIds } from './bookmark-rich-text.js';
 import { base64ToBlob } from '../utils/helpers.js';
 
 // ============================================================================
@@ -80,11 +79,22 @@ export const CONTENT_STORES = [
     'reminders',
     'pdfFiles',
     'screenshots',
-    'links', 'clientData', 'appealArchive', 'preferences', 'blacklistedClients',
-    'trainingProgress', 'trainingSrsCards', 'trainingWeakSpots',
-    'trainingUserCurriculum', 'trainingBuiltinCurriculum', 'mentorQuizPackages',
-    'clientAnalyticsFiles', 'clientAnalyticsRecords', 'clientAnalyticsFolders',
-    'clientAnalyticsTags', 'clientAnalyticsCardMeta',
+    'links',
+    'clientData',
+    'appealArchive',
+    'preferences',
+    'blacklistedClients',
+    'trainingProgress',
+    'trainingSrsCards',
+    'trainingWeakSpots',
+    'trainingUserCurriculum',
+    'trainingBuiltinCurriculum',
+    'mentorQuizPackages',
+    'clientAnalyticsFiles',
+    'clientAnalyticsRecords',
+    'clientAnalyticsFolders',
+    'clientAnalyticsTags',
+    'clientAnalyticsCardMeta',
 ];
 
 const MERGE_SCOPE_TO_STORES = {
@@ -99,11 +109,34 @@ const MERGE_SCOPE_TO_STORES = {
     clientData: ['clientData', 'appealArchive'],
     preferences: ['preferences'],
     blacklist: ['blacklistedClients'],
-    training: ['trainingProgress', 'trainingSrsCards', 'trainingWeakSpots', 'trainingUserCurriculum', 'trainingBuiltinCurriculum', 'mentorQuizPackages'],
-    analytics: ['clientAnalyticsFiles', 'clientAnalyticsFolders', 'clientAnalyticsTags', 'clientAnalyticsRecords', 'clientAnalyticsCardMeta'],
+    training: [
+        'trainingProgress',
+        'trainingSrsCards',
+        'trainingWeakSpots',
+        'trainingUserCurriculum',
+        'trainingBuiltinCurriculum',
+        'mentorQuizPackages',
+    ],
+    analytics: [
+        'clientAnalyticsFiles',
+        'clientAnalyticsFolders',
+        'clientAnalyticsTags',
+        'clientAnalyticsRecords',
+        'clientAnalyticsCardMeta',
+    ],
 };
 
-const fixedKeyStore = storeName => currentStoreConfigs.some(config => config.name === storeName && !config.options.autoIncrement);
+/** Хранилище → раздел (значение флажка в окне слияния). */
+const SCOPE_OF_STORE = Object.fromEntries(
+    Object.entries(MERGE_SCOPE_TO_STORES).flatMap(([scope, list]) =>
+        list.map((store) => [store, scope]),
+    ),
+);
+
+const fixedKeyStore = (storeName) =>
+    currentStoreConfigs.some(
+        (config) => config.name === storeName && !config.options.autoIncrement,
+    );
 
 function resolveStoresFromSelectedScopes(selectedScopeValues) {
     if (!Array.isArray(selectedScopeValues)) return [];
@@ -239,8 +272,107 @@ function normalizeUrl(url) {
  * identityKey(record, ctx) должен возвращать строку, по которой можно
  * надёжно сравнивать «один и тот же» объект из разных баз.
  */
+/**
+ * Тип родителя (как пишут избранное, вложения и напоминания) → хранилище родителя.
+ * Числовые id автоинкрементных хранилищ в разных базах означают разные записи,
+ * поэтому ссылки сравниваются по «естественному ключу» родителя, а не по id.
+ */
+const PARENT_TYPE_TO_STORE = {
+    bookmark: 'bookmarks',
+    extlink: 'extLinks',
+    link: 'links',
+    reglament: 'reglaments',
+    clientanalyticsrecords: 'clientAnalyticsRecords',
+};
+/** Хранилища, которые читаются для сопоставления ссылок, даже если их раздел не выбран. */
+const PARENT_CONTEXT_STORES = [
+    'bookmarkFolders',
+    'extLinkCategories',
+    'bookmarks',
+    'extLinks',
+    'links',
+    'reglaments',
+];
+/** Хранилища, записи которых ссылаются на родителя. */
+const REFERENCE_STORES = ['favorites', 'reminders', 'pdfFiles', 'screenshots'];
+
+function parentStoreOf(type) {
+    return PARENT_TYPE_TO_STORE[normalizeText(type)] || null;
+}
+
+/** Ссылка на родителя в виде, сравнимом между базами. */
+function parentRef(ctx, type, id) {
+    const kind = normalizeText(type);
+    if (id === undefined || id === null || id === '') return `${kind}:-`;
+    const store = parentStoreOf(kind);
+    if (!store) return `${kind}:${String(id)}`;
+    const key = ctx?.parentKeys?.get(store)?.get(String(id));
+    if (key) return `${kind}:${key}`;
+    // Родителя нет в файле: файл мог быть выгружен из этой же базы — тогда id совпадает.
+    const fallback = ctx?.fallbackParentKeys?.get(store)?.get(String(id));
+    return fallback ? `${kind}:${fallback}` : `${kind}:missing:${String(id)}`;
+}
+
+/** Ссылки на снимки внутри HTML отличаются между базами: для сравнения их убираем. */
+function stripForeignShotIds(html) {
+    return typeof html === 'string' ? html.replace(/(\sdata-shot=")\d+(")/g, '$1#$2') : html;
+}
+
+function stableJson(value) {
+    const norm = (v) => {
+        if (v instanceof Blob) return { blob: v.size, type: v.type };
+        if (Array.isArray(v)) return v.map(norm);
+        if (v && typeof v === 'object') {
+            const out = {};
+            Object.keys(v)
+                .sort()
+                .forEach((k) => (out[k] = norm(v[k])));
+            return out;
+        }
+        return v;
+    };
+    return JSON.stringify(norm(value));
+}
+
+const MERGE_VOLATILE_FIELDS = ['id', '_id', 'dateAdded', 'createdAt', 'updatedAt'];
+
+/**
+ * Поля, которые при сравнении записей «одна ли это версия» заменяются на сравнимые
+ * между базами значения: id родителей, ссылки на снимки, бинарные данные.
+ */
+const MERGE_COMPARE_PREPARE = {
+    bookmarks: (r) => ({
+        ...r,
+        folder: undefined,
+        screenshotIds: undefined,
+        descriptionHtml: stripForeignShotIds(r.descriptionHtml),
+    }),
+    extLinks: (r) => ({ ...r, category: undefined, categoryName: undefined }),
+    favorites: (r) => ({ ...r, originalItemId: undefined }),
+    reminders: (r) => ({ ...r, contextId: undefined }),
+    pdfFiles: (r, ctx) => ({
+        ...r,
+        parentId: undefined,
+        parentKey: undefined,
+        blob: ctx?.fingerprints?.get(r),
+    }),
+    screenshots: (r, ctx) => ({ ...r, parentId: undefined, blob: ctx?.fingerprints?.get(r) }),
+    clientAnalyticsFiles: (r, ctx) => ({ ...r, blob: ctx?.fingerprints?.get(r) ?? r.blob }),
+};
+
+function comparableRecord(storeName, record, ctx) {
+    const prepare = MERGE_COMPARE_PREPARE[storeName];
+    const prepared = prepare ? prepare(record, ctx) : { ...record };
+    for (const field of MERGE_VOLATILE_FIELDS) delete prepared[field];
+    Object.keys(prepared).forEach((k) => prepared[k] === undefined && delete prepared[k]);
+    return prepared;
+}
+
 const MERGE_IDENTITY_CONFIG = {
-    links: { identityKey: record => `link|${normalizeUrl(record?.url || record?.url_full)}|${normalizeText(record?.title)}` },
+    links: {
+        identityKey: (record) =>
+            `link|${normalizeUrl(record?.url || record?.url_full)}|${normalizeText(record?.title)}`,
+    },
     bookmarkFolders: {
         identityKey: (record) => `bookmarkFolder|${normalizeText(record?.name)}`,
     },
@@ -248,21 +380,19 @@ const MERGE_IDENTITY_CONFIG = {
         identityKey: (record, ctx) => {
             const urlKey = normalizeUrl(record?.url || record?.url_original || '');
             const folderName =
-                ctx?.bookmarkFolderIdToName?.get(record?.folder) ??
+                ctx?.bookmarkFolderIdToName?.get(String(record?.folder)) ??
                 normalizeText(String(record?.folder ?? ''));
             const titleKey = normalizeText(record?.title);
             return `bookmark|${folderName}|${urlKey}|${titleKey}`;
         },
     },
     reglaments: {
-        identityKey: (record, ctx) => {
-            // Категория может быть либо ID, либо названием – используем оба варианта.
-            const categoryId = record?.category;
-            const categoryName =
-                ctx?.reglamentCategoryIdToName?.get(categoryId) ??
-                normalizeText(record?.categoryName || '');
-            const titleKey = normalizeText(record?.title);
-            return `reglament|${categoryName}|${titleKey}`;
+        // Категория регламента — строковый ключ раздела; если имени нет, сравниваем по ключу.
+        identityKey: (record) => {
+            const category =
+                normalizeText(record?.categoryName || '') ||
+                normalizeText(String(record?.category ?? ''));
+            return `reglament|${category}|${normalizeText(record?.title)}`;
         },
     },
     extLinkCategories: {
@@ -271,7 +401,7 @@ const MERGE_IDENTITY_CONFIG = {
     extLinks: {
         identityKey: (record, ctx) => {
             const categoryName =
-                ctx?.extLinkCategoryIdToName?.get(record?.category) ??
+                ctx?.extLinkCategoryIdToName?.get(String(record?.category)) ??
                 normalizeText(record?.categoryName || '');
             const urlKey = normalizeUrl(record?.url_full || record?.url || '');
             const titleKey = normalizeText(record?.title);
@@ -279,49 +409,64 @@ const MERGE_IDENTITY_CONFIG = {
         },
     },
     favorites: {
-        identityKey: (record) => {
-            // В избранном уникальность уже обеспечивается index ['itemType', 'originalItemId']
-            return `favorite|${normalizeText(record?.itemType)}|${String(
-                record?.originalItemId ?? '',
-            )}`;
-        },
+        identityKey: (record, ctx) =>
+            `favorite|${parentRef(ctx, record?.itemType, record?.originalItemId)}`,
     },
     reminders: {
-        identityKey: (record) => {
+        identityKey: (record, ctx) => {
             const ct = normalizeText(record?.contextType || 'free');
-            const cid = String(record?.contextId ?? '');
             const due = String(record?.dueAt ?? '');
             const tit = normalizeText(record?.title);
             const int = normalizeText(record?.intent || 'other');
-            return `reminder|${ct}|${cid}|${due}|${tit}|${int}`;
+            return `reminder|${parentRef(ctx, ct, record?.contextId)}|${due}|${tit}|${int}`;
         },
     },
     pdfFiles: {
-        identityKey: (record) =>
-            `pdf|${normalizeText(record?.parentType)}|${String(
-                record?.parentId ?? '',
-            )}|${normalizeText(record?.filename)}`,
+        identityKey: (record, ctx) =>
+            `pdf|${parentRef(ctx, record?.parentType, record?.parentId)}|${normalizeText(record?.filename || record?.name)}`,
     },
     screenshots: {
+        // Снимок без имени: «тот же» — это тот же родитель и то же содержимое файла.
+        identityKey: (record, ctx) =>
+            `screenshot|${parentRef(ctx, record?.parentType, record?.parentId)}|${ctx?.fingerprints?.get(record) ?? `id:${record?.id ?? ''}`}`,
+    },
+    blacklistedClients: {
+        identityKey: (record) => {
+            const inn = String(record?.inn ?? '').replace(/\D/g, '');
+            const phone = String(record?.phone ?? '')
+                .replace(/\D/g, '')
+                .slice(-10);
+            if (inn || phone) return `blacklist|${inn}|${phone}`;
+            return `blacklist|${normalizeText(record?.organizationNameLc || record?.organizationName)}`;
+        },
+    },
+    trainingSrsCards: {
+        identityKey: (record) => `srs|${normalizeText(record?.front).replace(/\s+/g, ' ')}`,
+    },
+    trainingWeakSpots: {
+        identityKey: (record) => `weak|${normalizeText(record?.stepKey)}`,
+    },
+    clientAnalyticsFiles: {
         identityKey: (record) =>
-            `screenshot|${normalizeText(record?.parentType)}|${String(record?.parentId ?? '')}|${
-                record?.id ?? ''
-            }`,
+            record?.textSha256
+                ? `caFile|${record.textSha256}`
+                : `caFile|${normalizeText(record?.filename || record?.name)}|${record?.size ?? ''}`,
     },
-    trainingUserCurriculum: {
-        identityKey: (record) => `trainingUserTrack|${String(record?.id ?? '')}`,
-    },
-    trainingBuiltinCurriculum: {
-        identityKey: (record) => `trainingBuiltin|${String(record?.id ?? '')}`,
-    },
-    mentorQuizPackages: {
-        identityKey: (record) => `mentorQuizPack|${String(record?.id ?? '')}`,
-    },
+    clientAnalyticsFolders: { identityKey: (record) => `caFolder|${normalizeText(record?.name)}` },
+    clientAnalyticsTags: { identityKey: (record) => `caTag|${normalizeText(record?.name)}` },
 };
 for (const storeName of CONTENT_STORES) {
-    if (!MERGE_IDENTITY_CONFIG[storeName]) {
-        MERGE_IDENTITY_CONFIG[storeName] = { identityKey: record => `${storeName}|${record.id === undefined ? JSON.stringify(record) : String(record.id)}` };
-    }
+    if (MERGE_IDENTITY_CONFIG[storeName]) continue;
+    const keyPath =
+        currentStoreConfigs.find((config) => config.name === storeName)?.options.keyPath || 'id';
+    MERGE_IDENTITY_CONFIG[storeName] = {
+        // Фиксированный ключ означает одну и ту же сущность в любой базе.
+        // Автоинкрементный id — нет: такие записи сравниваются по содержимому.
+        identityKey: (record, ctx) =>
+            fixedKeyStore(storeName) && record[keyPath] !== undefined
+                ? `${storeName}|${String(record[keyPath])}`
+                : `${storeName}|c:${stableJson(comparableRecord(storeName, record, ctx))}`,
+    };
 }
 
 const LEGACY_EXT_LINK_CATEGORY_KEY_TO_DEFAULT_NAME = {
@@ -421,7 +566,8 @@ function restoreBlobField(record, label) {
         }
         return { ...record, blob: converted };
     }
-    if (b !== undefined && !(b instanceof Blob)) throw new Error(`Некорректное вложение (${label}).`);
+    if (b !== undefined && !(b instanceof Blob))
+        throw new Error(`Некорректное вложение (${label}).`);
     return record;
 }
 
@@ -470,6 +616,14 @@ export const CONFLICT_KIND = {
  * @param {Object} b
  * @returns {boolean}
  */
+function areStoreRecordsEqual(storeName, a, b, ctxA, ctxB) {
+    if (!a || !b) return !a && !b;
+    return (
+        stableJson(comparableRecord(storeName, a, ctxA)) ===
+        stableJson(comparableRecord(storeName, b, ctxB))
+    );
+}
+
 function areRecordsSemanticallyEqual(a, b) {
     if (!a && !b) return true;
     if (!a || !b) return false;
@@ -582,7 +736,9 @@ function mergeMainAlgorithm(localMain, incomingMain, policy) {
         };
     }
 
-    if (policy === 'preferImport' || policy === 'keepBoth') {
+    // «Обе»: главный алгоритм один — остаётся ваш, версия из файла сохраняется копией
+    // (см. mergeAlgorithmsData), поэтому ничего не теряется.
+    if (policy === 'preferImport') {
         return {
             id: 'main',
             ...clonePlain(incomingMain),
@@ -701,6 +857,22 @@ function mergeAlgorithmsData(localDataRaw, importDataRaw, mergePolicy) {
         mergedData[sectionName] = mergedSection;
     });
 
+    if (
+        policy === 'keepBoth' &&
+        localData.main &&
+        importData.main &&
+        !areRecordsSemanticallyEqual(localData.main, importData.main)
+    ) {
+        const program = Array.isArray(mergedData.program) ? mergedData.program : [];
+        const usedIds = new Set(program.map((item) => String(item?.id)));
+        const copy = clonePlain(importData.main);
+        copy.id = generateAlgorithmImportCopyId('main', usedIds);
+        copy.title = `${String(copy.title || 'Главный алгоритм').trim()} (копия из файла)`;
+        program.push(copy);
+        mergedData.program = program;
+        algorithmIdMap.set('main', 'main');
+    }
+
     return {
         mergedData,
         algorithmIdMap,
@@ -730,139 +902,198 @@ async function loadLocalDataForStores(stores) {
 }
 
 /**
- * Строит «контекст имён» для identityKey (например, id папок -> имя папки).
- * @param {Record<string, any[]>} localData
- * @param {Record<string, any[]>} importData
+ * Отпечаток содержимого вложения (SHA-256, иначе FNV-1a): по нему «тот же снимок»
+ * узнаётся в любой базе, а разные снимки с совпавшим id больше не путаются.
  */
-function buildIdentityContext(localData, importData) {
-    const ctx = {
-        bookmarkFolderIdToName: new Map(),
-        extLinkCategoryIdToName: new Map(),
-        reglamentCategoryIdToName: new Map(),
-    };
-
-    const allBookmarkFolders = [
-        ...(localData.bookmarkFolders || []),
-        ...(importData.bookmarkFolders || []),
-    ];
-    allBookmarkFolders.forEach((f) => {
-        if (f && typeof f.id !== 'undefined') {
-            ctx.bookmarkFolderIdToName.set(f.id, normalizeText(f.name));
+async function fingerprintBytes(bytes) {
+    try {
+        const subtle = globalThis.crypto?.subtle;
+        if (subtle) {
+            const digest = new Uint8Array(await subtle.digest('SHA-256', bytes));
+            return `sha:${Array.from(digest.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')}`;
         }
-    });
-
-    const allExtLinkCategories = [
-        ...(localData.extLinkCategories || []),
-        ...(importData.extLinkCategories || []),
-    ];
-    allExtLinkCategories.forEach((c) => {
-        if (c && typeof c.id !== 'undefined') {
-            ctx.extLinkCategoryIdToName.set(c.id, normalizeText(c.name));
-        }
-    });
-
-    const allReglaments = [...(localData.reglaments || []), ...(importData.reglaments || [])];
-    allReglaments.forEach((r) => {
-        if (r && typeof r.category !== 'undefined') {
-            ctx.reglamentCategoryIdToName.set(r.category, normalizeText(r.categoryName || ''));
-        }
-    });
-
-    return ctx;
+    } catch {
+        /* ниже — запасной хеш */
+    }
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < bytes.length; i++) {
+        h1 = Math.imul(h1 ^ bytes[i], 16777619) >>> 0;
+        h2 = Math.imul(h2 ^ bytes[i], 2246822519) >>> 0;
+    }
+    return `fnv:${bytes.length}:${h1.toString(16)}${h2.toString(16)}`;
 }
 
-/**
- * Строит словарь identityKey -> запись для заданного store.
- * @param {string} storeName
- * @param {any[]} records
- * @param {Object} ctx
- */
-function buildIdentityMap(storeName, records, ctx) {
-    const config = MERGE_IDENTITY_CONFIG[storeName];
-    const map = new Map();
-    if (!config || !Array.isArray(records)) return map;
-    const { identityKey } = config;
-    records.forEach((record) => {
+async function blobFieldBytes(blob) {
+    if (
+        blob instanceof Blob ||
+        (blob && typeof blob.arrayBuffer === 'function' && typeof blob.size === 'number')
+    ) {
         try {
-            const key = identityKey(record, ctx);
-            if (!key) return;
-            if (!map.has(key)) {
-                map.set(key, record);
-            }
-        } catch (e) {
-            throw new Error(`Не удалось сопоставить запись раздела «${mergeStoreHumanLabel(storeName)}».`);
+            return new Uint8Array(await blob.arrayBuffer());
+        } catch {
+            return null;
         }
-    });
+    }
+    if (blob && typeof blob === 'object' && typeof blob.base64 === 'string') {
+        try {
+            const raw = blob.base64.includes(',')
+                ? blob.base64.slice(blob.base64.indexOf(',') + 1)
+                : blob.base64;
+            const bin = atob(raw);
+            const out = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+            return out;
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+async function computeFingerprints(dataSets, stores) {
+    const map = new WeakMap();
+    for (const data of dataSets) {
+        for (const storeName of stores) {
+            if (!['pdfFiles', 'screenshots', 'clientAnalyticsFiles'].includes(storeName)) continue;
+            for (const record of data[storeName] || []) {
+                if (!record || typeof record !== 'object' || record.blob === undefined) continue;
+                const bytes = await blobFieldBytes(record.blob);
+                if (bytes) map.set(record, await fingerprintBytes(bytes));
+            }
+        }
+    }
     return map;
 }
 
-/**
- * Анализирует различия между локальными и импортируемыми данными по store.
- * @param {string} storeName
- * @param {any[]} localRecords
- * @param {any[]} importRecords
- * @param {Object} ctx
- */
-function analyzeStoreDiff(storeName, localRecords, importRecords, ctx) {
-    const identityConfig = MERGE_IDENTITY_CONFIG[storeName];
-    if (!identityConfig) {
-        return {
-            storeName,
-            localOnly: localRecords || [],
-            importOnly: importRecords || [],
-            identical: [],
-            conflicts: [],
-        };
-    }
+/** Ключи с номером повтора: две разные записи с одинаковым названием не склеиваются. */
+function identityKeysFor(storeName, records, ctx) {
+    const config = MERGE_IDENTITY_CONFIG[storeName];
+    const seen = new Map();
+    return (records || []).map((record) => {
+        let base;
+        try {
+            base = config.identityKey(record, ctx);
+        } catch {
+            throw new Error(
+                `Не удалось сопоставить запись раздела «${mergeStoreHumanLabel(storeName)}».`,
+            );
+        }
+        const n = (seen.get(base) || 0) + 1;
+        seen.set(base, n);
+        return n === 1 ? base : `${base}#${n}`;
+    });
+}
 
-    const localMap = buildIdentityMap(storeName, localRecords || [], ctx);
-    const importMap = buildIdentityMap(storeName, importRecords || [], ctx);
+/**
+ * Контекст одной стороны (ваша база или файл): имена папок и категорий и естественные
+ * ключи родителей. У каждой стороны свой контекст — id из разных баз не смешиваются.
+ */
+function buildSideContext(data, fingerprints) {
+    const ctx = {
+        bookmarkFolderIdToName: new Map(),
+        extLinkCategoryIdToName: new Map(),
+        parentKeys: new Map(),
+        fallbackParentKeys: null,
+        fingerprints,
+    };
+    (data.bookmarkFolders || []).forEach((f) => {
+        if (f && f.id !== undefined)
+            ctx.bookmarkFolderIdToName.set(String(f.id), normalizeText(f.name));
+    });
+    (data.extLinkCategories || []).forEach((c) => {
+        if (c && c.id !== undefined)
+            ctx.extLinkCategoryIdToName.set(String(c.id), normalizeText(c.name));
+    });
+    for (const store of new Set(Object.values(PARENT_TYPE_TO_STORE))) {
+        const records = data[store];
+        if (!Array.isArray(records) || !MERGE_IDENTITY_CONFIG[store]) continue;
+        const keys = identityKeysFor(store, records, ctx);
+        const byId = new Map();
+        records.forEach((r, i) => r && r.id !== undefined && byId.set(String(r.id), keys[i]));
+        ctx.parentKeys.set(store, byId);
+    }
+    return ctx;
+}
+
+function analyzeStoreDiff(storeName, localRecords, importRecords, localCtx, importCtx) {
+    const localList = localRecords || [];
+    const importList = importRecords || [];
+    const localKeys = identityKeysFor(storeName, localList, localCtx);
+    const importKeys = identityKeysFor(storeName, importList, importCtx);
+    const localMap = new Map(localKeys.map((key, i) => [key, localList[i]]));
 
     const localOnly = [];
     const importOnly = [];
     const identical = [];
     const conflicts = [];
+    const matchedLocal = new Set();
 
-    const allKeys = new Set([...localMap.keys(), ...importMap.keys()]);
-
-    allKeys.forEach((key) => {
-        const localRec = localMap.get(key);
-        const importRec = importMap.get(key);
-        if (localRec && !importRec) {
-            localOnly.push(localRec);
-        } else if (!localRec && importRec) {
+    importList.forEach((importRec, i) => {
+        const localRec = localMap.get(importKeys[i]);
+        if (!localRec) {
             importOnly.push(importRec);
-        } else if (localRec && importRec) {
-            if (areRecordsSemanticallyEqual(localRec, importRec)) {
-                identical.push({
-                    local: localRec,
-                    incoming: importRec,
-                    kind: CONFLICT_KIND.IDENTICAL,
-                });
-            } else {
-                conflicts.push({
-                    local: localRec,
-                    incoming: importRec,
-                    kind: CONFLICT_KIND.CONFLICT,
-                });
-            }
+            return;
         }
+        matchedLocal.add(localRec);
+        const kind = areStoreRecordsEqual(storeName, localRec, importRec, localCtx, importCtx)
+            ? CONFLICT_KIND.IDENTICAL
+            : CONFLICT_KIND.CONFLICT;
+        (kind === CONFLICT_KIND.IDENTICAL ? identical : conflicts).push({
+            local: localRec,
+            incoming: importRec,
+            kind,
+        });
     });
+    localList.forEach((r) => !matchedLocal.has(r) && localOnly.push(r));
 
-    return {
-        storeName,
-        localOnly,
-        importOnly,
-        identical,
-        conflicts,
-    };
+    return { storeName, localOnly, importOnly, identical, conflicts };
+}
+
+/**
+ * Ссылки, которые некуда привязать: родитель есть только в файле, а его раздел
+ * не выбран, или родителя нет нигде. Такие записи не пишутся «вслепую» к чужому id.
+ */
+function findOrphans(storeName, records, importCtx, localCtx, stores) {
+    const typeField =
+        storeName === 'favorites'
+            ? 'itemType'
+            : storeName === 'reminders'
+              ? 'contextType'
+              : 'parentType';
+    const idField =
+        storeName === 'favorites'
+            ? 'originalItemId'
+            : storeName === 'reminders'
+              ? 'contextId'
+              : 'parentId';
+    const orphans = new Map();
+    for (const record of records) {
+        const parentStore = parentStoreOf(record?.[typeField]);
+        const id = record?.[idField];
+        if (!parentStore || id === undefined || id === null || id === '') continue;
+        const importKey = importCtx.parentKeys.get(parentStore)?.get(String(id));
+        if (importKey) {
+            if (stores.includes(parentStore)) continue;
+            const localHas = [...(localCtx.parentKeys.get(parentStore)?.values() || [])].includes(
+                importKey,
+            );
+            if (localHas) continue;
+            orphans.set(record, { parentStore, reason: 'parent_not_selected' });
+            continue;
+        }
+        if (localCtx.parentKeys.get(parentStore)?.has(String(id))) continue;
+        orphans.set(record, { parentStore, reason: 'parent_missing' });
+    }
+    return orphans;
 }
 
 /**
  * Результат анализа merge‑операции:
  *  - per-store диффы,
  *  - версия схемы файла,
- *  - список затронутых store'ов.
+ *  - список затронутых store'ов,
+ *  - предупреждения (что не будет перенесено и почему).
  */
 export async function analyzeMergeData(importJsonString, options = {}) {
     const { stores = CONTENT_STORES } = options;
@@ -874,12 +1105,16 @@ export async function analyzeMergeData(importJsonString, options = {}) {
         throw new Error('Некорректный JSON файла слияния.');
     }
 
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Некорректный формат файла слияния.');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new Error('Некорректный формат файла слияния.');
     const compatibility = await import('./import-export.js');
     const envelope = compatibility.extractImportDataEnvelope(parsed);
     if (!Object.keys(envelope.data).length) throw new Error('В файле нет разделов данных.');
     for (const [name, records] of Object.entries(envelope.data)) {
-        if (!Array.isArray(records) || records.some(record => !record || typeof record !== 'object' || Array.isArray(record))) {
+        if (
+            !Array.isArray(records) ||
+            records.some((record) => !record || typeof record !== 'object' || Array.isArray(record))
+        ) {
             throw new Error(`Некорректные записи раздела «${name}».`);
         }
     }
@@ -889,35 +1124,142 @@ export async function analyzeMergeData(importJsonString, options = {}) {
     const fileSchemaVersion = compatibility.resolveImportSchemaVersion(parsed).schemaVersion;
     const version = fileSchemaVersion.split('.').map(Number);
     const appVersion = CURRENT_SCHEMA_VERSION.split('.').map(Number);
-    if (version.some(n => !Number.isFinite(n)) || version[0] > appVersion[0] || (version[0] === appVersion[0] && (version[1] || 0) > (appVersion[1] || 0))) {
+    if (
+        version.some((n) => !Number.isFinite(n)) ||
+        version[0] > appVersion[0] ||
+        (version[0] === appVersion[0] && (version[1] || 0) > (appVersion[1] || 0))
+    ) {
         throw new Error('Схема файла новее приложения или некорректна.');
     }
-    if (stores.some(name => !CONTENT_STORES.includes(name))) throw new Error('Неизвестный раздел слияния.');
+    if (stores.some((name) => !CONTENT_STORES.includes(name)))
+        throw new Error('Неизвестный раздел слияния.');
     const importDataRaw = compatibility.normalizeCompatibilityData(envelope.data);
     for (const name of stores) {
-        const key = currentStoreConfigs.find(config => config.name === name)?.options.keyPath;
-        if (fixedKeyStore(name) && name !== 'algorithms' && (importDataRaw[name] || []).some(record => record[key] === undefined || record[key] === null)) {
+        const key = currentStoreConfigs.find((config) => config.name === name)?.options.keyPath;
+        if (
+            fixedKeyStore(name) &&
+            name !== 'algorithms' &&
+            (importDataRaw[name] || []).some(
+                (record) => record[key] === undefined || record[key] === null,
+            )
+        ) {
             throw new Error(`Отсутствует ключ записи раздела «${mergeStoreHumanLabel(name)}».`);
         }
     }
 
-    const localData = await loadLocalDataForStores(stores);
+    // Родительские разделы читаются только для сопоставления ссылок — их записи не меняются.
+    const needsParents = stores.some(
+        (s) => REFERENCE_STORES.includes(s) || s === 'bookmarks' || s === 'extLinks',
+    );
+    const contextStores = needsParents
+        ? PARENT_CONTEXT_STORES.filter((s) => !stores.includes(s))
+        : [];
+    const allStores = [...stores, ...contextStores];
 
-    const importData = normalizeImportDataForMerge(importDataRaw, stores);
+    const localData = await loadLocalDataForStores(allStores);
+    const importData = normalizeImportDataForMerge(importDataRaw, allStores);
 
-    const identityCtx = buildIdentityContext(localData, importData);
+    const fingerprints = await computeFingerprints([localData, importData], stores);
+    const localCtx = buildSideContext(localData, fingerprints);
+    const importCtx = buildSideContext(importData, fingerprints);
+    importCtx.fallbackParentKeys = localCtx.parentKeys;
 
     const storeDiffs = stores.map((storeName) =>
-        analyzeStoreDiff(storeName, localData[storeName], importData[storeName], identityCtx),
+        analyzeStoreDiff(
+            storeName,
+            localData[storeName],
+            importData[storeName],
+            localCtx,
+            importCtx,
+        ),
     );
+
+    // Сопоставление родителей вне выбранных разделов: id из файла → id в вашей базе.
+    const contextMatches = {};
+    for (const store of contextStores) {
+        const diff = analyzeStoreDiff(
+            store,
+            localData[store],
+            importData[store],
+            localCtx,
+            importCtx,
+        );
+        contextMatches[store] = [...diff.identical, ...diff.conflicts]
+            .filter((p) => p.incoming?.id !== undefined && p.local?.id !== undefined)
+            .map((p) => [p.incoming.id, p.local.id]);
+    }
+
+    const skipped = [];
+    for (const diff of storeDiffs) {
+        if (!REFERENCE_STORES.includes(diff.storeName)) continue;
+        const orphans = findOrphans(
+            diff.storeName,
+            [...diff.importOnly, ...diff.conflicts.map((c) => c.incoming)],
+            importCtx,
+            localCtx,
+            stores,
+        );
+        if (!orphans.size) continue;
+        diff.importOnly = diff.importOnly.filter((r) => !orphans.has(r));
+        diff.conflicts = diff.conflicts.filter((c) => !orphans.has(c.incoming));
+        diff.skipped = [...orphans.entries()].map(([record, info]) => ({ record, ...info }));
+        skipped.push(...diff.skipped.map((s) => ({ storeName: diff.storeName, ...s })));
+    }
+
+    const baseline = {};
+    stores.forEach((s) => (baseline[s] = localData[s]));
 
     return {
         schemaVersion: fileSchemaVersion,
         expectedSchemaVersion: CURRENT_SCHEMA_VERSION,
         storesAnalyzed: stores,
-        baseline: localData,
+        baseline,
+        contextMatches,
         storeDiffs,
+        skipped,
+        notes: buildMergeNotes(stores, importData, skipped),
     };
+}
+
+/** Понятные пользователю предупреждения до запуска слияния. */
+function buildMergeNotes(stores, importData, skipped) {
+    const notes = [];
+    const byReason = new Map();
+    for (const s of skipped) {
+        const key = `${s.storeName}|${s.reason}|${s.parentStore}`;
+        byReason.set(key, (byReason.get(key) || 0) + 1);
+    }
+    for (const [key, count] of byReason) {
+        const [storeName, reason, parentStore] = key.split('|');
+        const what = mergeStoreHumanLabel(storeName).toLowerCase();
+        const parent = mergeStoreHumanLabel(parentStore);
+        notes.push(
+            reason === 'parent_not_selected'
+                ? {
+                      level: 'warn',
+                      scope: SCOPE_OF_STORE[parentStore],
+                      text: `${what}: ${count} — относятся к записям раздела «${parent}», который не выбран. Включите его, чтобы перенести и их.`,
+                  }
+                : {
+                      level: 'info',
+                      text: `${what}: ${count} — ссылаются на записи, которых нет ни в файле, ни у вас. Они не будут перенесены.`,
+                  },
+        );
+    }
+    const shotsNotSelected = !stores.includes('screenshots');
+    if (shotsNotSelected && stores.includes('bookmarks')) {
+        const withShots = (importData.bookmarks || []).filter(
+            (b) => Array.isArray(b?.screenshotIds) && b.screenshotIds.length,
+        ).length;
+        if (withShots) {
+            notes.push({
+                level: 'warn',
+                scope: 'attachments',
+                text: `закладки: у ${withShots} есть изображения. Включите «Вложения и скриншоты», чтобы перенести их вместе с закладками.`,
+            });
+        }
+    }
+    return notes;
 }
 
 /**
@@ -966,8 +1308,16 @@ const MERGE_APPLICATION_ORDER = [
     'trainingUserCurriculum',
     'trainingBuiltinCurriculum',
     'mentorQuizPackages',
-    'links', 'clientData', 'appealArchive', 'preferences', 'blacklistedClients',
-    'clientAnalyticsFiles', 'clientAnalyticsFolders', 'clientAnalyticsTags', 'clientAnalyticsRecords', 'clientAnalyticsCardMeta',
+    'links',
+    'clientData',
+    'appealArchive',
+    'preferences',
+    'blacklistedClients',
+    'clientAnalyticsFiles',
+    'clientAnalyticsFolders',
+    'clientAnalyticsTags',
+    'clientAnalyticsRecords',
+    'clientAnalyticsCardMeta',
 ];
 
 const MERGE_STORE_LABELS = {
@@ -1069,12 +1419,19 @@ async function restoreRollbackSnapshot(snapshot, storeNames) {
  */
 export function buildMergePlan(analysisResult, userResolutions) {
     const { storeDiffs } = analysisResult;
+    const pairsOf = (diff) =>
+        [...(diff.identical || []), ...(diff.conflicts || [])]
+            .filter((pair) => pair.incoming?.id !== undefined && pair.local?.id !== undefined)
+            .map((pair) => [pair.incoming.id, pair.local.id]);
     const plan = {
         baseline: analysisResult.baseline,
-        matchedIds: Object.fromEntries(storeDiffs.map(diff => [diff.storeName, [...(diff.identical || []), ...(diff.conflicts || [])]
-            .filter(pair => pair.incoming?.id !== undefined && pair.local?.id !== undefined)
-            .map(pair => [pair.incoming.id, pair.local.id])])),
+        matchedIds: {
+            ...Object.fromEntries(Object.entries(analysisResult.contextMatches || {})),
+            ...Object.fromEntries(storeDiffs.map((diff) => [diff.storeName, pairsOf(diff)])),
+        },
         perStore: {},
+        unresolved: [],
+        skipped: Array.isArray(analysisResult.skipped) ? analysisResult.skipped.length : 0,
     };
 
     const perStorePolicy = userResolutions?.perStorePolicy || {};
@@ -1087,9 +1444,10 @@ export function buildMergePlan(analysisResult, userResolutions) {
         const conflictResolutionByPair = new Map();
 
         conflictResolutionList.forEach((entry) => {
-            const key = `${entry.localId}::${entry.incomingId}`;
-            conflictResolutionByPair.set(key, entry.resolution);
+            conflictResolutionByPair.set(`${entry.localId}::${entry.incomingId}`, entry.resolution);
         });
+        const choiceFor = (local, incoming) =>
+            conflictResolutionByPair.get(conflictPairKey(local, incoming)) || storePolicy;
 
         const toInsert = [];
         const toUpdate = [];
@@ -1099,13 +1457,27 @@ export function buildMergePlan(analysisResult, userResolutions) {
                 Array.isArray(conflicts) && conflicts.length > 0 ? conflicts[0] : null;
             const localContainer = firstConflict?.local || localOnly?.[0] || null;
             const importContainer = firstConflict?.incoming || importOnly?.[0] || null;
+            let mergeMode = storePolicy;
+            if (firstConflict) {
+                const choice = choiceFor(firstConflict.local, firstConflict.incoming);
+                mergeMode =
+                    { local: 'keepLocal', import: 'preferImport', both: 'keepBoth' }[choice] ||
+                    choice;
+                if (!['keepLocal', 'preferImport', 'keepBoth'].includes(mergeMode)) {
+                    plan.unresolved.push({
+                        storeName,
+                        local: firstConflict.local,
+                        incoming: firstConflict.incoming,
+                    });
+                }
+            }
 
             plan.perStore[storeName] = {
                 storeName,
                 localOnly,
                 toInsert,
                 toUpdate,
-                mergeMode: storePolicy,
+                mergeMode,
                 localContainer,
                 importContainer,
             };
@@ -1119,9 +1491,7 @@ export function buildMergePlan(analysisResult, userResolutions) {
 
         // конфликты — в зависимости от глобальной/локальной политики и точечного выбора
         conflicts.forEach(({ local, incoming }) => {
-            const compositeKey = `${local.id}::${incoming.id}`;
-            const explicit = conflictResolutionByPair.get(compositeKey);
-            const effectiveResolution = explicit || storePolicy;
+            const effectiveResolution = choiceFor(local, incoming);
 
             if (effectiveResolution === 'local' || effectiveResolution === 'keepLocal') {
                 // Ничего не делаем – локальная запись остаётся как есть.
@@ -1132,14 +1502,17 @@ export function buildMergePlan(analysisResult, userResolutions) {
                 return;
             }
             if (effectiveResolution === 'both' || effectiveResolution === 'keepBoth') {
-                if (fixedKeyStore(storeName)) throw new Error('Запись с фиксированным ключом нельзя сохранить в двух экземплярах. Выберите локальную или импортируемую.');
+                if (!mergeStoreAllowsBoth(storeName))
+                    throw new Error(
+                        'Эту запись нельзя сохранить в двух экземплярах. Выберите вашу версию или версию из файла.',
+                    );
                 // Сохраняем локальную и добавляем ещё одну копию как новую запись.
-                toInsert.push({ record: incoming });
+                toInsert.push({ record: incoming, copyOf: local });
                 return;
             }
 
-            // По умолчанию — «спрашивать»: до тех пор, пока UI не примет решение,
-            // конфликт остаётся нерешённым; для безопасности ничего не трогаем.
+            // Решение не принято: ничего не трогаем, но фиксируем это для интерфейса.
+            plan.unresolved.push({ storeName, local, incoming });
         });
 
         plan.perStore[storeName] = {
@@ -1151,6 +1524,20 @@ export function buildMergePlan(analysisResult, userResolutions) {
     });
 
     return plan;
+}
+
+/** Ключ пары «ваша запись / запись из файла» для решений по конфликтам. */
+export function conflictPairKey(local, incoming) {
+    const idOf = (r) => (r?.id !== undefined ? r.id : r?.section);
+    return `${idOf(local)}::${idOf(incoming)}`;
+}
+
+/** Можно ли сохранить обе версии записи этого раздела. */
+export function mergeStoreAllowsBoth(storeName) {
+    if (storeName === 'algorithms') return true;
+    // Уникальные индексы: имя категории и пара «тип + запись» в избранном.
+    if (storeName === 'extLinkCategories' || storeName === 'favorites') return false;
+    return !fixedKeyStore(storeName);
 }
 
 // ============================================================================
@@ -1245,7 +1632,12 @@ export function summarizeMergePlanByStore(mergePlan) {
             else if (ic && lc) updates += 1;
         }
         if (inserts > 0 || updates > 0) {
-            rows.push({ store: storeName, label: mergeStoreHumanLabel(storeName), inserts, updates });
+            rows.push({
+                store: storeName,
+                label: mergeStoreHumanLabel(storeName),
+                inserts,
+                updates,
+            });
         }
     }
     return rows;
@@ -1267,7 +1659,9 @@ export function buildMergeReportText(args) {
         `Файл: ${a.sourceFileName || 'Файл без имени'}`,
         `Версия схемы файла: ${a.analysis?.schemaVersion ?? '—'}`,
         `Резервная копия перед слиянием: ${
-            a.backupOutcome === 'skipped_by_user' ? 'пропущена пользователем' : 'создана или не требовалась по настройкам'
+            a.backupOutcome === 'skipped_by_user'
+                ? 'пропущена пользователем'
+                : 'создана или не требовалась по настройкам'
         }`,
         '',
         `Анализ: новых в файле ${stats.newInFile}, конфликтов ${stats.conflicts}, одинаковых ${stats.identical}, только локальных ${stats.localOnly}`,
@@ -1276,8 +1670,20 @@ export function buildMergeReportText(args) {
     ];
     if (rows.length === 0) lines.push('  изменений нет');
     rows.forEach((r) => lines.push(`  ${r.label}: +${r.inserts} / ~${r.updates}`));
-    const total = rows.reduce((acc, r) => ({ i: acc.i + r.inserts, u: acc.u + r.updates }), { i: 0, u: 0 });
-    lines.push('', `Итого: добавлено ${total.i}, обновлено ${total.u}. Удалений слияние не выполняет.`);
+    const total = rows.reduce((acc, r) => ({ i: acc.i + r.inserts, u: acc.u + r.updates }), {
+        i: 0,
+        u: 0,
+    });
+    lines.push(
+        '',
+        `Итого: добавлено ${total.i}, обновлено ${total.u}. Удалений слияние не выполняет.`,
+    );
+    const skipped = Array.isArray(a.analysis?.skipped) ? a.analysis.skipped.length : 0;
+    if (skipped)
+        lines.push(
+            `Не перенесено (запись, к которой они относятся, не входит в слияние): ${skipped}.`,
+        );
+    (a.analysis?.notes || []).forEach((n) => lines.push(`Примечание: ${n.text}`));
     return lines.join('\n');
 }
 
@@ -1492,7 +1898,8 @@ export async function applyMergePlan(mergePlan, options = {}) {
         extLinks: new Map(),
         bookmarks: new Map(),
     };
-    for (const [name, pairs] of Object.entries(mergePlan.matchedIds || {})) idMapping[name] = new Map(pairs);
+    for (const [name, pairs] of Object.entries(mergePlan.matchedIds || {}))
+        idMapping[name] = new Map(pairs);
 
     const withOverlay = async (fn, label) => {
         try {
@@ -1574,7 +1981,18 @@ export async function applyMergePlan(mergePlan, options = {}) {
           })
         : {};
 
-    const workspace = atomic ? createMergeWorkspace(State.db, Object.fromEntries(storesWithChanges.map(name => [name, mergePlan.baseline?.[name] || rollbackSnapshot[name] || []])), currentStoreConfigs) : null;
+    const workspace = atomic
+        ? createMergeWorkspace(
+              State.db,
+              Object.fromEntries(
+                  storesWithChanges.map((name) => [
+                      name,
+                      mergePlan.baseline?.[name] || rollbackSnapshot[name] || [],
+                  ]),
+              ),
+              currentStoreConfigs,
+          )
+        : null;
     const writeRecord = workspace ? workspace.put : saveToIndexedDB;
     const readRecord = workspace ? workspace.get : getFromIndexedDB;
 
@@ -1590,6 +2008,10 @@ export async function applyMergePlan(mergePlan, options = {}) {
             if (mapping.has(asString)) {
                 return mapping.get(asString);
             }
+            const asNumber = Number(originalValue);
+            if (asString.trim() !== '' && Number.isFinite(asNumber) && mapping.has(asNumber)) {
+                return mapping.get(asNumber);
+            }
             return undefined;
         };
 
@@ -1598,8 +2020,10 @@ export async function applyMergePlan(mergePlan, options = {}) {
             if (normalizedType === 'algorithm') {
                 return getMappedValue(idMapping.algorithms, parentId) ?? parentId;
             }
-            const store = { bookmark: 'bookmarks', extlink: 'extLinks', reglament: 'reglaments' }[normalizedType];
-            return store ? getMappedValue(idMapping[store], parentId) ?? parentId : parentId;
+            const store = parentStoreOf(normalizedType);
+            return store && idMapping[store]
+                ? (getMappedValue(idMapping[store], parentId) ?? parentId)
+                : parentId;
         };
 
         if (storeName === 'algorithms') {
@@ -1754,7 +2178,10 @@ export async function applyMergePlan(mergePlan, options = {}) {
             for (let i = 0; i < inserts.length; i++) {
                 const op = inserts[i];
                 const incoming = { ...op.record };
-                const mappedOriginalId = mapParentEntityId(incoming.itemType, incoming.originalItemId);
+                const mappedOriginalId = mapParentEntityId(
+                    incoming.itemType,
+                    incoming.originalItemId,
+                );
                 incoming.originalItemId = String(mappedOriginalId);
                 delete incoming.id;
                 await writeAndBump('favorites', incoming, {
@@ -1768,7 +2195,10 @@ export async function applyMergePlan(mergePlan, options = {}) {
                 const op = updates[i];
                 const { local, incoming } = op;
                 const updated = { ...incoming, id: local.id };
-                const mappedOriginalId = mapParentEntityId(updated.itemType, updated.originalItemId);
+                const mappedOriginalId = mapParentEntityId(
+                    updated.itemType,
+                    updated.originalItemId,
+                );
                 updated.originalItemId = String(mappedOriginalId);
                 await writeAndBump('favorites', updated, {
                     op: 'update',
@@ -1784,24 +2214,7 @@ export async function applyMergePlan(mergePlan, options = {}) {
                 if (contextId === undefined || contextId === null || contextId === '') {
                     return contextId;
                 }
-                const t = String(contextType || '').toLowerCase();
-                let mapped = contextId;
-                if (t === 'bookmark') {
-                    mapped =
-                        getMappedValue(idMapping.bookmarks, contextId) ??
-                        getMappedValue(idMapping.bookmarks, String(contextId)) ??
-                        contextId;
-                } else if (t === 'algorithm') {
-                    mapped =
-                        getMappedValue(idMapping.algorithms, contextId) ??
-                        getMappedValue(idMapping.algorithms, String(contextId)) ??
-                        contextId;
-                } else if (t === 'reglament') {
-                    mapped =
-                        getMappedValue(idMapping.reglaments, contextId) ??
-                        getMappedValue(idMapping.reglaments, String(contextId)) ??
-                        contextId;
-                }
+                const mapped = mapParentEntityId(contextType, contextId);
                 return mapped === undefined || mapped === null ? contextId : String(mapped);
             };
 
@@ -1836,8 +2249,11 @@ export async function applyMergePlan(mergePlan, options = {}) {
         if (storeName === 'pdfFiles' || storeName === 'screenshots') {
             const screenshotIdMap = new Map();
             const operations = [
-                ...(storePlan.toInsert || []).map(op => ({ incoming: op.record })),
-                ...(storePlan.toUpdate || []).map(op => ({ incoming: op.incoming, local: op.local })),
+                ...(storePlan.toInsert || []).map((op) => ({ incoming: op.record })),
+                ...(storePlan.toUpdate || []).map((op) => ({
+                    incoming: op.incoming,
+                    local: op.local,
+                })),
             ];
             for (const op of operations) {
                 const incoming = restoreBlobField({ ...op.incoming }, storeName);
@@ -1849,53 +2265,71 @@ export async function applyMergePlan(mergePlan, options = {}) {
                 const oldId = incoming.id;
                 if (op.local) incoming.id = op.local.id;
                 else delete incoming.id;
-                const newId = await writeAndBump(storeName, incoming, { op: op.local ? 'update' : 'insert' });
-                if (storeName === 'screenshots' && oldId !== undefined) screenshotIdMap.set(oldId, newId);
+                const newId = await writeAndBump(storeName, incoming, {
+                    op: op.local ? 'update' : 'insert',
+                });
+                if (storeName === 'screenshots' && oldId !== undefined)
+                    screenshotIdMap.set(oldId, newId);
             }
-            // Закладки, затронутые merge, ссылаются на скриншоты по screenshotIds — перепривязываем к новым id
-            if (screenshotIdMap.size > 0) {
-                for (const bookmarkId of touchedBookmarkIds) {
-                    const bm = await readRecord('bookmarks', bookmarkId);
-                    if (!bm || !Array.isArray(bm.screenshotIds) || bm.screenshotIds.length === 0) {
-                        continue;
-                    }
-                    const remapped = bm.screenshotIds.map((sid) =>
-                        screenshotIdMap.has(sid) ? screenshotIdMap.get(sid) : sid,
-                    );
-                    const next = { ...bm, screenshotIds: remapped };
-                    // Изображения в тексте ссылаются на те же записи — ссылки перепривязываются вместе.
-                    if (typeof bm.descriptionHtml === 'string' && bm.descriptionHtml) {
-                        next.descriptionHtml = remapBookmarkInlineShotIds(
-                            bm.descriptionHtml,
-                            screenshotIdMap,
-                        );
-                    }
-                    await writeAndBump(
-                        'bookmarks',
-                        next,
-                        { op: 'update', detail: 'Закладки: перепривязка screenshotIds' },
-                    );
-                }
+            if (storeName === 'screenshots') {
+                if (!idMapping.screenshots) idMapping.screenshots = new Map();
+                screenshotIdMap.forEach((v, k) => idMapping.screenshots.set(k, v));
             }
             return;
         }
         // Remaining schema stores use their configured key and explicit conflict
         // resolution. Auto-increment ids are remapped before dependent records.
-        for (const op of [...(storePlan.toInsert || []).map(item => ({ incoming: item.record })), ...(storePlan.toUpdate || [])]) {
+        for (const op of [
+            ...(storePlan.toInsert || []).map((item) => ({ incoming: item.record })),
+            ...(storePlan.toUpdate || []),
+        ]) {
             let record = { ...op.incoming };
             const originalId = record.id;
             if (storeName === 'clientAnalyticsFiles') record = restoreBlobField(record, storeName);
             if (op.local) record.id = op.local.id;
             else if (!fixedKeyStore(storeName)) delete record.id;
             const mapped = (name, value) => idMapping[name]?.get(value) ?? value;
-            if (storeName === 'clientAnalyticsRecords') record.sourceFileId = mapped('clientAnalyticsFiles', record.sourceFileId);
+            if (storeName === 'clientAnalyticsRecords')
+                record.sourceFileId = mapped('clientAnalyticsFiles', record.sourceFileId);
             if (storeName === 'clientAnalyticsCardMeta') {
-                if (record.folderId !== undefined) record.folderId = mapped('clientAnalyticsFolders', record.folderId);
-                if (Array.isArray(record.tagIds)) record.tagIds = record.tagIds.map(id => mapped('clientAnalyticsTags', id));
+                if (record.folderId !== undefined)
+                    record.folderId = mapped('clientAnalyticsFolders', record.folderId);
+                if (Array.isArray(record.tagIds))
+                    record.tagIds = record.tagIds.map((id) => mapped('clientAnalyticsTags', id));
             }
-            const key = await writeAndBump(storeName, record, { op: op.local ? 'update' : 'insert' });
+            const key = await writeAndBump(storeName, record, {
+                op: op.local ? 'update' : 'insert',
+            });
             if (!idMapping[storeName]) idMapping[storeName] = new Map();
             idMapping[storeName].set(originalId, key);
+        }
+    };
+
+    /**
+     * Закладки из файла ссылаются на снимки по id той базы. Перепривязываем к id в вашей
+     * базе; ссылки, которым здесь ничего не соответствует, убираем — иначе закладка
+     * показала бы чужой снимок с тем же номером.
+     */
+    const relinkBookmarkScreenshots = async () => {
+        const shotMap = idMapping.screenshots || new Map();
+        const mapShot = (sid) =>
+            shotMap.get(sid) ?? shotMap.get(Number(sid)) ?? shotMap.get(String(sid));
+        for (const bookmarkId of touchedBookmarkIds) {
+            const bm = await readRecord('bookmarks', bookmarkId);
+            if (!bm) continue;
+            const ids = Array.isArray(bm.screenshotIds) ? bm.screenshotIds : [];
+            const html = typeof bm.descriptionHtml === 'string' ? bm.descriptionHtml : '';
+            if (!ids.length && !/data-shot="/.test(html)) continue;
+            const next = {
+                ...bm,
+                screenshotIds: ids.map(mapShot).filter((v) => v !== undefined && v !== null),
+            };
+            if (html) next.descriptionHtml = relinkInlineShots(html, mapShot);
+            if (stableJson(next) === stableJson(bm)) continue;
+            await writeAndBump('bookmarks', next, {
+                op: 'update',
+                detail: 'Закладки: привязка изображений к снимкам вашей базы',
+            });
         }
     };
 
@@ -1904,6 +2338,7 @@ export async function applyMergePlan(mergePlan, options = {}) {
             for (const storeName of MERGE_APPLICATION_ORDER) {
                 await applyForStore(storeName, mergePlan.perStore[storeName]);
             }
+            await relinkBookmarkScreenshots();
             await workspace?.commit();
         }, 'применение плана');
     } catch (applyError) {
@@ -1960,6 +2395,20 @@ export async function applyMergePlan(mergePlan, options = {}) {
     }
 
     return true;
+}
+
+/** Перепривязка `<figure data-shot>`: известный снимок — новый id, неизвестный — фигура убирается. */
+export function relinkInlineShots(html, mapShot) {
+    if (typeof html !== 'string' || !html) return html;
+    return html.replace(
+        /<figure\b[^>]*?\sdata-shot="(\d+)"[^>]*>[\s\S]*?<\/figure>/gi,
+        (all, id) => {
+            const mapped = mapShot(id);
+            if (mapped === undefined || mapped === null || !/^[1-9]\d{0,12}$/.test(String(mapped)))
+                return '';
+            return all.replace(/(\sdata-shot=")\d+(")/, `$1${String(mapped)}$2`);
+        },
+    );
 }
 
 const CONFLICT_DIFF_IGNORED_FIELDS = new Set(['id', '_id', 'dateAdded', 'createdAt', 'updatedAt']);
@@ -2125,10 +2574,18 @@ export function renderMergeAttachmentPreview(container, storeDiffs) {
 
     const box = document.createElement('div');
     box.className = 'db-merge-attach-preview';
-    box.style.cssText = 'margin-top:12px;padding:10px 12px;border:1px solid rgba(128,128,128,.28);border-radius:12px;';
+    box.style.cssText =
+        'margin-top:12px;padding:10px 12px;border:1px solid rgba(128,128,128,.28);border-radius:12px;';
     const title = document.createElement('div');
     title.style.cssText = 'font-weight:600;font-size:13px;margin-bottom:8px;';
-    title.textContent = `Вложения, которые будут добавлены: снимков ${shots.length}, PDF ${pdfs.length}`;
+    title.textContent = `Будут добавлены: ${[
+        shots.length
+            ? `${shots.length} ${shots.length === 1 ? 'снимок' : shots.length < 5 ? 'снимка' : 'снимков'}`
+            : '',
+        pdfs.length ? `${pdfs.length} PDF` : '',
+    ]
+        .filter(Boolean)
+        .join(' и ')}`;
     box.appendChild(title);
 
     if (shots.length > 0) {
@@ -2304,189 +2761,300 @@ export const __dbMergeUiInternals = {
 // ПУБЛИЧНЫЙ API ДЛЯ UI-МОДАЛКИ
 // ============================================================================
 
-/**
- * Открывает (или инициализирует) модальное окно слияния БД.
- * Конкретная верстка и логика шагов будут добавлены в следующих задачах.
- */
-export function openDbMergeModal() {
-    const existing = document.getElementById('dbMergeModal');
-    if (!existing) {
-        console.error(
-            '[DbMerge] Модальное окно слияния (#dbMergeModal) не найдено. Проверьте разметку index.html.',
-        );
-        if (deps.showNotification) {
-            deps.showNotification(
-                'Не найдено окно слияния базы данных. Пожалуйста, обновите интерфейс.',
-                'error',
-            );
-        }
-        return;
-    }
-    if (!existing.classList.contains('hidden')) {
-        return;
-    }
+/** Состояние окна слияния: одно на страницу, обработчики вешаются один раз. */
+let dbMergeUi = null;
 
-    const riskHintTextEl = existing.querySelector('#dbMergeRiskHint > span');
-    if (riskHintTextEl) {
-        const skipForced =
-            State.userPreferences && State.userPreferences.disableForcedBackupOnDbMerge === true;
-        riskHintTextEl.textContent = skipForced
-            ? 'В настройках отключено предложение резервной копии перед слиянием. Рекомендуется сделать экспорт вручную перед операцией.'
-            : 'Перед слиянием будет показано предупреждение с выбором: полная резервная копия или отказ по подтверждению — как при импорте базы.';
+const CHOICE_HINTS = {
+    local: 'Останется ваша версия. Версия из файла не будет перенесена.',
+    import: 'Ваша запись будет заменена версией из файла.',
+    both: 'Сохранятся обе: версия из файла добавится отдельной записью.',
+};
+const ALGORITHM_CHOICE_HINTS = {
+    local: 'Останутся ваши алгоритмы. Новые алгоритмы из файла всё равно добавятся.',
+    import: 'Совпадающие алгоритмы заменятся версиями из файла, новые добавятся.',
+    both: 'Ничего не теряется: отличающиеся алгоритмы из файла добавятся копиями, главный — копией в «Программа 1С».',
+};
+
+function pluralRu(n, one, few, many) {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+}
+
+function countRecords(n) {
+    return `${n} ${pluralRu(n, 'запись', 'записи', 'записей')}`;
+}
+
+/** Сводка по анализу для интерфейса (чистая функция — проверяется тестами). */
+export function summarizeMergeAnalysisForUi(analysis) {
+    const rows = [];
+    const unchanged = [];
+    let add = 0;
+    let diff = 0;
+    let same = 0;
+    for (const d of analysis?.storeDiffs || []) {
+        const n = {
+            add: d.importOnly?.length || 0,
+            diff: d.conflicts?.length || 0,
+            same: d.identical?.length || 0,
+            skip: d.skipped?.length || 0,
+        };
+        add += n.add;
+        diff += n.diff;
+        same += n.same;
+        const label = mergeStoreHumanLabel(d.storeName);
+        if (n.add || n.diff || n.skip) rows.push({ storeName: d.storeName, label, ...n });
+        else unchanged.push(label);
     }
+    return {
+        add,
+        diff,
+        same,
+        skip: analysis?.skipped?.length || 0,
+        rows,
+        unchanged,
+        notes: analysis?.notes || [],
+    };
+}
 
-    const closeButtons = existing.querySelectorAll('.db-merge-close-btn');
-    closeButtons.forEach((btn) => {
-        if (!btn._dbMergeCloseHandler) {
-            btn._dbMergeCloseHandler = () => {
-                existing.querySelectorAll('.db-merge-attach-host').forEach((h) => {
-                    h.querySelectorAll('img').forEach((im) => {
-                        if (im.src.startsWith('blob:')) URL.revokeObjectURL(im.src);
-                    });
-                    h.innerHTML = '';
-                });
-                existing.classList.add('hidden');
-                document.body.classList.remove('overflow-hidden');
-            };
-            btn.addEventListener('click', btn._dbMergeCloseHandler);
-        }
-    });
+/** Текст кнопки и её доступность по текущему плану (чистая функция). */
+export function describeMergePrimaryAction({
+    hasAnalysis,
+    unresolved = 0,
+    inserts = 0,
+    updates = 0,
+    busy = false,
+}) {
+    if (busy) return { label: 'Идёт слияние…', disabled: true };
+    if (!hasAnalysis) return { label: 'Объединить', disabled: true };
+    if (unresolved > 0) return { label: `Осталось решить: ${unresolved}`, disabled: true };
+    const total = inserts + updates;
+    if (!total) return { label: 'Изменений нет', disabled: true };
+    return { label: `Объединить · ${total}`, disabled: false };
+}
 
-    const fileInput = document.getElementById('dbMergeFileInput');
-    const selectFileBtn = document.getElementById('dbMergeSelectFileBtn');
-    const fileInfoEl = document.getElementById('dbMergeFileInfo');
-    const analysisPlaceholder = document.getElementById('dbMergeAnalysisPlaceholder');
-    const storesSummaryEl = document.getElementById('dbMergeStoresSummary');
-    const overallStatsEl = document.getElementById('dbMergeOverallStats');
-    const conflictsContainer = document.getElementById('dbMergeConflictsContainer');
-    const progressBar = document.getElementById('dbMergeProgressBar');
-    const progressTrack = document.getElementById('dbMergeProgressTrack');
-    const progressPercent = document.getElementById('dbMergeProgressPercent');
-    const progressDetail = document.getElementById('dbMergeProgressDetail');
-    const cancelBtn = document.getElementById('dbMergeCancelBtn');
-    const startBtn = document.getElementById('dbMergeStartBtn');
+function initDbMergeUi(existing) {
+    const $ = (id) => document.getElementById(id);
+    const fileInput = $('dbMergeFileInput');
+    const selectFileBtn = $('dbMergeSelectFileBtn');
+    const dropzone = $('dbMergeDropzone');
+    const fileInfoEl = $('dbMergeFileInfo');
+    const analysisPlaceholder = $('dbMergeAnalysisPlaceholder');
+    const storesSummaryEl = $('dbMergeStoresSummary');
+    const overallStatsEl = $('dbMergeOverallStats');
+    const conflictsContainer = $('dbMergeConflictsContainer');
+    const progressBar = $('dbMergeProgressBar');
+    const progressTrack = $('dbMergeProgressTrack');
+    const progressPercent = $('dbMergeProgressPercent');
+    const progressDetail = $('dbMergeProgressDetail');
+    const cancelBtn = $('dbMergeCancelBtn');
+    const startBtn = $('dbMergeStartBtn');
     const footerEl = existing.querySelector('.db-merge-footer');
-    const stepBadges = document.querySelectorAll('#dbMergeStepBadges [data-step]');
+    const stepBadges = existing.querySelectorAll('#dbMergeStepBadges [data-step]');
     const scopeCheckboxes = existing.querySelectorAll('.db-merge-scope-checkbox');
-    const scopeSummaryEl = document.getElementById('dbMergeScopeSummary');
-    const stepSelect = document.getElementById('dbMergeStepSelect');
-    const stepAnalyze = document.getElementById('dbMergeStepAnalyze');
-    const stepResolve = document.getElementById('dbMergeStepResolve');
-    const stepApply = document.getElementById('dbMergeStepApply');
-    const globalPolicySelect = document.getElementById('dbMergeGlobalConflictPolicy');
+    const scopeSummaryEl = $('dbMergeScopeSummary');
+    const stepSelect = $('dbMergeStepSelect');
+    const stepAnalyze = $('dbMergeStepAnalyze');
+    const stepResolve = $('dbMergeStepResolve');
+    const stepApply = $('dbMergeStepApply');
     const historyToggleBtn = existing.querySelector('#dbMergeHistoryToggle');
     const historyPanelEl = existing.querySelector('#dbMergeHistoryPanel');
     const historyListEl = existing.querySelector('#dbMergeHistoryList');
     const historyEmptyEl = existing.querySelector('#dbMergeHistoryEmpty');
-    const FOOTER_MODE = {
-        DEFAULT: 'default',
-        COMPLETED: 'completed',
+    const applyBox = stepApply?.querySelector('.db-merge-progress-wrap');
+
+    const state = {
+        analysis: null,
+        file: null,
+        completed: false,
+        busy: false,
+        analyzing: 0,
+        releasePreview: null,
+        lastPlan: null,
     };
-    const initSplitters = () => {
-        if (typeof deps.initDraggableVerticalSplitters === 'function') {
-            deps.initDraggableVerticalSplitters(existing);
-        }
-    };
+
+    const initSplitters = () => deps.initDraggableVerticalSplitters?.(existing);
 
     const setStep = (step) => {
-        stepBadges.forEach((badge) => {
-            const badgeStep = badge.getAttribute('data-step');
-            badge.classList.toggle('is-active', badgeStep === step);
+        const badge = step === 'resolve' ? 'analyze' : step;
+        stepBadges.forEach((b) =>
+            b.classList.toggle('is-active', b.getAttribute('data-step') === badge),
+        );
+        stepSelect?.classList.toggle('hidden', step !== 'select');
+        stepAnalyze?.classList.toggle('hidden', step === 'select');
+        stepResolve?.classList.toggle('hidden', step !== 'resolve');
+        stepApply?.classList.toggle('hidden', step !== 'apply');
+    };
+
+    const animateProgress = (targetPercent, detail) => {
+        if (!progressBar || !progressDetail) return;
+        const clamped = Math.max(0, Math.min(100, targetPercent));
+        progressBar.style.width = `${clamped}%`;
+        progressBar.style.transition = 'width var(--motion-base) var(--ease-out)';
+        progressTrack?.setAttribute('aria-valuenow', String(Math.round(clamped)));
+        if (progressPercent) progressPercent.textContent = `${clamped.toFixed(0)}%`;
+        if (typeof detail === 'string') progressDetail.textContent = detail;
+    };
+
+    const collectUserResolutions = () => {
+        const conflicts = {};
+        conflictsContainer?.querySelectorAll('[data-store-name]').forEach((row) => {
+            const resolution = row.dataset.resolution;
+            if (!resolution) return;
+            (conflicts[row.dataset.storeName] ||= []).push({
+                localId: row.dataset.localId,
+                incomingId: row.dataset.incomingId,
+                resolution,
+            });
         });
-        stepSelect.classList.toggle('hidden', step !== 'select');
-        // Сводка по разделам и превью вложений остаются видны на шагах конфликтов и применения
-        stepAnalyze.classList.toggle('hidden', step === 'select');
-        stepResolve.classList.toggle('hidden', step !== 'resolve');
-        stepApply.classList.toggle('hidden', step !== 'apply');
+        return { perStorePolicy: {}, conflicts };
     };
 
-    let lastAnalysis = null;
-    /** Освобождение object URL миниатюр превью вложений. */
-    let releaseAttachmentPreview = null;
-    let currentMergePlan = null;
-    let footerMode = FOOTER_MODE.DEFAULT;
-    let hasSelectedFileForAnalysis = false;
-    /** Защита от повторного запуска и гонок UI на время резервной копии + applyMergePlan. */
-    let mergeFlowInProgress = false;
-    /** Имя выбранного JSON для слияния (для журнала истории). */
-    let lastMergeSourceFileName = '';
-
-    const closeModal = () => {
-        if (releaseAttachmentPreview) {
-            releaseAttachmentPreview();
-            releaseAttachmentPreview = null;
+    const currentPlan = () => {
+        if (!state.analysis) return null;
+        try {
+            return buildMergePlan(state.analysis, collectUserResolutions());
+        } catch (e) {
+            console.warn('[DbMerge] план не построен', e);
+            return null;
         }
-        existing.classList.add('hidden');
-        document.body.classList.remove('overflow-hidden');
     };
 
-    const setFooterMode = (mode) => {
-        footerMode = mode;
+    const syncFooter = () => {
         if (!startBtn || !cancelBtn) return;
-
-        if (mode === FOOTER_MODE.COMPLETED) {
+        footerEl?.classList.toggle('hidden', !state.file && !state.completed);
+        if (state.completed) {
             cancelBtn.textContent = 'Новое слияние';
-            startBtn.textContent = 'Закрыть';
+            startBtn.textContent = 'Готово';
             startBtn.disabled = false;
             return;
         }
-
         cancelBtn.textContent = 'Отмена';
-        startBtn.textContent = 'Запустить слияние';
-        startBtn.disabled = computeDbMergePrimaryDisabled({
-            footerCompleted: false,
-            mergeFlowInProgress,
-            hasAnalysis: Boolean(lastAnalysis),
+        const plan = currentPlan();
+        state.lastPlan = plan;
+        const rows = summarizeMergePlanByStore(plan);
+        const action = describeMergePrimaryAction({
+            hasAnalysis: Boolean(state.analysis) && !state.analyzing,
+            unresolved: plan?.unresolved?.length || 0,
+            inserts: rows.reduce((a, r) => a + r.inserts, 0),
+            updates: rows.reduce((a, r) => a + r.updates, 0),
+            busy: state.busy,
+        });
+        startBtn.textContent = action.label;
+        startBtn.disabled = action.disabled;
+    };
+
+    const getSelectedScopeValues = () =>
+        Array.from(scopeCheckboxes)
+            .filter((c) => c.checked)
+            .map((c) => String(c.value || '').trim())
+            .filter(Boolean);
+
+    const renderScopeSummary = () => {
+        if (!scopeSummaryEl) return;
+        const summary = buildScopeSelectionSummary(getSelectedScopeValues());
+        const empty = summary.scopeCount === 0;
+        scopeSummaryEl.textContent = empty
+            ? 'Выберите хотя бы один раздел.'
+            : `Выбрано разделов: ${summary.scopeCount} из ${scopeCheckboxes.length}`;
+        scopeSummaryEl.classList.toggle('is-warning', empty);
+    };
+
+    const renderScopeCounts = () => {
+        scopeCheckboxes.forEach((checkbox) => {
+            const item = checkbox.closest('.db-merge-scope-item');
+            if (!item) return;
+            let badge = item.querySelector('.db-merge-scope-count');
+            const stores = MERGE_SCOPE_TO_STORES[checkbox.value] || [];
+            const diffs = (state.analysis?.storeDiffs || []).filter((d) =>
+                stores.includes(d.storeName),
+            );
+            if (!checkbox.checked || !diffs.length) {
+                badge?.remove();
+                return;
+            }
+            const add = diffs.reduce((a, d) => a + d.importOnly.length, 0);
+            const diff = diffs.reduce((a, d) => a + d.conflicts.length, 0);
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'db-merge-scope-count';
+                item.appendChild(badge);
+            }
+            badge.classList.toggle('is-conflict', diff > 0);
+            badge.classList.toggle('is-empty', !add && !diff);
+            badge.textContent = diff ? `${add ? `+${add} · ` : ''}${diff}≠` : add ? `+${add}` : '✓';
+            badge.title = diff
+                ? `Новых: ${add}, различий: ${diff}`
+                : add
+                  ? `Будет добавлено: ${add}`
+                  : 'Всё уже совпадает';
         });
     };
 
-    const syncFooterVisibility = () => {
-        if (!footerEl) return;
-        footerEl.classList.toggle(
-            'hidden',
-            !shouldShowFooterActions({ hasSelectedFileForAnalysis }),
-        );
-    };
+    const stat = (value, title, sub, tone) =>
+        `<div class="dbm-stat dbm-stat--${tone}${value ? '' : ' is-zero'}"><span class="dbm-stat-value">${value}</span><span class="dbm-stat-title">${escapeHtml(title)}</span><span class="dbm-stat-sub">${escapeHtml(sub)}</span></div>`;
 
-    const renderStoresSummary = (analysis) => {
-        if (!storesSummaryEl || !overallStatsEl) return;
-        storesSummaryEl.innerHTML = '';
-        let totalLocal = 0;
-        let totalImport = 0;
-        let totalConflicts = 0;
-
-        analysis.storeDiffs.forEach((diff) => {
-            const { storeName, localOnly, importOnly, conflicts, identical } = diff;
-            const card = document.createElement('div');
-            card.className = 'db-merge-store-card';
-            card.innerHTML = `
-                <div class="db-merge-store-card-head">
-                    <span class="db-merge-store-name" title="${escapeHtml(storeName)}">${escapeHtml(mergeStoreHumanLabel(storeName))}</span>
-                    <div class="db-merge-store-badges">
-                        <span class="db-merge-store-badge added" title="Новых записей из файла: будут добавлены">+${importOnly.length}</span>
-                        <span class="db-merge-store-badge same" title="Совпадающих записей: не меняются">=${identical.length}</span>
-                        <span class="db-merge-store-badge conflict" title="Конфликтов: запись есть и у вас, и в файле, но отличается">!${conflicts.length}</span>
-                    </div>
-                </div>
-                <div class="db-merge-store-meta">
-                    <span>Локальные: ${localOnly.length}</span>
-                    <span class="db-merge-store-meta-sep"></span>
-                    <span>Новых из файла: ${importOnly.length}</span>
-                    <span class="db-merge-store-meta-sep"></span>
-                    <span>Конфликтов: ${conflicts.length}</span>
-                </div>
-            `;
-            storesSummaryEl.appendChild(card);
-
-            totalLocal += localOnly.length;
-            totalImport += importOnly.length;
-            totalConflicts += conflicts.length;
-        });
-
-        overallStatsEl.textContent = `Локальных: ${totalLocal} · Новых из файла: ${totalImport} · Конфликтов: ${totalConflicts}`;
-
-        // Превью вложений: отдельный контейнер после карточек store'ов
-        if (releaseAttachmentPreview) releaseAttachmentPreview();
+    const renderSummary = () => {
+        if (!storesSummaryEl) return;
+        const s = summarizeMergeAnalysisForUi(state.analysis);
+        if (overallStatsEl) overallStatsEl.textContent = state.file ? state.file.name : '';
+        const parts = [
+            `<div class="dbm-stats">${stat(s.add, pluralRu(s.add, 'новая запись', 'новые записи', 'новых записей'), 'будут добавлены', 'add')}${stat(s.diff, pluralRu(s.diff, 'различие', 'различия', 'различий'), s.diff ? 'выберите ниже' : 'нечего решать', 'diff')}${stat(s.same, 'уже есть у вас', 'останутся как есть', 'same')}${s.skip ? stat(s.skip, 'не перенесутся', 'причина ниже', 'skip') : ''}</div>`,
+        ];
+        if (s.notes.length) {
+            parts.push(
+                `<ul class="dbm-notes">${s.notes
+                    .map(
+                        (n) =>
+                            `<li class="dbm-note dbm-note--${n.level}"><i class="fas ${n.level === 'warn' ? 'fa-exclamation-triangle' : 'fa-info-circle'}" aria-hidden="true"></i><span>${escapeHtml(n.text.charAt(0).toUpperCase() + n.text.slice(1))}</span>${
+                                n.scope &&
+                                existing.querySelector(
+                                    `.db-merge-scope-checkbox[value="${n.scope}"]:not(:checked)`,
+                                )
+                                    ? `<button type="button" class="dbm-note-action" data-enable-scope="${escapeHtml(n.scope)}">Включить</button>`
+                                    : ''
+                            }</li>`,
+                    )
+                    .join('')}</ul>`,
+            );
+        }
+        if (s.rows.length) {
+            parts.push(
+                `<ul class="dbm-sections">${s.rows
+                    .map((r) => {
+                        const bits = [];
+                        if (r.add)
+                            bits.push(
+                                `<span class="dbm-chip dbm-chip--add">+${r.add} ${pluralRu(r.add, 'новая', 'новые', 'новых')}</span>`,
+                            );
+                        if (r.diff)
+                            bits.push(
+                                `<span class="dbm-chip dbm-chip--diff">${r.diff} ${pluralRu(r.diff, 'различие', 'различия', 'различий')}</span>`,
+                            );
+                        if (r.skip)
+                            bits.push(
+                                `<span class="dbm-chip dbm-chip--skip">${r.skip} не перенесётся</span>`,
+                            );
+                        if (r.same)
+                            bits.push(`<span class="dbm-chip">${r.same} без изменений</span>`);
+                        return `<li class="dbm-section"><span class="dbm-section-name">${escapeHtml(r.label)}</span><span class="dbm-section-chips">${bits.join('')}</span></li>`;
+                    })
+                    .join('')}</ul>`,
+            );
+        } else {
+            parts.push(
+                '<p class="dbm-all-same"><i class="fas fa-check-circle" aria-hidden="true"></i>Всё из файла уже есть в вашей базе — добавлять нечего.</p>',
+            );
+        }
+        if (s.unchanged.length && s.rows.length) {
+            parts.push(
+                `<p class="dbm-unchanged">Без изменений: ${escapeHtml(s.unchanged.join(', '))}.</p>`,
+            );
+        }
+        storesSummaryEl.innerHTML = parts.join('');
+        if (state.releasePreview) state.releasePreview();
         let previewHost = storesSummaryEl.parentElement.querySelector('.db-merge-attach-host');
         if (!previewHost) {
             previewHost = document.createElement('div');
@@ -2494,618 +3062,523 @@ export function openDbMergeModal() {
             storesSummaryEl.insertAdjacentElement('afterend', previewHost);
         }
         try {
-            releaseAttachmentPreview = renderMergeAttachmentPreview(previewHost, analysis.storeDiffs);
+            state.releasePreview = renderMergeAttachmentPreview(
+                previewHost,
+                state.analysis.storeDiffs,
+            );
         } catch (e) {
             console.warn('[DbMerge] превью вложений не построено', e);
-            releaseAttachmentPreview = null;
+            state.releasePreview = null;
         }
     };
 
-    const renderConflicts = (analysis) => {
+    const updateConflictProgress = () => {
+        const prog = conflictsContainer?.querySelector('.db-merge-conflict-progress');
+        if (!prog) return;
+        const rows = conflictsContainer.querySelectorAll('.db-merge-conflict-row');
+        const done = conflictsContainer.querySelectorAll(
+            '.db-merge-conflict-row[data-resolution]',
+        ).length;
+        prog.querySelector('.dbm-progress-text').textContent =
+            done === rows.length
+                ? `Все различия решены (${rows.length})`
+                : `Решено ${done} из ${rows.length}`;
+        prog.classList.toggle('is-done', done === rows.length);
+    };
+
+    const choose = (row, choice) => {
+        const btn = row.querySelector(`.db-merge-choice-btn[data-choice="${choice}"]`);
+        if (!btn || btn.disabled) return;
+        row.querySelectorAll('.db-merge-choice-btn').forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('is-selected', on);
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        row.dataset.resolution = choice;
+        row.classList.remove('is-pending');
+        const hints =
+            row.dataset.storeName === 'algorithms' ? ALGORITHM_CHOICE_HINTS : CHOICE_HINTS;
+        const hint = row.querySelector('.dbm-choice-hint');
+        if (hint) hint.textContent = hints[choice] || '';
+    };
+
+    const renderConflicts = () => {
         if (!conflictsContainer) return;
         conflictsContainer.innerHTML = '';
+        const diffs = (state.analysis?.storeDiffs || []).filter((d) => d.conflicts?.length);
+        const total = diffs.reduce((a, d) => a + d.conflicts.length, 0);
+        if (!total) return;
 
-        analysis.storeDiffs.forEach((diff) => {
-            if (!diff.conflicts || diff.conflicts.length === 0) return;
-            const wrapper = document.createElement('details');
-            wrapper.className = 'db-merge-conflict-group';
-            wrapper.open = true;
-            const summary = document.createElement('summary');
-            summary.innerHTML = `
-                <span><i class="fas fa-exchange-alt mr-1" aria-hidden="true"></i>${escapeHtml(mergeStoreHumanLabel(diff.storeName))}</span>
-                <span class="db-merge-conflict-group-count">${diff.conflicts.length} конфликт(ов)</span>
-            `;
-            wrapper.appendChild(summary);
+        const bar = document.createElement('div');
+        bar.className = 'db-merge-conflict-progress';
+        bar.innerHTML = `<span class="dbm-progress-text" aria-live="polite"></span>
+            <span class="dbm-bulk"><span class="dbm-bulk-label">Для всех:</span>
+            <button type="button" class="db-merge-bulk-btn" data-bulk="local">Оставить мои</button>
+            <button type="button" class="db-merge-bulk-btn" data-bulk="import">Взять из файла</button>
+            <button type="button" class="db-merge-bulk-btn" data-bulk="both">Сохранить обе</button></span>`;
+        conflictsContainer.appendChild(bar);
 
-            const list = document.createElement('div');
-            list.className = 'db-merge-conflict-list';
-
-            diff.conflicts.forEach(({ local, incoming }) => {
-                const diffView = buildConflictDiffView(local, incoming);
-                const duplicateFieldsHtml =
-                    diffView.sameFields.length > 0
-                        ? diffView.sameFields
-                              .slice(0, 8)
-                              .map(
-                                  ({ key }) =>
-                                      `<span class="db-merge-duplicate-chip">${escapeHtml(mergeFieldLabel(key))}</span>`,
-                              )
-                              .join('')
-                        : '<span class="db-merge-duplicate-chip is-empty">Нет совпадающих полей</span>';
-
-                const localDiffRowsHtml =
-                    diffView.differentFields.length > 0
-                        ? diffView.differentFields
-                              .map(
-                                  ({ key, localUi }) => `
-                                    <div class="db-merge-conflict-field-row is-different">
-                                        <div class="db-merge-conflict-field-name" title="${escapeHtml(key)}">${escapeHtml(mergeFieldLabel(key))}</div>
-                                        <div class="db-merge-conflict-field-value">${escapeHtml(localUi)}</div>
-                                    </div>
-                                `,
-                              )
-                              .join('')
-                        : '<div class="db-merge-conflict-field-row is-empty"><div class="db-merge-conflict-field-value">Нет различий</div></div>';
-
-                const incomingDiffRowsHtml =
-                    diffView.differentFields.length > 0
-                        ? diffView.differentFields
-                              .map(
-                                  ({ key, incomingUi }) => `
-                                    <div class="db-merge-conflict-field-row is-different">
-                                        <div class="db-merge-conflict-field-name" title="${escapeHtml(key)}">${escapeHtml(mergeFieldLabel(key))}</div>
-                                        <div class="db-merge-conflict-field-value">${escapeHtml(incomingUi)}</div>
-                                    </div>
-                                `,
-                              )
-                              .join('')
-                        : '<div class="db-merge-conflict-field-row is-empty"><div class="db-merge-conflict-field-value">Нет различий</div></div>';
-
-                const conflictLabel = getConflictRecordLabel(diff.storeName, local, incoming);
-                const row = document.createElement('div');
-                row.className = 'db-merge-conflict-row';
-                row.dataset.storeName = diff.storeName;
-                row.dataset.localId = local.id;
-                row.dataset.incomingId = incoming.id;
-                row.innerHTML = `
-                    <div class="db-merge-conflict-row-head">
-                        <span class="db-merge-conflict-row-title">Конфликт дубликата: ${escapeHtml(conflictLabel)}</span>
-                        <div class="db-merge-choice-btns">
-                            <button type="button" class="db-merge-choice-btn db-merge-choice-btn-local" data-choice="local">Локальная</button>
-                            <button type="button" class="db-merge-choice-btn db-merge-choice-btn-import" data-choice="import">Импорт</button>
-                            <button type="button" class="db-merge-choice-btn db-merge-choice-btn-both" data-choice="both">Обе</button>
-                        </div>
-                    </div>
-                    <div class="db-merge-conflict-duplicate-block">
-                        <div class="db-merge-conflict-duplicate-title">
-                            <i class="fas fa-clone" aria-hidden="true"></i>
-                            Что дублируется
-                        </div>
-                        <div class="db-merge-conflict-duplicate-fields">${duplicateFieldsHtml}</div>
-                    </div>
-                    <div
-                        class="db-merge-conflict-panes db-merge-split-layout js-draggable-split"
-                        data-split-min-left="220"
-                        data-split-min-right="220"
-                    >
-                        <div class="db-merge-conflict-pane local" data-split-pane="left">
-                            <div class="db-merge-conflict-pane-label">
-                                Локальная версия
-                                <span class="db-merge-conflict-diff-count">Отличий: ${diffView.differentFields.length}</span>
-                            </div>
-                            <div class="db-merge-conflict-field-list">${localDiffRowsHtml}</div>
-                        </div>
-                        <div
-                            class="db-merge-vertical-splitter db-merge-vertical-splitter--inner js-draggable-splitter"
-                            role="separator"
-                            aria-label="Изменить ширину сравнения"
-                            aria-orientation="vertical"
-                            tabindex="0"
-                        ></div>
-                        <div class="db-merge-conflict-pane import" data-split-pane="right">
-                            <div class="db-merge-conflict-pane-label">
-                                Импортируемая версия
-                                <span class="db-merge-conflict-diff-count">Отличий: ${diffView.differentFields.length}</span>
-                            </div>
-                            <div class="db-merge-conflict-field-list">${incomingDiffRowsHtml}</div>
-                        </div>
-                    </div>
-                `;
-                const buttons = row.querySelectorAll('.db-merge-choice-btn');
-                buttons.forEach((btn) => {
-                    btn.addEventListener('click', () => {
-                        buttons.forEach((b) => b.classList.remove('is-selected'));
-                        btn.classList.add('is-selected');
-                        row.dataset.resolution = btn.getAttribute('data-choice');
-                    });
-                });
-                list.appendChild(row);
-            });
-
-            const bulk = document.createElement('div');
-            bulk.className = 'db-merge-bulk-bar';
-            bulk.innerHTML = `<span>Для всех в разделе:</span>
-                <button type="button" class="db-merge-bulk-btn" data-bulk="local">Оставить локальные</button>
-                <button type="button" class="db-merge-bulk-btn" data-bulk="import">Взять из файла</button>
-                <button type="button" class="db-merge-bulk-btn" data-bulk="both">Сохранить обе</button>`;
-            bulk.addEventListener('click', (ev) => {
-                const b = ev.target instanceof Element ? ev.target.closest('[data-bulk]') : null;
-                if (!b) return;
-                list.querySelectorAll('.db-merge-conflict-row').forEach((r) =>
-                    r.querySelector(`.db-merge-choice-btn[data-choice="${b.getAttribute('data-bulk')}"]`)?.click(),
+        for (const diff of diffs) {
+            const allowsBoth = mergeStoreAllowsBoth(diff.storeName);
+            for (const { local, incoming } of diff.conflicts) {
+                // Сравниваем то же, что и анализ: без служебных id, которые в разных базах свои.
+                const view = buildConflictDiffView(
+                    comparableRecord(diff.storeName, local),
+                    comparableRecord(diff.storeName, incoming),
                 );
-            });
-            wrapper.appendChild(bulk);
-            wrapper.appendChild(list);
-            conflictsContainer.appendChild(wrapper);
-        });
-
-        // Сводка прогресса: «Решено X из Y» (клики по выбору обновляют её через делегирование)
-        const totalRows = conflictsContainer.querySelectorAll('.db-merge-conflict-row').length;
-        if (totalRows > 0) {
-            const prog = document.createElement('div');
-            prog.className = 'db-merge-conflict-progress';
-            prog.setAttribute('aria-live', 'polite');
-            const upd = () => {
-                const done = conflictsContainer.querySelectorAll('.db-merge-conflict-row[data-resolution]').length;
-                prog.innerHTML = `Решено <b>${done}</b> из <b>${totalRows}</b> конфликтов${
-                    done < totalRows ? ' — остальные получат решение по умолчанию' : ' — всё выбрано'
-                }`;
-                prog.classList.toggle('is-done', done === totalRows);
-            };
-            if (conflictsContainer._progHandler) conflictsContainer.removeEventListener('click', conflictsContainer._progHandler);
-            conflictsContainer._progHandler = () => setTimeout(upd, 0);
-            conflictsContainer.addEventListener('click', conflictsContainer._progHandler);
-            upd();
-            conflictsContainer.insertBefore(prog, conflictsContainer.firstChild);
-        }
-
-        initSplitters();
-    };
-
-    const collectUserResolutions = () => {
-        const perStorePolicy = {};
-        const conflicts = {};
-
-        const globalPolicy = globalPolicySelect?.value || 'ask';
-        if (lastAnalysis) {
-            lastAnalysis.storeDiffs.forEach((diff) => {
-                perStorePolicy[diff.storeName] = globalPolicy;
-            });
-        }
-
-        if (conflictsContainer) {
-            const rows = conflictsContainer.querySelectorAll('[data-store-name]');
-            rows.forEach((row) => {
-                const storeName = row.dataset.storeName;
-                const localId = row.dataset.localId;
-                const incomingId = row.dataset.incomingId;
-                const resolution = row.dataset.resolution;
-                if (!resolution) return;
-                if (!conflicts[storeName]) conflicts[storeName] = [];
-                conflicts[storeName].push({ localId, incomingId, resolution });
-            });
-        }
-
-        return { perStorePolicy, conflicts };
-    };
-
-    const readHistoryExpandedSession = () => {
-        try {
-            return (
-                globalThis.sessionStorage?.getItem(DB_MERGE_HISTORY_SESSION_EXPANDED_KEY) === '1'
-            );
-        } catch {
-            return false;
-        }
-    };
-
-    const writeHistoryExpandedSession = (expanded) => {
-        try {
-            if (expanded) {
-                globalThis.sessionStorage?.setItem(DB_MERGE_HISTORY_SESSION_EXPANDED_KEY, '1');
-            } else {
-                globalThis.sessionStorage?.removeItem(DB_MERGE_HISTORY_SESSION_EXPANDED_KEY);
+                const fields = view.differentFields;
+                const shown = fields.slice(0, 6);
+                const [localKey, incomingKey] = conflictPairKey(local, incoming).split('::');
+                const row = document.createElement('article');
+                row.className = 'db-merge-conflict-row dbm-conflict is-pending';
+                row.dataset.storeName = diff.storeName;
+                row.dataset.localId = localKey;
+                row.dataset.incomingId = incomingKey;
+                const label =
+                    diff.storeName === 'algorithms'
+                        ? 'Алгоритмы отличаются'
+                        : getConflictRecordLabel(diff.storeName, local, incoming);
+                row.innerHTML = `
+                    <div class="dbm-conflict-head">
+                        <div class="dbm-conflict-title">
+                            <span class="dbm-conflict-section">${escapeHtml(mergeStoreHumanLabel(diff.storeName))}</span>
+                            <strong>${escapeHtml(label)}</strong>
+                        </div>
+                        <div class="dbm-seg db-merge-choice-btns" role="radiogroup" aria-label="Какую версию оставить">
+                            <button type="button" role="radio" aria-checked="false" class="db-merge-choice-btn" data-choice="local">Моя</button>
+                            <button type="button" role="radio" aria-checked="false" class="db-merge-choice-btn" data-choice="import">Из файла</button>
+                            <button type="button" role="radio" aria-checked="false" class="db-merge-choice-btn" data-choice="both" ${allowsBoth ? '' : 'disabled title="Эта запись может быть только одна"'}>Обе</button>
+                        </div>
+                    </div>
+                    <p class="dbm-choice-hint">${allowsBoth ? '' : 'Эта запись может быть только одна — выберите версию.'}</p>
+                    ${
+                        shown.length
+                            ? `<div class="dbm-diff" role="table" aria-label="Отличающиеся поля">
+                        <div class="dbm-diff-row dbm-diff-row--head" role="row"><span role="columnheader">Поле</span><span role="columnheader">Моя</span><span role="columnheader">Из файла</span></div>
+                        ${shown
+                            .map(
+                                (f) =>
+                                    `<div class="dbm-diff-row" role="row"><span class="dbm-diff-key" role="cell">${escapeHtml(mergeFieldLabel(f.key))}</span><span class="dbm-diff-val dbm-diff-val--local" role="cell">${escapeHtml(f.localUi)}</span><span class="dbm-diff-val dbm-diff-val--import" role="cell">${escapeHtml(f.incomingUi)}</span></div>`,
+                            )
+                            .join('')}
+                    </div>${fields.length > shown.length ? `<p class="dbm-diff-more">и ещё ${fields.length - shown.length} ${pluralRu(fields.length - shown.length, 'поле', 'поля', 'полей')}</p>` : ''}`
+                            : '<p class="dbm-diff-more">Отличаются служебные данные (например, вложенный файл).</p>'
+                    }`;
+                conflictsContainer.appendChild(row);
+                // «Обе» — без потерь; там, где нельзя, решение остаётся за вами.
+                if (allowsBoth) choose(row, 'both');
             }
-        } catch {
-            /* sessionStorage может быть недоступен */
+        }
+        updateConflictProgress();
+    };
+
+    const renderAnalysis = () => {
+        renderSummary();
+        renderConflicts();
+        renderScopeCounts();
+        const anyConflicts = (state.analysis?.storeDiffs || []).some((d) => d.conflicts?.length);
+        setStep(anyConflicts ? 'resolve' : 'analyze');
+        syncFooter();
+    };
+
+    const runAnalysis = async () => {
+        const file = state.file;
+        if (!file) return;
+        const ticket = ++state.analyzing;
+        fileInfoEl?.classList.remove('hidden');
+        if (fileInfoEl) fileInfoEl.textContent = `${file.name} · ${formatMergeBytes(file.size)}`;
+        if (analysisPlaceholder) analysisPlaceholder.textContent = 'Сравниваем файл с вашей базой…';
+        existing.classList.add('is-analyzing');
+        syncFooter();
+        try {
+            const selectedStores = resolveStoresFromSelectedScopes(getSelectedScopeValues());
+            if (!selectedStores.length) throw new Error('DbMergeScopeEmpty');
+            const { unwrapBackupText } = await import('./backup-envelope.js');
+            const text = await unwrapBackupText(await file.text());
+            if (text === null) throw new Error('DbMergePasswordCancelled');
+            const analysis = await analyzeMergeData(text, { stores: selectedStores });
+            if (ticket !== state.analyzing) return;
+            state.analysis = analysis;
+            renderAnalysis();
+        } catch (err) {
+            if (ticket !== state.analyzing) return;
+            state.analysis = null;
+            setStep('select');
+            const msg =
+                err?.message === 'DbMergeScopeEmpty'
+                    ? 'Выберите хотя бы один раздел слева.'
+                    : err?.message === 'DbMergePasswordCancelled'
+                      ? 'Файл защищён паролем — без пароля его не прочитать.'
+                      : `Не удалось прочитать файл: ${err?.message || 'неизвестная ошибка'}`;
+            if (analysisPlaceholder) analysisPlaceholder.textContent = msg;
+            deps.showNotification?.(
+                msg,
+                err?.message === 'DbMergeScopeEmpty' ? 'warning' : 'error',
+            );
+        } finally {
+            if (ticket === state.analyzing) {
+                state.analyzing = 0;
+                existing.classList.remove('is-analyzing');
+                syncFooter();
+            }
         }
     };
 
-    const applyMergeHistoryExpandedState = (expanded) => {
-        if (!historyToggleBtn || !historyPanelEl) return;
-        writeHistoryExpandedSession(expanded);
-        historyToggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-        const label = historyToggleBtn.querySelector('.db-merge-history-toggle-label');
-        if (label) {
-            label.textContent = expanded ? 'Скрыть историю слияний' : 'Показать историю слияний';
-        }
-        historyPanelEl.classList.toggle('hidden', !expanded);
-        historyToggleBtn.classList.toggle('is-expanded', expanded);
+    const takeFile = (file) => {
+        if (!file || state.busy) return;
+        state.file = file;
+        state.completed = false;
+        state.analysis = null;
+        runAnalysis();
     };
 
-    const refreshMergeHistoryListOnly = () => {
-        if (!historyListEl) return;
-        const entries = loadMergeHistoryEntries();
-        renderMergeHistoryListInto(historyListEl, historyEmptyEl, entries);
-    };
-
-    const animateProgress = (targetPercent, labelOrOpts) => {
-        if (!progressBar || !progressDetail) return;
-        const clamped = Math.max(0, Math.min(100, targetPercent));
-        progressBar.style.width = `${clamped}%`;
-        progressBar.style.transition = 'width var(--motion-base) var(--ease-out)';
-        if (progressTrack) {
-            progressTrack.setAttribute('aria-valuenow', String(Math.round(clamped)));
+    const reset = () => {
+        if (state.busy) return;
+        state.analysis = null;
+        state.file = null;
+        state.completed = false;
+        state.analyzing = 0;
+        if (fileInput) fileInput.value = '';
+        fileInfoEl?.classList.add('hidden');
+        if (fileInfoEl) fileInfoEl.textContent = '';
+        if (analysisPlaceholder) {
+            analysisPlaceholder.textContent =
+                'Сначала мы покажем, что изменится. Ничего не запишется, пока вы не подтвердите.';
         }
-        if (progressPercent) {
-            progressPercent.textContent = `${clamped.toFixed(0)}%`;
-        }
-        if (typeof labelOrOpts === 'string') {
-            progressDetail.textContent = labelOrOpts;
-            return;
-        }
-        if (labelOrOpts && typeof labelOrOpts === 'object') {
-            const detailLine = labelOrOpts.detail || labelOrOpts.message || '';
-            const tickLine = labelOrOpts.applyTicks ? ` · операций: ${labelOrOpts.applyTicks}` : '';
-            progressDetail.textContent = detailLine
-                ? `${detailLine}${tickLine}`
-                : `Прогресс: ${clamped.toFixed(0)}%${tickLine}`;
-            return;
-        }
-        progressDetail.textContent = `Прогресс: ${clamped.toFixed(0)}%`;
-    };
-
-    const getSelectedScopeValues = () =>
-        Array.from(scopeCheckboxes)
-            .filter((checkbox) => checkbox.checked)
-            .map((checkbox) => String(checkbox.value || '').trim())
-            .filter(Boolean);
-
-    const getSelectedStores = () => resolveStoresFromSelectedScopes(getSelectedScopeValues());
-
-    const renderScopeSummary = () => {
-        if (!scopeSummaryEl) return;
-        const summary = buildScopeSelectionSummary(getSelectedScopeValues());
-        if (summary.scopeCount === 0 || summary.storeCount === 0) {
-            scopeSummaryEl.textContent = 'Разделы не выбраны: анализ и слияние недоступны.';
-            scopeSummaryEl.classList.add('text-amber-600', 'dark:text-amber-300');
-            return;
-        }
-        scopeSummaryEl.textContent = `Выбрано разделов: ${summary.scopeCount} · хранилищ: ${summary.storeCount}`;
-        scopeSummaryEl.classList.remove('text-amber-600', 'dark:text-amber-300');
-    };
-
-    const clearAnalysisArtifacts = () => {
         if (storesSummaryEl) storesSummaryEl.innerHTML = '';
         if (overallStatsEl) overallStatsEl.textContent = '';
         if (conflictsContainer) conflictsContainer.innerHTML = '';
-    };
-
-    const invalidateAnalysisByScopeChange = () => {
-        lastAnalysis = null;
-        currentMergePlan = null;
-        hasSelectedFileForAnalysis = false;
-        clearAnalysisArtifacts();
-        if (analysisPlaceholder) {
-            analysisPlaceholder.textContent =
-                'Параметры слияния изменены. Запустите анализ файла заново.';
-        }
-        setStep('select');
-        animateProgress(0, 'Параметры изменены. Готово к повторному анализу.');
-        setFooterMode(FOOTER_MODE.DEFAULT);
-        syncFooterVisibility();
-    };
-
-    const resetMergeFlow = () => {
-        lastAnalysis = null;
-        currentMergePlan = null;
-        hasSelectedFileForAnalysis = false;
-        lastMergeSourceFileName = '';
-        if (fileInput) fileInput.value = '';
-        if (fileInfoEl) {
-            fileInfoEl.classList.add('hidden');
-            fileInfoEl.textContent = '';
-        }
-        if (analysisPlaceholder) {
-            analysisPlaceholder.textContent =
-                'После выбора файла будет выполнен предварительный анализ отличий по разделам.';
-        }
-        clearAnalysisArtifacts();
-        if (globalPolicySelect) globalPolicySelect.value = 'ask';
+        state.releasePreview?.();
+        state.releasePreview = null;
+        existing.querySelectorAll('.db-merge-attach-host').forEach((h) => (h.innerHTML = ''));
+        stepApply?.querySelector('.dbm-done')?.remove();
+        applyBox?.classList.remove('hidden');
         renderScopeSummary();
-
+        renderScopeCounts();
         setStep('select');
-        animateProgress(0, 'Готово к выбору файла для слияния.');
-        setFooterMode(FOOTER_MODE.DEFAULT);
-        syncFooterVisibility();
+        animateProgress(0, 'Готово к запуску.');
+        syncFooter();
     };
 
-    const runAnalysis = async (file) => {
-        if (!fileInfoEl || !analysisPlaceholder) return;
-        lastMergeSourceFileName = file && file.name ? String(file.name) : '';
-        fileInfoEl.classList.remove('hidden');
-        fileInfoEl.textContent = `Файл: ${file.name} (${(file.size / 1024).toFixed(1)} КБ)`;
-        analysisPlaceholder.textContent = 'Выполняется анализ структуры и дублей…';
-
-        const { unwrapBackupText } = await import('./backup-envelope.js');
-        const text = await unwrapBackupText(await file.text());
-        if (text === null) throw new Error('Слияние отменено: пароль не введён.');
-        const selectedStores = getSelectedStores();
-        if (selectedStores.length === 0) {
-            throw new Error('DbMergeScopeEmpty');
-        }
-        const analysis = await analyzeMergeData(text, { stores: selectedStores });
-        lastAnalysis = analysis;
-        renderStoresSummary(analysis);
-        renderConflicts(analysis);
-        analysisPlaceholder.textContent =
-            'Анализ выполнен. Проверьте сводку по разделам и конфликты.';
-        setStep('analyze');
-
-        const anyConflicts = analysis.storeDiffs.some(
-            (d) => Array.isArray(d.conflicts) && d.conflicts.length > 0,
-        );
-        if (anyConflicts) {
-            setStep('resolve');
-        } else {
-            setStep('apply');
-        }
-
-        setFooterMode(FOOTER_MODE.DEFAULT);
-        animateProgress(0, 'Готово к запуску слияния.');
+    const close = () => {
+        if (state.busy) return;
+        state.releasePreview?.();
+        state.releasePreview = null;
+        existing.querySelectorAll('.db-merge-attach-host').forEach((h) => (h.innerHTML = ''));
+        existing.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
     };
 
-    if (selectFileBtn && fileInput && !selectFileBtn._dbMergeFileHandler) {
-        selectFileBtn._dbMergeFileHandler = () => {
-            fileInput.value = '';
-            fileInput.click();
-        };
-        selectFileBtn.addEventListener('click', selectFileBtn._dbMergeFileHandler);
-    }
+    const showDone = (plan, reportText) => {
+        const rows = summarizeMergePlanByStore(plan);
+        const inserts = rows.reduce((a, r) => a + r.inserts, 0);
+        const updates = rows.reduce((a, r) => a + r.updates, 0);
+        applyBox?.classList.add('hidden');
+        stepApply?.querySelector('.dbm-done')?.remove();
+        const done = document.createElement('div');
+        done.className = 'dbm-done';
+        done.innerHTML = `
+            <div class="dbm-done-icon" aria-hidden="true"><i class="fas fa-check"></i></div>
+            <h3 class="dbm-done-title">Базы объединены</h3>
+            <p class="dbm-done-sub">Добавлено ${countRecords(inserts)}${updates ? `, обновлено ${countRecords(updates)}` : ''}. Ничего не удалено.</p>
+            ${rows.length ? `<ul class="dbm-done-list">${rows.map((r) => `<li><span>${escapeHtml(r.label)}</span><span>${r.inserts ? `+${r.inserts}` : ''}${r.inserts && r.updates ? ' · ' : ''}${r.updates ? `обновлено ${r.updates}` : ''}</span></li>`).join('')}</ul>` : ''}
+            <button type="button" class="db-merge-report-btn dbm-link-btn"><i class="fas fa-download" aria-hidden="true"></i> Скачать отчёт</button>`;
+        done.querySelector('.db-merge-report-btn').addEventListener('click', () => {
+            const url = URL.createObjectURL(
+                new Blob([reportText], { type: 'text/plain;charset=utf-8' }),
+            );
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `merge-report-${localFileTimestamp(new Date())}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+        });
+        stepApply?.appendChild(done);
+        stepAnalyze?.classList.add('hidden');
+        existing.querySelectorAll('.db-merge-scope-count').forEach((b) => b.remove());
+    };
 
-    if (fileInput && !fileInput._dbMergeChangeHandler) {
-        fileInput._dbMergeChangeHandler = (e) => {
-            const file = e.target.files && e.target.files[0];
-            if (!file) return;
-            hasSelectedFileForAnalysis = true;
-            setStep('select');
-            setFooterMode(FOOTER_MODE.DEFAULT);
-            syncFooterVisibility();
-            conflictsContainer && (conflictsContainer.innerHTML = '');
-            storesSummaryEl && (storesSummaryEl.innerHTML = '');
-            overallStatsEl && (overallStatsEl.textContent = '');
-            animateProgress(0, 'Подготовка к анализу…');
-            runAnalysis(file).catch((err) => {
-                console.error('[DbMerge] Ошибка анализа файла слияния:', err);
-                if (deps.showNotification) {
-                    if (err?.message === 'DbMergeScopeEmpty') {
-                        deps.showNotification(
-                            'Выберите хотя бы один раздел для слияния перед анализом.',
-                            'warning',
-                        );
-                        animateProgress(0, 'Выберите разделы для анализа.');
-                        setFooterMode(FOOTER_MODE.DEFAULT);
-                        return;
-                    }
-                    deps.showNotification(
-                        'Ошибка при анализе файла слияния. Проверьте формат файла.',
-                        'error',
-                    );
-                }
-                animateProgress(0, 'Ошибка анализа файла.');
-                setFooterMode(FOOTER_MODE.DEFAULT);
-            });
-        };
-        fileInput.addEventListener('change', fileInput._dbMergeChangeHandler);
-    }
+    const confirmMessage = (plan) => {
+        const rows = summarizeMergePlanByStore(plan);
+        const inserts = rows.filter((r) => r.inserts);
+        const updates = rows.filter((r) => r.updates);
+        const list = (items, pick) =>
+            `<ul class="dbm-confirm-list">${items.map((r) => `<li><span>${escapeHtml(r.label)}</span><b>${pick(r)}</b></li>`).join('')}</ul>`;
+        const decisions = Object.values(collectUserResolutions().conflicts).flat();
+        const keptLocal = decisions.filter((c) => c.resolution === 'local').length;
+        const keptBoth = decisions.filter((c) => c.resolution === 'both').length;
+        return [
+            inserts.length
+                ? `<p class="dbm-confirm-h">Добавится</p>${list(inserts, (r) => `+${r.inserts}`)}`
+                : '',
+            updates.length
+                ? `<p class="dbm-confirm-h">Заменится версией из файла</p>${list(updates, (r) => r.updates)}`
+                : '',
+            keptBoth
+                ? `<p class="dbm-confirm-note">В том числе ${keptBoth} — версии из файла, которые сохранятся рядом с вашими.</p>`
+                : '',
+            keptLocal
+                ? `<p class="dbm-confirm-note">Ещё ${countRecords(keptLocal)} останутся в вашей версии.</p>`
+                : '',
+            '<p class="dbm-confirm-note">Ничего не удаляется. Перед слиянием предложим сохранить резервную копию, а при сбое база вернётся к исходному состоянию.</p>',
+        ].join('');
+    };
 
-    scopeCheckboxes.forEach((checkbox) => {
-        if (checkbox._dbMergeScopeChangeHandler) return;
-        checkbox._dbMergeScopeChangeHandler = () => {
-            renderScopeSummary();
-            invalidateAnalysisByScopeChange();
-        };
-        checkbox.addEventListener('change', checkbox._dbMergeScopeChangeHandler);
-    });
-
-    if (cancelBtn && !cancelBtn._dbMergeFooterCancelHandler) {
-        cancelBtn._dbMergeFooterCancelHandler = () => {
-            if (footerMode === FOOTER_MODE.COMPLETED) {
-                resetMergeFlow();
-                return;
-            }
-            closeModal();
-        };
-        cancelBtn.addEventListener('click', cancelBtn._dbMergeFooterCancelHandler);
-    }
-
-    if (startBtn && !startBtn._dbMergeStartHandler) {
-        startBtn._dbMergeStartHandler = async () => {
-            if (footerMode === FOOTER_MODE.COMPLETED) {
-                closeModal();
-                return;
-            }
-            if (!lastAnalysis) return;
-            if (mergeFlowInProgress) return;
-            if (typeof deps.exportAllData !== 'function') {
-                deps.showNotification?.('Экспорт данных не доступен. Слияние отключено.', 'error');
-                return;
-            }
-
-            mergeFlowInProgress = true;
-            existing.setAttribute('aria-busy', 'true');
-            if (startBtn) {
-                startBtn.disabled = true;
-            }
-
-            const endMergeFlowUi = () => {
-                mergeFlowInProgress = false;
-                existing.removeAttribute('aria-busy');
-                if (footerMode === FOOTER_MODE.COMPLETED) {
-                    if (startBtn) startBtn.disabled = false;
-                    return;
-                }
-                setFooterMode(FOOTER_MODE.DEFAULT);
-            };
-
+    const startMerge = async () => {
+        if (state.completed) {
+            close();
+            return;
+        }
+        if (!state.analysis || state.busy || state.analyzing) return;
+        if (typeof deps.exportAllData !== 'function') {
+            deps.showNotification?.(
+                'Экспорт данных недоступен, поэтому слияние отключено.',
+                'error',
+            );
+            return;
+        }
+        const plan = currentPlan();
+        if (!plan || plan.unresolved.length) {
+            syncFooter();
+            return;
+        }
+        state.busy = true;
+        existing.setAttribute('aria-busy', 'true');
+        syncFooter();
+        try {
             try {
-                // Итоговое подтверждение: что именно будет изменено (до резервной копии и до записи в БД)
-                const plannedResolutions = collectUserResolutions();
-                const plannedPlan = buildMergePlan(lastAnalysis, plannedResolutions);
-                const planRows = summarizeMergePlanByStore(plannedPlan);
-                const planLines = planRows.length
-                    ? planRows.map((r) => `${escapeHtml(r.label)}: +${r.inserts} новых, ~${r.updates} обновлений`).join('<br>')
-                    : summarizeMergeAnalysisStats(lastAnalysis).conflicts > 0
-                      ? 'Изменений не будет: конфликты разрешены в пользу ваших локальных данных.'
-                      : 'Изменений нет — все записи уже совпадают.';
-                try {
-                    const { showAppConfirm } = await import('../ui/app-confirm-modal.js');
-                    const go = await showAppConfirm({
-                        title: 'Подтвердите слияние',
-                        message: `${planLines}<br><br><span style="opacity:.75">Записи не удаляются. Перед применением будет предложена резервная копия; при сбое изменения откатываются автоматически.</span>`,
-                        messageIsHtml: true,
-                        confirmText: 'Выполнить слияние',
-                    });
-                    if (!go) return;
-                } catch (confirmErr) {
-                    console.warn('[DbMerge] Подтверждение недоступно, продолжаем', confirmErr);
-                }
-                setStep('apply');
-                animateProgress(5, 'Проверка резервного копирования…');
-
-                const pre = await runDbMergeBackupPreflight({
-                    disableForcedBackupOnDbMerge:
-                        State.userPreferences?.disableForcedBackupOnDbMerge === true,
-                    performForcedBackup: deps.performForcedBackup,
-                    exportAllData: deps.exportAllData,
-                    notificationService: deps.NotificationService,
+                const { showAppConfirm } = await import('../ui/app-confirm-modal.js');
+                const go = await showAppConfirm({
+                    title: 'Объединить базы?',
+                    message: confirmMessage(plan),
+                    messageIsHtml: true,
+                    confirmText: 'Объединить',
                 });
-
-                if (!pre.ok) {
-                    if (pre.reason === 'no_export') {
-                        deps.showNotification?.(
-                            'Экспорт данных не доступен. Слияние отключено.',
-                            'error',
-                        );
-                        animateProgress(0, 'Экспорт недоступен.');
-                        return;
-                    }
-                    if (pre.reason === 'no_performForcedBackup') {
-                        deps.showNotification?.(
-                            'Внутренняя ошибка: не настроен диалог резервного копирования. Слияние отменено.',
-                            'error',
-                        );
-                        animateProgress(0, 'Нет performForcedBackup.');
-                        return;
-                    }
-                    if (pre.outcome === 'aborted_by_user') {
-                        animateProgress(0, 'Слияние отменено.');
-                        return;
-                    }
-                    animateProgress(0, 'Резервная копия не создана. Слияние отменено.');
-                    return;
-                }
-
-                if (pre.outcome === 'skipped_by_user') {
-                    deps.NotificationService?.add(
-                        'ВЫ ОТКАЗАЛИСЬ ОТ РЕЗЕРВНОГО КОПИРОВАНИЯ. Продолжение слияния может привести к потере данных.',
-                        'error',
-                        { important: true, duration: 0, id: MERGE_WITHOUT_BACKUP_WARNING_ID },
-                    );
-                }
-
-                const resolutions = collectUserResolutions();
-                currentMergePlan = buildMergePlan(lastAnalysis, resolutions);
-                animateProgress(10, 'Подготовка плана слияния…');
-                try {
-                    const mapApplyToModalPercent = (applyPercent) =>
-                        Math.min(99, Math.round(10 + applyPercent * 0.89));
-                    await applyMergePlan(currentMergePlan, {
-                        onProgress: (evt) => {
-                            const modalPct = mapApplyToModalPercent(evt.applyPercent ?? 0);
-                            animateProgress(modalPct, {
-                                detail: evt.detail || '',
-                                applyTicks:
-                                    typeof evt.doneTicks === 'number' &&
-                                    typeof evt.totalTicks === 'number'
-                                        ? `${evt.doneTicks}/${evt.totalTicks}`
-                                        : '',
-                            });
-                        },
-                    });
-                    animateProgress(100, 'Слияние успешно завершено.');
-                    try {
-                        const historyEntry = buildMergeHistoryEntry({
-                            sourceFileName: lastMergeSourceFileName,
-                            analysis: lastAnalysis,
-                            mergePlan: currentMergePlan,
-                        });
-                        appendMergeHistoryEntry(historyEntry);
-                        refreshMergeHistoryListOnly();
-                    } catch (histErr) {
-                        console.warn('[DbMerge] Не удалось записать историю слияния:', histErr);
-                    }
-                    setFooterMode(FOOTER_MODE.COMPLETED);
-                    try {
-                        const reportText = buildMergeReportText({
-                            sourceFileName: lastMergeSourceFileName,
-                            analysis: lastAnalysis,
-                            mergePlan: currentMergePlan,
-                            backupOutcome: pre.outcome,
-                        });
-                        const detailEl = document.getElementById('dbMergeProgressDetail');
-                        if (detailEl && !detailEl.parentElement.querySelector('.db-merge-report-btn')) {
-                            const btn = document.createElement('button');
-                            btn.type = 'button';
-                            btn.className = 'db-merge-report-btn';
-                            btn.style.cssText =
-                                'margin-top:10px;padding:6px 12px;font-size:.8rem;border-radius:8px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;cursor:pointer;';
-                            btn.textContent = 'Скачать отчёт (.txt)';
-                            btn.addEventListener('click', () => {
-                                const url = URL.createObjectURL(
-                                    new Blob([reportText], { type: 'text/plain;charset=utf-8' }),
-                                );
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = `merge-report-${localFileTimestamp(new Date())}.txt`;
-                                document.body.appendChild(a);
-                                a.click();
-                                a.remove();
-                                setTimeout(() => URL.revokeObjectURL(url), 2000);
-                            });
-                            detailEl.insertAdjacentElement('afterend', btn);
-                        }
-                    } catch (reportErr) {
-                        console.warn('[DbMerge] Отчёт не построен:', reportErr);
-                    }
-                } catch (e) {
-                    console.error('[DbMerge] Ошибка при применении плана слияния:', e);
-                    deps.showNotification?.(
-                        `Ошибка при слиянии: ${e && e.message ? e.message : 'неизвестная ошибка'}. Данные восстановлены из снимка, если он был создан.`,
-                        'error',
-                    );
-                    animateProgress(0, 'Ошибка слияния.');
-                }
-            } finally {
-                endMergeFlowUi();
+                if (!go) return;
+            } catch (confirmErr) {
+                console.warn('[DbMerge] Подтверждение недоступно, продолжаем', confirmErr);
             }
-        };
-        startBtn.addEventListener('click', startBtn._dbMergeStartHandler);
-    }
+            setStep('apply');
+            animateProgress(5, 'Резервная копия…');
 
-    if (historyToggleBtn && !historyToggleBtn._dbMergeHistoryToggleHandler) {
-        historyToggleBtn._dbMergeHistoryToggleHandler = () => {
-            const cur = historyToggleBtn.getAttribute('aria-expanded') === 'true';
-            applyMergeHistoryExpandedState(!cur);
-        };
-        historyToggleBtn.addEventListener('click', historyToggleBtn._dbMergeHistoryToggleHandler);
-    }
+            const pre = await runDbMergeBackupPreflight({
+                disableForcedBackupOnDbMerge:
+                    State.userPreferences?.disableForcedBackupOnDbMerge === true,
+                performForcedBackup: deps.performForcedBackup,
+                exportAllData: deps.exportAllData,
+                notificationService: deps.NotificationService,
+            });
+            if (!pre.ok) {
+                const why =
+                    pre.outcome === 'aborted_by_user'
+                        ? 'Слияние отменено. Ничего не изменилось.'
+                        : 'Резервная копия не создана, поэтому слияние отменено. Ничего не изменилось.';
+                animateProgress(0, why);
+                setStep(
+                    plan && state.analysis.storeDiffs.some((d) => d.conflicts?.length)
+                        ? 'resolve'
+                        : 'analyze',
+                );
+                deps.showNotification?.(why, 'warning');
+                return;
+            }
+            if (pre.outcome === 'skipped_by_user') {
+                deps.NotificationService?.add(
+                    'Вы отказались от резервной копии. Слияние выполняется без неё.',
+                    'warning',
+                    { important: true, duration: 0, id: MERGE_WITHOUT_BACKUP_WARNING_ID },
+                );
+            }
+            const finalPlan = buildMergePlan(state.analysis, collectUserResolutions());
+            animateProgress(10, 'Записываем изменения…');
+            try {
+                await applyMergePlan(finalPlan, {
+                    onProgress: (evt) =>
+                        animateProgress(
+                            Math.min(99, Math.round(10 + (evt.applyPercent ?? 0) * 0.89)),
+                            evt.phase === 'ui_refresh'
+                                ? 'Обновляем разделы и поиск…'
+                                : 'Записываем изменения…',
+                        ),
+                });
+            } catch (e) {
+                console.error('[DbMerge] Ошибка при применении плана слияния:', e);
+                const why = /изменились после анализа/.test(e?.message || '')
+                    ? 'База изменилась, пока открыт этот экран. Ничего не записано — проверьте файл ещё раз.'
+                    : `Слияние не выполнено: ${e?.message || 'неизвестная ошибка'}. Ваши данные не изменены.`;
+                animateProgress(0, why);
+                deps.showNotification?.(why, 'error');
+                if (/изменились после анализа/.test(e?.message || '')) runAnalysis();
+                return;
+            }
+            animateProgress(100, 'Готово.');
+            try {
+                appendMergeHistoryEntry(
+                    buildMergeHistoryEntry({
+                        sourceFileName: state.file?.name || '',
+                        analysis: state.analysis,
+                        mergePlan: finalPlan,
+                    }),
+                );
+                renderMergeHistoryListInto(
+                    historyListEl,
+                    historyEmptyEl,
+                    loadMergeHistoryEntries(),
+                );
+            } catch (histErr) {
+                console.warn('[DbMerge] Не удалось записать историю слияния:', histErr);
+            }
+            state.completed = true;
+            showDone(
+                finalPlan,
+                buildMergeReportText({
+                    sourceFileName: state.file?.name || '',
+                    analysis: state.analysis,
+                    mergePlan: finalPlan,
+                    backupOutcome: pre.outcome,
+                }),
+            );
+        } finally {
+            state.busy = false;
+            existing.removeAttribute('aria-busy');
+            syncFooter();
+        }
+    };
 
-    resetMergeFlow();
-    refreshMergeHistoryListOnly();
-    applyMergeHistoryExpandedState(readHistoryExpandedSession());
+    // ---- обработчики (один раз) ----
+    existing
+        .querySelectorAll('.db-merge-close-btn')
+        .forEach((btn) => btn.addEventListener('click', close));
+    selectFileBtn?.addEventListener('click', () => {
+        if (!fileInput) return;
+        fileInput.value = '';
+        fileInput.click();
+    });
+    fileInput?.addEventListener('change', (e) => takeFile(e.target.files?.[0]));
+    if (dropzone) {
+        const over = (on) => (e) => {
+            e.preventDefault();
+            dropzone.classList.toggle('is-dragover', on);
+        };
+        dropzone.addEventListener('dragenter', over(true));
+        dropzone.addEventListener('dragover', over(true));
+        dropzone.addEventListener('dragleave', over(false));
+        dropzone.addEventListener('drop', (e) => {
+            over(false)(e);
+            takeFile(e.dataTransfer?.files?.[0]);
+        });
+    }
+    let scopeTimer = 0;
+    scopeCheckboxes.forEach((checkbox) =>
+        checkbox.addEventListener('change', () => {
+            renderScopeSummary();
+            if (!state.file || state.completed) return;
+            clearTimeout(scopeTimer);
+            scopeTimer = setTimeout(runAnalysis, 250);
+        }),
+    );
+    storesSummaryEl?.addEventListener('click', (e) => {
+        const btn = e.target instanceof Element ? e.target.closest('[data-enable-scope]') : null;
+        if (!btn) return;
+        const box = existing.querySelector(
+            `.db-merge-scope-checkbox[value="${btn.dataset.enableScope}"]`,
+        );
+        if (box && !box.checked) {
+            box.checked = true;
+            box.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+    conflictsContainer?.addEventListener('click', (e) => {
+        const target = e.target instanceof Element ? e.target : null;
+        const bulk = target?.closest('[data-bulk]');
+        if (bulk) {
+            conflictsContainer
+                .querySelectorAll('.db-merge-conflict-row')
+                .forEach((row) => choose(row, bulk.dataset.bulk));
+        } else {
+            const btn = target?.closest('.db-merge-choice-btn');
+            if (!btn) return;
+            choose(btn.closest('.db-merge-conflict-row'), btn.dataset.choice);
+        }
+        updateConflictProgress();
+        syncFooter();
+    });
+    conflictsContainer?.addEventListener('keydown', (e) => {
+        const btn = e.target instanceof Element ? e.target.closest('.db-merge-choice-btn') : null;
+        if (!btn || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        const all = [...btn.parentElement.querySelectorAll('.db-merge-choice-btn:not([disabled])')];
+        const next =
+            all[(all.indexOf(btn) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+        e.preventDefault();
+        next.focus();
+        next.click();
+    });
+    cancelBtn?.addEventListener('click', () => (state.completed ? reset() : close()));
+    startBtn?.addEventListener('click', startMerge);
+
+    const applyHistoryExpanded = (expanded) => {
+        if (!historyToggleBtn || !historyPanelEl) return;
+        try {
+            if (expanded)
+                globalThis.sessionStorage?.setItem(DB_MERGE_HISTORY_SESSION_EXPANDED_KEY, '1');
+            else globalThis.sessionStorage?.removeItem(DB_MERGE_HISTORY_SESSION_EXPANDED_KEY);
+        } catch {
+            /* sessionStorage может быть недоступен */
+        }
+        historyToggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        const label = historyToggleBtn.querySelector('.db-merge-history-toggle-label');
+        if (label) label.textContent = expanded ? 'Скрыть историю слияний' : 'История слияний';
+        historyPanelEl.classList.toggle('hidden', !expanded);
+        historyToggleBtn.classList.toggle('is-expanded', expanded);
+    };
+    historyToggleBtn?.addEventListener('click', () =>
+        applyHistoryExpanded(historyToggleBtn.getAttribute('aria-expanded') !== 'true'),
+    );
+
+    return {
+        open() {
+            reset();
+            renderMergeHistoryListInto(historyListEl, historyEmptyEl, loadMergeHistoryEntries());
+            let expanded = false;
+            try {
+                expanded =
+                    globalThis.sessionStorage?.getItem(DB_MERGE_HISTORY_SESSION_EXPANDED_KEY) ===
+                    '1';
+            } catch {
+                expanded = false;
+            }
+            applyHistoryExpanded(expanded);
+            initSplitters();
+        },
+        close,
+    };
+}
+
+/**
+ * Открывает окно слияния баз данных.
+ */
+export function openDbMergeModal() {
+    const existing = document.getElementById('dbMergeModal');
+    if (!existing) {
+        console.error('[DbMerge] Модальное окно слияния (#dbMergeModal) не найдено.');
+        deps.showNotification?.('Не найдено окно слияния базы данных. Обновите страницу.', 'error');
+        return;
+    }
+    if (!existing.classList.contains('hidden')) return;
+
+    const riskHintTextEl = existing.querySelector('#dbMergeRiskHint > span');
+    if (riskHintTextEl) {
+        riskHintTextEl.textContent =
+            State.userPreferences?.disableForcedBackupOnDbMerge === true
+                ? 'Резервная копия перед слиянием отключена в настройках. Сделайте экспорт вручную, если не уверены.'
+                : 'Перед слиянием предложим сохранить резервную копию всей базы.';
+    }
+    if (!dbMergeUi || dbMergeUi.root !== existing) {
+        dbMergeUi = { root: existing, ...initDbMergeUi(existing) };
+    }
+    dbMergeUi.open();
     existing.classList.remove('hidden');
     document.body.classList.add('overflow-hidden');
-    initSplitters();
 }

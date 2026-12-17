@@ -785,12 +785,114 @@ html.novice-panel-open #noviceAssistantBtn {
     margin-top: 0;
 }
 
-/* На широком экране панель — инспектор: содержимое сдвигается, заметки не перекрыты. */
-@media (min-width: 1600px) {
-    html.novice-panel-open #appContent {
-        padding-right: 25rem;
-        transition: padding-right var(--motion-slow) var(--ease-out);
-    }
+/* ---------- Окно помощника: перемещение и размер (novice-panel-frame.js) ----------
+   Окно всегда поверх содержимого и не сжимает его. Закреплённое — справа на всю высоту,
+   ширина тянется левым краем; свободное — в любом месте, тянется за любой край и угол. */
+.nv-panel.is-floating {
+    right: auto;
+    bottom: auto;
+    border-radius: 0.875rem;
+}
+.nv-panel.is-moving {
+    user-select: none;
+    animation: none;
+    box-shadow:
+        var(--nv-shadow),
+        0 24px 64px rgb(0 0 0 / 0.18);
+}
+.nv-panel.is-moving .nv-body {
+    pointer-events: none;
+}
+.nv-head {
+    cursor: grab;
+    touch-action: none;
+}
+.nv-panel.is-moving .nv-head {
+    cursor: grabbing;
+}
+.nv-head button {
+    cursor: pointer;
+}
+.nv-grip {
+    position: absolute;
+    z-index: 2;
+    touch-action: none;
+}
+.nv-grip--n,
+.nv-grip--s {
+    left: 0.75rem;
+    right: 0.75rem;
+    height: 6px;
+    cursor: ns-resize;
+}
+.nv-grip--n {
+    top: -3px;
+}
+.nv-grip--s {
+    bottom: -3px;
+}
+.nv-grip--e,
+.nv-grip--w {
+    top: 0.75rem;
+    bottom: 0.75rem;
+    width: 6px;
+    cursor: ew-resize;
+}
+.nv-grip--e {
+    right: -3px;
+}
+.nv-grip--w {
+    left: -3px;
+}
+.nv-grip--ne,
+.nv-grip--nw,
+.nv-grip--se,
+.nv-grip--sw {
+    width: 14px;
+    height: 14px;
+}
+.nv-grip--ne {
+    top: -3px;
+    right: -3px;
+    cursor: nesw-resize;
+}
+.nv-grip--sw {
+    bottom: -3px;
+    left: -3px;
+    cursor: nesw-resize;
+}
+.nv-grip--nw {
+    top: -3px;
+    left: -3px;
+    cursor: nwse-resize;
+}
+.nv-grip--se {
+    bottom: -3px;
+    right: -3px;
+    cursor: nwse-resize;
+}
+/* Подсветка края, за который можно тянуть. */
+.nv-grip--w::after,
+.nv-grip--e::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    width: 2px;
+    height: 2.5rem;
+    margin-top: -1.25rem;
+    border-radius: 2px;
+    background: var(--nv-accent);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.nv-grip--w:hover::after,
+.nv-grip--e:hover::after {
+    opacity: 0.6;
+}
+/* У закреплённого окна тянется только левый край. */
+.nv-panel.is-docked .nv-grip:not(.nv-grip--w) {
+    display: none;
 }
 
 @media (max-width: 640px) {
@@ -802,6 +904,12 @@ html.novice-panel-open #noviceAssistantBtn {
         width: auto;
         height: min(80vh, 40rem);
         animation-name: motion-sheet-in;
+    }
+    .nv-grip {
+        display: none;
+    }
+    .nv-head {
+        cursor: default;
     }
 }
 
@@ -908,4 +1016,223 @@ html.novice-panel-open #noviceAssistantBtn {
 }
 .nv-edit--live:hover {
     border-color: var(--nv-accent);
+}
+
+/* ---------- Проверка по базе (novice-facts.js): сроки и числа, расходящиеся с базой ---------- */
+.nv-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 0.625rem;
+}
+.nv-fact {
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--nv-border);
+    background: var(--nv-surface-2);
+    font-size: 0.8125rem;
+}
+.nv-fact--conflict {
+    border-color: color-mix(in srgb, #f59e0b 55%, transparent);
+    background: color-mix(in srgb, #f59e0b 10%, var(--nv-surface-2));
+}
+.nv-fact--doubt {
+    border-style: dashed;
+}
+.nv-fact--ok {
+    margin: 0;
+    padding: 0.375rem 0.625rem;
+    color: var(--nv-add);
+    background: var(--nv-add-bg);
+    border-color: transparent;
+    font-size: 0.75rem;
+}
+.nv-fact-head {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    margin: 0;
+    font-weight: 600;
+    color: var(--nv-text);
+}
+.nv-fact--conflict .nv-fact-head i {
+    color: #d97706;
+    margin-top: 0.15rem;
+}
+.nv-fact--doubt .nv-fact-head i {
+    color: var(--nv-text-3);
+    margin-top: 0.15rem;
+}
+.nv-fact-quote {
+    margin: 0.5rem 0 0;
+    padding: 0.375rem 0 0.375rem 0.625rem;
+    border-left: 2px solid var(--nv-border);
+    color: var(--nv-text-2);
+    font-size: 0.75rem;
+}
+.nv-fact-quote p {
+    margin: 0;
+}
+.nv-fact-src {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+    padding: 0;
+    color: var(--nv-accent);
+    font: inherit;
+    font-size: 0.6875rem;
+    text-align: left;
+}
+.nv-fact-src:hover {
+    text-decoration: underline;
+}
+.nv-fact .nv-actions {
+    margin-top: 0.5rem;
+}
+.nv-edit--fact {
+    border-color: color-mix(in srgb, #f59e0b 55%, transparent);
+    background: color-mix(in srgb, #f59e0b 10%, var(--nv-surface));
+    padding-right: 0.5rem;
+    color: var(--nv-text);
+    text-align: left;
+}
+.nv-edit--fact i {
+    color: #d97706;
+}
+.nv-ghost-miss {
+    font-style: italic;
+}
+
+/* «Из заметок»: что помощник понял сам и не спрашивает повторно. */
+.nv-known {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0.25rem 0 0.5rem;
+}
+.nv-known-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.25rem 0.125rem 0.5rem;
+    border-radius: 999px;
+    background: var(--nv-accent-soft);
+    color: var(--nv-text-2);
+    font-size: 0.75rem;
+}
+.nv-known-chip b {
+    color: var(--nv-text);
+    font-weight: 600;
+}
+.nv-ask .nv-fact-src {
+    margin-top: 0.375rem;
+}
+
+/* ---------- Долгие операции: загрузка переписок, переработка, переобучение ---------- */
+.nv-job {
+    padding: 1rem;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.875rem;
+    background: var(--nv-surface-2);
+}
+.nv-job-title {
+    margin: 0 0 0.75rem;
+    font-weight: 600;
+    font-size: 0.9375rem;
+}
+.nv-job-bar {
+    position: relative;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: var(--nv-accent-soft);
+    overflow: hidden;
+}
+.nv-job-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--nv-accent);
+    transition: width var(--motion-slow) var(--ease-standard);
+}
+.nv-job-bar.is-indeterminate > span {
+    width: 35% !important;
+    animation: nv-job-slide 1.3s var(--ease-standard) infinite;
+}
+@keyframes nv-job-slide {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(290%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .nv-job-bar.is-indeterminate > span {
+        animation: none;
+        width: 100% !important;
+        opacity: 0.5;
+    }
+}
+.nv-job-steps {
+    margin: 0.875rem 0 0.5rem;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4375rem;
+    font-size: 0.8125rem;
+}
+.nv-job-steps li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.nv-job-steps i {
+    width: 1rem;
+    text-align: center;
+}
+.nv-job-steps .is-done {
+    color: var(--nv-text-2);
+}
+.nv-job-steps .is-done i {
+    color: var(--nv-add);
+}
+.nv-job-steps .is-active {
+    color: var(--nv-text);
+    font-weight: 600;
+}
+.nv-job-steps .is-active i {
+    color: var(--nv-accent);
+}
+.nv-job-steps .is-pending {
+    color: var(--nv-text-3);
+}
+.nv-job-detail {
+    margin: 0.25rem 0;
+    overflow-wrap: anywhere;
+}
+
+/* Вопрос диагностики: копирование — значок рядом с текстом, «Не знает» — в ряду ответов */
+.nv-q-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+}
+.nv-q-head .nv-q {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+.nv-q-head .nv-icon-btn {
+    flex-shrink: 0;
+    margin-top: -0.125rem;
+}
+.nv-option--skip {
+    border-style: dashed;
+    color: color-mix(in srgb, var(--nv-text) 65%, transparent);
+}
+.nv-stats-empty {
+    margin-top: 0.375rem;
 }

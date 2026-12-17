@@ -39,23 +39,60 @@ html.theme-switching *::after {
    компонентов (появление меню, подъём карточек, Tailwind .transition) и растягивало
    наведение до ~0,5 с. Смена светлой/тёмной темы мгновенная (html.theme-switching выше). */
 :where(
-        #appContent,
-        #appContent .bg-white,
-        #appContent [class*='dark:bg-'],
-        header,
-        .tab-btn,
-        .algorithm-step,
-        .edit-step,
-        .modal-overlay,
-        [class*='bg-gray-100'],
-        [class*='bg-gray-50'],
-        [class*='dark:bg-gray-700'],
-        [class*='dark:bg-gray-800']
-    ) {
+    #appContent,
+    #appContent .bg-white,
+    #appContent [class*='dark:bg-'],
+    header,
+    .tab-btn,
+    .algorithm-step,
+    .edit-step,
+    .modal-overlay,
+    [class*='bg-gray-100'],
+    [class*='bg-gray-50'],
+    [class*='dark:bg-gray-700'],
+    [class*='dark:bg-gray-800']
+) {
     transition:
         background-color var(--motion-fast) var(--ease-standard),
         color var(--motion-fast) var(--ease-standard),
         border-color var(--motion-fast) var(--ease-standard);
+}
+
+/*
+ * Большие экраны (2K, 4K): весь интерфейс задан в rem, поэтому множитель корневого шрифта
+ * пропорционально увеличивает текст, отступы, панели и ширину контейнера. Учитываются и ширина,
+ * и высота окна: ультраширокий 3440×1440 не раздувается как 4K. Настройка «Размер шрифта»
+ * действует поверх (preview-settings.js: font-size = процент × --hd-scale).
+ */
+:root {
+    --hd-scale: 1;
+    --app-max-width: 80rem;
+}
+@media (min-width: 1800px) and (min-height: 950px) {
+    :root {
+        --hd-scale: 1.1;
+    }
+}
+@media (min-width: 2200px) and (min-height: 1150px) {
+    :root {
+        --hd-scale: 1.25;
+        --app-max-width: 88rem;
+    }
+}
+@media (min-width: 2500px) and (min-height: 1250px) {
+    :root {
+        --hd-scale: 1.35;
+    }
+}
+@media (min-width: 3000px) and (min-height: 1550px) {
+    :root {
+        --hd-scale: 1.6;
+    }
+}
+@media (min-width: 3600px) and (min-height: 1850px) {
+    :root {
+        --hd-scale: 1.85;
+    }
 }
 
 /* Основной контейнер приложения: центрирование и ограничение ширины (как container + max-w-7xl); safe area и адаптивные отступы */
@@ -67,7 +104,7 @@ html.theme-switching *::after {
     min-width: 0;
     min-height: 0;
     width: 100%;
-    max-width: 80rem;
+    max-width: var(--app-max-width, 80rem);
     margin-left: auto;
     margin-right: auto;
     padding-left: max(var(--content-padding-inline), var(--safe-area-left));
@@ -96,7 +133,7 @@ html.theme-switching *::after {
     left: 50%;
     transform: translateX(-50%);
     width: 100%;
-    max-width: 80rem;
+    max-width: var(--app-max-width, 80rem);
     padding: max(1.5rem, var(--safe-area-top))
         max(var(--content-padding-inline), var(--safe-area-right)) 0
         max(var(--content-padding-inline), var(--safe-area-left));

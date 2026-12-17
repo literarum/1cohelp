@@ -21,9 +21,10 @@ import { prepareText } from '../search-text-utils.js';
 import { buildAppLinkHref } from '../app-links.js';
 import {
     TopicModel,
-    applyAnswers,
     nextQuestion,
     missingFacts,
+    diagnose,
+    articleQuestions,
     CHECKLISTS,
     confidenceLabel,
 } from './novice-diagnosis.js';
@@ -312,7 +313,8 @@ export async function collectSources(deps) {
     await pause();
 
     for (const r of await safe(() => deps.getAll('reglaments'))) {
-        const text = r.content || htmlToText(r.contentHtml || '');
+        // Содержимое регламента может быть разметкой редактора — в знания идёт текст.
+        const text = htmlToText(r.content || r.contentHtml || '');
         if (!text) continue;
         materials.push({
             key: `reg:${r.id}`,
@@ -982,7 +984,9 @@ export function advise(k, ctx) {
     const learning = ctx.learning || { topics: {}, helpful: {} };
     const cls = classifyText(expanded);
     const prior = k.topicModel.posterior(notes, learning.topics);
-    const posterior = applyAnswers(prior, ctx.answers || {});
+    // Что уже известно из заметок («ФНС», «ошибка при отправке») — не спрашиваем повторно.
+    const dx = diagnose(prior, notes, ctx.answers || {});
+    const posterior = dx.posterior;
     const top = posterior[0];
     const hasInput = !!notes.trim() || Object.keys(ctx.answers || {}).length > 0;
     const topicId = hasInput && top && top.id !== '_none' && top.p >= 0.25 ? top.id : null;
@@ -1133,7 +1137,23 @@ export function advise(k, ctx) {
 
     // Что спросить: недостающие факты, затем самый информативный вопрос диагностики.
     const facts = missingFacts(notes, topicId);
-    const nq = nextQuestion(posterior, ctx.answers || {});
+    const nq = nextQuestion(posterior, dx.answers);
+    // Вопросы из самых подходящих статей и регламентов: «Уточните у клиента, какой
+    // криптопровайдер установлен» — точнее общих вопросов, потому что про этот случай.
+    const articleAsks = [];
+    const noteStems = new Set(stems(notes));
+    for (const m of materials.slice(0, 4)) {
+        if (!['kb', 'step', 'reglament', 'algorithm', 'pdf', 'bookmark'].includes(m.kind)) continue;
+        const full = k.byKey.get(m.key)?.text || m.text || '';
+        for (const q of articleQuestions(full, 2)) {
+            // Уже есть в заметках — не спрашиваем.
+            const qs = stems(q).filter((x) => x.length > 3);
+            const known = qs.filter((x) => noteStems.has(x)).length;
+            if (qs.length && known / qs.length > 0.6) continue;
+            articleAsks.push({ text: q, title: m.title, key: m.key });
+        }
+        if (articleAsks.length >= 3) break;
+    }
 
     const client = clientContext(k, notes);
     const tips = [];
@@ -1169,6 +1189,8 @@ export function advise(k, ctx) {
         checklist: topicId ? CHECKLISTS[topicId] || [] : [],
         facts,
         question: nq?.question || null,
+        known: dx.known,
+        articleAsks: articleAsks.slice(0, 3),
         materials,
         cases: rankedCases,
         replies: rankedReplies,

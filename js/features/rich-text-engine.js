@@ -123,7 +123,8 @@ function createHistory(editable, { serialize, restore, limit = 200 }) {
                 return;
             }
             const now = Date.now();
-            const coalesce = kind === 'typing' && lastKind === 'typing' && now - lastAt < 1200 && index > 0;
+            const coalesce =
+                kind === 'typing' && lastKind === 'typing' && now - lastAt < 1200 && index > 0;
             stack = stack.slice(0, index + 1);
             if (coalesce) stack[index] = snap;
             else {
@@ -655,8 +656,16 @@ export function mountRichTextEditor(plain, options = {}) {
         ['По центру (Ctrl+Shift+E)', 'fa-align-center', 'justifyCenter'],
         ['По правому краю (Ctrl+Shift+R)', 'fa-align-right', 'justifyRight'],
         ['По ширине (Ctrl+Shift+J)', 'fa-align-justify', 'justifyFull'],
-        ['Маркированный список (Ctrl+Shift+8 или «- » в начале строки)', 'fa-list-ul', 'insertUnorderedList'],
-        ['Нумерованный список (Ctrl+Shift+7 или «1. » в начале строки)', 'fa-list-ol', 'insertOrderedList'],
+        [
+            'Маркированный список (Ctrl+Shift+8 или «- » в начале строки)',
+            'fa-list-ul',
+            'insertUnorderedList',
+        ],
+        [
+            'Нумерованный список (Ctrl+Shift+7 или «1. » в начале строки)',
+            'fa-list-ol',
+            'insertOrderedList',
+        ],
         ['Уменьшить отступ', 'fa-outdent', 'outdent'],
         ['Увеличить отступ', 'fa-indent', 'indent'],
     ])
@@ -952,7 +961,8 @@ export function mountRichTextEditor(plain, options = {}) {
             if (node.nodeName === 'FIGURE') {
                 flush();
                 parts.push(node.outerHTML);
-            } else buffer += node.nodeType === Node.ELEMENT_NODE ? node.outerHTML : node.textContent;
+            } else
+                buffer += node.nodeType === Node.ELEMENT_NODE ? node.outerHTML : node.textContent;
         }
         flush();
         images.deselect();
@@ -1065,7 +1075,12 @@ export function mountRichTextEditor(plain, options = {}) {
                 moreRow.append(g.el);
                 g.el.style.setProperty(
                     '--bf-cols',
-                    String(Math.max(1, g.el.querySelectorAll(':scope > .bookmark-format-button').length)),
+                    String(
+                        Math.max(
+                            1,
+                            g.el.querySelectorAll(':scope > .bookmark-format-button').length,
+                        ),
+                    ),
                 );
             }
             moved.sort((a, b) => a.order - b.order).forEach((g) => moreRow.append(g.el));
@@ -1079,28 +1094,26 @@ export function mountRichTextEditor(plain, options = {}) {
         }
     };
     const toolbarObserver =
-        typeof ResizeObserver === 'function'
-            ? new ResizeObserver(() => layoutToolbar())
-            : null;
+        typeof ResizeObserver === 'function' ? new ResizeObserver(() => layoutToolbar()) : null;
     toolbarObserver?.observe(toolbar);
     images = !withImages
         ? noImages()
         : attachBookmarkInlineImages({
-        form,
-        host,
-        editable,
-        say: (message) => {
-            status.textContent = message;
-        },
-        getRange: () => range,
-        setRange: (r) => {
-            range = r;
-        },
-        commit: (kind = 'op') => {
-            sync(true, kind);
-            refresh();
-        },
-    });
+              form,
+              host,
+              editable,
+              say: (message) => {
+                  status.textContent = message;
+              },
+              getRange: () => range,
+              setRange: (r) => {
+                  range = r;
+              },
+              commit: (kind = 'op') => {
+                  sync(true, kind);
+                  refresh();
+              },
+          });
     // Быстрое форматирование при наборе, как в Notes/Notion: маркер в начале
     // абзаца и пробел превращают абзац в список, заголовок или цитату.
     const AUTOFORMAT = [
@@ -1118,7 +1131,9 @@ export function mountRichTextEditor(plain, options = {}) {
         const node = selection.anchorNode;
         const offset = selection.anchorOffset;
         if (!node || node.nodeType !== 3 || !editable.contains(node)) return false;
-        const block = node.parentElement?.closest('p,div,h2,h3,h4,li,blockquote,pre,td,th,figcaption');
+        const block = node.parentElement?.closest(
+            'p,div,h2,h3,h4,li,blockquote,pre,td,th,figcaption',
+        );
         // Только обычный абзац: внутри списка, заголовка, таблицы и кода маркеры — это текст.
         if (block && block !== editable && !/^(P|DIV)$/.test(block.tagName)) return false;
         if (block && block !== editable && block.closest('li,td,th,pre,figure')) return false;
@@ -1148,7 +1163,8 @@ export function mountRichTextEditor(plain, options = {}) {
         const at = selection.anchorNode;
         const el = at?.nodeType === 1 ? at : at?.parentElement;
         const quote = el?.closest('blockquote');
-        if (!quote || !editable.contains(quote) || quote.textContent.replace(/\u200b/g, '').trim()) return false;
+        if (!quote || !editable.contains(quote) || quote.textContent.replace(/\u200b/g, '').trim())
+            return false;
         if (quote.querySelector('img,figure,table')) return false;
         const paragraph = document.createElement('p');
         paragraph.append(document.createElement('br'));
@@ -1163,7 +1179,8 @@ export function mountRichTextEditor(plain, options = {}) {
         refresh();
         return true;
     };
-    const TYPING = /^(insertText|insertCompositionText|insertReplacementText|deleteContent|deleteWord|deleteSoftLine|deleteHardLine)/;
+    const TYPING =
+        /^(insertText|insertCompositionText|insertReplacementText|deleteContent|deleteWord|deleteSoftLine|deleteHardLine)/;
     // «[[» — ссылка на объект приложения, как в простых полях.
     const tryAppLinkTrigger = () => {
         const selection = document.getSelection();
@@ -1328,11 +1345,17 @@ export function mountRichTextEditor(plain, options = {}) {
     rich.addEventListener('input', () => {
         if (!syncing) api.setContent({ descriptionHtml: rich.value, description: plain.value });
     });
-    const onReset = () =>
+    // Сброс формы: у скрытого поля разметки value совпадает с атрибутом, и form.reset()
+    // его не очищает — редактор показал бы прежнюю запись («Добавить регламент» открывался
+    // с текстом последнего). Событие reset приходит до сброса, поэтому поле очищается сразу,
+    // а значения, которые код открытия формы запишет после reset(), сохраняются.
+    const onReset = () => {
+        rich.value = '';
         queueMicrotask(() => {
             if (form?.isConnected)
                 api.setContent({ description: plain.value, descriptionHtml: rich.value });
         });
+    };
     form?.addEventListener('reset', onReset);
     const api = {
         editable,

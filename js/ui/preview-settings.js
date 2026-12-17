@@ -40,12 +40,16 @@ export function deriveThemeBackgroundPairFromHex(
         baseHsl.l < 60
             ? hslToHexFn(baseHsl.h, Math.min(baseHsl.s, 45), 96)
             : hslToHexFn(
-                  ...Object.values(adjustHslFn(baseHsl, Math.round((100 - baseHsl.l) * lightRel), 0)),
+                  ...Object.values(
+                      adjustHslFn(baseHsl, Math.round((100 - baseHsl.l) * lightRel), 0),
+                  ),
               );
     const computedDark =
         baseHsl.l > 40
             ? hslToHexFn(baseHsl.h, Math.min(baseHsl.s, 40), Math.round(8 + baseHsl.l * 0.05))
-            : hslToHexFn(...Object.values(adjustHslFn(baseHsl, -Math.round(baseHsl.l * darkRel), 0)));
+            : hslToHexFn(
+                  ...Object.values(adjustHslFn(baseHsl, -Math.round(baseHsl.l * darkRel), 0)),
+              );
 
     const activeTheme = options?.activeTheme;
     if (activeTheme === 'dark') return { light: computedLight, dark: bgHex };
@@ -116,7 +120,10 @@ export function applyPreviewSettingsCoalesced(settings) {
             const next = coalescedPending;
             coalescedPending = null;
             Promise.resolve(
-                applyPreviewSettings(next.settings, { preview: next.preview, fromCoalescedFrame: true }),
+                applyPreviewSettings(next.settings, {
+                    preview: next.preview,
+                    fromCoalescedFrame: true,
+                }),
             ).finally(resolve);
         };
         coalescedRaf =
@@ -236,12 +243,24 @@ export async function applyPreviewSettings(settings, options = {}) {
     // стандартные поверхности/рамки сдвигаются на ту же разницу по тону, насыщенности и светлоте.
     const ANCHOR = {
         dark: {
-            bg: '#12121f', surf1: '#27273f', surf2: '#363653', border: '#3a3a52', input: '#2f2f4a',
-            textP: '#ffffff', textS: '#b0b0b0', hover: 'rgba(255, 255, 255, 0.1)',
+            bg: '#12121f',
+            surf1: '#27273f',
+            surf2: '#363653',
+            border: '#3a3a52',
+            input: '#2f2f4a',
+            textP: '#ffffff',
+            textS: '#b0b0b0',
+            hover: 'rgba(255, 255, 255, 0.1)',
         },
         light: {
-            bg: '#f9fafb', surf1: '#f3f4f6', surf2: '#ffffff', border: '#d1d5db', input: '#f9fafb',
-            textP: '#111827', textS: '#4b5563', hover: 'rgba(0, 0, 0, 0.055)',
+            bg: '#f9fafb',
+            surf1: '#f3f4f6',
+            surf2: '#ffffff',
+            border: '#d1d5db',
+            input: '#f9fafb',
+            textP: '#111827',
+            textS: '#4b5563',
+            hover: 'rgba(0, 0, 0, 0.055)',
         },
     };
     const clampPct = (v) => Math.max(0, Math.min(100, v));
@@ -265,9 +284,7 @@ export async function applyPreviewSettings(settings, options = {}) {
         const surf2 = shift(a.surf2);
         const border = shift(a.border);
         const input = shift(a.input);
-        const text = customText
-            ? { p: customText, s: customText }
-            : { p: a.textP, s: a.textS };
+        const text = customText ? { p: customText, s: customText } : { p: a.textP, s: a.textS };
         return { textP: text.p, textS: text.s, surf1, surf2, border, input, hover: a.hover };
     };
 
@@ -276,9 +293,16 @@ export async function applyPreviewSettings(settings, options = {}) {
         const hsl = hexToHsl(themeBgHex);
         if (!hsl) return null;
         const anchored = buildAnchoredPalette(hsl, isDarkSlot);
-        if (anchored && (customText || [anchored.textP, anchored.textS].every(text =>
-            [themeBgHex, anchored.surf1, anchored.surf2, anchored.input].every(bg => contrastRatio(text, bg) >= 4.5),
-        ))) return anchored;
+        if (
+            anchored &&
+            (customText ||
+                [anchored.textP, anchored.textS].every((text) =>
+                    [themeBgHex, anchored.surf1, anchored.surf2, anchored.input].every(
+                        (bg) => contrastRatio(text, bg) >= 4.5,
+                    ),
+                ))
+        )
+            return anchored;
         // A custom background can be white in dark mode or black in light mode.
         // Surface direction and automatic text follow the painted color, not the slot name.
         const isDark = readableTextColor([themeBgHex]) === '#ffffff';
@@ -340,7 +364,8 @@ export async function applyPreviewSettings(settings, options = {}) {
     // Память верна, только пока переменные палитры реально стоят на элементе (метка в самом style):
     // если инлайн-стили кто-то очистил (сброс оформления, тесты), палитра пересчитывается.
     const paletteUnchanged =
-        memo.paletteKey === paletteKey && root.style.getPropertyValue('--ac-palette-key') === paletteKey;
+        memo.paletteKey === paletteKey &&
+        root.style.getPropertyValue('--ac-palette-key') === paletteKey;
     memo.paletteKey = paletteKey;
     root.style.setProperty('--ac-palette-key', paletteKey);
 
@@ -352,7 +377,12 @@ export async function applyPreviewSettings(settings, options = {}) {
             hexToHsl,
             hslToHex,
             adjustHsl,
-            { activeTheme: settings?.backgroundAnchor === 'light' || settings?.backgroundAnchor === 'dark' ? settings.backgroundAnchor : activeTheme },
+            {
+                activeTheme:
+                    settings?.backgroundAnchor === 'light' || settings?.backgroundAnchor === 'dark'
+                        ? settings.backgroundAnchor
+                        : activeTheme,
+            },
         );
         const palLight = buildPalette(bgLight, false);
         const palDark = buildPalette(bgDark, true);
@@ -437,17 +467,22 @@ export async function applyPreviewSettings(settings, options = {}) {
 
     const fontSizePercent = Number.isFinite(settings?.fontSize) ? settings.fontSize : 80;
     root.style.setProperty('--root-font-size', `${fontSizePercent}%`);
-    root.style.fontSize = `${fontSizePercent}%`;
+    // На 2K/4K — с множителем --hd-scale (css/base/base.css), иначе интерфейс выглядит мелким.
+    root.style.fontSize = `calc(${fontSizePercent}% * var(--hd-scale, 1))`;
     // Множитель относительно стандартных 80 %: мобильная шкала шрифтов (mobile-reading.css)
     // задана в пикселях и масштабируется вслед за настройкой «Размер шрифта».
-    root.style.setProperty('--ui-font-scale', String(Math.round((fontSizePercent / 80) * 1000) / 1000));
+    root.style.setProperty(
+        '--ui-font-scale',
+        String(Math.round((fontSizePercent / 80) * 1000) / 1000),
+    );
 
     const radiusRaw = settings?.borderRadius;
     const hasUnit = typeof radiusRaw === 'string' && /[a-z%]+$/i.test(radiusRaw.trim());
     // Ползунок 0–20 → фактический базовый радиус: до 5 px — 1:1 (стандарт не меняется), дальше плавнее,
     // иначе производные радиусы (×1.25…×2.25) на максимуме превращали мелкие элементы в «таблетки» и налезали друг на друга.
     const sliderPx = Number.isFinite(radiusRaw) ? radiusRaw : DEFAULT_BORDER_RADIUS_PX;
-    const effectivePx = sliderPx <= 5 ? sliderPx : Math.round((5 + (sliderPx - 5) * 0.45) * 10) / 10;
+    const effectivePx =
+        sliderPx <= 5 ? sliderPx : Math.round((5 + (sliderPx - 5) * 0.45) * 10) / 10;
     const radiusValue = hasUnit ? radiusRaw.trim() : `${effectivePx}px`;
     root.style.setProperty('--border-radius', radiusValue);
 
@@ -456,9 +491,15 @@ export async function applyPreviewSettings(settings, options = {}) {
     const dClamped = Math.max(0, Math.min(6, density));
     const contentSpacingRem =
         dClamped <= 3 ? 0.4 + dClamped * ((0.75 - 0.4) / 3) : 0.75 + (dClamped - 3) * 0.25;
-    root.style.setProperty('--content-spacing', `${Math.round(contentSpacingRem * 1000) / 1000}rem`);
+    root.style.setProperty(
+        '--content-spacing',
+        `${Math.round(contentSpacingRem * 1000) / 1000}rem`,
+    );
     // Масштаб плотности для структурных элементов (карточки, вкладки, отступы страницы): 0 → 0.6, 3 → 1, 6 → 1.4
-    root.style.setProperty('--density-scale', String(Math.round((0.6 + Math.max(0, Math.min(6, density)) * (0.8 / 6)) * 1000) / 1000));
+    root.style.setProperty(
+        '--density-scale',
+        String(Math.round((0.6 + Math.max(0, Math.min(6, density)) * (0.8 / 6)) * 1000) / 1000),
+    );
 
     const appContent = document.getElementById('appContent');
     const staticWrapper = document.getElementById('staticHeaderWrapper');

@@ -606,7 +606,7 @@ export const CHECKLISTS = Object.freeze({
         'Ответ отправляется в установленный срок — сверьтесь с регламентом.',
     ],
     errors: [
-        'Попросите текст ошибки дословно или снимок экрана.',
+        'Попросите прочитать текст ошибки дословно и запишите его в заметки.',
         'Уточните, на каком шаге возникает ошибка.',
         'Проверьте, повторяется ли ошибка и на другом компьютере.',
     ],
@@ -641,8 +641,10 @@ function answerLikelihoods(q, topicIds) {
  * Пересчёт по ответам.
  * @param {Array<{id:string,label:string,p:number}>} prior
  * @param {Record<string,string>} answers id вопроса → id варианта
+ * @param {number} [power] сила учёта: выведенные из заметок ответы — вполсилы (слова заметок
+ *   модель тем уже учла, полный вес считал бы одно свидетельство дважды)
  */
-export function applyAnswers(prior, answers) {
+export function applyAnswers(prior, answers, power = 1) {
     const ids = prior.map((x) => x.id);
     const post = new Map(prior.map((x) => [x.id, x.p]));
     for (const [qid, oid] of Object.entries(answers || {})) {
@@ -650,7 +652,7 @@ export function applyAnswers(prior, answers) {
         const oi = q?.options.findIndex((o) => o.id === oid) ?? -1;
         if (!q || oi < 0) continue;
         const lik = answerLikelihoods(q, ids);
-        for (const t of ids) post.set(t, post.get(t) * lik.get(t)[oi]);
+        for (const t of ids) post.set(t, post.get(t) * lik.get(t)[oi] ** power);
     }
     let sum = 0;
     for (const v of post.values()) sum += v;
@@ -669,7 +671,7 @@ export function nextQuestion(posterior, answers = {}) {
     const h0 = entropy(pr);
     let best = null;
     for (const q of QUESTIONS) {
-        if (answers[q.id]) continue;
+        if (answers[q.id] && answers[q.id] !== ASK) continue;
         const lik = answerLikelihoods(q, ids);
         let expected = 0;
         for (let oi = 0; oi < q.options.length; oi++) {
@@ -682,11 +684,221 @@ export function nextQuestion(posterior, answers = {}) {
             if (pa <= 0) continue;
             expected += pa * entropy(joint.map((v) => v / pa));
         }
-        const gain = h0 - expected;
+        // Вопрос «в тему» — о темах, которые сейчас вероятны: доля вероятности тем, на которые
+        // ответ влияет. Вопрос про ЭДО при теме «подпись» почти бесполезен, даже если формально
+        // он что-то различает в хвосте распределения (принцип decision-theoretic troubleshooting:
+        // спрашивать то, что сужает круг именно вероятных причин).
+        const about = questionTopics(q);
+        let mass = 0;
+        for (let i = 0; i < ids.length; i++) if (about.has(ids[i])) mass += pr[i];
+        const gain = (h0 - expected) * (0.3 + 0.7 * Math.min(1, mass * 1.6));
         if (!best || gain > best.gain + 1e-9) best = { question: q, gain };
     }
     if (!best || best.gain < 0.02) return null;
     return best;
+}
+
+/** Темы, на которые влияет ответ на вопрос (вес варианта отличается от 1). */
+const topicsCache = new Map();
+function questionTopics(q) {
+    if (!topicsCache.has(q.id)) {
+        const set = new Set();
+        for (const o of q.options)
+            for (const [t, w] of Object.entries(o.w || {})) if (Math.abs(w - 1) > 0.15) set.add(t);
+        topicsCache.set(q.id, set);
+    }
+    return topicsCache.get(q.id);
+}
+
+/** Ответ «спросить всё равно» — отменяет вывод из заметок. */
+export const ASK = '_ask';
+
+/**
+ * Что уже известно из заметок: ответы на вопросы диагностики без вопроса клиенту.
+ * «Не уходит отчёт в ФНС, ошибка при отправке» → цель — отправка, ведомство — ФНС, ошибка есть.
+ * Только однозначные признаки: при сомнении вопрос будет задан.
+ */
+const EVIDENCE = [
+    [
+        'agency',
+        'fns',
+        /(?<![\p{L}])(?:фнс|ифнс|налогов\p{L}*|инспекци\p{L}*|декларац\p{L}*|ндс|усн|6-ндфл|рсв)(?![\p{L}])/iu,
+    ],
+    [
+        'agency',
+        'sfr',
+        /(?<![\p{L}])(?:сфр|пфр|фсс|соцфонд\p{L}*|ефс-?1|сзв\p{L}*|4-фсс|больничн\p{L}*|пенсионн\p{L}*)(?![\p{L}])/iu,
+    ],
+    ['agency', 'stat', /(?<![\p{L}])(?:росстат\p{L}*|статистик\p{L}*|п-\d|окпо)(?![\p{L}])/iu],
+    [
+        'agency',
+        'other',
+        /(?<![\p{L}])(?:фсрар|росалкогол\p{L}*|рпн|росприроднадзор\p{L}*|цб|центробанк\p{L}*|фтс)(?![\p{L}])/iu,
+    ],
+    [
+        'error',
+        'yes',
+        /(?<![\p{L}])(?:ошибк\p{L}*|сбой|отказ\p{L}*|не\s+проход\p{L}*|выда[её]т\s+\p{L}+|пишет\s+что|крит\p{L}*\s+ошибк\p{L}*)(?![\p{L}])/iu,
+    ],
+    [
+        'error',
+        'no',
+        /(?<![\p{L}])(?:ошибок\s+нет|ошибки\s+нет|без\s+ошибк\p{L}*|никаких\s+ошибок)(?![\p{L}])/iu,
+    ],
+    [
+        'where',
+        '1c',
+        /(?<![\p{L}])(?:1с|1c|бухгалтери\p{L}*\s+3|бп\s*3|зуп|унф|1с-отч\p{L}*|конфигурац\p{L}*)(?![\p{L}])/iu,
+    ],
+    [
+        'where',
+        'web',
+        /(?<![\p{L}])(?:веб|онлайн|личн\p{L}*\s+кабинет\p{L}*|лк|браузер\p{L}*|сайт\p{L}*)(?![\p{L}])/iu,
+    ],
+    [
+        'cert',
+        'no',
+        /(?:сертификат\p{L}*\s+(?:истек|истёк|закончил\p{L}*|просроч\p{L}*|не\s+вид\p{L}*|отозван)|не\s+вид\p{L}*\s+(?:сертификат|токен|носител|рутокен|ключ)|(?:токен|носитель|рутокен|ключ)\p{L}*\s+не\s+(?:вид|определ|подключ)\p{L}*)/iu,
+    ],
+    [
+        'signer',
+        'proxy',
+        /(?<![\p{L}])(?:доверенност\p{L}*|мчд|по\s+доверенности|представител\p{L}*)(?![\p{L}])/iu,
+    ],
+    [
+        'changed',
+        'pc',
+        /(?:нов\p{L}*\s+(?:компьютер|ноутбук|пк)|переустанов\p{L}*|сменил\p{L}*\s+(?:компьютер|ноутбук))/iu,
+    ],
+    [
+        'changed',
+        'director',
+        /(?:смен\p{L}*\s+(?:руководител|директор|гендиректор)|нов\p{L}*\s+(?:руководител|директор))/iu,
+    ],
+    [
+        'changed',
+        'requisites',
+        /(?:смен\p{L}*\s+(?:адрес|кпп|наименован|юр\.?\s*адрес)|изменил\p{L}*\s+(?:адрес|кпп|наименован))/iu,
+    ],
+    [
+        'changed',
+        'program',
+        /(?:обновил\p{L}*\s+(?:1с|1c|программ|конфигурац|релиз)|после\s+обновлени\p{L}*)/iu,
+    ],
+    [
+        'before',
+        'yes',
+        /(?:раньше\s+(?:работал|отправлял|получал|проходил|было\s+нормально)|до\s+этого\s+(?:работал|отправлял)|в\s+прошл\p{L}*\s+(?:раз|квартал|месяц)\s+(?:отправ|работ))/iu,
+    ],
+    ['before', 'first', /(?:впервые|первый\s+раз|в\s+первый\s+раз|никогда\s+не\s+отправлял)/iu],
+    [
+        'letter',
+        'yes',
+        /(?<![\p{L}])(?:требовани\p{L}*|пришло\s+письмо|письмо\s+из|уведомлени\p{L}*\s+о\s+вызове|запрос\s+(?:из|от)\s+(?:налогов|фнс|ифнс|сфр))(?![\p{L}])/iu,
+    ],
+    [
+        'sent',
+        'yes',
+        /(?:(?:уже\s+)?отправил\p{L}*|нет\s+(?:квитанци|протокол|ответа|извещени)\p{L}*|не\s+приш\p{L}*\s+(?:квитанци|протокол|ответ|извещени)\p{L}*|жд[её]т\s+(?:ответ|протокол|квитанц)\p{L}*|статус\p{L}*\s+отправ)/iu,
+    ],
+    [
+        'sent',
+        'no',
+        /(?:не\s+(?:уходит|отправляется|может\s+отправить|получается\s+отправить)|не\s+отправл\p{L}*\s+отч)/iu,
+    ],
+    [
+        'license',
+        'no',
+        /(?:лицензи\p{L}*|тариф\p{L}*)\s+(?:истек|истёк|закончил\p{L}*|не\s+оплач\p{L}*|просроч\p{L}*)|не\s+оплатил\p{L}*/iu,
+    ],
+    [
+        'partner',
+        'yes',
+        /(?<![\p{L}])(?:контрагент\p{L}*|эдо|упд|счет-фактур\p{L}*|счёт-фактур\p{L}*|роуминг\p{L}*)(?![\p{L}])/iu,
+    ],
+    [
+        'goal',
+        'send',
+        /(?:не\s+уходит|отправ\p{L}*\s+(?:отч|деклар|сведен|форм)|сдать\s+отч\p{L}*|не\s+отправля\p{L}*)/iu,
+    ],
+    ['goal', 'sign', /(?:не\s+подпис\p{L}*|подписать|выбрать\s+сертификат|подпись\s+не)/iu],
+    [
+        'goal',
+        'login',
+        /(?:не\s+(?:может\s+)?(?:войти|зайти)|забыл\p{L}*\s+пароль|логин\p{L}*|авторизац\p{L}*)/iu,
+    ],
+    [
+        'goal',
+        'pay',
+        /(?:продлить|продлени\p{L}*|оплатить|подключить\s+(?:тариф|направлени|сервис)|счет\s+на\s+оплату|счёт\s+на\s+оплату)/iu,
+    ],
+    ['goal', 'letter', /(?:ответить\s+на\s+(?:требование|письмо)|ответ\s+на\s+требование)/iu],
+    ['goal', 'change', /(?:изменить\s+(?:реквизит|данные|адрес|кпп)|смена\s+реквизит\p{L}*)/iu],
+];
+
+export function inferAnswers(notes) {
+    const t = String(notes || '');
+    const out = {};
+    if (!t.trim()) return out;
+    for (const [qid, oid, re] of EVIDENCE) {
+        if (out[qid]) {
+            // Два разных признака на один вопрос (ФНС и СФР) — неоднозначно: спросим.
+            if (out[qid] !== oid && re.test(t) && !(qid === 'error' && oid === 'no'))
+                out[qid] = null;
+            continue;
+        }
+        if (out[qid] === null) continue;
+        if (re.test(t)) out[qid] = oid;
+    }
+    // «Ошибок нет» сильнее общего «ошибка».
+    if (EVIDENCE.find((e) => e[0] === 'error' && e[1] === 'no')[2].test(t)) out.error = 'no';
+    // «Не уходит» и «уже отправил» сразу — неясно; оставим «не отправлен».
+    for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+    return out;
+}
+
+/**
+ * Ответы для расчёта: выведенные из заметок, поверх — ответы специалиста;
+ * ASK отменяет вывод (специалист хочет спросить клиента сам).
+ */
+export function mergeAnswers(inferred, answers) {
+    const out = { ...inferred };
+    for (const [qid, oid] of Object.entries(answers || {})) {
+        if (oid === ASK) delete out[qid];
+        else out[qid] = oid;
+    }
+    return out;
+}
+
+/** Вопросы клиенту из статьи базы: фразы-вопросы и указания «уточните / спросите / узнайте». */
+const ASK_DIRECTIVE_RE =
+    /^(?:\d+[.)]\s*)?(?:необходимо\s+|нужно\s+|следует\s+)?(?:уточни(?:те|ть)|спроси(?:те|ть)|узна(?:йте|ть)|запроси(?:те|ть)|выясни(?:те|ть)|попроси(?:те|ть)\s+(?:клиента\s+)?(?:назвать|продиктовать|прочитать|сообщить|проверить))(?![\p{L}])/iu;
+
+export function articleQuestions(text, limit = 3) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of String(text || '').split(/(?<=[.!?])\s+|\n+/)) {
+        const s = raw.replace(/^[\s•*\-–—]+/, '').trim();
+        if (s.length < 15 || s.length > 200) continue;
+        const isQ =
+            /\?$/.test(s) &&
+            /(?<![\p{L}])(?:вы|вас|ваш\p{L}*|у\s+клиента|клиент\p{L}*|какой|какая|какие|когда|где|есть\s+ли|был\p{L}*\s+ли|установлен\p{L}*\s+ли|подключ\p{L}*\s+ли)(?![\p{L}])/iu.test(
+                s,
+            );
+        if (!isQ && !ASK_DIRECTIVE_RE.test(s)) continue;
+        // Вопросы о фото и скриншотах — не для телефонной линии.
+        if (/скрин|снимок|фото|сфотограф|прислать|пришлите|отправьте\s+на\s+почту/i.test(s))
+            continue;
+        const key = s
+            .toLowerCase()
+            .replace(/[^\p{L}\d]+/gu, ' ')
+            .trim();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(s.replace(/\s+/g, ' '));
+        if (out.length >= limit) break;
+    }
+    return out;
 }
 
 /** Уверенность вывода: «скорее всего», «возможно», «пока не ясно». */
@@ -709,11 +921,13 @@ export function missingFacts(notes, topTopic) {
         out.push({ id: 'inn', ask: 'Подскажите, пожалуйста, ИНН организации.' });
     if (
         /ошибк|не работа|не отправ|не подпис|сбой|отказ/.test(low) &&
-        !/["«].{6,}["»]|текст ошибки|ошибка:/.test(low)
+        !/["«“].{6,}["»”]|текст ошибки|ошибк[аи]\s*[:—-]\s*\S|ошибк[аи]\s+\d{2,}|код\s+(?:ошибки\s+)?\d|0x[0-9a-f]{4,}/i.test(
+            t,
+        )
     )
         out.push({
             id: 'errtext',
-            ask: 'Уточните, пожалуйста, текст ошибки дословно или пришлите снимок экрана.',
+            ask: 'Прочитайте, пожалуйста, текст ошибки дословно — я запишу.',
         });
     if (
         ['send', 'fns', 'sfr', 'stat', 'claims'].includes(topTopic) &&
@@ -727,3 +941,34 @@ export function missingFacts(notes, topTopic) {
         });
     return out;
 }
+
+/**
+ * Апостериорные вероятности тем: заметки → выводы из заметок (вполсилы) → ответы клиента.
+ * @returns {{ posterior: Array<{id:string,label:string,p:number}>, answers: Record<string,string>,
+ *   known: Record<string,string> }}
+ */
+export function diagnose(prior, notes, userAnswers = {}) {
+    const inferred = inferAnswers(notes);
+    const known = {};
+    for (const [qid, oid] of Object.entries(inferred)) if (!userAnswers[qid]) known[qid] = oid;
+    const own = {};
+    for (const [qid, oid] of Object.entries(userAnswers)) if (oid !== ASK) own[qid] = oid;
+    const posterior = applyAnswers(applyAnswers(prior, known, 0.5), own);
+    return { posterior, answers: mergeAnswers(inferred, userAnswers), known };
+}
+
+/** Подпись ответа: «Куда отправляется отчёт? — ФНС» → «Ведомство: ФНС». */
+export const QUESTION_SHORT = Object.freeze({
+    goal: 'Цель',
+    error: 'Ошибка на экране',
+    agency: 'Ведомство',
+    where: 'Где работает',
+    cert: 'Сертификат',
+    signer: 'Подписывает',
+    changed: 'Что менялось',
+    before: 'Раньше получалось',
+    letter: 'Требование или письмо',
+    sent: 'Отчёт отправлен',
+    license: 'Тариф',
+    partner: 'Обмен с контрагентом',
+});

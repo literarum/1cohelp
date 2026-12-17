@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261217-1053';
+const ASSET_QUERY_VERSION = '20261217-1440';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261217-1053';
-const VERSION = `20261217-1053`;
+const MAIN_CSS_QUERY_VERSION = '20261217-1440';
+const VERSION = `20261217-1440`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -30,7 +30,7 @@ const INSTALL_CONCURRENCY = 6;
 // <precache-manifest> — генерируется `npm run bump`, не редактировать вручную
 const PRECACHE_MANIFEST = [
     ["client-notes-standalone.html", 'c267ebe1eeaa044a'],
-    ["css/base/base.css", '35e5516df8194f8a'],
+    ["css/base/base.css", '2c350a3149472678'],
     ["css/components/app-polish-followup.css", '529ed318feb8cc53'],
     ["css/components/app-toggle.css", '03db47fb327469ff'],
     ["css/components/birthday-mode.css", 'f2a948e647b470a4'],
@@ -44,7 +44,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/color-picker.css", 'a89fd730258d3b6a'],
     ["css/components/custom-select.css", '0a776b2564a489b6'],
     ["css/components/customization-studio.css", 'd6e6f72a117daf7f'],
-    ["css/components/db-merge-modal.css", '393f60a92d9fd633'],
+    ["css/components/db-merge-modal.css", '4bed62ba083967e8'],
     ["css/components/diagnostics.css", '1cbc8c2437b91e5f'],
     ["css/components/engineering-cockpit.css", 'ec3962ebcb81c06e'],
     ["css/components/folders-examples.css", '2e50beb4f20ab429'],
@@ -66,7 +66,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/narrow-layout.css", '03c6226ac5bd7d78'],
     ["css/components/new-year-mode.css", 'ec11543c7892c15b'],
     ["css/components/notification-settings.css", '552d68618ed91df1'],
-    ["css/components/novice.css", 'd307895a7be10283'],
+    ["css/components/novice.css", 'c99ce64a8171be7f'],
     ["css/components/onboarding-tour.css", '1bb0c77268e3be85'],
     ["css/components/pdf-dropzone.css", 'a0379744b90ea3f6'],
     ["css/components/polish-v15.css", '5e4a0c50308fa95c'],
@@ -118,7 +118,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '8f62448ac538bbbf'],
+    ["index.html", 'f32644afcd0f263a'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '66e9196197966855'],
+    ["js/constants-pwa.js", '840b34a1add36480'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '65244c95b89c3ed5'],
+    ["js/data/changelog.js", '61052b878d244190'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
@@ -237,7 +237,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/contextual-back-navigation.js", '279391476b5c5451'],
     ["js/features/data-integrity-pass.js", '69661dd93569372f'],
     ["js/features/db-merge-transaction.js", '5355ffc1762457d0'],
-    ["js/features/db-merge.js", '5955083e4280fa7e'],
+    ["js/features/db-merge.js", '45af888634992ec1'],
     ["js/features/diagnostic-bundle.js", '086819b9f0e51d70'],
     ["js/features/diagnostics-core.js", '0e9c08d42be9737e'],
     ["js/features/diagnostics-ui.js", 'bc68f0b5c7552af9'],
@@ -265,7 +265,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/google-docs.js", '43b2da969fe1611e'],
     ["js/features/health-localstorage-probe.js", 'b362b6d44a20d7eb'],
     ["js/features/health-report-format.js", '23c83944f136b9bc'],
-    ["js/features/import-export.js", '97947fa935e3b408'],
+    ["js/features/import-export.js", '8fce36c7cddcf021'],
     ["js/features/lightbox.js", 'a464a3d0592804d0'],
     ["js/features/loading-overlay/calm-renderer.js", '01ec4765f7f0c44f'],
     ["js/features/loading-overlay/constants.js", 'fe71bf09a13eef3c'],
@@ -284,18 +284,23 @@ const PRECACHE_MANIFEST = [
     ["js/features/notes-inn-check.js", '946efab84a71d6c0'],
     ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
     ["js/features/notes-snippets.js", '5f5c5de8f0771730'],
+    ["js/features/novice/novice-chat-import.js", '6a6ed0610e97b7cd'],
     ["js/features/novice/novice-chat-mining.js", '7de8247d4fb9ac26'],
-    ["js/features/novice/novice-diagnosis.js", '11e692b6250a3893'],
+    ["js/features/novice/novice-chat-worker.js", 'f9ecdee37e8368ba'],
+    ["js/features/novice/novice-diagnosis.js", 'ab6aed9aeba6a349'],
     ["js/features/novice/novice-dialogs.js", 'a89581f9a5794861'],
+    ["js/features/novice/novice-facts.js", '8e19bb13292aa19d'],
     ["js/features/novice/novice-feedback.js", '2ee9d9510d775597'],
     ["js/features/novice/novice-kb.js", '900b94400e1c9f84'],
-    ["js/features/novice/novice-knowledge.js", '4864ba942ec858c9'],
+    ["js/features/novice/novice-knowledge.js", '0b65a2ed6ac248c3'],
     ["js/features/novice/novice-lm.js", 'f6c6497b4d1351d6'],
     ["js/features/novice/novice-mode.js", '46aaa80cecb9d3e7'],
-    ["js/features/novice/novice-panel.js", 'c3ed5ae23b0842fa'],
+    ["js/features/novice/novice-panel-frame.js", '720cf071f8c1f7f1'],
+    ["js/features/novice/novice-panel.js", '34692a461baa1b82'],
     ["js/features/novice/novice-pdf.js", '27dab05cd41b9838'],
     ["js/features/novice/novice-public.js", '48be48c16d135764'],
-    ["js/features/novice/novice-rewrite.js", '5176bd1c0f5a95ae'],
+    ["js/features/novice/novice-reprocess.js", 'aa24a0b42da1cb75'],
+    ["js/features/novice/novice-rewrite.js", '1744297e764c97af'],
     ["js/features/novice/novice-routing.js", '84c42245c0724d0d'],
     ["js/features/novice/novice-slang.js", '3bb721d5b80e78b7'],
     ["js/features/novice/novice-spell.js", 'b748050bf32293ee'],
@@ -308,7 +313,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/recently-deleted.js", '2d85b23614230385'],
     ["js/features/requisites-check.js", '7a7997458b3cdf15'],
     ["js/features/requisites-scan.js", '9f47e1d2adc2432c'],
-    ["js/features/rich-text-engine.js", 'afa43034851403fa'],
+    ["js/features/rich-text-engine.js", 'ad0e6da50dd22eb6'],
     ["js/features/runtime-fetch-intercept.js", '1b8203b482df40d8'],
     ["js/features/runtime-issue-hub.js", '3b0fb7313ab05249'],
     ["js/features/runtime-telemetry-observers.js", '0162682ab714069d'],
@@ -351,7 +356,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/training-user-curriculum.js", '39d75ecbc856ea61'],
     ["js/features/training.js", 'dabdb9a31be8f2b4'],
     ["js/features/ui-health-button-sweep.js", '92eb249153d6ca60'],
-    ["js/features/ui-health-index-ids.js", '91b322ed6a92bbf8'],
+    ["js/features/ui-health-index-ids.js", 'df3919ea5a913401'],
     ["js/features/ui-health-surface-registry.js", '51569493741eb351'],
     ["js/features/ui-surface-health-suite.js", '24702bc3e03a9ecb'],
     ["js/features/whats-new.js", 'd535523284ddb626'],
@@ -424,7 +429,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/motion.js", '19299fa194ecd0df'],
     ["js/ui/notification-settings-ui.js", 'e6909fafb7f8e7da'],
     ["js/ui/overlay-scrollbar.js", '8f6f894d85d664ee'],
-    ["js/ui/preview-settings.js", 'f0f47f4c14c9d613'],
+    ["js/ui/preview-settings.js", 'eb9f4712b8f0d55f'],
     ["js/ui/screenshot-attachment-field.js", 'd6f9fc6cf51d259f'],
     ["js/ui/style-flags.js", '1493c1373815866f'],
     ["js/ui/systems-init.js", '44c4712e48840764'],
