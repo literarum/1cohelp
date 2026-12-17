@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261217-1046';
+const ASSET_QUERY_VERSION = '20261217-1053';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261217-1046';
-const VERSION = `20261217-1046`;
+const MAIN_CSS_QUERY_VERSION = '20261217-1053';
+const VERSION = `20261217-1053`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -66,7 +66,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/narrow-layout.css", '03c6226ac5bd7d78'],
     ["css/components/new-year-mode.css", 'ec11543c7892c15b'],
     ["css/components/notification-settings.css", '552d68618ed91df1'],
-    ["css/components/novice.css", '1d3822721b9c83d4'],
+    ["css/components/novice.css", 'd307895a7be10283'],
     ["css/components/onboarding-tour.css", '1bb0c77268e3be85'],
     ["css/components/pdf-dropzone.css", 'a0379744b90ea3f6'],
     ["css/components/polish-v15.css", '5e4a0c50308fa95c'],
@@ -118,7 +118,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'd7bfa9ee06c14f80'],
+    ["index.html", '8f62448ac538bbbf'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '6ccad8ac491bab6f'],
+    ["js/constants-pwa.js", '66e9196197966855'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '2e4ba9735bc86717'],
+    ["js/data/changelog.js", '65244c95b89c3ed5'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
@@ -292,7 +292,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-knowledge.js", '4864ba942ec858c9'],
     ["js/features/novice/novice-lm.js", 'f6c6497b4d1351d6'],
     ["js/features/novice/novice-mode.js", '46aaa80cecb9d3e7'],
-    ["js/features/novice/novice-panel.js", 'efb1066b4ce7641f'],
+    ["js/features/novice/novice-panel.js", 'c3ed5ae23b0842fa'],
     ["js/features/novice/novice-pdf.js", '27dab05cd41b9838'],
     ["js/features/novice/novice-public.js", '48be48c16d135764'],
     ["js/features/novice/novice-rewrite.js", '5176bd1c0f5a95ae'],

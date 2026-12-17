@@ -30,13 +30,7 @@ import {
     confidenceLabel,
 } from './novice-diagnosis.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
-import {
-    parseChatExport,
-    participants,
-    guessOperator,
-    detectChatKind,
-    buildCorpus,
-} from './novice-dialogs.js';
+import { parseChatExport, guessOperator, detectChatKind, buildCorpus } from './novice-dialogs.js';
 import {
     appendDialogs,
     clearDialogs,
@@ -538,7 +532,7 @@ function renderHints() {
                                 h(
                                     'span',
                                     { class: `nv-kind nv-kind--${m.kind}` },
-                                    `${KIND_LABELS[m.kind] || m.kind}${isMemo(m) && m.date ? ` · ${m.date}` : ''}`,
+                                    KIND_LABELS[m.kind] || m.kind,
                                 ),
                                 h('span', { class: 'nv-item-title' }, m.title),
                                 h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
@@ -629,7 +623,7 @@ function renderHints() {
                                       h(
                                           'span',
                                           { class: `nv-kind nv-kind--${m.kind}` },
-                                          `${KIND_LABELS[m.kind]}${m.date ? ` · ${m.date}` : ''}`,
+                                          KIND_LABELS[m.kind],
                                       ),
                                       h('span', { class: 'nv-item-title' }, m.title),
                                       h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
@@ -2070,7 +2064,7 @@ async function importKbFiles(files) {
     // Чаты из архива — к обычному обучению на переписках (выбор наставника, затем «Выучить»).
     if (chatFiles.length) {
         notify.info(
-            `В архиве есть выгрузки чатов: ${chatFiles.length}. Выберите наставника и нажмите «Выучить».`,
+            `В архиве есть выгрузки чатов: ${chatFiles.length}. Нажмите «Выучить» — помощник возьмёт только содержание, без имён и дат.`,
         );
         switchTab('learn');
         stage('Читаю выгрузки чатов…');
@@ -2099,67 +2093,13 @@ async function importFiles(files) {
         );
         return;
     }
-    state.importDraft = {
-        chats,
-        names: files.map((f) => f.name),
-        people: participants(chats),
-        operator: guessOperator(chats),
-        kind: detectChatKind(chats),
-    };
+    state.importDraft = { chats, kind: detectChatKind(chats) };
     renderLearn();
 }
 
 function importDraftView() {
     const d = state.importDraft;
     const total = d.chats.reduce((n, c) => n + c.messages.length, 0);
-    const option = (p) => {
-        const r = h('input', {
-            type: 'radio',
-            name: 'nvOperator',
-            value: p.id,
-            class: ui('check'),
-            checked: p.id === d.operator,
-        });
-        r.addEventListener('change', () => (d.operator = p.id));
-        return h(
-            'label',
-            { class: 'nv-opt' },
-            r,
-            h('span', null, `${p.name} — чатов: ${p.chats}, сообщений: ${p.messages}`),
-        );
-    };
-    /** Самые активные участники и выбранный; в больших чатах — поиск по имени. */
-    const shown = () => {
-        const q = String(d.filter || '')
-            .trim()
-            .toLowerCase();
-        const match = q ? d.people.filter((p) => p.name.toLowerCase().includes(q)) : d.people;
-        const top = match.slice(0, 12);
-        const chosen = d.people.find((p) => p.id === d.operator);
-        if (!q && chosen && !top.includes(chosen)) top.push(chosen);
-        return top.length
-            ? top.map(option)
-            : [h('p', { class: 'nv-muted nv-small' }, 'Никого не нашлось.')];
-    };
-    const list = h(
-        'div',
-        { class: 'nv-people', role: 'radiogroup', 'aria-label': 'Кто из участников — оператор' },
-        shown(),
-    );
-    const finder =
-        d.people.length > 12
-            ? h('input', {
-                  type: 'search',
-                  class: ui('field compact', 'w-full nv-people-find'),
-                  placeholder: `Найти участника (всего ${d.people.length})`,
-                  'aria-label': 'Найти участника по имени',
-                  value: d.filter || '',
-                  onInput: (e) => {
-                      d.filter = e.target.value;
-                      list.replaceChildren(...shown());
-                  },
-              })
-            : null;
     const kinds = h(
         'div',
         { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Вид переписки' },
@@ -2196,12 +2136,8 @@ function importDraftView() {
         h(
             'p',
             { class: 'nv-small' },
-            d.kind === 'staff'
-                ? 'Кто из участников — наставник (его отметки и советы помощник считает образцом)?'
-                : 'Кто из участников — сотрудник (его ответы помощник будет считать образцом)?',
+            'Помощник учится только на содержании: решения, формулировки, памятки. Кто, где и когда это написал, не сохраняется — имена, даты и названия чатов отбрасываются.',
         ),
-        finder,
-        list,
         h(
             'div',
             { class: 'nv-actions' },
@@ -2216,10 +2152,18 @@ function importDraftView() {
                         renderStage(true);
                         await new Promise((r) => setTimeout(r, 50));
                     }
+                    // Без выбора людей: в переписке с клиентами сторона сотрудника определяется
+                    // сама (guessOperator), в рабочем чате все сообщения равноправны.
                     const corpus = buildCorpus(d.chats, {
                         kind: d.kind,
-                        operatorIds: [d.operator],
+                        operatorIds: d.kind === 'staff' ? [] : [guessOperator(d.chats)],
                     });
+                    // Обезличивание: без дат сообщений и признаков автора.
+                    for (const list of [corpus.pairs, corpus.tips || []])
+                        for (const x of list) {
+                            delete x.date;
+                            delete x.mentor;
+                        }
                     const tips = corpus.tips?.length || 0;
                     if (!corpus.pairs.length && !corpus.replies.length && !tips) {
                         notify.warning(
@@ -2236,7 +2180,9 @@ function importDraftView() {
                     corpus.phones = minePhones(
                         d.chats.flatMap((c) => (c.messages || []).map((m) => m.text || '')),
                     ).filter((x) => !/^89/.test(x.phone));
-                    await appendDialogs(corpus, { name: d.names.join(', '), operator: d.operator });
+                    await appendDialogs(corpus, {
+                        name: d.kind === 'staff' ? 'Рабочие чаты' : 'Переписки с клиентами',
+                    });
                     state.importDraft = null;
                     notify.success(
                         d.kind === 'staff'
