@@ -15,7 +15,12 @@
 import { h, icon } from '../../ui/kit/dom.js';
 import { ui } from '../../ui/kit/recipes.js';
 import { notify } from '../../ui/kit/notify.js';
-import { getAllFromIndexedDB, getFromIndexedDB, getStoreVersion } from '../../db/indexeddb.js';
+import {
+    getAllFromIndexedDB,
+    getFromIndexedDB,
+    getStoreVersion,
+    saveToIndexedDB,
+} from '../../db/indexeddb.js';
 import { buildKnowledge, advise, KIND_LABELS, SOURCE_STORES } from './novice-knowledge.js';
 import {
     QUESTIONS,
@@ -52,6 +57,12 @@ const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 const deps = {
     getAll: (s) => getAllFromIndexedDB(s),
     getOne: (s, k) => getFromIndexedDB(s, k),
+    // Кэш текста PDF (preferences.novicePdfText) — извлечённый текст не разбирается повторно.
+    save: (s, v) => saveToIndexedDB(s, v),
+    onPdfProgress: (stage) => {
+        state.stage = stage;
+        if (state.tab === 'hints' || state.tab === 'learn') renderStage();
+    },
 };
 
 /** Состояние помощника (одно на приложение). */
@@ -378,6 +389,8 @@ function answerButtons(q, onAnswered) {
 
 /** Памятка из рабочего чата: открывается прямо в списке (своей карточки у неё нет). */
 const isMemo = (m) => m.kind === 'tip' || m.kind === 'notice';
+/** Раскрывается по клику: памятки и фрагменты PDF (полный текст — прямо в подсказке). */
+const isExpandable = (m) => isMemo(m) || m.kind === 'pdf';
 
 function toggleMemo(btn, m) {
     const open = btn.getAttribute('aria-expanded') !== 'true';
@@ -503,10 +516,15 @@ function renderHints() {
                                 {
                                     type: 'button',
                                     class: 'nv-item-main',
-                                    disabled: !m.href && !m.insert && !isMemo(m),
-                                    'aria-expanded': isMemo(m) ? 'false' : null,
+                                    disabled: !m.href && !m.insert && !isExpandable(m),
+                                    'aria-expanded': isExpandable(m) ? 'false' : null,
                                     onClick: (e) => {
-                                        if (isMemo(m)) return toggleMemo(e.currentTarget, m);
+                                        if (isExpandable(m)) {
+                                            const btn = e.currentTarget;
+                                            if (btn.getAttribute('aria-expanded') !== 'true')
+                                                signal('material', m.key, 'open');
+                                            return toggleMemo(e.currentTarget, m);
+                                        }
                                         return m.insert
                                             ? insertIntoReply(m.insert)
                                             : openMaterial(m);
@@ -520,6 +538,19 @@ function renderHints() {
                                 h('span', { class: 'nv-item-title' }, m.title),
                                 h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
                             ),
+                            m.kind === 'pdf' && m.href
+                                ? h(
+                                      'button',
+                                      {
+                                          type: 'button',
+                                          class: ui('btn ghost icon round'),
+                                          title: `Открыть «${m.source || 'карточку'}» с документом`,
+                                          'aria-label': 'Открыть карточку с документом',
+                                          onClick: () => openMaterial(m),
+                                      },
+                                      icon('fas fa-up-right-from-square'),
+                                  )
+                                : null,
                             rateButtons('material', m.key, '.nv-item'),
                         ),
                     ),

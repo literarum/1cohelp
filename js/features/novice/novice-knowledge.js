@@ -35,6 +35,7 @@ import { expandSlang, learnAbbreviations } from './novice-slang.js';
 import { isProfane } from './novice-chat-mining.js';
 import { feedbackBoost, isRejected, rerank } from './novice-feedback.js';
 import { buildPhoneBook, routeCall } from './novice-routing.js';
+import { chunkPdfPages, ensurePdfTexts } from './novice-pdf.js';
 
 export const SOURCE_STORES = Object.freeze([
     'algorithms',
@@ -50,6 +51,7 @@ export const SOURCE_STORES = Object.freeze([
     'bookmarkFolders',
     'favorites',
     'blacklistedClients',
+    'pdfFiles',
 ]);
 
 const MAX_CASES = 8000;
@@ -72,6 +74,7 @@ export const KIND_LABELS = Object.freeze({
     quiz: 'Кейс из теста',
     tip: 'Памятка из рабочего чата',
     notice: 'Объявление из чата',
+    pdf: 'PDF-документ',
 });
 
 /** Важность вида материала в подсказках (инструкции выше справочных ссылок). */
@@ -87,6 +90,7 @@ const KIND_WEIGHT = {
     snippet: 0.9,
     tip: 0.95,
     notice: 0.9,
+    pdf: 0.95,
 };
 
 const pause = () => new Promise((r) => setTimeout(r, 0));
@@ -596,6 +600,40 @@ export async function collectSources(deps) {
     }
     if (blacklist.size) bump('blacklist', blacklist.size);
 
+    // Прикреплённые PDF: фрагменты текста (страница → абзацы) со ссылкой на карточку, к которой
+    // приложен документ. Один и тот же файл у нескольких закладок — один набор фрагментов.
+    const parentHref = new Map(
+        materials.map((m) => [
+            m.key.replace(/^bm:/, 'bookmark:').replace(/^reg:/, 'reglament:'),
+            m,
+        ]),
+    );
+    const seenPdf = new Set();
+    for (const doc of await safe(() => ensurePdfTexts(deps, deps.onPdfProgress))) {
+        if (seenPdf.has(doc.hash)) continue;
+        seenPdf.add(doc.hash);
+        const parent = parentHref.get(`${doc.parentType}:${doc.parentId}`);
+        const parts = chunkPdfPages(doc.pages);
+        parts.forEach((part, n) => {
+            materials.push({
+                key: `pdf:${doc.id}:${n}`,
+                kind: 'pdf',
+                title: `${doc.title} — стр. ${part.page}`,
+                text: part.text,
+                ...(parent?.href ? { href: parent.href } : {}),
+                ...(parent ? { source: parent.title } : {}),
+                boost: parent?.boost || 1,
+            });
+        });
+        language.push({
+            text: clip(doc.pages.join('\n'), 3000),
+            source: `Документ «${doc.title}»`,
+            weight: 0.3,
+        });
+        bump('pdfDocs');
+        bump('pdfChunks', parts.length);
+    }
+
     // Номера поддержек из выученных переписок (хранятся только локально, в noviceDialogs).
     const phones = (Array.isArray(dialogs?.phones) ? dialogs.phones : []).filter(
         (x) => x?.route && x?.phone,
@@ -804,7 +842,18 @@ export function advise(k, ctx) {
     const ranked = [...hits.values()].sort((a, b) => b.score - a.score);
     // Кейсы из тестов — отдельно («Как правильно»): коротких вопросов теста много, в общем
     // списке они вытесняли бы инструкции. Показываются только при сильном совпадении.
-    const materials = ranked.filter((m) => m.kind !== 'quiz').slice(0, 8);
+    // Не больше двух фрагментов одного PDF: остальные места — другим материалам.
+    const perDoc = new Map();
+    const materials = ranked
+        .filter((m) => {
+            if (m.kind === 'quiz') return false;
+            if (m.kind !== 'pdf') return true;
+            const doc = m.key.split(':')[1];
+            const n = (perDoc.get(doc) || 0) + 1;
+            perDoc.set(doc, n);
+            return n <= 2;
+        })
+        .slice(0, 8);
     let quiz = [];
     if (k.quiz?.N) {
         const qq = keyQuery(k.quiz, expanded, 5);
