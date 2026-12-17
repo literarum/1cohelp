@@ -185,6 +185,29 @@ const stripLinks = (text) =>
         .trim();
 
 /**
+ * Ссылки ответа (адреса в тексте и «под текстом»): по ним помощник связывает вопрос коллеги
+ * со статьёй базы знаний или закладкой, на которую сослался наставник. Хранятся только
+ * адреса, без текста ссылок; созвоны и мессенджеры не берутся.
+ */
+export function messageRefs(messages, max = 6) {
+    const out = [];
+    for (const m of messages) {
+        const urls = [
+            ...(Array.isArray(m?.links) ? m.links : []),
+            ...(String(m?.text || '').match(URL_RE) || []),
+        ];
+        for (const raw of urls) {
+            const u = String(raw).replace(/[).,;:!?»"']+$/, '');
+            if (!/^https?:\/\//i.test(u) || /telemost|zoom|discord|meet\.|anydesk|t\.me\//i.test(u))
+                continue;
+            if (!out.includes(u)) out.push(u);
+            if (out.length >= max) return out;
+        }
+    }
+    return out;
+}
+
+/**
  * Вид переписки: рабочий чат сотрудников или переписка с клиентами.
  * В рабочем чате много обращений на «ты», разговорных слов и смеха у нескольких участников.
  * @param {import('./novice-dialogs.js').Chat[]} chats
@@ -375,9 +398,11 @@ export function mineStaffChats(chats, opts = {}) {
             const question = clean([...lead, text].join('\n'));
             if (words(answer).length < 3 || question.length < 8) return;
             if (!once(seen.pair, `${question}\u0001${answer}`.toLowerCase())) return;
+            const refs = messageRefs(good.map((j) => msgs[j]));
             pairs.push({
                 q: question,
                 a: answer,
+                ...(refs.length ? { refs } : {}),
                 date: msgs[good[0]].date || m.date || 0,
                 src: mentors.has(msgs[good[0]].fromId) ? 'mentor' : 'staff',
             });
@@ -452,6 +477,7 @@ export function mineThreads(chats, mentors) {
                 ask.unshift(stripLinks(p.text).trim());
             }
             const answer = [];
+            const answerMsgs = [];
             let mentorId = null;
             let last = m.date || 0;
             let j = i;
@@ -483,6 +509,7 @@ export function mineThreads(chats, mentors) {
                     // Объявления (#Горячее) и короткие реплики «ну да, ща отправит» — не разбор.
                     if (!NOTICE_RE.test(t) && kindOf[j] !== 'rule' && words(t).length >= 3)
                         answer.push(t);
+                    answerMsgs.push(x);
                 } else if (!answer.length || ask.length < 6) ask.push(t);
             }
             // Разбор — это обмен: минимум два сообщения коллеги и два наставника, есть вопрос.
@@ -493,10 +520,12 @@ export function mineThreads(chats, mentors) {
                 const a = clean(statements.slice(0, 5).join('\n'), 2000);
                 // Разбор о работе: в вопросе или ответе узнаётся тема обращений.
                 const onTopic = classifyText(`${q}\n${a}`).topics.length > 0;
+                const refs = messageRefs(answerMsgs);
                 if (onTopic && words(a).length >= 8 && words(q).length >= 5)
                     out.push({
                         q,
                         a,
+                        ...(refs.length ? { refs } : {}),
                         date: msgs[i].date || 0,
                         src: 'thread',
                         turns: ask.length + answer.length,

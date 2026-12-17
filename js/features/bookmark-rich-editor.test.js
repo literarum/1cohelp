@@ -95,6 +95,16 @@ describe('bookmark visual editor integration', () => {
         for (const value of ['A', 'B', 'C']) expect(host.textContent).toContain(value);
         delete document.execCommand;
     });
+    it('a native form reset clears the previous record (new card opens empty)', async () => {
+        editor.setContent({ descriptionHtml: '<p><strong>Прошлый регламент</strong></p>' });
+        // Как в окне правки: html-поле получило значение записи.
+        expect(form.elements.bookmarkDescriptionHtml?.value || '').toContain('Прошлый');
+        form.reset();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(editor.editable.textContent).not.toContain('Прошлый');
+        expect(form.elements.bookmarkDescription.value).toBe('');
+    });
     it('keeps the normal font size after a native form reset', async () => {
         form.reset();
         await Promise.resolve();

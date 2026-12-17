@@ -152,7 +152,10 @@ export function normalizeLegacyImportData(rawData) {
     });
 
     const extLinkCategoryNameToId = new Map();
-    (Array.isArray(normalizedData.extLinkCategories) ? normalizedData.extLinkCategories : []).forEach((category) => {
+    (Array.isArray(normalizedData.extLinkCategories)
+        ? normalizedData.extLinkCategories
+        : []
+    ).forEach((category) => {
         if (typeof category?.id === 'undefined') return;
         const name = normalizeCategoryName(category?.name);
         if (!name) return;
@@ -333,7 +336,10 @@ export async function computeStoreHashes(data) {
     const encoder = new TextEncoder();
     const hashes = {};
     for (const storeName of Object.keys(data || {})) {
-        const digest = await subtle.digest('SHA-256', encoder.encode(JSON.stringify(data[storeName])));
+        const digest = await subtle.digest(
+            'SHA-256',
+            encoder.encode(JSON.stringify(data[storeName])),
+        );
         hashes[storeName] = Array.from(new Uint8Array(digest))
             .map((b) => b.toString(16).padStart(2, '0'))
             .join('');
@@ -392,8 +398,16 @@ export async function verifyBackupStoreHashes(parsedImport, data) {
  */
 export function verifyBackupIntegrity(parsedImport, data) {
     const block = parsedImport && parsedImport.integrity;
-    if (block !== undefined && block !== null && (typeof block !== 'object' || Array.isArray(block))) {
-        return { ok: false, checked: true, mismatches: ['блок integrity повреждён (неверный тип)'] };
+    if (
+        block !== undefined &&
+        block !== null &&
+        (typeof block !== 'object' || Array.isArray(block))
+    ) {
+        return {
+            ok: false,
+            checked: true,
+            mismatches: ['блок integrity повреждён (неверный тип)'],
+        };
     }
     if (!block) {
         // Файлы старых версий без блока integrity проходят (совместимость).
@@ -538,20 +552,35 @@ export async function importReglaments(reglaments) {
 function getForcedBackupCopy(operation) {
     const isMerge = operation === 'merge';
     const actionAcc = isMerge ? 'слияние' : 'импорт';
+    // Слияние ничего не удаляет и применяется атомарно: тон спокойный, без «тревоги».
+    const mergeCopy = isMerge
+        ? {
+              title: 'Сохранить резервную копию?',
+              backupWarningMessagePlain:
+                  'Перед слиянием сохраним копию вашей базы в файл — так её можно будет вернуть в любой момент.\n\n' +
+                  'Слияние ничего не удаляет, а при сбое изменения откатываются. Без копии отменить уже выполненное слияние будет нельзя.',
+              backupWarningMessageHtml:
+                  '<p class="mb-3">Перед слиянием сохраним копию вашей базы в файл — так её можно будет вернуть в любой момент.</p>' +
+                  '<p class="mb-0 opacity-80">Слияние ничего не удаляет, а при сбое изменения откатываются. Без копии отменить уже выполненное слияние будет нельзя.</p>',
+              confirmText: 'Сохранить копию',
+              cancelText: 'Продолжить без копии',
+          }
+        : null;
     return {
-        title: isMerge
-            ? 'Резервное копирование перед слиянием баз'
-            : 'Резервное копирование перед импортом',
+        ...(mergeCopy || {}),
+        title: mergeCopy?.title ?? 'Резервное копирование перед импортом',
         backupWarningMessagePlain:
+            mergeCopy?.backupWarningMessagePlain ??
             `Создать резервную копию текущей базы данных перед ${isMerge ? 'слиянием' : 'импортом'}?\n\n` +
-            'ОТКАЗ ОТ РЕЗЕРВНОГО КОПИРОВАНИЯ МОЖЕТ ПРИВЕСТИ К ПОЛНОЙ И НЕОБРАТИМОЙ ПОТЕРЕ ДАННЫХ.\n\n' +
-            "Нажмите 'Сделать бэкап', чтобы создать резервную копию (рекомендуется).\n" +
-            `Нажмите 'Без бэкапа', чтобы продолжить ${actionAcc} без резервной копии (на свой страх и риск).`,
+                'ОТКАЗ ОТ РЕЗЕРВНОГО КОПИРОВАНИЯ МОЖЕТ ПРИВЕСТИ К ПОЛНОЙ И НЕОБРАТИМОЙ ПОТЕРЕ ДАННЫХ.\n\n' +
+                "Нажмите 'Сделать бэкап', чтобы создать резервную копию (рекомендуется).\n" +
+                `Нажмите 'Без бэкапа', чтобы продолжить ${actionAcc} без резервной копии (на свой страх и риск).`,
         backupWarningMessageHtml:
+            mergeCopy?.backupWarningMessageHtml ??
             `<p class="mb-3">Создать резервную копию текущей базы данных перед ${isMerge ? 'слиянием' : 'импортом'}?</p>` +
-            '<p class="mb-3"><span class="app-confirm-warning-caps text-red-600 dark:text-red-400 font-semibold underline uppercase">ОТКАЗ ОТ РЕЗЕРВНОГО КОПИРОВАНИЯ МОЖЕТ ПРИВЕСТИ К ПОЛНОЙ И НЕОБРАТИМОЙ ПОТЕРЕ ДАННЫХ.</span></p>' +
-            '<p class="mb-2">Нажмите «Сделать бэкап», чтобы создать резервную копию (рекомендуется).</p>' +
-            `<p>Нажмите «Без бэкапа», чтобы продолжить ${actionAcc} без резервной копии (на свой страх и риск).</p>`,
+                '<p class="mb-3"><span class="app-confirm-warning-caps text-red-600 dark:text-red-400 font-semibold underline uppercase">ОТКАЗ ОТ РЕЗЕРВНОГО КОПИРОВАНИЯ МОЖЕТ ПРИВЕСТИ К ПОЛНОЙ И НЕОБРАТИМОЙ ПОТЕРЕ ДАННЫХ.</span></p>' +
+                '<p class="mb-2">Нажмите «Сделать бэкап», чтобы создать резервную копию (рекомендуется).</p>' +
+                `<p>Нажмите «Без бэкапа», чтобы продолжить ${actionAcc} без резервной копии (на свой страх и риск).</p>`,
         userGestureBody: isMerge
             ? 'Автоматическое резервное копирование не удалось из-за ограничений безопасности браузера. ' +
               'Слияние прервано. Попробуйте сначала экспортировать данные вручную.'
@@ -574,15 +603,16 @@ export async function performForcedBackup(options = {}) {
     const { backupWarningMessagePlain, backupWarningMessageHtml, title } = copy;
     let backupPromptAction;
     if (deps.showAppConfirm) {
-        document.body.classList.add('app-backup-warning-perimeter-pulse');
+        if (operation !== 'merge')
+            document.body.classList.add('app-backup-warning-perimeter-pulse');
         try {
             backupPromptAction = await deps.showAppConfirm({
                 title,
                 message: backupWarningMessageHtml,
                 messageIsHtml: true,
-                confirmText: 'Сделать бэкап',
-                cancelText: 'Без бэкапа',
-                tone: 'warning',
+                confirmText: copy.confirmText || 'Сделать бэкап',
+                cancelText: copy.cancelText || 'Без бэкапа',
+                tone: operation === 'merge' ? undefined : 'warning',
                 returnAction: true,
             });
         } finally {

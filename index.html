@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261217-1053"></script>
+        <script src="js/search-startup.js?v=20261217-1552"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261217-1053"></script>
-        <script src="js/vendor-loader.js?v=20261217-1053"></script>
+        <script src="js/vendor-config.js?v=20261217-1552"></script>
+        <script src="js/vendor-loader.js?v=20261217-1552"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261217-1053"
+            href="css/tailwind.generated.css?v=20261217-1552"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261217-1053" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261217-1053" />
+        <link rel="stylesheet" href="css/main.css?v=20261217-1552" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261217-1552" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -4185,18 +4185,9 @@
                         </div>
                         <div class="db-merge-header-actions flex items-center gap-2">
                             <div id="dbMergeStepBadges" class="db-merge-step-badges hidden sm:flex">
-                                <span class="db-merge-step-badge is-active" data-step="select"
-                                    >1. Файл</span
-                                >
-                                <span class="db-merge-step-badge" data-step="analyze"
-                                    >2. Анализ</span
-                                >
-                                <span class="db-merge-step-badge" data-step="resolve"
-                                    >3. Конфликты</span
-                                >
-                                <span class="db-merge-step-badge" data-step="apply"
-                                    >4. Слияние</span
-                                >
+                                <span class="db-merge-step-badge is-active" data-step="select">1. Файл</span>
+                                <span class="db-merge-step-badge" data-step="analyze">2. Проверка</span>
+                                <span class="db-merge-step-badge" data-step="apply">3. Слияние</span>
                             </div>
                             <button data-ui="btn ghost icon round" 
                                 type="button"
@@ -4229,10 +4220,10 @@
                                         class="db-merge-aside-dot h-1.5 w-1.5 rounded-full animate-pulse"
                                         aria-hidden="true"
                                     ></span>
-                                    Параметры слияния
+                                    Что объединять
                                 </h3>
                                 <p class="db-merge-aside-desc">
-                                    Выберите, какие данные объединять.
+                                    Снимите флажок, чтобы раздел остался без изменений.
                                 </p>
                                 <div class="db-merge-scope-list">
                                     <label class="db-merge-scope-item">
@@ -4401,29 +4392,35 @@
                                     class="db-merge-step-select space-y-4"
                                     data-step-content="select"
                                 >
-                                    <div class="db-merge-dropzone">
+                                    <div class="db-merge-dropzone" id="dbMergeDropzone">
+                                        <div class="dbm-drop-icon" aria-hidden="true">
+                                            <i class="fas fa-file-import"></i>
+                                        </div>
                                         <div class="db-merge-dropzone-text">
-                                            <h3>Выберите файл экспорта для слияния</h3>
+                                            <h3>Перетащите сюда файл резервной копии</h3>
                                             <p>
-                                                JSON в формате встроенного экспорта Copilot (полная
-                                                база).
+                                                или выберите его вручную. Подойдёт файл, сохранённый
+                                                кнопкой «Экспорт» в Copilot — ваш или коллеги.
                                             </p>
                                         </div>
-                                        <div class="flex items-center gap-3 flex-shrink-0">
-                                            <button
-                                                type="button"
-                                                id="dbMergeSelectFileBtn"
-                                                class="db-merge-btn-primary inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-                                            >
-                                                <i class="fas fa-file-import mr-2"></i>Выбрать файл…
-                                            </button>
-                                            <input
-                                                type="file"
-                                                id="dbMergeFileInput"
-                                                accept="application/json,.json"
-                                                class="hidden"
-                                            />
-                                        </div>
+                                        <button
+                                            type="button"
+                                            id="dbMergeSelectFileBtn"
+                                            class="db-merge-btn-primary inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+                                        >
+                                            Выбрать файл…
+                                        </button>
+                                        <input
+                                            type="file"
+                                            id="dbMergeFileInput"
+                                            accept="application/json,.json"
+                                            class="hidden"
+                                        />
+                                        <ul class="dbm-promise">
+                                            <li><i class="fas fa-shield-alt" aria-hidden="true"></i>Ваши записи не удаляются</li>
+                                            <li><i class="fas fa-clone" aria-hidden="true"></i>Совпадения не дублируются</li>
+                                            <li><i class="fas fa-undo" aria-hidden="true"></i>При сбое всё вернётся как было</li>
+                                        </ul>
                                     </div>
                                     <div
                                         id="dbMergeFileInfo"
@@ -4432,9 +4429,10 @@
                                     <p
                                         id="dbMergeAnalysisPlaceholder"
                                         class="db-merge-analysis-placeholder"
+                                        aria-live="polite"
                                     >
-                                        После выбора файла будет выполнен предварительный анализ
-                                        отличий по разделам.
+                                        Сначала мы покажем, что изменится. Ничего не запишется, пока
+                                        вы не подтвердите.
                                     </p>
                                 </div>
                                 <div
@@ -4443,12 +4441,7 @@
                                     data-step-content="analyze"
                                 >
                                     <div class="db-merge-section-head">
-                                        <h3 class="db-merge-section-title">
-                                            <span class="db-merge-section-title-icon icon-primary"
-                                                ><i class="fas fa-chart-network text-xs"></i
-                                            ></span>
-                                            Результаты анализа
-                                        </h3>
+                                        <h3 class="db-merge-section-title">Что изменится</h3>
                                         <div
                                             id="dbMergeOverallStats"
                                             class="db-merge-overall-stats"
@@ -4465,42 +4458,16 @@
                                     data-step-content="resolve"
                                 >
                                     <div class="db-merge-section-head">
-                                        <h3 class="db-merge-section-title">
-                                            <span
-                                                class="db-merge-section-title-icon bg-amber-500/10 text-amber-600 dark:text-amber-300"
-                                                ><i class="fas fa-exchange-alt text-xs"></i
-                                            ></span>
-                                            Разрешение конфликтов
-                                        </h3>
-                                        <div class="flex items-center gap-2">
-                                            <select
-                                                id="dbMergeGlobalConflictPolicy"
-                                                class="border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 min-w-0"
-                                            >
-                                                <option value="ask" selected>
-                                                    Всегда спрашивать
-                                                </option>
-                                                <option value="keepLocal">
-                                                    Предпочитать локальное
-                                                </option>
-                                                <option value="preferImport">
-                                                    Предпочитать импортируемое
-                                                </option>
-                                                <option value="keepBoth">
-                                                    Сохранять обе версии
-                                                </option>
-                                            </select>
-                                        </div>
+                                        <h3 class="db-merge-section-title">Различия</h3>
+                                        <p class="db-merge-section-sub">
+                                            Эти записи есть и у вас, и в файле, но отличаются.
+                                            Выберите, что оставить.
+                                        </p>
                                     </div>
                                     <div id="dbMergeConflictsContainer" class="space-y-2"></div>
                                 </div>
                                 <div id="dbMergeStepApply" class="hidden" data-step-content="apply">
-                                    <h3 class="db-merge-section-title mb-3">
-                                        <span class="db-merge-section-title-icon icon-primary"
-                                            ><i class="fas fa-play text-xs"></i
-                                        ></span>
-                                        Выполнение слияния
-                                    </h3>
+                                    <h3 class="db-merge-section-title mb-3">Слияние</h3>
                                     <div class="db-merge-progress-wrap">
                                         <div class="db-merge-progress-meter">
                                             <div
@@ -6395,7 +6362,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261217-1053"></script>
-        <script type="module" src="./js/entry.js?v=20261217-1053"></script>
+        <script type="module" src="./script.js?v=20261217-1552"></script>
+        <script type="module" src="./js/entry.js?v=20261217-1552"></script>
     </body>
 </html>

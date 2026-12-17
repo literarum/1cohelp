@@ -25,12 +25,15 @@ import { buildKnowledge, advise, KIND_LABELS, SOURCE_STORES } from './novice-kno
 import {
     QUESTIONS,
     CHECKLISTS,
-    applyAnswers,
     nextQuestion,
+    diagnose,
+    ASK,
+    QUESTION_SHORT,
     confidenceLabel,
 } from './novice-diagnosis.js';
+import { attachPanelFrame } from './novice-panel-frame.js';
+import { checkFacts, factIndexOf } from './novice-facts.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
-import { parseChatExport, guessOperator, detectChatKind, buildCorpus } from './novice-dialogs.js';
 import {
     appendDialogs,
     clearDialogs,
@@ -43,12 +46,38 @@ import {
 } from './novice-store.js';
 import { clip } from './novice-text.js';
 import { currentCall } from '../client-notes-calls.js';
-import { minePhones, formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
+import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './novice-feedback.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
+/**
+ * Обученные модели между запусками (модель тем на реальной базе учится секунды): хранятся
+ * в Cache Storage браузера — не в базе приложения, поэтому не попадают в резервные копии.
+ * Ключ — отпечаток данных: изменилась база — модель обучится заново.
+ */
+const MODEL_CACHE = 'copilot-novice-models-v1';
+const modelUrl = (name) => new URL(`./__novice-model/${name}.json`, location.href).href;
+const persist = {
+    async get(name) {
+        if (typeof caches === 'undefined') return null;
+        const res = await (await caches.open(MODEL_CACHE)).match(modelUrl(name));
+        return res ? res.json() : null;
+    },
+    async set(name, key, data) {
+        if (typeof caches === 'undefined') return;
+        const body = JSON.stringify({ key, data });
+        await (
+            await caches.open(MODEL_CACHE)
+        ).put(
+            modelUrl(name),
+            new Response(body, { headers: { 'content-type': 'application/json' } }),
+        );
+    },
+};
+
 const deps = {
+    persist,
     getAll: (s) => getAllFromIndexedDB(s),
     getOne: (s, k) => getFromIndexedDB(s, k),
     // Кэш текста PDF (preferences.novicePdfText) — извлечённый текст не разбирается повторно.
@@ -157,6 +186,9 @@ const TABS = [
     ['learn', 'Обучение', 'fa-graduation-cap'],
 ];
 
+/** Перемещение и размер окна (novice-panel-frame.js). */
+let frame = null;
+
 function buildShell() {
     document.addEventListener('copilot1co:remote-store-write', onRemoteWrite);
     const closeBtn = h(
@@ -170,6 +202,33 @@ function buildShell() {
         icon('fas fa-times'),
     );
     closeBtn.addEventListener('click', () => closeNovicePanel());
+    const dockBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: ui('btn ghost icon round'),
+            title: 'Закрепить справа (двойной щелчок по заголовку)',
+            'aria-label': 'Закрепить помощника справа',
+            hidden: true,
+        },
+        icon('fas fa-columns'),
+    );
+    const head = h(
+        'header',
+        {
+            class: 'nv-head',
+            title: 'Перетащите, чтобы переместить окно; двойной щелчок — закрепить или открепить',
+        },
+        h('div', { class: 'nv-head-icon', 'aria-hidden': 'true' }, icon('fas fa-hands-helping')),
+        h(
+            'div',
+            { class: 'nv-head-text' },
+            h('h2', null, 'Помощник'),
+            h('p', { class: 'nv-sub', id: 'nvSub' }, 'Режим новичка'),
+        ),
+        dockBtn,
+        closeBtn,
+    );
     tabButtons = TABS.map(([id, label, ic]) => {
         const b = h(
             'button',
@@ -196,22 +255,7 @@ function buildShell() {
             role: 'complementary',
             'aria-label': 'Помощник новичка',
         },
-        h(
-            'header',
-            { class: 'nv-head' },
-            h(
-                'div',
-                { class: 'nv-head-icon', 'aria-hidden': 'true' },
-                icon('fas fa-hands-helping'),
-            ),
-            h(
-                'div',
-                { class: 'nv-head-text' },
-                h('h2', null, 'Помощник'),
-                h('p', { class: 'nv-sub', id: 'nvSub' }, 'Режим новичка'),
-            ),
-            closeBtn,
-        ),
+        head,
         h(
             'nav',
             { class: 'nv-tabs', role: 'tablist', 'aria-label': 'Разделы помощника' },
@@ -226,6 +270,7 @@ function buildShell() {
         }
     });
     document.body.append(root);
+    frame = attachPanelFrame(root, head, { dockButton: dockBtn });
 }
 
 function switchTab(id) {
@@ -245,6 +290,48 @@ function setSub(text) {
     if (el) el.textContent = text;
 }
 
+function pluralRu(n, one, few, many) {
+    const a = Math.abs(n) % 100;
+    const b = a % 10;
+    if (a > 10 && a < 20) return many;
+    if (b > 1 && b < 5) return few;
+    return b === 1 ? one : many;
+}
+
+/**
+ * «Сейчас часто обращаются»: всплески похожих обращений за последние дни (novice-trends.js).
+ * Специалист заранее знает о массовой проблеме и не ищет решение с нуля.
+ */
+function trendsSection(trends) {
+    return section(
+        'Сейчас часто обращаются',
+        h(
+            'ul',
+            { class: 'nv-trends' },
+            ...trends.map((t) =>
+                h(
+                    'li',
+                    { class: 'nv-trend' },
+                    h('span', { class: 'nv-trend-label' }, capital(t.label)),
+                    h(
+                        'span',
+                        { class: 'nv-trend-count' },
+                        `${t.count} ${pluralRu(t.count, 'клиент', 'клиента', 'клиентов')}`,
+                    ),
+                    t.examples?.[0]
+                        ? h('span', { class: 'nv-trend-example nv-muted' }, `«${t.examples[0]}»`)
+                        : null,
+                ),
+            ),
+        ),
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'За последние два дня — заметно больше обычного. Похоже на массовую проблему: проверьте объявления и памятки.',
+        ),
+    );
+}
+
 function section(title, ...children) {
     return h(
         'section',
@@ -256,6 +343,7 @@ function section(title, ...children) {
 
 /** Экран ожидания; force — и при готовых знаниях (долгий импорт выгрузки). */
 function renderStage(force = false) {
+    if (job && state.tab === 'learn') return renderJob();
     if (!body || (state.knowledge && !force)) return;
     body.replaceChildren(
         h(
@@ -322,9 +410,14 @@ function refreshAdvice() {
 /** Неявный сигнал (вставил, скопировал, открыл) — слабее, чем 👍. */
 function signal(kind, item, sig) {
     if (!item) return;
-    giveFeedback({ kind, item, ctx: state.advice?.topicId || null, signal: sig }).then(
-        (l) => (state.learning = l),
-    );
+    giveFeedback({
+        kind,
+        item,
+        ctx: state.advice?.topicId || null,
+        signal: sig,
+        // Слова обращения: материал запомнится для похожих вопросов (novice-assoc.js).
+        query: state.advice?.query || '',
+    }).then((l) => (state.learning = l));
 }
 
 function copyText(text, what = 'Скопировано') {
@@ -341,7 +434,9 @@ function displayWord(stem) {
 
 async function openMaterial(m) {
     if (!m.href) return;
-    markHelpful(state.advice?.topicId, m.key, 0.5).then((l) => (state.learning = l));
+    markHelpful(state.advice?.topicId, m.key, 0.5, state.advice?.query || '').then(
+        (l) => (state.learning = l),
+    );
     try {
         const { followAppLink } = await import('../app-link-picker.js');
         await followAppLink(m.href, { label: m.title });
@@ -386,6 +481,28 @@ function answerButtons(q, onAnswered) {
     );
 }
 
+/**
+ * Как показать материал в списке: у шага алгоритма заголовок — название шага, а алгоритм
+ * уходит в подпись; текст не повторяет заголовок.
+ */
+export function materialDisplay(m) {
+    let kind = KIND_LABELS[m.kind] || m.kind;
+    let title = String(m.title || '');
+    const step = m.kind === 'step' ? /^(.*) — шаг (\d+)(?::\s*(.*))?$/.exec(title) : null;
+    if (step) {
+        const alg = step[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
+        kind = `Шаг ${step[2]} · ${clip(alg, 40)}`;
+        title = step[3] || `Шаг ${step[2]}`;
+    }
+    // Место материала, где есть слова обращения (novice-passage.js), — вместо начала текста.
+    if (m.passage) return { kind, title, snippet: m.passage };
+    let text = String(m.text || '').trim();
+    const head = title.trim().toLowerCase();
+    if (head && text.toLowerCase().startsWith(head))
+        text = text.slice(head.length).replace(/^[\s.:—-]+/, '');
+    return { kind, title, snippet: text };
+}
+
 /** Памятка из рабочего чата: открывается прямо в списке (своей карточки у неё нет). */
 const isMemo = (m) => m.kind === 'tip' || m.kind === 'notice';
 /** Раскрывается по клику: памятки и фрагменты PDF (полный текст — прямо в подсказке). */
@@ -396,8 +513,46 @@ function toggleMemo(btn, m) {
     btn.setAttribute('aria-expanded', String(open));
     const snippet = btn.querySelector('.nv-item-snippet');
     if (!snippet) return;
-    snippet.textContent = open ? m.text : clip(m.text, 150);
+    snippet.textContent = open ? m.text : clip(materialDisplay(m).snippet, 150);
     snippet.classList.toggle('is-open', open);
+}
+
+/**
+ * «Уже известно из заметок»: ответы, которые помощник понял сам и не спрашивает повторно.
+ * ✕ — «спросить всё равно» (вывод отменяется до сброса диагностики).
+ */
+function knownView(known, rerender) {
+    const entries = Object.entries(known || {});
+    if (!entries.length) return null;
+    return h(
+        'div',
+        { class: 'nv-known', role: 'list', 'aria-label': 'Уже известно из заметок' },
+        h('span', { class: 'nv-muted nv-small' }, icon('fas fa-check-double'), ' Из заметок:'),
+        entries.map(([qid, oid]) => {
+            const q = QUESTIONS.find((x) => x.id === qid);
+            const o = q?.options.find((x) => x.id === oid);
+            if (!q || !o) return null;
+            return h(
+                'span',
+                { class: 'nv-known-chip', role: 'listitem', title: q.ask },
+                h('span', null, `${QUESTION_SHORT[qid] || q.ask}: `, h('b', null, o.label)),
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        class: 'nv-edit-undo',
+                        title: 'Понято неверно — спросить клиента',
+                        'aria-label': `Спросить клиента: ${q.ask}`,
+                        onClick: () => {
+                            state.answers[qid] = ASK;
+                            rerender();
+                        },
+                    },
+                    icon('fas fa-xmark'),
+                ),
+            );
+        }),
+    );
 }
 
 function renderHints() {
@@ -418,6 +573,7 @@ function renderHints() {
                 ),
             ),
         );
+        if (a.trends?.length) parts.push(trendsSection(a.trends));
     } else {
         const head = h('div', { class: 'nv-topic' });
         if (a.topicId) {
@@ -465,10 +621,17 @@ function renderHints() {
                 ` Обращение ${state.callIndex + 1} из ${state.callTotal}: подсказки только по нему. Ctrl+Enter в заметках — новый звонок.`,
             ),
         );
-    for (const tip of a.empty ? [] : a.tips)
+    for (const tip of a.empty ? [] : a.tips) {
+        const mass = a.trend && tip.startsWith('Похоже на массовую проблему');
         parts.push(
-            h('p', { class: 'nv-callout' }, icon('fas fa-circle-info'), h('span', null, tip)),
+            h(
+                'p',
+                { class: mass ? 'nv-callout nv-callout--warn' : 'nv-callout' },
+                icon(mass ? 'fas fa-tower-broadcast' : 'fas fa-circle-info'),
+                h('span', null, tip),
+            ),
         );
+    }
 
     const routes = (a.routes || []).filter(notHidden('route'));
     if (routes.length && !a.empty) parts.push(routesSection(routes));
@@ -477,10 +640,12 @@ function renderHints() {
 
     const asks = [...a.facts.map((f) => ({ text: f.ask }))];
     if (a.question) asks.push({ text: a.question.ask, q: a.question });
+    for (const x of a.articleAsks || []) asks.push({ text: x.text, from: x });
     if (asks.length && !a.empty) {
         parts.push(
             section(
                 'Спросите клиента',
+                knownView(a.known, () => renderHints()),
                 ...asks.map((x) =>
                     h(
                         'div',
@@ -494,6 +659,22 @@ function renderHints() {
                             ),
                         ),
                         x.q ? answerButtons(x.q, () => renderHints()) : null,
+                        x.from
+                            ? h(
+                                  'button',
+                                  {
+                                      type: 'button',
+                                      class: 'nv-fact-src',
+                                      title: 'Вопрос из материала базы — открыть',
+                                      onClick: () => {
+                                          const m = state.knowledge?.byKey?.get(x.from.key);
+                                          if (m) openMaterial(m);
+                                      },
+                                  },
+                                  icon('fas fa-book-open'),
+                                  ` ${clip(x.from.title, 70)}`,
+                              )
+                            : null,
                     ),
                 ),
             ),
@@ -532,10 +713,14 @@ function renderHints() {
                                 h(
                                     'span',
                                     { class: `nv-kind nv-kind--${m.kind}` },
-                                    KIND_LABELS[m.kind] || m.kind,
+                                    materialDisplay(m).kind,
                                 ),
-                                h('span', { class: 'nv-item-title' }, m.title),
-                                h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
+                                h('span', { class: 'nv-item-title' }, materialDisplay(m).title),
+                                h(
+                                    'span',
+                                    { class: 'nv-item-snippet' },
+                                    clip(materialDisplay(m).snippet, 150),
+                                ),
                             ),
                             m.kind === 'pdf' && m.href
                                 ? h(
@@ -765,10 +950,11 @@ function iconButton(ic, label, onClick) {
  */
 function rateButtons(kind, item, hostSel) {
     const ctx = state.advice?.topicId || null;
+    const query = state.advice?.query || '';
     const box = h('span', { class: 'nv-rate', role: 'group', 'aria-label': 'Оценить подсказку' });
     const up = iconButton('fa-thumbs-up', 'Полезно — показывать выше', () => {
         if (up.classList.contains('is-on')) return;
-        giveFeedback({ kind, item, ctx, signal: 'up' }).then((l) => (state.learning = l));
+        giveFeedback({ kind, item, ctx, signal: 'up', query }).then((l) => (state.learning = l));
         up.classList.add('is-on');
         down.classList.remove('is-on');
         up.setAttribute('aria-pressed', 'true');
@@ -776,7 +962,7 @@ function rateButtons(kind, item, hostSel) {
     });
     const down = iconButton('fa-thumbs-down', 'Не подходит — убрать и реже предлагать', () => {
         if (down.classList.contains('is-on')) return;
-        giveFeedback({ kind, item, ctx, signal: 'down' }).then((l) => (state.learning = l));
+        giveFeedback({ kind, item, ctx, signal: 'down', query }).then((l) => (state.learning = l));
         down.classList.add('is-on');
         up.classList.remove('is-on');
         down.setAttribute('aria-pressed', 'true');
@@ -814,8 +1000,9 @@ function renderDiag() {
     const k = state.knowledge;
     const notes = currentNotes();
     const prior = k.topicModel.posterior(notes, state.learning?.topics);
-    const post = applyAnswers(prior, state.answers).filter((t) => t.id !== '_none');
-    const nq = nextQuestion(applyAnswers(prior, state.answers), state.answers);
+    const dx = diagnose(prior, notes, state.answers);
+    const post = dx.posterior.filter((t) => t.id !== '_none');
+    const nq = nextQuestion(dx.posterior, dx.answers);
     const parts = [];
     // Продукт или вопрос не нашей линии (Астрал.Отчет, 1С-ЭДО, оплата…) — сначала маршрут.
     const routes = routeCall(notes, {
@@ -828,6 +1015,7 @@ function renderDiag() {
         section(
             'Вероятные причины',
             topicBars(post.slice(0, 4)),
+            knownView(dx.known, () => renderDiag()),
             notes.trim()
                 ? null
                 : h(
@@ -841,27 +1029,37 @@ function renderDiag() {
         const q = nq.question;
         parts.push(
             section(
-                `Вопрос ${Object.keys(state.answers).length + 1}`,
+                `Вопрос ${Object.values(state.answers).filter((v) => v !== ASK).length + 1}`,
                 h(
                     'div',
                     { class: 'nv-qcard' },
-                    h('p', { class: 'nv-q' }, q.ask),
-                    q.hint ? h('p', { class: 'nv-muted nv-small' }, q.hint) : null,
-                    answerButtons(q, (o) => {
-                        if (o.tip) notify.info(o.tip);
-                        renderDiag();
-                    }),
                     h(
                         'div',
-                        { class: 'nv-actions' },
-                        textButton('Скопировать вопрос', 'fa-copy', () =>
+                        { class: 'nv-q-head' },
+                        h('p', { class: 'nv-q' }, q.ask),
+                        iconButton('fa-copy', 'Скопировать вопрос', () =>
                             copyText(q.ask, 'Вопрос скопирован'),
                         ),
-                        textButton('Клиент не знает', 'fa-forward', () => {
+                    ),
+                    q.hint ? h('p', { class: 'nv-muted nv-small' }, q.hint) : null,
+                    (() => {
+                        const options = answerButtons(q, (o) => {
+                            if (o.tip) notify.info(o.tip);
+                            renderDiag();
+                        });
+                        // «Не знает» — тоже ответ: стоит в одном ряду с остальными.
+                        const skip = h(
+                            'button',
+                            { type: 'button', class: 'nv-option nv-option--skip' },
+                            'Клиент не знает',
+                        );
+                        skip.addEventListener('click', () => {
                             state.answers[q.id] = '_skip';
                             renderDiag();
-                        }),
-                    ),
+                        });
+                        options.append(skip);
+                        return options;
+                    })(),
                 ),
             ),
         );
@@ -895,7 +1093,7 @@ function renderDiag() {
             ),
         );
     }
-    const answered = Object.entries(state.answers).filter(([, v]) => v !== '_skip');
+    const answered = Object.entries(state.answers).filter(([, v]) => v !== '_skip' && v !== ASK);
     if (answered.length) {
         parts.push(
             section(
@@ -936,7 +1134,7 @@ function renderDiag() {
 
 function diagSummary(top) {
     const lines = Object.entries(state.answers)
-        .filter(([, v]) => v !== '_skip')
+        .filter(([, v]) => v !== '_skip' && v !== ASK)
         .map(([qid, oid]) => {
             const q = QUESTIONS.find((x) => x.id === qid);
             return `— ${q?.ask || qid}: ${q?.options.find((o) => o.id === oid)?.label || oid}`;
@@ -1058,7 +1256,7 @@ function renderReply() {
                     'fa-copy',
                     () => area.value.trim() && copyText(area.value, 'Ответ скопирован'),
                 ),
-                textButton('Очистить', 'fa-eraser', () => {
+                iconButton('fa-eraser', 'Очистить черновик', () => {
                     replyDraft = '';
                     replyResult = null;
                     renderReply();
@@ -1209,6 +1407,98 @@ export function rateRules(changes, sig) {
     if (evs.length) giveFeedback(evs).then((l) => (state.learning = l));
 }
 
+/** Проверка сроков и чисел текста по базе знаний (novice-facts.js). */
+export function factsFor(text) {
+    try {
+        return checkFacts(text, factIndexOf(state.knowledge));
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Блок «Проверка по базе»: расхождения — предупреждением с цитатой и источником,
+ * совпадения — коротко «сверено». Замена значения — одной кнопкой.
+ * @param {ReturnType<typeof checkFacts>} facts
+ * @param {() => string} getText текущий текст результата
+ * @param {(text: string) => void} onApply
+ */
+export function factsView(facts, getText, onApply) {
+    if (!facts?.length) return null;
+    const conflicts = facts.filter((f) => f.verdict === 'conflict');
+    const agrees = facts.filter((f) => f.verdict === 'agree');
+    const source = (f) =>
+        f.key
+            ? h(
+                  'button',
+                  {
+                      type: 'button',
+                      class: 'nv-fact-src',
+                      title: 'Открыть источник',
+                      onClick: () => {
+                          const m = state.knowledge?.byKey?.get(f.key);
+                          if (m) openMaterial(m);
+                      },
+                  },
+                  icon('fas fa-book-open'),
+                  ` ${f.title || 'Источник'}`,
+              )
+            : null;
+    return h(
+        'div',
+        { class: 'nv-facts', role: 'group', 'aria-label': 'Проверка по базе знаний' },
+        conflicts.map((c) =>
+            h(
+                'div',
+                { class: `nv-fact nv-fact--${c.strong ? 'conflict' : 'doubt'}`, role: 'note' },
+                h(
+                    'p',
+                    { class: 'nv-fact-head' },
+                    icon(`fas ${c.strong ? 'fa-triangle-exclamation' : 'fa-circle-question'}`),
+                    h(
+                        'span',
+                        null,
+                        c.strong
+                            ? `Срок «${c.claim.raw}» расходится с базой знаний`
+                            : `Сверьте срок «${c.claim.raw}» — в базе похожий случай с другим сроком`,
+                    ),
+                ),
+                c.facts.map((f) =>
+                    h('blockquote', { class: 'nv-fact-quote' }, h('p', null, f.text), source(f)),
+                ),
+                c.replace
+                    ? h(
+                          'div',
+                          { class: 'nv-actions' },
+                          textButton(`Исправить на «${c.replace}»`, 'fa-right-left', () => {
+                              const text = getText();
+                              const at = text.indexOf(c.claim.raw);
+                              if (at < 0) return;
+                              onApply(
+                                  text.slice(0, at) +
+                                      c.replace +
+                                      text.slice(at + c.claim.raw.length),
+                              );
+                          }),
+                      )
+                    : null,
+            ),
+        ),
+        agrees.length
+            ? h(
+                  'p',
+                  { class: 'nv-fact nv-fact--ok' },
+                  icon('fas fa-circle-check'),
+                  h(
+                      'span',
+                      null,
+                      ` Сверено с базой: ${agrees.map((a) => `«${a.claim.raw}»`).join(', ')}`,
+                  ),
+              )
+            : null,
+    );
+}
+
 export function resultView(r, original, onAccept, onCancel, opts = {}) {
     const diff = h(
         'p',
@@ -1229,8 +1519,10 @@ export function resultView(r, original, onAccept, onCancel, opts = {}) {
         rateRules(undoable, 'accept');
         onAccept(text);
     };
+    const facts = r.facts || factsFor(r.text);
     const box = section(
         'Результат',
+        factsView(facts, () => current, accept),
         diff,
         h('p', { class: 'nv-muted nv-small' }, summary || 'Текст уже в порядке — правок нет.'),
         undoable.length
@@ -1415,7 +1707,28 @@ export function attachLiveSuggestions(area, box, getOpts) {
             // Ещё набирается — не мешать.
             return !(typingWord && at === cut && at + c.from.length >= caret);
         });
-        if (!edits.length) return box.replaceChildren();
+        // Сроки, расходящиеся с базой, — сразу при наборе (только уверенные расхождения).
+        const facts = factsFor(text).filter((f) => f.verdict === 'conflict' && f.strong);
+        const factChips = facts.map((f) =>
+            h(
+                'button',
+                {
+                    type: 'button',
+                    class: 'nv-edit nv-edit--fact',
+                    title: `В базе: ${f.facts[0]?.text || ''}${f.facts[0]?.title ? ` (${f.facts[0].title})` : ''}`,
+                    onClick: () => {
+                        if (!f.replace) return switchTab('reply');
+                        if (applyEdit(area, { from: f.claim.raw, to: f.replace })) o.onChange?.();
+                        schedule();
+                    },
+                },
+                icon('fas fa-triangle-exclamation'),
+                ' ',
+                h('del', null, f.claim.raw),
+                f.replace ? [' → ', h('ins', null, f.replace)] : ' — сверьте с базой',
+            ),
+        );
+        if (!edits.length && !factChips.length) return box.replaceChildren();
         // «Исправить всё» — только уверенные правки; опечатку с вариантами выбирают сами.
         const sure = edits.filter((c) => !c.doubt);
         const applyAll = () => {
@@ -1426,7 +1739,10 @@ export function attachLiveSuggestions(area, box, getOpts) {
             schedule();
         };
         box.replaceChildren(
-            h('span', { class: 'nv-muted nv-small' }, icon('fas fa-spell-check'), ' '),
+            ...factChips,
+            edits.length
+                ? h('span', { class: 'nv-muted nv-small' }, icon('fas fa-spell-check'), ' ')
+                : null,
             ...edits.slice(0, 8).map((c) =>
                 h(
                     'span',
@@ -1486,6 +1802,26 @@ export function attachLiveSuggestions(area, box, getOpts) {
     return refresh;
 }
 
+/**
+ * Продолжение по явному Tab: модель фраз с пониженным порогом, затем — готовая фраза базы,
+ * начало которой совпадает с набранным концом предложения.
+ */
+function completionFor(before) {
+    const k = state.knowledge;
+    if (!k) return null;
+    const s = k.lm?.suggest(before, { minConfidence: 0.12 });
+    if (s?.completion?.trim()) return s.completion;
+    const tail = (before.split(/(?<=[.!?…])\s+|\n/).pop() || '').trimStart();
+    if (tail.length < 4) return null;
+    const low = tail.toLowerCase().replace(/ё/g, 'е');
+    for (const item of k.bank?.items || []) {
+        const t = String(item.text || '');
+        if (t.length > tail.length + 2 && t.toLowerCase().replace(/ё/g, 'е').startsWith(low))
+            return t.slice(tail.length);
+    }
+    return null;
+}
+
 /** Серый «призрачный» текст продолжения поверх поля; Tab — принять, Esc — скрыть. */
 export function attachAutocomplete(area, ghost) {
     let suggestion = null;
@@ -1517,15 +1853,44 @@ export function attachAutocomplete(area, ghost) {
     });
     area.addEventListener('scroll', () => (ghost.scrollTop = area.scrollTop));
     area.addEventListener('blur', clear);
+    let lastMiss = 0;
     area.addEventListener('keydown', (e) => {
-        if (!suggestion) return;
-        if (e.key === 'Tab' && !e.shiftKey) {
-            e.preventDefault();
-            area.setRangeText(suggestion, area.value.length, area.value.length, 'end');
-            area.dispatchEvent(new Event('input', { bubbles: true }));
-        } else if (e.key === 'Escape') {
+        if (e.key === 'Escape' && suggestion) {
             e.preventDefault();
             clear();
+            return;
+        }
+        if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+        const caret = area.selectionStart;
+        if (caret !== area.selectionEnd) return;
+        const before = area.value.slice(0, caret);
+        // Подсказка уже видна — принять. Нет — по Tab поискать продолжение явно (с порогом
+        // ниже, чем для автоматического показа) и вставить его в позицию курсора.
+        let add = suggestion && caret === area.value.length ? suggestion : null;
+        if (!add && before.trim()) add = completionFor(before);
+        if (add) {
+            e.preventDefault();
+            area.setRangeText(add, caret, caret, 'end');
+            area.dispatchEvent(new Event('input', { bubbles: true }));
+            return;
+        }
+        // Продолжения нет: первый Tab не уводит фокус из черновика (подсказка «нет вариантов»),
+        // второй подряд — обычный переход к следующему элементу.
+        if (before.trim() && Date.now() - lastMiss > 1500) {
+            e.preventDefault();
+            lastMiss = Date.now();
+            ghost.replaceChildren(
+                h('span', { class: 'nv-ghost-pre' }, area.value),
+                h(
+                    'span',
+                    { class: 'nv-ghost-key nv-ghost-miss' },
+                    state.knowledge
+                        ? '  Нет продолжения — допишите пару слов (Tab ещё раз — выйти из поля)'
+                        : '  Помощник ещё изучает базу…',
+                ),
+            );
+            area.classList.add('nv-ghost-active');
+            if (!state.knowledge) ensureKnowledge().catch(() => {});
         }
     });
     if (!state.knowledge) ensureKnowledge().catch(() => {});
@@ -1668,6 +2033,7 @@ const COUNT_LABELS = [
     ['dialogPairs', 'Вопросы и ответы из переписок'],
     ['replies', 'Фразы оператора для клиента'],
     ['colleaguePairs', 'Советы коллег из рабочих чатов'],
+    ['assoc', 'Вопросы коллег со ссылкой наставника на статью'],
     ['tips', 'Памятки и объявления из чатов'],
     ['bannedWords', 'Слова, отмеченные наставником'],
     ['speechRules', 'Правила общения'],
@@ -1808,7 +2174,14 @@ function feedbackView(learning) {
                   `Не подходит: ${sum.worst.slice(0, 3).map(label).join('; ')}`,
               )
             : null,
-        sum.total
+        learning?.assoc?.length
+            ? h(
+                  'p',
+                  { class: 'nv-small' },
+                  `Запомнено связей «вопрос → материал»: ${learning.assoc.length}. В похожем обращении помощник сразу предложит материал, который вы открыли или отметили 👍.`,
+              )
+            : null,
+        sum.total || learning?.assoc?.length
             ? h(
                   'div',
                   { class: 'nv-actions' },
@@ -1823,20 +2196,35 @@ function feedbackView(learning) {
 }
 
 async function renderLearn() {
+    // Идёт загрузка или переобучение — показываем прогресс, а не устаревшие цифры.
+    if (job) return renderJob();
     const k = state.knowledge;
     const dialogs = await loadDialogs();
     const parts = [];
     parts.push(
         section(
             'Чему научился помощник',
+            // Только то, что уже есть: длинный список нулей ничего не говорит.
             h(
                 'dl',
                 { class: 'nv-stats' },
-                COUNT_LABELS.map(([key, label]) => [
+                COUNT_LABELS.filter(([key]) => k.counts[key] > 0).map(([key, label]) => [
                     h('dt', null, label),
-                    h('dd', null, (k.counts[key] || 0).toLocaleString('ru-RU')),
+                    h('dd', null, k.counts[key].toLocaleString('ru-RU')),
                 ]),
             ),
+            (() => {
+                const empty = COUNT_LABELS.filter(([key]) => !(k.counts[key] > 0)).map(
+                    ([, label]) => label,
+                );
+                return empty.length
+                    ? h(
+                          'p',
+                          { class: 'nv-muted nv-small nv-stats-empty' },
+                          `Пока нет: ${empty.join(', ').toLowerCase()}.`,
+                      )
+                    : null;
+            })(),
             qualityView(k),
             builtInView(k),
             speechView(k),
@@ -1848,12 +2236,8 @@ async function renderLearn() {
             h(
                 'div',
                 { class: 'nv-actions' },
-                textButton('Переобучить сейчас', 'fa-arrows-rotate', async () => {
-                    state.knowledge = null;
-                    renderStage();
-                    await ensureKnowledge(true);
-                    switchTab('learn');
-                }),
+                textButton('Переобучить сейчас', 'fa-arrows-rotate', () => retrainWithJob()),
+                textButton('Переработать загруженное', 'fa-recycle', () => reprocessAll()),
             ),
         ),
     );
@@ -2075,31 +2459,301 @@ async function importKbFiles(files) {
     switchTab('learn');
 }
 
-async function importFiles(files) {
-    if (!files.length) return;
-    const chats = [];
-    for (const f of files) {
+// ---------------------------------------------------------------------------
+// Долгие операции: прогресс по шагам (загрузка переписок, переработка, переобучение)
+// ---------------------------------------------------------------------------
+
+/** Текущая долгая операция: { title, steps:[[id,label]], current, detail, startedAt, pct }. */
+let job = null;
+let jobTimer = null;
+
+function setJob(next) {
+    job = next ? { ...(job || {}), ...next } : null;
+    clearInterval(jobTimer);
+    if (job) {
+        job.startedAt ||= Date.now();
+        jobTimer = setInterval(() => {
+            const el = body?.querySelector('.nv-job-time');
+            if (el) el.textContent = elapsed();
+        }, 1000);
+        renderJob();
+        setSub(job.title);
+    } else updateSub();
+}
+
+const elapsed = () => {
+    const sec = Math.round((Date.now() - (job?.startedAt || Date.now())) / 1000);
+    return sec < 60 ? `${sec} с` : `${Math.floor(sec / 60)} мин ${sec % 60} с`;
+};
+
+/** Карточка прогресса: шаги с отметками, полоса, что делается сейчас, сколько прошло. */
+function renderJob() {
+    if (!body || !job || state.tab !== 'learn') return;
+    const idx = job.steps.findIndex(([id]) => id === job.current);
+    const pct = job.pct != null ? job.pct : Math.round((Math.max(0, idx) / job.steps.length) * 100);
+    body.replaceChildren(
+        h(
+            'div',
+            { class: 'nv-job', role: 'status', 'aria-live': 'polite' },
+            h('p', { class: 'nv-job-title' }, job.title),
+            h(
+                'div',
+                {
+                    class: `nv-job-bar${job.pct == null ? ' is-indeterminate' : ''}`,
+                    role: 'progressbar',
+                    'aria-valuemin': '0',
+                    'aria-valuemax': '100',
+                    'aria-valuenow': String(pct),
+                },
+                h('span', { style: { width: `${Math.max(4, pct)}%` } }),
+            ),
+            h(
+                'ol',
+                { class: 'nv-job-steps' },
+                job.steps.map(([id, label], i) =>
+                    h(
+                        'li',
+                        {
+                            class: i < idx ? 'is-done' : i === idx ? 'is-active' : 'is-pending',
+                        },
+                        icon(
+                            i < idx
+                                ? 'fas fa-circle-check'
+                                : i === idx
+                                  ? 'fas fa-circle-notch fa-spin'
+                                  : 'far fa-circle',
+                        ),
+                        h('span', null, label),
+                    ),
+                ),
+            ),
+            job.detail ? h('p', { class: 'nv-muted nv-small nv-job-detail' }, job.detail) : null,
+            h(
+                'p',
+                { class: 'nv-muted nv-small' },
+                'Прошло: ',
+                h('span', { class: 'nv-job-time' }, elapsed()),
+                '. Приложением можно пользоваться — работа идёт в фоне.',
+            ),
+        ),
+    );
+}
+
+/** Отрисовка успела показаться до тяжёлой работы. */
+const nextFrame = () =>
+    new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+// Разбор переписок — в фоновом потоке (Web Worker); без него — тот же код здесь.
+let chatWorker = null;
+let localChats = null;
+function chatCall(msg, onProgress) {
+    if (chatWorker === null && typeof Worker !== 'undefined') {
         try {
-            const text = await f.text();
-            chats.push(...parseChatExport(f.name, text));
-        } catch (e) {
-            console.warn('[novice] не удалось прочитать файл', f.name, e);
-            notify.warning(`Не удалось прочитать «${f.name}».`);
+            chatWorker = new Worker(new URL('./novice-chat-worker.js', import.meta.url), {
+                type: 'module',
+            });
+        } catch {
+            chatWorker = false;
         }
     }
-    if (!chats.length) {
+    if (chatWorker) {
+        return new Promise((resolve, reject) => {
+            const onMsg = (e) => {
+                const d = e.data || {};
+                if (d.type === 'progress') return onProgress(d);
+                chatWorker.removeEventListener('message', onMsg);
+                chatWorker.removeEventListener('error', onErr);
+                if (d.type === 'error') reject(new Error(d.message));
+                else resolve(d);
+            };
+            const onErr = (err) => {
+                chatWorker.removeEventListener('message', onMsg);
+                chatWorker.removeEventListener('error', onErr);
+                // Поток не запустился (старый браузер, политика) — работаем здесь.
+                chatWorker.terminate();
+                chatWorker = false;
+                err.preventDefault?.();
+                chatCall(msg, onProgress).then(resolve, reject);
+            };
+            chatWorker.addEventListener('message', onMsg);
+            chatWorker.addEventListener('error', onErr);
+            chatWorker.postMessage(msg);
+        });
+    }
+    return (async () => {
+        const mod = await import('./novice-chat-import.js');
+        await nextFrame();
+        if (msg.op === 'parse') {
+            const r = await mod.parseChatFiles(msg.files, onProgress);
+            localChats = r.chats;
+            return {
+                type: 'parsed',
+                kind: r.kind,
+                chats: r.chats.length,
+                messages: r.messages,
+                failed: r.failed,
+            };
+        }
+        const corpus = mod.learnChats(localChats || [], msg.kind, onProgress);
+        localChats = null;
+        return { type: 'learned', corpus };
+    })();
+}
+
+const CHAT_STEPS = [
+    ['read', 'Читаю файл'],
+    ['parse', 'Разбираю сообщения'],
+    ['mine', 'Выделяю вопросы, ответы и памятки'],
+    ['save', 'Сохраняю выученное'],
+    ['train', 'Переобучаю помощника'],
+];
+
+async function importFiles(files) {
+    if (!files.length) return;
+    const size = files.reduce((n, f) => n + (f.size || 0), 0);
+    setJob({
+        title: 'Загрузка переписок',
+        steps: CHAT_STEPS.slice(0, 2),
+        current: 'read',
+        detail: `${files.length === 1 ? files[0].name : `Файлов: ${files.length}`} · ${(size / 1048576).toFixed(1)} МБ`,
+        pct: null,
+        startedAt: Date.now(),
+    });
+    await nextFrame();
+    let r;
+    try {
+        r = await chatCall({ op: 'parse', files }, (p) => {
+            if (job && p.step !== job.current) setJob({ current: p.step });
+        });
+    } catch (e) {
+        setJob(null);
+        notify.error(`Не удалось разобрать переписки: ${e.message}`);
+        return renderLearn();
+    }
+    setJob(null);
+    for (const name of r.failed || []) notify.warning(`Не удалось прочитать «${name}».`);
+    if (!r.chats) {
         notify.warning(
             'В файлах не найдено сообщений. Нужна выгрузка Telegram (JSON/HTML) или текст переписки.',
         );
-        return;
+        return renderLearn();
     }
-    state.importDraft = { chats, kind: detectChatKind(chats) };
+    state.importDraft = { chats: r.chats, messages: r.messages, kind: r.kind };
     renderLearn();
+}
+
+async function learnDraft(d) {
+    setJob({
+        title: `Обучение на ${d.messages.toLocaleString('ru-RU')} сообщениях`,
+        steps: CHAT_STEPS.slice(2),
+        current: 'mine',
+        detail: d.kind === 'staff' ? 'Рабочий чат сотрудников' : 'Переписки с клиентами',
+        pct: null,
+        startedAt: Date.now(),
+    });
+    await nextFrame();
+    let corpus;
+    try {
+        ({ corpus } = await chatCall({ op: 'learn', kind: d.kind }, () => {}));
+    } catch (e) {
+        setJob(null);
+        notify.error(`Не удалось выучить переписки: ${e.message}`);
+        return renderLearn();
+    }
+    const tips = corpus.tips?.length || 0;
+    if (!corpus.pairs.length && !corpus.replies.length && !tips) {
+        setJob(null);
+        state.importDraft = null;
+        notify.warning(
+            d.kind === 'staff'
+                ? 'В чате не нашлось рабочих сообщений.'
+                : 'В переписках не нашлось ответов сотрудника.',
+        );
+        return renderLearn();
+    }
+    setJob({ current: 'save', detail: '' });
+    await appendDialogs(corpus, {
+        name: d.kind === 'staff' ? 'Рабочие чаты' : 'Переписки с клиентами',
+    });
+    state.importDraft = null;
+    await retrainWithJob();
+    notify.success(
+        d.kind === 'staff'
+            ? `Выучено: фраз для клиента — ${corpus.replies.length}, советов коллег — ${corpus.pairs.length}, памяток — ${tips}, отметок наставника — ${corpus.banned?.length || 0}. Болтовня и личное пропущены.`
+            : `Выучено: вопросов и ответов — ${corpus.pairs.length}, ответов оператора — ${corpus.replies.length}.`,
+    );
+}
+
+/** Переобучение с показом шагов построения знаний. */
+async function retrainWithJob() {
+    if (!job)
+        setJob({
+            title: 'Переобучение помощника',
+            steps: [['train', 'Переобучаю помощника']],
+            current: 'train',
+            pct: null,
+            startedAt: Date.now(),
+        });
+    else setJob({ current: 'train', detail: '' });
+    state.knowledge = null;
+    const orig = state.stage;
+    const watch = setInterval(() => {
+        if (job && state.stage && state.stage !== job.detail) setJob({ detail: state.stage });
+    }, 250);
+    try {
+        await ensureKnowledge(true);
+    } finally {
+        clearInterval(watch);
+        state.stage = orig;
+        setJob(null);
+    }
+    switchTab('learn');
+}
+
+/** «Переработать загруженное»: всё выученное — заново через текущие алгоритмы. */
+async function reprocessAll() {
+    setJob({
+        title: 'Переработка загруженного',
+        steps: [
+            ['dialogs', 'Переписки: личные данные, мусор, повторы'],
+            ['kb', 'База знаний: оглавления, пустые и повторы'],
+            ['pdf', 'PDF: повторное чтение нечитавшихся'],
+            ['train', 'Переобучаю помощника'],
+        ],
+        current: 'dialogs',
+        pct: null,
+        startedAt: Date.now(),
+    });
+    await nextFrame();
+    try {
+        const { reprocessLearned } = await import('./novice-reprocess.js');
+        const r = await reprocessLearned(
+            {
+                getOne: (store, key) => getFromIndexedDB(store, key),
+                save: (store, row) => saveToIndexedDB(store, row),
+            },
+            (step) => setJob({ current: step }),
+        );
+        await retrainWithJob();
+        const parts = [];
+        if (r.dialogsRemoved) parts.push(`убрано лишнего из переписок — ${r.dialogsRemoved}`);
+        if (r.masked) parts.push(`скрыто личных данных — ${r.masked}`);
+        if (r.kbRemoved) parts.push(`убрано статей-дублей и оглавлений — ${r.kbRemoved}`);
+        if (r.pdfRetry) parts.push(`PDF прочитаны заново — ${r.pdfRetry}`);
+        notify.success(
+            parts.length
+                ? `Готово: ${parts.join(', ')}. Помощник переобучен.`
+                : 'Готово: всё уже было в порядке. Помощник переобучен.',
+        );
+    } catch (e) {
+        setJob(null);
+        notify.error(`Не удалось переработать: ${e.message}`);
+        renderLearn();
+    }
 }
 
 function importDraftView() {
     const d = state.importDraft;
-    const total = d.chats.reduce((n, c) => n + c.messages.length, 0);
     const kinds = h(
         'div',
         { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Вид переписки' },
@@ -2130,7 +2784,7 @@ function importDraftView() {
         h(
             'p',
             null,
-            `Найдено чатов: ${d.chats.length}, сообщений: ${total.toLocaleString('ru-RU')}.`,
+            `Найдено чатов: ${d.chats}, сообщений: ${d.messages.toLocaleString('ru-RU')}.`,
         ),
         h('div', { class: 'nv-row' }, kinds),
         h(
@@ -2141,61 +2795,7 @@ function importDraftView() {
         h(
             'div',
             { class: 'nv-actions' },
-            textButton(
-                'Выучить',
-                'fa-graduation-cap',
-                async () => {
-                    // Большие выгрузки (сотни тысяч сообщений) разбираются несколько секунд.
-                    const total = d.chats.reduce((n, c) => n + c.messages.length, 0);
-                    if (total > 20000) {
-                        state.stage = `Разбираю ${total.toLocaleString('ru-RU')} сообщений…`;
-                        renderStage(true);
-                        await new Promise((r) => setTimeout(r, 50));
-                    }
-                    // Без выбора людей: в переписке с клиентами сторона сотрудника определяется
-                    // сама (guessOperator), в рабочем чате все сообщения равноправны.
-                    const corpus = buildCorpus(d.chats, {
-                        kind: d.kind,
-                        operatorIds: d.kind === 'staff' ? [] : [guessOperator(d.chats)],
-                    });
-                    // Обезличивание: без дат сообщений и признаков автора.
-                    for (const list of [corpus.pairs, corpus.tips || []])
-                        for (const x of list) {
-                            delete x.date;
-                            delete x.mentor;
-                        }
-                    const tips = corpus.tips?.length || 0;
-                    if (!corpus.pairs.length && !corpus.replies.length && !tips) {
-                        notify.warning(
-                            d.kind === 'staff'
-                                ? 'В чате не нашлось рабочих сообщений.'
-                                : 'У выбранного участника нет ответов в этих чатах.',
-                        );
-                        state.stage = '';
-                        renderLearn();
-                        return;
-                    }
-                    // Номера поддержек рядом с названиями продуктов — для «Куда направить».
-                    // Мобильные (8-9xx) пропускаются — это личные номера; остальные хранятся только локально.
-                    corpus.phones = minePhones(
-                        d.chats.flatMap((c) => (c.messages || []).map((m) => m.text || '')),
-                    ).filter((x) => !/^89/.test(x.phone));
-                    await appendDialogs(corpus, {
-                        name: d.kind === 'staff' ? 'Рабочие чаты' : 'Переписки с клиентами',
-                    });
-                    state.importDraft = null;
-                    notify.success(
-                        d.kind === 'staff'
-                            ? `Выучено: фраз для клиента — ${corpus.replies.length}, советов коллег — ${corpus.pairs.length}, памяток — ${tips}, отметок наставника — ${corpus.banned?.length || 0}. Болтовня и личное пропущены.`
-                            : `Выучено: вопросов и ответов — ${corpus.pairs.length}, ответов оператора — ${corpus.replies.length}.`,
-                    );
-                    state.knowledge = null;
-                    renderStage();
-                    await ensureKnowledge(true);
-                    switchTab('learn');
-                },
-                true,
-            ),
+            textButton('Выучить', 'fa-graduation-cap', () => learnDraft(d), true),
             textButton('Отмена', 'fa-times', () => {
                 state.importDraft = null;
                 renderLearn();
@@ -2250,6 +2850,17 @@ function scheduleRevalidate() {
     }, 1500);
 }
 
+/**
+ * Изучить базу заранее, в свободное время (режим новичка включён): первое открытие помощника
+ * и подсказки по Tab — без ожидания.
+ */
+export function prewarmNoviceKnowledge() {
+    return ensureKnowledge().then(
+        () => true,
+        () => false,
+    );
+}
+
 export function isNovicePanelOpen() {
     return !!root && !root.hidden;
 }
@@ -2258,6 +2869,7 @@ export function openNovicePanel(tab) {
     if (!root) buildShell();
     root.hidden = false;
     document.documentElement.classList.add('novice-panel-open');
+    frame?.apply();
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
     document.addEventListener('keyup', onNotesCaret, true);
@@ -2270,6 +2882,7 @@ export function closeNovicePanel() {
     if (!root || root.hidden) return;
     root.hidden = true;
     document.documentElement.classList.remove('novice-panel-open');
+    frame?.apply();
     const btn = document.getElementById('noviceAssistantBtn');
     btn?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('input', onNotesInput, true);

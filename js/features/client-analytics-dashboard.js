@@ -234,7 +234,7 @@ function applyFilter(records, f) {
     return records.filter((r) => {
         if (f.innOnly && !r.inn) return false;
         if (fi) {
-            const isFrog = matchRecordToFrogs(r, fi).level > 0;
+            const isFrog = matchRecordToFrogs(r, fi, { namesOnlyIfStrong: true }).level > 0;
             if (f.frog === 'frogs' ? !isFrog : isFrog) return false;
         }
         if (from || to) {

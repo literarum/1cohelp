@@ -10,6 +10,7 @@
 
 import { getFromIndexedDB, saveToIndexedDB } from '../../db/indexeddb.js';
 import { migrateHelpful, recordFeedback } from './novice-feedback.js';
+import { recordAssoc } from './novice-assoc.js';
 
 export const DIALOGS_ID = 'noviceDialogs';
 export const LEARNING_ID = 'noviceLearning';
@@ -178,10 +179,13 @@ export async function updateLearning(mutate) {
     return learningCache;
 }
 
-/** Материал помог (или нет) по теме: влияет на порядок подсказок (через модель отзывов). */
-export function markHelpful(topicId, docKey, delta = 1) {
+/**
+ * Материал помог (или нет) по теме: влияет на порядок подсказок (через модель отзывов).
+ * query — ключевые слова обращения: материал запомнится для похожих вопросов.
+ */
+export function markHelpful(topicId, docKey, delta = 1, query = '') {
     const signal = delta >= 1 ? 'up' : delta > 0 ? 'open' : 'down';
-    return giveFeedback({ kind: 'material', item: docKey, ctx: topicId, signal });
+    return giveFeedback({ kind: 'material', item: docKey, ctx: topicId, signal, query });
 }
 
 /**
@@ -191,7 +195,11 @@ export function markHelpful(topicId, docKey, delta = 1) {
 export function giveFeedback(ev) {
     const list = Array.isArray(ev) ? ev : [ev];
     return updateLearning((l) => {
-        for (const e of list) recordFeedback(l, e);
+        for (const e of list) {
+            recordFeedback(l, e);
+            // Материал и слова обращения — ассоциация для похожих вопросов (novice-assoc.js).
+            if (e.kind === 'material' && e.query) recordAssoc(l, e);
+        }
     });
 }
 
@@ -200,6 +208,7 @@ export function resetFeedback() {
     return updateLearning((l) => {
         l.feedback = {};
         l.helpful = {};
+        l.assoc = [];
         l.feedbackMigrated = true;
     });
 }

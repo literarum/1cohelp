@@ -49,9 +49,26 @@ export function applyNoviceMode(on) {
     }
 }
 
+/** Через сколько после включения режима (обычно — после запуска) изучать базу заранее. */
+const PREWARM_DELAY_MS = 4000;
+
+function schedulePrewarm() {
+    setTimeout(async () => {
+        try {
+            const { waitForUserIdle } = await import('../../utils/user-idle.js');
+            await waitForUserIdle({ quietMs: 1500, maxWaitMs: 20000 });
+            if (!enabled) return;
+            await (await panelModule()).prewarmNoviceKnowledge();
+        } catch {
+            /* изучит при первом открытии */
+        }
+    }, PREWARM_DELAY_MS);
+}
+
 function wire() {
     if (wired) return;
     wired = true;
+    schedulePrewarm();
     document.getElementById('noviceAssistantBtn')?.addEventListener('click', () => {
         panelModule().then((m) => m.toggleNovicePanel());
     });

@@ -138,9 +138,10 @@ export function buildFrogIndex(entries) {
 
 /**
  * Совпадения записи обращения с жабами.
+ * @param {{ namesOnlyIfStrong?: boolean }} [opts]
  * @returns {{ level: number, weakLevel: number, via: string[], entries: number[] }}
  */
-export function matchRecordToFrogs(rec, index) {
+export function matchRecordToFrogs(rec, index, opts = {}) {
     const res = { level: 0, weakLevel: 0, via: [], entries: [] };
     if (!index || !index.frogs.length || !rec) return res;
     const hit = (f, via) => {
@@ -162,6 +163,9 @@ export function matchRecordToFrogs(rec, index) {
         for (const f of index.byNotes.get(`p:${p}`) || []) hit(f, 'notes');
     }
     for (const e of rec.emails || []) for (const f of index.byNotes.get(`e:${String(e).toLowerCase()}`) || []) hit(f, 'notes');
+    // Только для записей с сильным совпадением (счётчики обращений по ЧС): разбор текста на
+    // названия — самая дорогая часть, а без сильного совпадения запись всё равно не считается.
+    if (opts.namesOnlyIfStrong && !res.level) return res;
     if (index.byNameFirst.size) {
         const words = orgNameKey(`${rec.question || ''} ${String(rec.sourceText || '').slice(0, 3000)}`).split(' ');
         const joined = ` ${words.join(' ')} `;

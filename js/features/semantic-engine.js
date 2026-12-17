@@ -47,6 +47,7 @@ const SOFT_SPAN = 0.5;
 
 const W = {
     exact: 1,
+    morph: 0.9,
     prefix: 0.8,
     synonym: 0.62,
     context: 0.5,
@@ -120,10 +121,15 @@ export function parseQuery(query) {
 export class SemanticIndex {
     /**
      * @param {Array<{id:any, fields:Array<string|{text:string,weight?:number}>}>} docs
-     * @param {{ learn?: boolean, maxLearnDocs?: number }} [opts]
+     * @param {{ learn?: boolean, maxLearnDocs?: number, conflate?: (word:string)=>string }} [opts]
+     *   conflate — морфология: слова с одним классом (например, одна основа Snowball:
+     *   «внешних» и «внешней») находят друг друга чуть ниже точного совпадения.
      */
     constructor(docs, opts = {}) {
         this.opts = { learn: true, maxLearnDocs: 4000, ...opts };
+        this.conflate = typeof opts.conflate === 'function' ? opts.conflate : null;
+        /** Класс словоформ → основы индекса этого класса. */
+        this.morph = new Map();
         this.docs = [];
         this.df = new Map();
         /** stem → Map(docIdx → взвешенная частота) */
@@ -135,9 +141,38 @@ export class SemanticIndex {
         this.assoc = new Map();
         this._vocab = null;
         this._byLen = null;
+        this.N = 0;
+        this.avgLen = 1;
+        if (docs.length) for (const _ of this._indexDocs(docs));
+    }
 
-        for (let di = 0; di < docs.length; di++) {
-            const d = docs[di];
+    /**
+     * Собрать индекс по частям, отдавая управление браузеру (ввод не ждёт сборки большого
+     * индекса). yieldFn — пауза между частями; по умолчанию части по ~10 мс.
+     * @param {Array<{id:any, fields:Array<string|{text:string,weight?:number}>}>} docs
+     * @param {object} [opts] как у конструктора
+     * @param {() => Promise<void>} [yieldFn]
+     */
+    static async build(docs, opts = {}, yieldFn = null, sliceMs = 10) {
+        const index = new SemanticIndex([], opts);
+        if (!yieldFn) {
+            for (const _ of index._indexDocs(docs));
+            return index;
+        }
+        let t = performance.now();
+        for (const _ of index._indexDocs(docs)) {
+            if (performance.now() - t > sliceMs) {
+                await yieldFn();
+                t = performance.now();
+            }
+        }
+        return index;
+    }
+
+    /** Добавление документов; генератор отдаёт управление после каждого документа. */
+    *_indexDocs(docs) {
+        for (let di = this.docs.length, k = 0; k < docs.length; di++, k++) {
+            const d = docs[k];
             const fields = (d.fields || []).map(normField);
             // Телефоны в любом виде («+7 (912) 345-67-89») — ещё и сплошными цифрами.
             const digits = [];
@@ -154,6 +189,14 @@ export class SemanticIndex {
                 for (let i = 0; i < stems.length; i++) {
                     const st = stems[i];
                     if (!st || st.length < 1) continue;
+                    if (this.conflate && st.length >= 3) {
+                        const cls = this.conflate(p.words[i]);
+                        if (cls && cls.length >= 3) {
+                            let set = this.morph.get(cls);
+                            if (!set) this.morph.set(cls, (set = new Set()));
+                            set.add(st);
+                        }
+                    }
                     tf.set(st, (tf.get(st) || 0) + f.weight);
                     if (!this.display.has(st)) this.display.set(st, p.words[i]);
                 }
@@ -169,9 +212,10 @@ export class SemanticIndex {
             }
             this.docs.push({ id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: tf });
             this.totalLen += Math.max(1, len);
+            this.N = this.docs.length;
+            this.avgLen = this.N ? this.totalLen / this.N : 1;
+            yield;
         }
-        this.N = this.docs.length;
-        this.avgLen = this.N ? this.totalLen / this.N : 1;
     }
 
     idf(stem) {
@@ -378,6 +422,18 @@ export class SemanticIndex {
         push(term.stems, W.exact, 'exact');
         if (term.negation) push([term.stems[1]], 0.7, 'exact');
         const mainStem = term.negation ? term.stems[1] : term.stems[0];
+        // другие формы того же слова («внешних» → «внешней»)
+        // Только когда точной формы в базе нет или она единична: иначе формы частых слов
+        // добавляют шум (проверено на реальной базе знаний).
+        if (
+            this.conflate &&
+            (single || term.negation) &&
+            (this.df.get(mainStem) || 0) <= (this.opts.morphMaxDf ?? 2)
+        ) {
+            const word = term.negation ? term.words[1] : term.words[0];
+            const cls = word ? this.conflate(word) : '';
+            for (const st of this.morph.get(cls) || []) push([st], W.morph, 'morph');
+        }
         // начало слова
         if (single && mainStem.length >= 3) {
             for (const p of this.prefixStems(mainStem, 10)) push([p], W.prefix, 'prefix');
@@ -598,7 +654,7 @@ export class SemanticIndex {
                 const v = x.a.per[ti];
                 if (!v) continue;
                 kinds.add(v.kind);
-                if (v.kind !== 'exact') {
+                if (v.kind !== 'exact' && v.kind !== 'morph') {
                     allExact = false;
                     const label = KIND_LABEL[v.kind];
                     const src = perTerm[ti].term.words.join(' ');
