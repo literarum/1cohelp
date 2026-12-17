@@ -13,6 +13,7 @@ import {
 import { applyBirthdayModeFromSettings } from '../features/birthday-mode.js';
 import { applyNewYearModeFromSettings } from '../features/new-year-mode.js';
 import { applyHeaderTimerVisibility, headerTimerWanted } from './header-timer-visibility.js';
+import { applyNoviceMode } from '../features/novice/novice-mode.js';
 import { applyMotionMode, sanitizeMotionMode } from '../utils/motion-pref.js';
 
 /** Множители для пары фонов светлая/тёмная тема (должны совпадать с логикой buildPalette). */
@@ -521,6 +522,12 @@ export async function applyPreviewSettings(settings, options = {}) {
     if (memo.headerTimer !== headerTimer) {
         memo.headerTimer = headerTimer;
         applyHeaderTimerVisibility(headerTimer);
+    }
+
+    const novice = settings?.noviceMode === true;
+    if (memo.novice !== novice) {
+        memo.novice = novice;
+        applyNoviceMode(novice);
     }
 
     const newYearKey = JSON.stringify({

@@ -558,3 +558,46 @@
         width: 100%;
     }
 }
+
+/* ---------------------------------------------------------------------------
+   Единый движок форматирования (rich-text-engine.js): классы .bookmark-format-*
+   и .bookmark-rich-* — общие для всех полей; ниже — подгонка под другие окна.
+   --------------------------------------------------------------------------- */
+form textarea[hidden] {
+    display: none !important;
+}
+/* Регламент: редактор занимает всю высоту окна, панель и строка статуса — по краям. */
+.reglament-rich-editor {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 18rem;
+}
+.reglament-rich-editor .bookmark-rich-editable {
+    flex: 1 1 auto;
+    min-height: 12rem;
+    max-height: none;
+}
+.reglament-rich-view {
+    font-size: 102%;
+}
+/* Обучение: рамку даёт контейнер окна, поэтому у редактора своей нет;
+   поле компактнее, а поповер «Ещё» не обрезается. */
+.training-rich-editor-host:has(> .training-rich-editor) {
+    overflow: visible;
+}
+.training-rich-editor-host > .training-rich-editor {
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+}
+.training-rich-editor .bookmark-rich-editable.training-rich-editable {
+    min-height: 9rem;
+    max-height: 40vh;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+.training-rich-editor .bookmark-editor-status {
+    display: none;
+}

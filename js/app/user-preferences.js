@@ -155,6 +155,8 @@ export async function loadUserPreferences() {
         newYearEffects: { snow: true, garland: true, tinsel: true, baubles: true },
         /** Таймер в верхней панели. false — блок таймера скрыт и не работает. */
         showHeaderTimer: true,
+        /** Режим новичка: помощник по обращению, «Обработать» (Ctrl+Alt+P). */
+        noviceMode: false,
         clientNotesFontSize: 100,
         employeeExtension: '',
         textareaHeights: {},
@@ -354,6 +356,7 @@ export async function saveUserPreferences() {
             'birthdayModeEnabled',
             'newYearModeEnabled',
             'showHeaderTimer',
+            'noviceMode',
             'clientNotesFontSize',
             'employeeExtension',
             'textareaHeights',
@@ -368,6 +371,7 @@ export async function saveUserPreferences() {
             'onboardingTourAutoPromptConsumed',
             'birthdayModeEnabled',
             'newYearModeEnabled',
+            'noviceMode',
         ]);
         const numericPreferenceDefaults = {
             fontSize: 80,

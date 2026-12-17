@@ -98,7 +98,7 @@ await check('заметки сохраняются и переживают пе�
     assert(value === 'E2E: ИНН 7707083893', `после перезагрузки: ${JSON.stringify(value)}`);
 });
 
-await check('кнопка «Ссылка» не остаётся на экране после смены раздела', async () => {
+await check('поле со ссылками: нет плавающей кнопки «Ссылка», выбор открывают «[[» и Ctrl+Shift+K', async () => {
     const p = app.page;
     await p.evaluate(() => window.setActiveTab('reglaments'));
     await p.evaluate(() => {
@@ -110,12 +110,48 @@ await check('кнопка «Ссылка» не остаётся на экран
     });
     await p.focus('#e2eAppLinkField');
     await p.waitForTimeout(300);
-    const shown = () => p.evaluate(() => Boolean(document.querySelector('.al-fab')?.getClientRects().length));
-    assert(await shown(), 'кнопка не появилась у поля');
-    await p.evaluate(() => window.setActiveTab('links'));
-    await p.waitForTimeout(500);
-    assert(!(await shown()), 'кнопка осталась видна в другом разделе');
+    const fab = await p.evaluate(() => Boolean(document.querySelector('.al-fab')));
+    assert(!fab, 'у поля снова появилась плавающая кнопка «Ссылка»');
+    const pickerOpen = () => p.evaluate(() => Boolean(document.querySelector('.al-picker')?.getClientRects().length));
+    await p.keyboard.type('см. [[');
+    await p.waitForTimeout(300);
+    assert(await pickerOpen(), '«[[» не открыл выбор объекта');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    assert(!(await pickerOpen()), 'Escape не закрыл выбор объекта');
+    await p.focus('#e2eAppLinkField');
+    await p.keyboard.press('Control+Shift+K');
+    await p.waitForTimeout(300);
+    assert(await pickerOpen(), 'Ctrl+Shift+K не открыл выбор объекта');
+    await p.keyboard.press('Escape');
     await p.evaluate(() => document.getElementById('e2eAppLinkField')?.remove());
+});
+
+await check('режим новичка: выключен по умолчанию; помощник подсказывает, «Обработать» правит выделение', async () => {
+    const p = app.page;
+    assert(!(await p.isVisible('#noviceAssistantBtn')), 'кнопка помощника видна при выключенном режиме');
+    await p.evaluate(async () => (await import('/js/features/novice/novice-mode.js')).applyNoviceMode(true));
+    await p.evaluate(() => window.setActiveTab('main'));
+    await p.fill('#clientNotes', 'Клиент не может подписать отчёт, рутокен не видит сертификат');
+    await p.click('#noviceAssistantBtn');
+    await p.waitForSelector('#noviceAssistantPanel .nv-topic', { timeout: 30000 });
+    const topic = await p.textContent('#noviceAssistantPanel .nv-topic-title');
+    assert(/подпись/i.test(topic || ''), `тема не распознана: ${topic}`);
+    await p.keyboard.press('Control+Alt+H');
+    await p.waitForTimeout(200);
+    assert(await p.evaluate(() => document.getElementById('noviceAssistantPanel').hidden), 'Ctrl+Alt+H не закрыл панель');
+    await p.fill('#clientNotes', 'щас гляну че у вас с прогой');
+    await p.focus('#clientNotes');
+    await p.keyboard.press('Control+A');
+    await p.keyboard.press('Control+Alt+P');
+    await p.waitForSelector('#noviceProcessPopover', { timeout: 5000 });
+    await p.click('#noviceProcessPopover .nv-btn--primary');
+    const fixed = await p.inputValue('#clientNotes');
+    assert(fixed === 'Сейчас проверю что у Вас с программой.', `после «Обработать»: ${JSON.stringify(fixed)}`);
+    await p.evaluate(async () => (await import('/js/features/novice/novice-mode.js')).applyNoviceMode(false));
+    await p.fill('#clientNotes', '');
+    assert(!(await p.isVisible('#noviceAssistantBtn')), 'кнопка помощника осталась после выключения');
+    assert(app.errors.length === 0, app.errors.join(' | '));
 });
 
 await check('оформление: «Отменить» откатывает, «Сохранить» сохраняет', async () => {

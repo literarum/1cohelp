@@ -8,6 +8,8 @@
 import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
+import { mountRichTextEditor } from '../features/rich-text-engine.js';
+import { renderRichTextInto, sanitizeBookmarkHtml } from '../features/bookmark-rich-text.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { formatTagsForInput, parseTagsFromUserString } from '../features/global-tags.js';
@@ -728,14 +730,26 @@ export async function showReglamentDetail(reglamentId) {
 
         if (contentElement) {
             try {
-                const preElement = document.createElement('pre');
-                preElement.className = 'whitespace-pre-wrap break-words text-sm font-sans';
-                preElement.style.fontSize = '102%';
-                // Ссылки (https://…, почта и внутренние ссылки приложения) — кликабельные.
-                if (reglament.content) preElement.innerHTML = linkify(reglament.content);
-                else preElement.textContent = 'Содержимое отсутствует.';
                 contentElement.innerHTML = '';
-                contentElement.appendChild(preElement);
+                if (reglament.contentHtml) {
+                    // Оформленный текст — тем же видом, что и в редакторе (единый движок).
+                    const view = document.createElement('div');
+                    view.className = 'reglament-rich-view text-sm';
+                    renderRichTextInto(view, {
+                        html: reglament.contentHtml,
+                        text: reglament.content,
+                        empty: 'Содержимое отсутствует.',
+                    });
+                    contentElement.appendChild(view);
+                } else {
+                    const preElement = document.createElement('pre');
+                    preElement.className = 'whitespace-pre-wrap break-words text-sm font-sans';
+                    preElement.style.fontSize = '102%';
+                    // Ссылки (https://…, почта и внутренние ссылки приложения) — кликабельные.
+                    if (reglament.content) preElement.innerHTML = linkify(reglament.content);
+                    else preElement.textContent = 'Содержимое отсутствует.';
+                    contentElement.appendChild(preElement);
+                }
             } catch (error) {
                 console.error('Error setting reglament content:', error);
                 contentElement.textContent = 'Ошибка отображения содержимого.';
@@ -850,6 +864,21 @@ export async function showAddReglamentModal(currentCategoryId = null) {
         const idInput = form.elements.reglamentId;
         const saveButton = modalElement.querySelector('#saveReglamentBtn');
         const modalTitleEl = modalElement.querySelector('#reglamentModalTitle');
+        // Содержание — в едином редакторе форматирования; в форме остаются обычный текст
+        // (reglamentContent — поиск, превью карточек) и разметка (reglamentContentHtml).
+        try {
+            mountRichTextEditor(contentTextarea, {
+                htmlName: 'reglamentContentHtml',
+                editorId: 'reglamentContentEditor',
+                ariaLabel: 'Содержание регламента',
+                toolbarLabel: 'Форматирование регламента',
+                placeholder: 'Текст регламента: порядок действий, формулировки, исключения',
+                storeKey: '_reglamentEditor',
+                className: 'reglament-rich-editor',
+            });
+        } catch (editorError) {
+            console.warn('[reglaments] редактор форматирования не подключён:', editorError);
+        }
 
         if (!form.dataset.submitHandlerAttached) {
             form.addEventListener('submit', async (e) => {
@@ -889,6 +918,10 @@ export async function showAddReglamentModal(currentCategoryId = null) {
                 }
 
                 const newData = { title, category, content };
+                const contentHtml = sanitizeBookmarkHtml(
+                    form.elements.reglamentContentHtml?.value || '',
+                );
+                if (contentHtml) newData.contentHtml = contentHtml;
                 if (tagsList.length > 0) newData.tags = tagsList;
                 const isEditing = !!reglamentId;
                 let oldData = null;
@@ -1221,6 +1254,10 @@ export async function editReglament(id) {
         idInput.value = reglament.id;
         titleInput.value = reglament.title || '';
         contentTextarea.value = reglament.content || '';
+        form._reglamentEditor?.setContent({
+            text: reglament.content || '',
+            html: reglament.contentHtml || '',
+        });
         const regTags = modal.querySelector('#reglamentTags');
         if (regTags) regTags.value = formatTagsForInput(reglament.tags);
 

@@ -529,7 +529,9 @@ export class SemanticIndex {
                     a.per[ti] = v;
                 }
             }
-            const need = mode === 'all' ? n : Math.max(1, Math.ceil(n / 2));
+            // minShould — доля слов запроса, которые должны найтись (по умолчанию половина).
+            const share = opts.minShould > 0 && opts.minShould < 1 ? opts.minShould : 0.5;
+            const need = mode === 'all' ? n : Math.max(1, Math.ceil(n * share));
             const out = [];
             for (const [di, a] of acc) {
                 if (a.matched < need) continue;

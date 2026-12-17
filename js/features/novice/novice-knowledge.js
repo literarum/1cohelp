@@ -1,0 +1,957 @@
+'use strict';
+
+/**
+ * База знаний помощника — вся база приложения в одном месте:
+ *   материалы: главный алгоритм и алгоритмы разделов (по шагам), регламенты, закладки и заметки,
+ *              ссылки 1С, внешние ресурсы, быстрые фразы, учебные материалы;
+ *   случаи:    обращения клиентов (аналитика), архив заметок «Информация по обращению»,
+ *              реплики клиентов из загруженных переписок вместе с ответом оператора;
+ *   язык:      ответы оператора, примеры из алгоритмов, шаблоны — для «Обработать» и автодополнения.
+ *
+ * Из этого строятся:
+ *   • семантические индексы (BM25F + тезаурус + выученные связи слов, semantic-engine.js);
+ *   • модель тем обращений (novice-diagnosis.js);
+ *   • база формулировок (PhraseBank) и языковая модель автодополнения (PhraseModel).
+ * Сборка идёт кусками с паузами (интерфейс не замирает) и повторяется, только когда данные
+ * изменились (версии хранилищ, запись в соседней вкладке, новые переписки).
+ */
+
+import { SemanticIndex } from '../semantic-engine.js';
+import { prepareText } from '../search-text-utils.js';
+import { buildAppLinkHref } from '../app-links.js';
+import {
+    TopicModel,
+    applyAnswers,
+    nextQuestion,
+    missingFacts,
+    CHECKLISTS,
+    confidenceLabel,
+} from './novice-diagnosis.js';
+import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
+import { PhraseModel } from './novice-lm.js';
+import { clip, htmlToText, sentences, stems, maskPersonal } from './novice-text.js';
+import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
+import { expandSlang, learnAbbreviations } from './novice-slang.js';
+import { isProfane } from './novice-chat-mining.js';
+
+export const SOURCE_STORES = Object.freeze([
+    'algorithms',
+    'reglaments',
+    'bookmarks',
+    'links',
+    'extLinks',
+    'preferences',
+    'trainingUserCurriculum',
+    'mentorQuizPackages',
+    'clientAnalyticsRecords',
+    'appealArchive',
+    'bookmarkFolders',
+    'favorites',
+    'blacklistedClients',
+]);
+
+const MAX_CASES = 8000;
+const MAX_ARCHIVE = 3000;
+const MAX_FIELD = 5000;
+
+export const KIND_LABELS = Object.freeze({
+    step: 'Шаг алгоритма',
+    algorithm: 'Алгоритм',
+    reglament: 'Регламент',
+    bookmark: 'Закладка',
+    link: 'Ссылка 1С',
+    extLink: 'Ресурс',
+    snippet: 'Быстрая фраза',
+    training: 'Обучение',
+    appeal: 'Обращение',
+    archive: 'Прошлое обращение',
+    dialog: 'Ответ из переписки',
+    colleague: 'Совет коллеги',
+    quiz: 'Кейс из теста',
+    tip: 'Памятка из рабочего чата',
+    notice: 'Объявление из чата',
+});
+
+/** Важность вида материала в подсказках (инструкции выше справочных ссылок). */
+const KIND_WEIGHT = {
+    quiz: 1.05,
+    step: 1.15,
+    algorithm: 1.05,
+    reglament: 1.1,
+    bookmark: 1,
+    training: 0.95,
+    link: 0.85,
+    extLink: 0.8,
+    snippet: 0.9,
+    tip: 0.95,
+    notice: 0.9,
+};
+
+const pause = () => new Promise((r) => setTimeout(r, 0));
+
+/**
+ * Заголовок памятки: первая содержательная фраза без хештегов, приветствия и номера пункта;
+ * если она слишком короткая («1.», «Добрый день!») — берётся начало текста.
+ */
+function memoTitle(text) {
+    const body = String(text)
+        .replace(/(?:^|\s)#[\p{L}\d_]+/gu, ' ')
+        .replace(/^[\s⚠️❗️❗✅❌💊]+/u, '')
+        .replace(/^(?:добрый (?:день|вечер)|доброе утро|здравствуйте)[!.,]?\s*/iu, '')
+        .replace(/^\d{1,3}[.)]\s*/, '')
+        .trim();
+    const first = body.split(/(?<=[.!?])\s+|\n/)[0] || body;
+    return clip(first.length >= 25 ? first : body, 110);
+}
+
+/** Встроенные знания приложения (js/data/novice-starter.js); нет файла — работаем без них. */
+async function loadStarter() {
+    try {
+        return (await import('../../data/novice-starter.js')).NOVICE_STARTER || null;
+    } catch (e) {
+        console.warn('[novice] встроенные знания недоступны:', e);
+        return null;
+    }
+}
+
+/** Встроенные знания — в общие источники (с пометкой builtIn и своими ключами). */
+function mergeStarter(src, st) {
+    const counts = src.counts;
+    (st.memos || []).forEach((t, i) => {
+        if (!t?.text) return;
+        src.materials.push({
+            key: `st:memo:${i}`,
+            kind: t.notice ? 'notice' : 'tip',
+            title: memoTitle(t.text),
+            text: t.text,
+            date: t.date || '',
+            boost: 1.1,
+            builtIn: true,
+        });
+    });
+    (st.advice || []).forEach((p, i) => {
+        if (!p?.q || !p?.a) return;
+        src.cases.push({
+            key: `st:qa:${i}`,
+            kind: 'colleague',
+            mentor: true,
+            title: clip(p.q, 140),
+            text: p.q,
+            answer: p.a,
+            date: p.date || '',
+            builtIn: true,
+        });
+    });
+    for (const p of st.phrases || [])
+        src.language.push({ text: p, source: 'Эталон наставника', weight: 2.5 });
+    const speech = (src.speech ||= { rules: [], banned: [] });
+    const seenRules = new Set(speech.rules.map((r) => r.toLowerCase()));
+    for (const r of st.speech?.rules || [])
+        if (!seenRules.has(r.toLowerCase())) {
+            seenRules.add(r.toLowerCase());
+            speech.rules.push(r);
+        }
+    const banned = new Map(
+        speech.banned.map((b) => [b.phrase.toLowerCase().replace(/ё/g, 'е'), { ...b }]),
+    );
+    for (const b of st.speech?.banned || []) {
+        const key = b.phrase.toLowerCase().replace(/ё/g, 'е');
+        const prev = banned.get(key);
+        if (prev) prev.count += b.count || 1;
+        else banned.set(key, { ...b });
+    }
+    speech.banned = [...banned.values()].sort((a, b) => b.count - a.count);
+    counts.builtInPhrases = (st.phrases || []).length;
+    counts.builtInAdvice = (st.advice || []).length;
+    counts.builtInMemos = (st.memos || []).length;
+    counts.builtInAppeals = st.stats?.appeals || 0;
+    counts.speechRules = speech.rules.length;
+    counts.bannedWords = speech.banned.length;
+}
+
+/** Памятка или объявление из рабочего чата. */
+const isMemoKind = (m) => m.kind === 'tip' || m.kind === 'notice';
+
+function stepText(step) {
+    if (!step || typeof step !== 'object') return '';
+    const ex = step.example;
+    const example =
+        typeof ex === 'string'
+            ? ex
+            : ex && typeof ex === 'object'
+              ? [ex.intro, ...(ex.list || [])].filter(Boolean).join('\n')
+              : '';
+    return [
+        step.title,
+        step.description,
+        example,
+        step.additionalInfoText,
+        step.additionalInfoBottomText,
+    ]
+        .filter((x) => typeof x === 'string' && x)
+        .join('\n');
+}
+
+const INN_RE = /(?<!\d)(?:\d{12}|\d{10})(?!\d)/g;
+
+function dateOf(r) {
+    return r?.appealDate || r?.uploadedAt || '';
+}
+
+function innsOf(r) {
+    const out = new Set();
+    for (const x of [r?.inn, ...(Array.isArray(r?.inns) ? r.inns : [])]) {
+        const d = String(x || '').replace(/\D/g, '');
+        if (d.length === 10 || d.length === 12) out.add(d);
+    }
+    return out;
+}
+
+/**
+ * Текст обращения без реквизитов. Пусто — если вопроса нет (запись из одного ИНН)
+ * или текст похож на склейку нескольких обращений (нумерованный список).
+ */
+export function appealText(r) {
+    let t = String(r?.question || '').trim();
+    if (!t) {
+        const ctx = String(r?.contextSnippet || '').trim();
+        if (ctx.length <= 400) t = ctx;
+    }
+    // Склейка нескольких обращений из нумерованного списка («12. … 13. …») — не вопрос.
+    if ((t.match(/(?:^|\s)\d{1,3}[.)]\s/g) || []).length >= 2) return '';
+    t = maskPersonal(t, { inn: true })
+        .replace(/\{(?:ИНН|почта|телефон|карта|СНИЛС|паспорт)\}/gu, ' ')
+        .replace(/(?<!\p{L})(?:ИНН|КПП|ОГРН)\s*:?\s*(?:отсутствует)?(?!\p{L})/giu, ' ')
+        .replace(/[\s,;:–-]+$/u, '')
+        .replace(/^\s*\d{1,3}[.)]\s+/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const words = t.match(/\p{L}{2,}/gu) || [];
+    return words.length >= 2 ? clip(t, 1500) : '';
+}
+
+function exampleText(step) {
+    const ex = step?.example;
+    if (typeof ex === 'string') return ex;
+    if (ex && typeof ex === 'object')
+        return [ex.intro, ...(ex.list || [])].filter(Boolean).join('\n');
+    return '';
+}
+
+/**
+ * Загрузка всех источников.
+ * @param {{ getAll:(s:string)=>Promise<any[]>, getOne:(s:string,k:any)=>Promise<any> }} deps
+ */
+export async function collectSources(deps) {
+    const materials = [];
+    const cases = [];
+    const language = [];
+    const counts = {};
+    const bump = (k, n = 1) => (counts[k] = (counts[k] || 0) + n);
+    const safe = async (fn) => {
+        try {
+            return (await fn()) || [];
+        } catch {
+            return [];
+        }
+    };
+
+    // Алгоритмы: документ на алгоритм и на каждый шаг (точнее находит нужное место).
+    const container = await safe(() => deps.getOne('algorithms', 'all'));
+    const data = container?.data || {};
+    const addAlgorithm = (alg, section, isMain) => {
+        if (!alg || typeof alg !== 'object') return;
+        const id = isMain ? 'main' : alg.id;
+        if (!id) return;
+        const steps = Array.isArray(alg.steps) ? alg.steps : [];
+        const baseRef = isMain
+            ? { type: 'main', section: 'main', id: 'main' }
+            : { type: 'algorithm', section, id };
+        const title = alg.title || (isMain ? 'Главный алгоритм' : 'Алгоритм');
+        materials.push({
+            key: `alg:${section}:${id}`,
+            kind: 'algorithm',
+            title,
+            text: clip(
+                [alg.description, ...steps.map((s) => s?.title)].filter(Boolean).join('\n'),
+                MAX_FIELD,
+            ),
+            href: buildAppLinkHref(baseRef),
+        });
+        bump('algorithms');
+        steps.forEach((s, i) => {
+            const text = stepText(s);
+            if (!text.trim()) return;
+            materials.push({
+                key: `step:${section}:${id}:${i}`,
+                kind: 'step',
+                title: `${title} — шаг ${i + 1}${s?.title ? `: ${s.title}` : ''}`,
+                text: clip(text, MAX_FIELD),
+                href: buildAppLinkHref({ ...baseRef, stepIndex: i }),
+            });
+            bump('steps');
+            const ex = exampleText(s);
+            if (ex) language.push({ text: ex, source: `Пример из «${title}»`, weight: 1.2 });
+        });
+    };
+    if (data.main) addAlgorithm(data.main, 'main', true);
+    for (const k of Object.keys(data)) {
+        if (k === 'main' || !Array.isArray(data[k])) continue;
+        for (const a of data[k]) addAlgorithm(a, a?.section || k, false);
+    }
+    await pause();
+
+    for (const r of await safe(() => deps.getAll('reglaments'))) {
+        const text = r.content || htmlToText(r.contentHtml || '');
+        if (!text) continue;
+        materials.push({
+            key: `reg:${r.id}`,
+            kind: 'reglament',
+            title: r.title || 'Регламент',
+            text: clip(text, MAX_FIELD),
+            href: buildAppLinkHref({ type: 'reglament', section: 'reglaments', id: r.id }),
+        });
+        language.push({
+            text: clip(text, 1500),
+            source: `Регламент «${r.title || ''}»`,
+            weight: 0.35,
+        });
+        bump('reglaments');
+    }
+    // Папки закладок: «Инструкции клиентам» — готовые тексты для клиента (их можно вставить
+    // в ответ, и они учат «Обработать»); «Временные…» и «Другое» — ниже в подсказках.
+    const folders = new Map(
+        (await safe(() => deps.getAll('bookmarkFolders'))).map((f) => [f.id, String(f.name || '')]),
+    );
+    // Избранное — то, что сам пользователь считает важным.
+    const favorites = new Set(
+        (await safe(() => deps.getAll('favorites'))).map(
+            (f) => `${f.itemType}:${f.originalItemId}`,
+        ),
+    );
+    for (const b of await safe(() => deps.getAll('bookmarks'))) {
+        const text = b.description || htmlToText(b.descriptionHtml || '');
+        if (!text && !b.url && !b.title) continue;
+        const folder = folders.get(b.folder) || '';
+        const forClient = /клиент/i.test(folder);
+        const fav = favorites.has(`bookmark_note:${b.id}`) || favorites.has(`bookmark:${b.id}`);
+        materials.push({
+            key: `bm:${b.id}`,
+            kind: 'bookmark',
+            title: b.title || 'Закладка',
+            folder,
+            text: clip([text, b.url].filter(Boolean).join('\n'), MAX_FIELD),
+            href: buildAppLinkHref({
+                type: b.url ? 'bookmark' : 'bookmark_note',
+                section: 'bookmarks',
+                id: b.id,
+            }),
+            boost: (fav ? 1.15 : 1) * (/временн|друго/i.test(folder) ? 0.85 : 1),
+            ...(forClient && text ? { insert: text } : {}),
+        });
+        if (forClient && text) {
+            language.push({
+                text: clip(text, 3000),
+                source: `Инструкция клиенту «${b.title || ''}»`,
+                weight: 1.5,
+            });
+            bump('clientTexts');
+        }
+        if (fav) bump('favorites');
+        bump('bookmarks');
+    }
+    for (const l of await safe(() => deps.getAll('links'))) {
+        materials.push({
+            key: `link:${l.id}`,
+            kind: 'link',
+            title: l.title || 'Ссылка 1С',
+            text: clip([l.description, l.link].filter(Boolean).join('\n'), 1500),
+            href: buildAppLinkHref({ type: 'link', section: 'links', id: l.id }),
+        });
+        bump('links');
+    }
+    for (const l of await safe(() => deps.getAll('extLinks'))) {
+        materials.push({
+            key: `ext:${l.id}`,
+            kind: 'extLink',
+            title: l.title || 'Ресурс',
+            text: clip([l.description, l.url].filter(Boolean).join('\n'), 1500),
+            href: buildAppLinkHref({ type: 'extLink', section: 'extLinks', id: l.id }),
+        });
+        bump('extLinks');
+    }
+    await pause();
+
+    const snippets = await safe(
+        async () => (await deps.getOne('preferences', 'notesSnippets'))?.items,
+    );
+    for (const s of Array.isArray(snippets) ? snippets : []) {
+        if (!s?.text) continue;
+        materials.push({
+            key: `snip:${s.key}`,
+            kind: 'snippet',
+            title: s.title || `/${s.key}`,
+            text: s.text,
+            insert: s.text,
+        });
+        language.push({ text: s.text, source: 'Быстрая фраза', weight: 1 });
+        bump('snippets');
+    }
+    for (const c of await safe(() => deps.getAll('trainingUserCurriculum'))) {
+        for (const st of Array.isArray(c.steps) ? c.steps : []) {
+            const text = htmlToText(st.bodyHtml || '');
+            if (!text) continue;
+            materials.push({
+                key: `tr:${c.id}:${st.id}`,
+                kind: 'training',
+                title: `${c.title || 'Обучение'}: ${st.title || ''}`,
+                text: clip(text, MAX_FIELD),
+            });
+            bump('training');
+        }
+    }
+    const seenQuiz = new Set();
+    const addQuiz = (q, key, source) => {
+        const options = Array.isArray(q?.options) ? q.options : [];
+        const right = options[q?.correctIndex];
+        if (!q?.question || typeof right !== 'string') return;
+        // Один и тот же вопрос бывает в тесте наставника и в учебном курсе — берём один раз.
+        const norm = `${q.question}|${right}`
+            .toLowerCase()
+            .replace(/^\s*\d+[.)]\s*/, '')
+            .replace(/[^\p{L}\d]+/gu, '');
+        if (seenQuiz.has(norm)) return;
+        seenQuiz.add(norm);
+        materials.push({
+            key,
+            kind: 'quiz',
+            title: String(q.question).replace(/^\s*\d+[.)]\s*/, ''),
+            text: `Правильно: ${right}`,
+            source,
+        });
+        bump('quiz');
+    };
+    for (const c of await safe(() => deps.getAll('trainingUserCurriculum'))) {
+        for (const st of Array.isArray(c.steps) ? c.steps : [])
+            (Array.isArray(st.quiz) ? st.quiz : []).forEach((q, i) =>
+                addQuiz(q, `trq:${c.id}:${st.id}:${i}`, c.title || 'Обучение'),
+            );
+    }
+    for (const p of await safe(() => deps.getAll('mentorQuizPackages'))) {
+        (Array.isArray(p.questions) ? p.questions : []).forEach((q, i) =>
+            addQuiz(q, `mqq:${p.id}:${i}`, p.title || 'Тест наставника'),
+        );
+        const text = htmlToText(p.instructionsHtml || '');
+        if (!text) continue;
+        materials.push({
+            key: `mq:${p.id}`,
+            kind: 'training',
+            title: p.title || 'Задание наставника',
+            text: clip(text, MAX_FIELD),
+        });
+        bump('training');
+    }
+    await pause();
+
+    // Случаи: обращения клиентов. Чистка: без ИНН/почты/телефонов в тексте, без записей,
+    // где вместо вопроса только реквизиты; одинаковые вопросы — один случай с частотой.
+    const records = (await safe(() => deps.getAll('clientAnalyticsRecords')))
+        .filter(Boolean)
+        .sort((a, b) => String(dateOf(b)).localeCompare(String(dateOf(a))));
+    /** ИНН → { total, items } — история обращений клиента (хранятся 30 последних). */
+    const clients = new Map();
+    const addClient = (inn, item) => {
+        let h = clients.get(inn);
+        if (!h) clients.set(inn, (h = { total: 0, items: [] }));
+        h.total++;
+        if (h.items.length < 30) h.items.push(item);
+    };
+    const byText = new Map();
+    let skipped = 0;
+    for (const r of records) {
+        const text = appealText(r);
+        const date = String(dateOf(r) || '').slice(0, 10);
+        for (const inn of innsOf(r)) addClient(inn, { date, text: text || '', id: r.id });
+        if (!text) {
+            skipped++;
+            continue;
+        }
+        const norm = text
+            .toLowerCase()
+            .replace(/[^\p{L}\d]+/gu, ' ')
+            .trim();
+        const prev = byText.get(norm);
+        if (prev) {
+            prev.count++;
+            continue;
+        }
+        if (byText.size >= MAX_CASES) continue;
+        const c = {
+            key: `ca:${r.id}`,
+            kind: 'appeal',
+            title: clip(text, 140),
+            text,
+            date,
+            count: 1,
+            href: buildAppLinkHref({
+                type: 'clientAnalyticsRecord',
+                section: 'clientAnalytics',
+                id: r.id,
+            }),
+        };
+        byText.set(norm, c);
+        cases.push(c);
+    }
+    bump('appeals', byText.size);
+    if (skipped) bump('appealsSkipped', skipped);
+    bump('clients', clients.size);
+    const archive = (await safe(() => deps.getAll('appealArchive')))
+        .filter((a) => a?.notes)
+        .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')))
+        .slice(0, MAX_ARCHIVE);
+    for (const a of archive) {
+        for (const inn of String(a.notes).match(INN_RE) || [])
+            addClient(inn, {
+                date: String(a.archivedAt || '').slice(0, 10),
+                text: clip(maskPersonal(a.notes), 200),
+            });
+        cases.push({
+            key: `ar:${a.id}`,
+            kind: 'archive',
+            title: clip(a.notes, 140),
+            text: clip(a.notes, 2000),
+            date: String(a.archivedAt || '').slice(0, 10),
+        });
+    }
+    bump('archive', archive.length);
+    await pause();
+
+    const dialogs = await safe(async () => await deps.getOne('preferences', 'noviceDialogs'));
+    const pairs = Array.isArray(dialogs?.pairs) ? dialogs.pairs : [];
+    const isoDay = (t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
+    let colleague = 0;
+    pairs.forEach((p, i) => {
+        // Вопрос коллеги в рабочем чате — «Совет коллеги», а не ответ клиенту.
+        const staff = p.src === 'staff' || p.src === 'mentor';
+        if (staff) colleague++;
+        cases.push({
+            key: `dlg:${i}`,
+            kind: staff ? 'colleague' : 'dialog',
+            mentor: p.src === 'mentor',
+            title: clip(p.q, 140),
+            text: p.q,
+            answer: p.a,
+            date: isoDay(p.date),
+        });
+    });
+    bump('dialogPairs', pairs.length - colleague);
+    bump('colleaguePairs', colleague);
+    const replies = Array.isArray(dialogs?.replies) ? dialogs.replies : [];
+    for (const r of replies) language.push({ text: r, source: 'Ответ из переписки', weight: 2 });
+    bump('replies', replies.length);
+    // Памятки и объявления из рабочих чатов — материалы (с датой: могут устареть).
+    const tips = Array.isArray(dialogs?.tips) ? dialogs.tips : [];
+    tips.forEach((t, i) => {
+        const text = String(t?.text || '');
+        if (!text) return;
+        materials.push({
+            key: `tip:${i}`,
+            kind: t.notice ? 'notice' : 'tip',
+            title: memoTitle(text),
+            text,
+            date: isoDay(t.date),
+            boost: t.mentor ? 1.1 : 1,
+        });
+    });
+    bump('tips', tips.length);
+    const speech = {
+        // Сначала отметки наставника (❌), затем короткие правила: их проще запомнить.
+        rules: (Array.isArray(dialogs?.rules) ? dialogs.rules : [])
+            .filter(Boolean)
+            .map((r, i) => ({ r, i, mark: /❌|✅/.test(r) ? 0 : 1 }))
+            .sort((a, b) => a.mark - b.mark || a.r.length - b.r.length || a.i - b.i)
+            .map((x) => x.r),
+        banned: (Array.isArray(dialogs?.banned) ? dialogs.banned : []).filter((b) => b?.phrase),
+    };
+    bump('speechRules', speech.rules.length);
+    bump('bannedWords', speech.banned.length);
+    for (const p of BUILTIN_PHRASES) language.push({ text: p, source: 'Типовая фраза', weight: 1 });
+
+    // Чёрный список: только факт и ссылка на карточку (сами заметки — в разделе).
+    const blacklist = new Map();
+    for (const b of await safe(() => deps.getAll('blacklistedClients'))) {
+        const inn = String(b?.inn || '').replace(/\D/g, '');
+        if (inn.length !== 10 && inn.length !== 12) continue;
+        blacklist.set(inn, {
+            name: String(b.organizationName || '').slice(0, 120),
+            href: buildAppLinkHref({
+                type: 'blacklistedClient',
+                section: 'blacklistedClients',
+                id: b.id,
+            }),
+        });
+    }
+    if (blacklist.size) bump('blacklist', blacklist.size);
+
+    return { materials, cases, language, counts, clients, blacklist, speech };
+}
+
+/** Самые информативные слова текста (по редкости в индексе), с упором на конец заметок. */
+export function keyQuery(index, text, k = 6) {
+    const tail = String(text || '').slice(-700);
+    const { words, stems } = prepareText(tail);
+    const seen = new Set();
+    const scored = [];
+    for (let i = 0; i < stems.length; i++) {
+        const s = stems[i];
+        if (!s || s.length < 3 || /^\d+$/.test(s) || seen.has(s) || !index.post?.has(s)) continue;
+        seen.add(s);
+        const recency = 0.6 + 0.4 * (i / Math.max(1, stems.length - 1));
+        scored.push([words[i], index.idf(s) * recency]);
+    }
+    return scored
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, k)
+        .map(([w]) => w)
+        .join(' ');
+}
+
+/**
+ * Полная сборка знаний.
+ * @param {{ getAll, getOne }} deps
+ * @param {(stage:string)=>void} [onProgress]
+ */
+export async function buildKnowledge(deps, onProgress = () => {}) {
+    onProgress('Читаю базу…');
+    const src = await collectSources(deps);
+    // Встроенные знания (эталон наставника и модель тем по эталонной базе): помощник умеет
+    // всё сразу и на пустой базе. deps.starter === false — без них (сборка самого файла).
+    const starter = deps.starter === false ? null : deps.starter || (await loadStarter());
+    if (starter) mergeStarter(src, starter);
+    onProgress('Учу сокращения и сленг…');
+    await pause();
+    const learned = learnAbbreviations([
+        ...src.cases.filter((c) => !c.builtIn).map((c) => c.text),
+        ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
+    ]);
+    // Свои сокращения важнее встроенных.
+    const abbreviations = new Map([
+        ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
+        ...learned,
+    ]);
+    const expand = (t) => expandSlang(t, abbreviations);
+    onProgress('Индексирую материалы…');
+    await pause();
+    const docOf = (m) => ({
+        id: m.key,
+        fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
+    });
+    // Кейсы из тестов — отдельный индекс: их много и они короткие, в общем индексе они
+    // искажали бы редкость слов и вытесняли инструкции.
+    const quiz = new SemanticIndex(src.materials.filter((m) => m.kind === 'quiz').map(docOf), {
+        learn: false,
+    });
+    // Памятки из рабочих чатов — тоже отдельно: их сотни, и в общем списке они вытесняли бы
+    // закладки и регламенты (проверено на реальной базе: hit@1 материалов падал с 7 до 1 из 21).
+    const memos = new SemanticIndex(src.materials.filter(isMemoKind).map(docOf), {
+        learn: false,
+    });
+    const materials = new SemanticIndex(
+        src.materials
+            .filter((m) => m.kind !== 'quiz' && !isMemoKind(m))
+            .map((m) => ({
+                id: m.key,
+                fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
+            })),
+    );
+    await pause();
+    onProgress('Индексирую обращения и переписки…');
+    const cases = new SemanticIndex(
+        src.cases.map((c) => ({ id: c.key, fields: [{ text: expand(c.text), weight: 1 }] })),
+        { learn: false },
+    );
+    await pause();
+    onProgress('Учу темы обращений…');
+    // Частые обращения весомее (логарифм частоты), материалы — как один текст.
+    const topicModel = new TopicModel({ expand }).train(
+        [
+            ...src.cases
+                .filter((c) => !c.builtIn)
+                .map((c) => ({ text: c.text, weight: 1 + Math.log(c.count || 1) })),
+            ...src.materials
+                .filter((m) => m.kind !== 'link' && m.kind !== 'extLink' && !isMemoKind(m))
+                .map((m) => `${m.title}\n${m.text}`),
+        ],
+        // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
+        { base: starter?.topicModel || null },
+    );
+    await pause();
+    onProgress('Учу формулировки ответов…');
+    const lm = new PhraseModel();
+    const bankItems = [];
+    for (const raw of src.language) {
+        // Ругательства не подсказываются никогда (в том числе из загруженных ранее переписок).
+        const item = isProfane(raw.text)
+            ? {
+                  ...raw,
+                  text: sentences(raw.text)
+                      .filter((x) => !isProfane(x))
+                      .join('\n'),
+              }
+            : raw;
+        if (!item.text) continue;
+        lm.learn(item.text, item.weight);
+        if (item.weight >= 1)
+            for (const s of sentences(item.text))
+                bankItems.push({
+                    text: s,
+                    source: item.source,
+                    weight: item.weight >= 2 ? 1.1 : 1,
+                });
+    }
+    const bank = new PhraseBank(bankItems);
+    // Отметки наставника («Угу ❌») — советы в «Обработать».
+    bank.banned = src.speech?.banned || [];
+    // Ответы из переписок по темам — запасной путь для «Как отвечали раньше».
+    const dialogsByTopic = new Map();
+    for (const c of src.cases) {
+        if (c.kind !== 'dialog') continue;
+        const entry = { ...c, stems: new Set(stems(c.text)) };
+        for (const t of topicModel.topicsOf(c.text)) {
+            if (!dialogsByTopic.has(t)) dialogsByTopic.set(t, []);
+            const list = dialogsByTopic.get(t);
+            if (list.length < 2000) list.push(entry);
+        }
+    }
+    const byKey = new Map();
+    for (const m of src.materials) byKey.set(m.key, m);
+    for (const c of src.cases) byKey.set(c.key, c);
+    onProgress('');
+    return {
+        materials,
+        quiz,
+        memos,
+        cases,
+        topicModel,
+        lm,
+        bank,
+        byKey,
+        dialogsByTopic,
+        expand,
+        abbreviations,
+        clients: src.clients,
+        blacklist: src.blacklist,
+        speech: src.speech || { rules: [], banned: [] },
+        counts: {
+            ...src.counts,
+            abbreviations: abbreviations.size,
+            materials: src.materials.length,
+            cases: src.cases.length,
+            phrases: bank.size,
+        },
+        builtAt: Date.now(),
+    };
+}
+
+/**
+ * Подсказки по текущему обращению.
+ * @param {ReturnType<typeof buildKnowledge> extends Promise<infer K> ? K : never} k
+ * @param {{ notes:string, answers?:Record<string,string>, learning?:{topics:object, helpful:object} }} ctx
+ */
+export function advise(k, ctx) {
+    const notes = String(ctx.notes || '');
+    const expanded = k.expand ? k.expand(notes) : notes;
+    const learning = ctx.learning || { topics: {}, helpful: {} };
+    const cls = classifyText(expanded);
+    const prior = k.topicModel.posterior(notes, learning.topics);
+    const posterior = applyAnswers(prior, ctx.answers || {});
+    const top = posterior[0];
+    const hasInput = !!notes.trim() || Object.keys(ctx.answers || {}).length > 0;
+    const topicId = hasInput && top && top.id !== '_none' && top.p >= 0.25 ? top.id : null;
+    const evidence = topicId ? k.topicModel.explain(notes, topicId) : [];
+
+    // Материалы: по словам заметок и по теме; выученная польза поднимает материал выше.
+    const hits = new Map();
+    const addHits = (query, factor) => {
+        if (!query.trim()) return;
+        const res = k.materials.search(query, { limit: 40 });
+        const best = res.hits[0]?.score || 1;
+        for (const h of res.hits) {
+            const m = k.byKey.get(h.id);
+            if (!m) continue;
+            const helpful = learning.helpful?.[`${topicId || '_'}|${h.id}`] || 0;
+            const score =
+                (h.score / best) * factor * (KIND_WEIGHT[m.kind] || 1) * (m.boost || 1) +
+                Math.max(-0.3, helpful * 0.12);
+            const prev = hits.get(h.id);
+            if (!prev || prev.score < score) hits.set(h.id, { ...m, score, why: h.why || [] });
+        }
+    };
+    addHits(keyQuery(k.materials, expanded), 1);
+    if (topicId) addHits(`${top.label} ${evidence.join(' ')}`, 0.6);
+    const ranked = [...hits.values()].sort((a, b) => b.score - a.score);
+    // Кейсы из тестов — отдельно («Как правильно»): коротких вопросов теста много, в общем
+    // списке они вытесняли бы инструкции. Показываются только при сильном совпадении.
+    const materials = ranked.filter((m) => m.kind !== 'quiz').slice(0, 8);
+    let quiz = [];
+    if (k.quiz?.N) {
+        const qq = keyQuery(k.quiz, expanded, 5);
+        const res = qq ? k.quiz.search(qq, { limit: 3 }) : { hits: [] };
+        // Только уверенные совпадения: не меньше двух общих слов и высокий балл.
+        const mine = new Set(stems(expanded).filter((x) => x.length > 3));
+        quiz = res.hits
+            .map((h) => ({ ...k.byKey.get(h.id), score: h.score }))
+            .filter((m) => {
+                if (!m.key) return false;
+                const theirs = new Set(
+                    stems(k.expand ? k.expand(m.title) : m.title).filter((x) => x.length > 3),
+                );
+                let common = 0;
+                for (const x of mine) if (theirs.has(x)) common++;
+                return common >= 3 && common / Math.min(mine.size, theirs.size) >= 0.4;
+            })
+            .slice(0, 2);
+    }
+
+    // Памятки из рабочих чатов: отдельный список и только при заметном совпадении слов.
+    let memos = [];
+    if (k.memos?.N) {
+        const mq = keyQuery(k.memos, expanded, 6);
+        const mine = new Set(stems(expanded).filter((x) => x.length > 3));
+        memos = (mq ? k.memos.search(mq, { limit: 6 }).hits : [])
+            .map((h) => ({ ...k.byKey.get(h.id), score: h.score }))
+            .filter((m) => {
+                if (!m.key || !mine.size) return false;
+                const theirs = new Set(stems(k.expand ? k.expand(m.text) : m.text));
+                let common = 0;
+                for (const x of mine) if (theirs.has(x)) common++;
+                // Длинная памятка содержит «все слова сразу»: совпадение делится на её длину.
+                return (
+                    common >= 2 &&
+                    common / mine.size >= 0.3 &&
+                    common / Math.sqrt(theirs.size) >= 0.35
+                );
+            })
+            .slice(0, 2);
+    }
+
+    // Похожие случаи и как на них отвечали.
+    const caseQuery = keyQuery(k.cases, expanded, 7);
+    const similar = caseQuery
+        ? k.cases
+              .search(caseQuery, { limit: 12, minShould: 0.34 })
+              .hits.map((h) => ({ ...k.byKey.get(h.id), score: h.score }))
+              .filter((c) => c && c.key)
+        : [];
+    const seenText = new Set();
+    const unique = similar.filter((c) => {
+        const t = (c.answer || c.title || '')
+            .toLowerCase()
+            .replace(/[^\p{L}\d]+/gu, ' ')
+            .trim();
+        if (seenText.has(t)) return false;
+        seenText.add(t);
+        return true;
+    });
+    const replies = unique.filter((c) => c.kind === 'dialog' && c.answer).slice(0, 4);
+    // Перефразированный вопрос может не совпасть словами: добираем ответы той же темы,
+    // ближайшие по общим основам слов.
+    if (replies.length < 2 && topicId && k.dialogsByTopic?.get(topicId)?.length) {
+        const mine = new Set(stems(notes));
+        const seen = new Set(replies.map((r) => r.key));
+        const extra = k.dialogsByTopic
+            .get(topicId)
+            .filter((c) => !seen.has(c.key))
+            .map((c) => {
+                let common = 0;
+                for (const s of c.stems) if (mine.has(s)) common++;
+                return { c, score: common / Math.sqrt(c.stems.size + 1) };
+            })
+            .filter((x) => x.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 2 - replies.length);
+        for (const x of extra) replies.push(x.c);
+    }
+    const colleagues = unique.filter((c) => c.kind === 'colleague' && c.answer).slice(0, 2);
+    const cases = unique.filter((c) => c.kind !== 'dialog' && c.kind !== 'colleague').slice(0, 4);
+
+    // Что спросить: недостающие факты, затем самый информативный вопрос диагностики.
+    const facts = missingFacts(notes, topicId);
+    const nq = nextQuestion(posterior, ctx.answers || {});
+
+    const client = clientContext(k, notes);
+    const tips = [];
+    if (client?.blacklisted)
+        tips.push(
+            `Клиент есть в «Чёрном списке»${client.blacklisted.name ? ` (${client.blacklisted.name})` : ''}: прочитайте заметку о нём, говорите спокойно и фиксируйте договорённости письменно.`,
+        );
+    if (client?.count >= 3)
+        tips.push(
+            `Клиент обращался уже ${client.count} раз — посмотрите историю: возможно, проблема повторяется.`,
+        );
+    if (cls.negativity >= 2)
+        tips.push(
+            'Клиент раздражён: начните с извинения и покажите, что разбираетесь в его ситуации.',
+        );
+    if (cls.urgency >= 2)
+        tips.push(
+            'Срочное обращение: уточните крайний срок и, если не успеваете решить, сразу передайте вопрос по регламенту.',
+        );
+    if (!notes.trim())
+        tips.push(
+            'Записывайте в заметки то, что говорит клиент: подсказки появятся по ходу разговора.',
+        );
+
+    return {
+        empty: !notes.trim(),
+        intent: { id: cls.intent, label: INTENT_LABELS[cls.intent] || '' },
+        mood: { urgency: cls.urgency, negativity: cls.negativity },
+        topics: posterior.filter((t) => t.id !== '_none').slice(0, 3),
+        topicId,
+        topicConfidence: top ? confidenceLabel(top.p) : '',
+        evidence,
+        checklist: topicId ? CHECKLISTS[topicId] || [] : [],
+        facts,
+        question: nq?.question || null,
+        materials,
+        cases,
+        replies,
+        colleagues,
+        memos,
+        quiz,
+        client,
+        tips,
+    };
+}
+
+/**
+ * Клиент по ИНН из заметок: прошлые обращения (новые сверху) и отметка «Чёрного списка».
+ * @returns {null | {inn:string, count:number, items:Array<{date:string,text:string,href?:string}>, blacklisted:null|{name:string,href:string}}}
+ */
+export function clientContext(k, notes) {
+    const inns = [...new Set(String(notes || '').match(/(?<!\d)(?:\d{12}|\d{10})(?!\d)/g) || [])];
+    for (const inn of inns.reverse()) {
+        const history = k.clients?.get(inn) || { total: 0, items: [] };
+        const blacklisted = k.blacklist?.get(inn) || null;
+        if (!history.total && !blacklisted) continue;
+        const seen = new Set();
+        const items = history.items
+            .filter((x) => x.text && !seen.has(x.text) && seen.add(x.text))
+            .slice(0, 5)
+            .map((x) => ({
+                date: x.date,
+                text: x.text,
+                href:
+                    x.id !== undefined
+                        ? buildAppLinkHref({
+                              type: 'clientAnalyticsRecord',
+                              section: 'clientAnalytics',
+                              id: x.id,
+                          })
+                        : undefined,
+            }));
+        return { inn, count: history.total, items, blacklisted };
+    }
+    return null;
+}

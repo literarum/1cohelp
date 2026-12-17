@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261214-1135"></script>
+        <script src="js/search-startup.js?v=20261216-2011"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261214-1135"></script>
-        <script src="js/vendor-loader.js?v=20261214-1135"></script>
+        <script src="js/vendor-config.js?v=20261216-2011"></script>
+        <script src="js/vendor-loader.js?v=20261216-2011"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261214-1135"
+            href="css/tailwind.generated.css?v=20261216-2011"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261214-1135" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261214-1135" />
+        <link rel="stylesheet" href="css/main.css?v=20261216-2011" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261216-2011" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -1002,6 +1002,17 @@
                                     class="h-5 w-px bg-gray-300 dark:bg-gray-700 self-center"
                                     aria-hidden="true"
                                 ></div>
+
+                                <button data-ui="btn ghost icon round" aria-label="Помощник новичка"
+                                    id="noviceAssistantBtn"
+                                    type="button"
+                                    aria-expanded="false"
+                                    aria-controls="noviceAssistantPanel"
+                                    class="ui-btn ui-btn--ghost ui-btn--icon ui-btn--round text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 p-2 rounded-full transition-colors"
+                                    title="Помощник новичка (Ctrl+Alt+H)"
+                                >
+                                    <i class="fas fa-hands-helping hover:text-primary" aria-hidden="true"></i>
+                                </button>
 
                                 <button data-ui="btn ghost icon round" aria-label="Напоминания"
                                     id="showRemindersHeaderBtn"
@@ -3487,6 +3498,39 @@
                                                 Кнопки и отсчёт таймера в шапке приложения. Когда
                                                 таймер выключен, идущий отсчёт ставится на паузу, а его
                                                 горячие клавиши и пункты меню не действуют.
+                                            </p>
+                                        </div>
+
+                                        <div
+                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
+                                        >
+                                            <label
+                                                for="toggleNoviceMode"
+                                                class="app-toggle flex items-center cursor-pointer"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    id="toggleNoviceMode"
+                                                    name="noviceMode"
+                                                    class="app-toggle-input"
+                                                />
+                                                <span class="app-toggle__track"></span>
+                                                <span
+                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
+                                                    >Режим новичка</span
+                                                >
+                                            </label>
+                                            <p
+                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
+                                            >
+                                                Помощник для начинающих сотрудников: по заметкам об
+                                                обращении подсказывает тему, вопросы клиенту, нужные
+                                                алгоритмы и регламенты, прошлые ответы; ведёт
+                                                диагностику и помогает написать ответ. Кнопка
+                                                <i class="fas fa-hands-helping" aria-hidden="true"></i>
+                                                в шапке или Ctrl+Alt+H. Выделите текст в любом поле и
+                                                нажмите Ctrl+Alt+P — текст станет деловым. Работает
+                                                без интернета, учится на всей базе приложения.
                                             </p>
                                         </div>
 
@@ -6351,7 +6395,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261214-1135"></script>
-        <script type="module" src="./js/entry.js?v=20261214-1135"></script>
+        <script type="module" src="./script.js?v=20261216-2011"></script>
+        <script type="module" src="./js/entry.js?v=20261216-2011"></script>
     </body>
 </html>

@@ -507,6 +507,7 @@ export function initUISettingsModalHandlers() {
             if (
                 e.target.matches('input[name="staticHeader"]') ||
                 e.target.matches('input[name="showHeaderTimer"]') ||
+                e.target.matches('input[name="noviceMode"]') ||
                 e.target.matches('input[name="backupReminderEnabled"]') ||
                 e.target.matches('input[name="newYearModeEnabled"]') ||
                 e.target.matches('input[name="newYearEffect"]')
