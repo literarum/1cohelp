@@ -464,8 +464,18 @@ export async function collectSources(deps) {
             key: `alg:${section}:${id}`,
             kind: 'algorithm',
             title,
+            // Названия шагов — через « · »: clip() сводит переводы строк в пробел, и без
+            // разделителя «Приветствие Уточнение ИНН» читалось как одна фраза.
             text: clip(
-                [alg.description, ...steps.map((s) => s?.title)].filter(Boolean).join('\n'),
+                [
+                    alg.description,
+                    steps
+                        .map((s) => String(s?.title || '').trim())
+                        .filter(Boolean)
+                        .join(' · '),
+                ]
+                    .filter(Boolean)
+                    .join(' — '),
                 MAX_FIELD,
             ),
             href: buildAppLinkHref(baseRef),

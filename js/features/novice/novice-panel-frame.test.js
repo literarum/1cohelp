@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clampRect, resizeRect, clampDockWidth } from './novice-panel-frame.js';
+import { clampRect, resizeRect, clampDockWidth, reserveSpace } from './novice-panel-frame.js';
 
 describe('окно помощника: геометрия', () => {
     it('clampRect держит окно в пределах экрана и не меньше минимума', () => {
@@ -48,5 +48,19 @@ describe('окно помощника: геометрия', () => {
         expect(clampDockWidth(100, 1920)).toBe(300);
         expect(clampDockWidth(5000, 1920)).toBe(1152);
         expect(clampDockWidth(480, 1920)).toBe(480);
+    });
+});
+
+describe('закреплённый помощник: место на странице', () => {
+    it('сдвигает страницу, только если ей остаётся не меньше 1024 px', () => {
+        const root = document.documentElement;
+        reserveSpace(384, 1440);
+        expect(root.classList.contains('novice-docked')).toBe(true);
+        expect(root.style.getPropertyValue('--nv-dock-w')).toBe('384px');
+        reserveSpace(384, 1280);
+        expect(root.classList.contains('novice-docked')).toBe(false);
+        expect(root.style.getPropertyValue('--nv-dock-w')).toBe('');
+        reserveSpace(null, 2560);
+        expect(root.classList.contains('novice-docked')).toBe(false);
     });
 });

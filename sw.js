@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261218-1029';
+const ASSET_QUERY_VERSION = '20261218-1118';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261218-1029';
-const VERSION = `20261218-1029`;
+const MAIN_CSS_QUERY_VERSION = '20261218-1118';
+const VERSION = `20261218-1118`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -66,7 +66,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/narrow-layout.css", '03c6226ac5bd7d78'],
     ["css/components/new-year-mode.css", 'ec11543c7892c15b'],
     ["css/components/notification-settings.css", '552d68618ed91df1'],
-    ["css/components/novice.css", '25a5f6b5ea00b5c7'],
+    ["css/components/novice.css", '00a93b378c13e391'],
     ["css/components/onboarding-tour.css", '1bb0c77268e3be85'],
     ["css/components/pdf-dropzone.css", 'a0379744b90ea3f6'],
     ["css/components/polish-v15.css", '5e4a0c50308fa95c'],
@@ -118,10 +118,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'cd458ac5896bc685'],
+    ["index.html", '54a56912e9735a1e'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", 'd1a2e7707863818e'],
+    ["js/app/app-version.js", '4b90d2594ec78ceb'],
     ["js/app/boot-profile.js", 'cf23f6545d6ce22b'],
     ["js/app/data-clear.js", '98d8de55fe24fce4'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", 'd70bdde4a04fc9a5'],
+    ["js/constants-pwa.js", 'c5ec48a59be1e680'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '647c05e6e652cc08'],
+    ["js/data/changelog.js", '9458bec5f4ec732f'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
@@ -285,7 +285,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
     ["js/features/notes-snippets.js", '5f5c5de8f0771730'],
     ["js/features/novice/novice-assoc.js", '337a7d32e1cd2ab9'],
-    ["js/features/novice/novice-case.js", 'ded943bf87a6a81e'],
+    ["js/features/novice/novice-case.js", '88d4c350950d8371'],
     ["js/features/novice/novice-chat-import.js", '6a6ed0610e97b7cd'],
     ["js/features/novice/novice-chat-mining.js", '00faf7cb70a83997'],
     ["js/features/novice/novice-chat-worker.js", 'a3051c32674f10af'],
@@ -296,11 +296,11 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-facts.js", 'a93f64bf716e16b0'],
     ["js/features/novice/novice-feedback.js", 'a09395074d90451b'],
     ["js/features/novice/novice-kb.js", '900b94400e1c9f84'],
-    ["js/features/novice/novice-knowledge.js", 'b95a7b982d4b7fb0'],
+    ["js/features/novice/novice-knowledge.js", '413edc72031d9ccc'],
     ["js/features/novice/novice-lm.js", 'f6c6497b4d1351d6'],
     ["js/features/novice/novice-mode.js", '6b6fc4ec7f2f76b1'],
-    ["js/features/novice/novice-panel-frame.js", '720cf071f8c1f7f1'],
-    ["js/features/novice/novice-panel.js", 'afb600ce99568a93'],
+    ["js/features/novice/novice-panel-frame.js", '1f97eac880861710'],
+    ["js/features/novice/novice-panel.js", '1acf9721386cb6e7'],
     ["js/features/novice/novice-passage.js", 'bca87f99956e473f'],
     ["js/features/novice/novice-pdf.js", '27dab05cd41b9838'],
     ["js/features/novice/novice-public.js", '48be48c16d135764'],
@@ -430,7 +430,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/mobile-shell.js", '936a6b0ba286017b'],
     ["js/ui/modal-choreographer.js", 'ad0d23b7d096b404'],
     ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
-    ["js/ui/modal-windows.js", '809cd2e0c309eb9b'],
+    ["js/ui/modal-windows.js", '0387f540237faaa9'],
     ["js/ui/modals-manager.js", '9e7d89c3ed06ae30'],
     ["js/ui/motion-engine.js", '320caa93777012b4'],
     ["js/ui/motion.js", '19299fa194ecd0df'],

@@ -44,6 +44,30 @@ html.novice-panel-open #noviceAssistantBtn {
 
 /* ---------- Панель ---------- */
 
+/* Закреплённый помощник на широком экране (novice-panel-frame.js, reserveSpace): боковая
+   панель от края до края по высоте, страница сдвигается влево и не уходит под неё. */
+html.novice-panel-open.novice-docked body {
+    padding-right: var(--nv-dock-w, 24rem);
+}
+html.novice-panel-open.novice-docked #staticHeaderWrapper.header-sticky {
+    left: calc((100% - var(--nv-dock-w, 24rem)) / 2);
+    width: calc(100% - var(--nv-dock-w, 24rem));
+}
+html.novice-panel-open.novice-docked #mwDock {
+    left: calc((100% - var(--nv-dock-w, 24rem)) / 2);
+}
+html.novice-panel-open.novice-docked #notification-container.app-toast-stack {
+    right: calc(var(--nv-dock-w, 24rem) + 8px) !important;
+}
+html.novice-docked .nv-panel.is-docked {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    box-shadow: none;
+}
+
 .nv-panel {
     position: fixed;
     top: 0.75rem;
@@ -69,7 +93,7 @@ html.novice-panel-open #noviceAssistantBtn {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.875rem 0.75rem 0.5rem 1rem;
+    padding: 0.875rem 0.75rem 0.75rem 1rem;
 }
 .nv-head-icon {
     display: grid;
@@ -101,7 +125,7 @@ html.novice-panel-open #noviceAssistantBtn {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 0.25rem;
-    margin: 0 0.75rem;
+    margin: 0 0.75rem 0.5rem;
     padding: 0.25rem;
     border-radius: 0.75rem;
     background: var(--nv-surface-2);
@@ -138,11 +162,30 @@ html.novice-panel-open #noviceAssistantBtn {
     overflow-y: auto;
     padding: 0.75rem 1rem 1rem;
     overscroll-behavior: contain;
+    /* Линия под вкладками появляется, когда содержимое прокручено под них (is-scrolled). */
+    border-top: 1px solid transparent;
+    transition: border-color var(--motion-fast) var(--ease-standard);
     font-size: 0.875rem;
     line-height: 1.45;
 }
 .nv-body:focus {
     outline: none;
+}
+.nv-body.is-scrolled {
+    border-top-color: var(--nv-border);
+}
+
+/* Единый вертикальный ритм внутри раздела: заголовок, текст, кнопка, подпись к ней, список —
+   на одинаковом расстоянии, ничего не слипается. Отдельные отступы ниже — только крупнее. */
+.nv-body .nv-section > * + * {
+    margin-top: 0.5rem;
+}
+.nv-body .nv-section > .nv-h + * {
+    margin-top: 0;
+}
+.nv-body .nv-section > .nv-sources,
+.nv-body .nv-section > .nv-qcard {
+    margin-top: 0.75rem;
 }
 
 .nv-section + .nv-section,
@@ -1007,9 +1050,23 @@ html.novice-panel-open #noviceAssistantBtn {
 }
 .nv-live {
     display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+.nv-live-icon {
+    flex-shrink: 0;
+    /* по центру первой строки правок */
+    padding-top: 0.3rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-live-chips {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.375rem;
+    flex: 1;
+    min-width: 0;
 }
 .nv-live:empty {
     display: none;
@@ -1138,6 +1195,9 @@ html.novice-panel-open #noviceAssistantBtn {
     align-items: center;
     gap: 0.375rem;
     margin: 0.25rem 0 0.5rem;
+}
+.nv-known-label {
+    flex-basis: 100%;
 }
 .nv-known-chip {
     display: inline-flex;

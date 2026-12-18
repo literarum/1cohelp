@@ -585,8 +585,10 @@ function buildShell() {
         icon('fas fa-window-minimize'),
     );
     minBtn.addEventListener('click', () => dockWin?.minimize());
+    // div, а не header: правила верхней панели приложения (html.dark header { background … },
+    // header button:hover) иначе перекрашивали шапку помощника.
     const head = h(
-        'header',
+        'div',
         {
             class: 'nv-head',
             title: 'Перетащите, чтобы переместить окно; двойной щелчок — закрепить или открепить',
@@ -620,6 +622,12 @@ function buildShell() {
         return b;
     });
     body = h('div', { class: 'nv-body', id: 'nvBody', role: 'tabpanel', tabindex: '-1' });
+    // Тонкая линия под вкладками — только когда содержимое уходит под них.
+    body.addEventListener(
+        'scroll',
+        () => body.classList.toggle('is-scrolled', body.scrollTop > 2),
+        { passive: true },
+    );
     root = h(
         'aside',
         {
@@ -870,6 +878,24 @@ function answerButtons(q, onAnswered) {
  * Как показать материал в списке: у шага алгоритма заголовок — название шага, а алгоритм
  * уходит в подпись; текст не повторяет заголовок.
  */
+/**
+ * Строки текста в одну строку для краткой выдержки: после строки без знака препинания в конце
+ * (названия шагов, пункты списка) — « · », иначе пробел. Без этого «Приветствие» и «Уточнение
+ * ИНН» сливались в «Приветствие Уточнение ИНН».
+ */
+export function joinLines(text) {
+    const lines = String(text || '')
+        .split(/\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+    let out = '';
+    for (const line of lines) {
+        if (!out) out = line;
+        else out += /[.!?:;,…—-]$/.test(out) ? ` ${line}` : ` · ${line}`;
+    }
+    return out;
+}
+
 export function materialDisplay(m) {
     let kind = KIND_LABELS[m.kind] || m.kind;
     let title = String(m.title || '');
@@ -887,7 +913,7 @@ export function materialDisplay(m) {
     }
     // Место материала, где есть слова обращения (novice-passage.js), — вместо начала текста.
     if (m.passage) return { kind, title, snippet: m.passage };
-    let text = String(m.text || '')
+    let text = joinLines(String(m.text || ''))
         .replace(/[_=]{3,}|-{4,}/g, ' ')
         .replace(/[ \t]{2,}/g, ' ')
         .trim();
@@ -935,7 +961,12 @@ function knownView(known, rerender) {
     return h(
         'div',
         { class: 'nv-known', role: 'list', 'aria-label': 'Уже известно из заметок' },
-        h('span', { class: 'nv-muted nv-small' }, icon('fas fa-check-double'), ' Из заметок:'),
+        h(
+            'span',
+            { class: 'nv-known-label nv-muted nv-small' },
+            icon('fas fa-check-double'),
+            ' Из заметок',
+        ),
         entries.map(([qid, oid]) => {
             const q = QUESTIONS.find((x) => x.id === qid);
             const o = q?.options.find((x) => x.id === oid);
@@ -2193,11 +2224,8 @@ export function attachLiveSuggestions(area, box, getOpts) {
             o.onChange?.();
             schedule();
         };
-        box.replaceChildren(
+        const chips = [
             ...factChips,
-            edits.length
-                ? h('span', { class: 'nv-muted nv-small' }, icon('fas fa-spell-check'), ' ')
-                : null,
             ...edits.slice(0, 8).map((c) =>
                 h(
                     'span',
@@ -2242,6 +2270,15 @@ export function attachLiveSuggestions(area, box, getOpts) {
                       `Исправить всё (${sure.length})`,
                   )
                 : null,
+        ].filter(Boolean); // replaceChildren(null) вставил бы текст «null».
+        // Значок — отдельной колонкой, правки переносятся ровно под первой.
+        box.replaceChildren(
+            h(
+                'span',
+                { class: 'nv-live-icon', 'aria-hidden': 'true' },
+                icon(edits.length ? 'fas fa-spell-check' : 'fas fa-triangle-exclamation'),
+            ),
+            h('div', { class: 'nv-live-chips' }, chips),
         );
     };
     const schedule = () => {
