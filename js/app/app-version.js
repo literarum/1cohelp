@@ -8,6 +8,12 @@
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
 
 /**
+ * Номер выпуска для людей — тот же, что у последней записи журнала изменений
+ * (js/data/changelog.js); совпадение проверяет changelog.test.js.
+ */
+export const APP_VERSION = '4.14.0';
+
+/**
  * '20261210-1801' (время сборки в UTC) → { label: дата и время в местном поясе, raw }.
  * @param {string} raw
  * @param {{ timeZone?: string }} [opts]
@@ -38,7 +44,8 @@ export function renderAppVersionLabel(doc = typeof document !== 'undefined' ? do
     const el = doc?.getElementById('appVersionLabel');
     if (!el) return;
     const v = formatAppVersion();
-    el.textContent = `Версия ${v.label}`;
-    el.title = `Версия приложения: ${v.raw}`;
+    el.textContent = `Версия ${APP_VERSION} · сборка ${v.label}`;
+    el.title = `Версия ${APP_VERSION}, сборка ${v.raw}`;
     el.dataset.version = v.raw;
+    el.dataset.release = APP_VERSION;
 }

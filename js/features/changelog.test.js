@@ -28,6 +28,7 @@ import {
     WHATS_NEW_MODAL_ID,
 } from './whats-new.js';
 import { detectExistingProfile } from '../app/boot-profile.js';
+import { APP_VERSION } from '../app/app-version.js';
 import { openChangelog, closeChangelog, CHANGELOG_MODAL_ID } from './changelog-viewer.js';
 
 const fakeStorage = (init = {}) => {
@@ -41,6 +42,10 @@ const fakeStorage = (init = {}) => {
 };
 
 describe('данные журнала', () => {
+    it('номер версии в настройках — последняя запись журнала', () => {
+        expect(APP_VERSION).toBe(CHANGELOG[0].version);
+    });
+
     it('версии уникальны, в SemVer и идут от новой к старой', () => {
         const versions = CHANGELOG.map((r) => r.version);
         expect(new Set(versions).size).toBe(versions.length);

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect } from 'vitest';
-import { formatAppVersion, renderAppVersionLabel } from './app-version.js';
+import { APP_VERSION, formatAppVersion, renderAppVersionLabel } from './app-version.js';
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
 
 describe('app-version', () => {
@@ -21,6 +21,9 @@ describe('app-version', () => {
         renderAppVersionLabel();
         const el = document.getElementById('appVersionLabel');
         expect(el.dataset.version).toBe(ASSET_QUERY_VERSION);
-        expect(el.textContent).toBe(`Версия ${formatAppVersion(ASSET_QUERY_VERSION).label}`);
+        expect(el.dataset.release).toBe(APP_VERSION);
+        expect(el.textContent).toBe(
+            `Версия ${APP_VERSION} · сборка ${formatAppVersion(ASSET_QUERY_VERSION).label}`,
+        );
     });
 });
