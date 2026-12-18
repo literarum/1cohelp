@@ -39,7 +39,7 @@ import { learnTerms, termIndex, termMatches } from './novice-terminology.js';
 import { RANK_FEATURES, fitRanker } from './novice-reranker.js';
 import { solutionOf } from './novice-chunking.js';
 import { buildRelated } from './novice-related.js';
-import { applicability } from './novice-applicability.js';
+import { applicability, contextSignature } from './novice-applicability.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
 import { queryStemsOf, selectSuitable, suitability } from './novice-suitability.js';
 import { PhraseModel } from './novice-lm.js';
@@ -1694,7 +1694,10 @@ export function advise(k, ctx) {
     // Слова обращения: для «помогло», для фрагмента, отвечающего на вопрос, и для отказов 👎,
     // которые относятся к похожим обращениям, а не ко всей теме.
     const adviceQuery = keyQuery(k.materials, expanded, 10);
-    const dislikes = appealDislikes(learning, adviceQuery);
+    // Измерения обращения: материал другого ведомства или канала не перекрывается близостью слов.
+    const kf = caseFacets(`${cx.current}\n${told}`);
+    const caseSig = contextSignature(kf);
+    const dislikes = appealDislikes(learning, adviceQuery, Date.now(), caseSig);
     const cls = classifyText(expanded);
     const prior = k.topicModel.posterior(notes, learning.topics);
     // Что уже известно из заметок («ФНС», «ошибка при отправке») — не спрашиваем повторно.
@@ -1704,8 +1707,6 @@ export function advise(k, ctx) {
     const hasInput = !!notes.trim() || Object.keys(ctx.answers || {}).length > 0;
     const topicId = hasInput && top && top.id !== '_none' && top.p >= 0.25 ? top.id : null;
     const evidence = topicId ? k.topicModel.explain(notes, topicId) : [];
-    // Измерения обращения: материал другого ведомства или канала не перекрывается близостью слов.
-    const kf = caseFacets(`${cx.current}\n${told}`);
     const fit = (m) =>
         k.facets?.get(m.key)
             ? applicability(kf, k.facets.get(m.key), { strict: learning.strict })
@@ -1836,15 +1837,19 @@ export function advise(k, ctx) {
     // Если модель не узнала ни одного слова заметок, близости нет ни у одного материала — это
     // тоже признак вопроса не по базе.
     const semKnown = !!k.dense?.keys?.length;
-    for (const m of materials)
+    for (const m of materials) {
+        const ap = fit(m);
+        // Чем материал отличается от обращения — для причины 👎 (novice-dislike.js).
+        if (ap?.reasons.length && !m.mismatch) m.mismatch = ap.reasons;
         m.suitability = suitability(m, {
             ...suitCtx,
-            applicability: fit(m),
+            applicability: ap,
             freshness: freshness(m),
             semantic: typeof m.sem === 'number' ? m.sem : semKnown ? 0 : undefined,
             neural: m.neural,
             learned: !!m.learned,
         });
+    }
     const { kept: suitable, withheld: unsuitable } = selectSuitable(materials);
     materials.length = 0;
     materials.push(...suitable);
@@ -2126,6 +2131,8 @@ export function advise(k, ctx) {
         materials,
         // Сколько найденных материалов не прошли абсолютную проверку пригодности.
         withheld: unsuitable.length,
+        // Предметная подпись обращения: хранится с 👎 (перенос только на совместимые обращения).
+        caseSig,
         cases: rankedCases,
         replies: rankedReplies,
         colleagues: rerank(colleagues, fbOpts('reply')),

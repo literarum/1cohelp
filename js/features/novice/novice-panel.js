@@ -68,6 +68,12 @@ import {
 import { clip } from './novice-text.js';
 import { adviceDelay, stabilize } from './novice-stability.js';
 import {
+    dislikeReason,
+    learnFromRating,
+    REASON_LABELS,
+    strictnessSummary,
+} from './novice-dislike.js';
+import {
     addToCorpus,
     cacheRead,
     cacheRemove,
@@ -1719,10 +1725,26 @@ function iconButton(ic, label, onClick) {
 function rateButtons(kind, item, hostSel) {
     const ctx = state.advice?.topicId || null;
     const query = state.advice?.query || '';
+    // Предметная подпись обращения: отказ перенесётся только на совместимые обращения.
+    const sig = state.advice?.caseSig || null;
     const box = h('span', { class: 'nv-rate', role: 'group', 'aria-label': 'Оценить подсказку' });
+    // Материал из текущей выдачи: по его отличиям от обращения определяется причина 👎.
+    const material =
+        kind === 'material' ? (state.advice?.materials || []).find((m) => m.key === item) : null;
+    const rateMaterial = (signal) => {
+        if (!material) return null;
+        let r = null;
+        updateLearning((l) => {
+            r = learnFromRating(l, material, signal);
+        }).then((l) => (state.learning = l));
+        return r || dislikeReason(material);
+    };
     const up = iconButton('fa-thumbs-up', 'Полезно — показывать выше', () => {
         if (up.classList.contains('is-on')) return;
-        giveFeedback({ kind, item, ctx, signal: 'up', query }).then((l) => (state.learning = l));
+        giveFeedback({ kind, item, ctx, signal: 'up', query, sig }).then(
+            (l) => (state.learning = l),
+        );
+        rateMaterial('up');
         up.classList.add('is-on');
         down.classList.remove('is-on');
         up.setAttribute('aria-pressed', 'true');
@@ -1734,7 +1756,7 @@ function rateButtons(kind, item, hostSel) {
         () => {
             if (down.classList.contains('is-on')) return;
             const tab = state.tab;
-            giveFeedback({ kind, item, ctx, signal: 'down', query }).then(
+            giveFeedback({ kind, item, ctx, signal: 'down', query, sig }).then(
                 (l) => (state.learning = l),
             );
             down.classList.add('is-on');
@@ -1743,7 +1765,13 @@ function rateButtons(kind, item, hostSel) {
             state.hidden.add(`${kind}|${item}`);
             const host = hostSel ? box.closest(hostSel) : null;
             if (host) host.classList.add('nv-dismissed');
-            notify.info('Учту: к этому обращению не подходит. Ищу другие варианты.');
+            const why = rateMaterial('down');
+            const dimNote = why?.dims?.length
+                ? ` Похоже, ${REASON_LABELS[why.reason]} — буду строже проверять это в других обращениях.`
+                : why?.reason
+                  ? ` Похоже, ${REASON_LABELS[why.reason]}.`
+                  : '';
+            notify.info(`Учту: к этому обращению не подходит. Ищу другие варианты.${dimNote}`);
             // Пересобрать подсказки без отвергнутого: на его место — следующие по смыслу.
             setTimeout(() => {
                 if (host) host.remove();
@@ -3254,6 +3282,7 @@ function qualityView(k) {
             : null,
         rankerLine(k),
         completionLine(),
+        strictnessLine(),
         benchBlock(),
     );
 }
@@ -3266,6 +3295,19 @@ function completionLine() {
         'p',
         { class: 'nv-small nv-muted' },
         `Автодополнение: показано ${c.shown}, принято Tab ${c.accepted} (${c.acceptedPct}%), осталось без правок ${c.kept} (${c.keptPct}% принятых). Ваших формулировок в личном контуре: ${c.phrases}.`,
+    );
+}
+
+/** Причины 👎, определённые помощником, и выученная строгость измерений. */
+function strictnessLine() {
+    const s = strictnessSummary(state.learning);
+    if (!s) return null;
+    const reasons = s.reasons.map((r) => `${r.label} — ${r.count}`).join(', ');
+    const strict = s.strict.map((x) => `${x.label} (+${Math.round(x.value * 100)}%)`).join(', ');
+    return h(
+        'p',
+        { class: 'nv-small nv-muted' },
+        `Почему подсказки не подходили: ${reasons || 'причина не определялась'}.${strict ? ` Строже проверяется: ${strict}.` : ''}`,
     );
 }
 

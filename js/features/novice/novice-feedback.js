@@ -29,6 +29,7 @@
  * места ищутся другие варианты (novice-knowledge.js, advise).
  */
 
+import { signaturesCompatible } from './novice-applicability.js';
 import { assocTerms } from './novice-assoc.js';
 
 export const FEEDBACK_KINDS = Object.freeze({
@@ -95,12 +96,12 @@ function decayed(row, now) {
  */
 export function recordFeedback(
     learning,
-    { kind, item, ctx = null, signal, query = '', now = Date.now() },
+    { kind, item, ctx = null, signal, query = '', sig = null, now = Date.now() },
 ) {
     const reward = SIGNALS[signal];
     if (!reward || !kind || !item) return learning;
     if (CONTEXTUAL_KINDS.has(kind) && reward[1] > 0) {
-        recordDislike(learning, { kind, item, query, weight: reward[1], now });
+        recordDislike(learning, { kind, item, query, sig, weight: reward[1], now });
         return learning;
     }
     learning.feedback ||= {};
@@ -138,7 +139,7 @@ function overlap(a, b) {
  * 👎 «не подходит к этому обращению»: запомнить подсказку со словами обращения.
  * Без слов (пустые заметки) запоминать нечего — подсказка скрывается только в звонке.
  */
-function recordDislike(learning, { kind, item, query, weight, now }) {
+function recordDislike(learning, { kind, item, query, sig, weight, now }) {
     const q = signatureOf(query);
     if (q.length < 2) return;
     const list = Array.isArray(learning.dislikes) ? learning.dislikes : [];
@@ -148,7 +149,8 @@ function recordDislike(learning, { kind, item, query, weight, now }) {
     if (prev) {
         prev.w = round(Math.min(3, prev.w * dislikeDecay(prev.t, now) + weight));
         prev.t = now;
-    } else list.push({ k: kind, i: item, q, w: round(weight), t: now });
+        if (sig) prev.c = sig;
+    } else list.push({ k: kind, i: item, q, w: round(weight), t: now, ...(sig ? { c: sig } : {}) });
     if (list.length > MAX_DISLIKES) {
         list.sort((a, b) => b.t - a.t);
         list.length = MAX_DISLIKES;
@@ -164,7 +166,7 @@ const dislikeDecay = (t, now) =>
  * с учётом давности и числа отказов; ≥ 0.75 — по сути то же обращение.
  * @returns {Map<string, number>}
  */
-export function appealDislikes(learning, query, now = Date.now()) {
+export function appealDislikes(learning, query, now = Date.now(), sig = null) {
     const out = new Map();
     const list = learning?.dislikes;
     if (!Array.isArray(list) || !list.length) return out;
@@ -173,6 +175,9 @@ export function appealDislikes(learning, query, now = Date.now()) {
     for (const d of list) {
         const sim = overlap(d.q || [], q);
         if (sim < DISLIKE_MIN_SIM) continue;
+        // Похожие слова, но другое ведомство, документ, код ошибки или направление — отказ
+        // относится к другому обращению и сюда не переносится.
+        if (!signaturesCompatible(d.c, sig)) continue;
         const v = Math.min(1, sim * dislikeDecay(d.t, now) * Math.min(1.25, 0.75 + 0.25 * d.w));
         const key = `${d.k}|${d.i}`;
         if (v > (out.get(key) || 0)) out.set(key, round(v));

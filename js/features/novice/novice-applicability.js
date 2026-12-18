@@ -16,7 +16,7 @@
  */
 
 /** Совместимы ли ведомства: «СФР» без канала подходит к обоим каналам. */
-function agencyCompatible(a, b) {
+export function agencyCompatible(a, b) {
     if (a === b) return true;
     if (a === 'sfr') return b === 'pfr' || b === 'fss';
     if (b === 'sfr') return a === 'pfr' || a === 'fss';
@@ -27,7 +27,7 @@ function agencyCompatible(a, b) {
 const OUT_STAGES = new Set(['send', 'sent']);
 const IN_STAGES = new Set(['receive']);
 
-const SPECIFIC_AGENCIES = new Set(['fns', 'pfr', 'fss', 'stat', 'sfr']);
+export const SPECIFIC_AGENCIES = new Set(['fns', 'pfr', 'fss', 'stat', 'sfr']);
 
 /** Насколько сильно влияет каждое противоречие (обучается по отзывам: novice-feedback.js). */
 export const APPLICABILITY = Object.freeze({
@@ -126,4 +126,35 @@ export function applicability(kase, mat, opts = {}) {
     }
     factor = Math.max(W.min, Math.min(W.max, factor));
     return { factor, conflict, reasons, matches };
+}
+
+/**
+ * Предметная подпись обращения для переноса отзывов (14.1): конкретное ведомство, документы,
+ * коды ошибок, направление и срок действия. Хранится вместе с 👎 — отказ переносится на другое
+ * обращение, только если подписи совместимы, а не просто похожи слова.
+ * @returns {{a:string[], d:string[], c:string[], s:string, v:string[]}}
+ */
+export function contextSignature(kase) {
+    if (!kase) return null;
+    const list = (x) => [...(x || [])].map(String).slice(0, 6);
+    return {
+        a: list(kase.agency).filter((x) => SPECIFIC_AGENCIES.has(x)),
+        d: list(kase.doc),
+        c: list(kase.codes),
+        s: kase.direction || '',
+        v: kase.validity?.size === 1 ? list(kase.validity) : [],
+    };
+}
+
+/** Совместимы ли подписи двух обращений (нет подписи у одного — совместимы). */
+export function signaturesCompatible(x, y) {
+    if (!x || !y) return true;
+    const disjoint = (a = [], b = [], same = (p, q) => p === q) =>
+        a.length > 0 && b.length > 0 && !a.some((p) => b.some((q) => same(p, q)));
+    if (disjoint(x.a, y.a, agencyCompatible)) return false;
+    if (disjoint(x.c, y.c)) return false;
+    if (disjoint(x.d, y.d)) return false;
+    if (x.s && y.s && x.s !== y.s) return false;
+    if (disjoint(x.v, y.v)) return false;
+    return true;
 }
