@@ -66,6 +66,7 @@ import {
     sentenceAt,
 } from './novice-lm-context.js';
 import { clip } from './novice-text.js';
+import { adviceDelay, stabilize } from './novice-stability.js';
 import {
     addToCorpus,
     cacheRead,
@@ -165,6 +166,10 @@ const state = {
     callIndex: 0,
     callTotal: 1,
     advice: null,
+    /** Обращение, к которому относится state.advice (для стабильного порядка). */
+    adviceCall: null,
+    /** Сколько миллисекунд шёл последний пересчёт подсказок. */
+    lastAdviceMs: 40,
     /** Правки, отменённые в этом окне (до порога «уверенно отвергнуто»). */
     skipNow: new Set(),
     /** Варианты «возможной опечатки», выбранные в этом окне. */
@@ -824,6 +829,8 @@ function updateSub() {
 function refreshAdvice() {
     if (!state.knowledge) return null;
     state.lastNotes = currentNotes();
+    const prev = state.advice && state.adviceCall === state.callKey ? state.advice : null;
+    const started = performance.now();
     state.advice = advise(state.knowledge, {
         notes: state.lastNotes,
         answers: state.answers,
@@ -833,6 +840,13 @@ function refreshAdvice() {
         // Вектор заметок от нейросетевой модели (считается в фоне, см. requestNeuralQuery).
         neuralQuery: state.neuralQuery,
     });
+    state.lastAdviceMs = performance.now() - started;
+    // То же обращение: почти равные по оценке карточки остаются на своих местах.
+    if (prev)
+        for (const f of ['materials', 'cases', 'replies', 'colleagues'])
+            if (Array.isArray(state.advice[f]) && state.advice[f].every((x) => x?.key))
+                state.advice[f] = stabilize(state.advice[f], prev[f]);
+    state.adviceCall = state.callKey;
     requestNeuralQuery();
     return state.advice;
 }
@@ -1634,7 +1648,21 @@ function renderHints() {
     }
     if (a.checklist.length)
         parts.push(section('Что проверить', checklist(a.channel || a.topicId, a.checklist)));
-    if (!a.empty && !a.materials.length && !a.replies.length)
+    if (!a.empty && !a.materials.length && a.withheld > 0)
+        // Найденное не прошло проверку пригодности: лучше честно промолчать, чем подсказать не то.
+        parts.push(
+            h(
+                'p',
+                { class: 'nv-weak', role: 'note' },
+                icon('fas fa-circle-question'),
+                h(
+                    'span',
+                    null,
+                    'Уверенного ответа в базе нет: найденное слишком мало похоже на это обращение. Уточните у клиента текст ошибки, где и на каком шаге она появляется.',
+                ),
+            ),
+        );
+    else if (!a.empty && !a.materials.length && !a.replies.length)
         parts.push(
             h(
                 'p',
@@ -4136,10 +4164,13 @@ function importDraftView() {
 function onNotesInput(e) {
     if (e.target?.id !== 'clientNotes' || !root || root.hidden) return;
     clearTimeout(notesTimer);
-    notesTimer = setTimeout(() => {
-        if (state.tab === 'hints' && state.knowledge) renderHints();
-        else if (state.tab === 'diag' && state.knowledge) renderDiag();
-    }, 650);
+    notesTimer = setTimeout(
+        () => {
+            if (state.tab === 'hints' && state.knowledge) renderHints();
+            else if (state.tab === 'diag' && state.knowledge) renderDiag();
+        },
+        adviceDelay(e.target.value.slice(0, e.target.selectionStart ?? undefined), state.lastAdviceMs),
+    );
 }
 
 /** Курсор перешёл в другое обращение заметок (щелчок, стрелки) — подсказки по нему. */

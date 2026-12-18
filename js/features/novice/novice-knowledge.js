@@ -41,6 +41,7 @@ import { solutionOf } from './novice-chunking.js';
 import { buildRelated } from './novice-related.js';
 import { applicability } from './novice-applicability.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
+import { queryStemsOf, selectSuitable, suitability } from './novice-suitability.js';
 import { PhraseModel } from './novice-lm.js';
 import {
     clip,
@@ -1786,9 +1787,17 @@ export function advise(k, ctx) {
         const prev = hits.get(item);
         if (prev) {
             prev.score += add;
-            if (add > 0) prev.why = [...(prev.why || []), 'помогало в похожих вопросах'];
+            if (add > 0) {
+                prev.why = [...(prev.why || []), 'помогало в похожих вопросах'];
+                prev.learned = true;
+            }
         } else if (add > 0.05 && !isRejected(learning, 'material', item, topicId))
-            hits.set(item, { ...m, score: add, why: ['помогало в похожих вопросах'] });
+            hits.set(item, {
+                ...m,
+                score: add,
+                why: ['помогало в похожих вопросах'],
+                learned: true,
+            });
     }
     const ranked = notHereMaterials(k, [...hits.values()], exclude, dislikes);
     // Кейсы из тестов — отдельно («Как правильно»): коротких вопросов теста много, в общем
@@ -1816,6 +1825,29 @@ export function advise(k, ctx) {
         .filter((m, i, arr) =>
             i === 0 ? m.score >= REPLACE_RATIO * ranked.best : m.score >= SHOW_RATIO * arr[0].score,
         );
+    // Абсолютная пригодность (novice-suitability.js): лучший из найденного не обязательно
+    // годится — такой материал не показывается, даже если он первый.
+    const suitCtx = {
+        queryStems: queryStemsOf(expanded, k.materials),
+        codes: errorCodes(notes),
+    };
+    // Есть смысловая модель: материал, найденный другим путём (тема, польза), без своей
+    // близости к заметкам — без смысловой опоры.
+    // Если модель не узнала ни одного слова заметок, близости нет ни у одного материала — это
+    // тоже признак вопроса не по базе.
+    const semKnown = !!k.dense?.keys?.length;
+    for (const m of materials)
+        m.suitability = suitability(m, {
+            ...suitCtx,
+            applicability: fit(m),
+            freshness: freshness(m),
+            semantic: typeof m.sem === 'number' ? m.sem : semKnown ? 0 : undefined,
+            neural: m.neural,
+            learned: !!m.learned,
+        });
+    const { kept: suitable, withheld: unsuitable } = selectSuitable(materials);
+    materials.length = 0;
+    materials.push(...suitable);
     for (const m of materials) {
         if (String(m.text || '').length <= 150) continue;
         const passage = bestPassage(m.text, adviceQuery, (st) => k.materials.idf(st), {
@@ -2092,6 +2124,8 @@ export function advise(k, ctx) {
         known: dx.known,
         articleAsks: articleAsks.slice(0, 3),
         materials,
+        // Сколько найденных материалов не прошли абсолютную проверку пригодности.
+        withheld: unsuitable.length,
         cases: rankedCases,
         replies: rankedReplies,
         colleagues: rerank(colleagues, fbOpts('reply')),
@@ -2259,9 +2293,11 @@ function neuralMaterialHits(k, nq, learning, topicId, hits) {
         if (!m || isRejected(learning, 'material', key, topicId)) continue;
         const score = (0.4 + 0.6 * nn.of(key)) * (KIND_WEIGHT[m.kind] || 1) * (m.boost || 1);
         const prev = hits.get(key);
-        if (!prev) hits.set(key, { ...m, score, why: ['по смыслу'], own: score });
+        // Ближе 99-го процентиля своей шкалы нейросетевой модели — сильная смысловая опора.
+        const neural = Math.max(0.6, nn.of(key));
+        if (!prev) hits.set(key, { ...m, score, why: ['по смыслу'], own: score, neural });
         else if (prev.score < score)
-            hits.set(key, { ...prev, score, why: [...(prev.why || []), 'по смыслу'] });
+            hits.set(key, { ...prev, score, why: [...(prev.why || []), 'по смыслу'], neural });
     }
 }
 
@@ -2534,6 +2570,9 @@ function hybridHits(k, notes, expanded, opts, hits) {
         hits.set(r.key, {
             ...r.m,
             score,
+            // Смысловая близость к заметкам (косинус, без нормировки по выдаче).
+            sem: Math.max(r.dt, r.db),
+            ...(r.nn > 0 ? { neural: r.nn } : {}),
             why,
             ...(r.ap?.reasons.length ? { mismatch: r.ap.reasons } : {}),
         });
