@@ -578,17 +578,26 @@ export class SemanticIndex {
         }
 
         const n = perTerm.length;
+        // opts.weights — важность слов запроса (основа → множитель): «подскажите» почти ничего не
+        // весит, «МЧД» — полный вес. Доля совпавшего в мягком режиме тоже считается по весу.
+        const tw = perTerm.map(({ term }) => {
+            if (!opts.weights) return 1;
+            const ws = term.stems.map((s) => opts.weights.get(s) ?? 1);
+            return ws.length ? (term.phrase ? Math.max(...ws) : ws.reduce((a, b) => a + b, 0) / ws.length) : 1;
+        });
+        const totalW = tw.reduce((a, b) => a + b, 0) || 1;
         const run = (mode) => {
             const acc = new Map();
             for (let ti = 0; ti < n; ti++) {
                 for (const [di, v] of perTerm[ti].m) {
                     let a = acc.get(di);
                     if (!a) {
-                        a = { score: 0, matched: 0, per: new Array(n).fill(null) };
+                        a = { score: 0, matched: 0, mw: 0, per: new Array(n).fill(null) };
                         acc.set(di, a);
                     }
-                    a.score += v.s + 0.15 * v.second;
+                    a.score += tw[ti] * (v.s + 0.15 * v.second);
                     a.matched++;
+                    a.mw += tw[ti];
                     a.per[ti] = v;
                 }
             }
@@ -597,13 +606,16 @@ export class SemanticIndex {
             const need = mode === 'all' ? n : Math.max(1, Math.ceil(n * share));
             const out = [];
             for (const [di, a] of acc) {
-                if (a.matched < need) continue;
+                if (opts.weights && mode !== 'all') {
+                    if (a.mw < totalW * share - 1e-9) continue;
+                } else if (a.matched < need) continue;
                 // Мягкий режим подсказок: все слова — полный вес, часть — меньше по доле слов.
+                const frac = opts.weights ? a.mw / totalW : a.matched / n;
                 const k =
                     mode === 'all' || (opts.match === 'some' && a.matched === n)
                         ? 1
                         : opts.match === 'some'
-                          ? SOFT_BASE + SOFT_SPAN * (a.matched / n)
+                          ? SOFT_BASE + SOFT_SPAN * frac
                           : 0.6;
                 out.push({ di, a, score: a.score * k });
             }

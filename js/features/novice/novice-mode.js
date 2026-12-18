@@ -292,7 +292,14 @@ async function openPopover(sel) {
     const content = h('div', { class: 'nv-popover-body' });
     const tones = h('div', { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Тон' });
     const draw = () => {
-        const r = rewriteText(sel.text, { tone, bank, speller, skip, prefer });
+        const r = rewriteText(sel.text, {
+            tone,
+            bank,
+            speller,
+            skip,
+            prefer,
+            learned: panel.learnedRewrite?.() || null,
+        });
         tones.replaceChildren(
             ...Object.values(TONES).map((t) => {
                 const b = h(

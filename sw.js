@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261217-1552';
+const ASSET_QUERY_VERSION = '20261218-0556';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261217-1552';
-const VERSION = `20261217-1552`;
+const MAIN_CSS_QUERY_VERSION = '20261218-0556';
+const VERSION = `20261218-0556`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -118,7 +118,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '105d44a5ccbc6f59'],
+    ["index.html", 'e000d2899a68c725'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '979a1a0915f4234e'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '1a9402eb8a09b918'],
+    ["js/constants-pwa.js", '8a117787d23b88ba'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '5ca2a119e2396412'],
+    ["js/data/changelog.js", 'c48f03649a1f0df1'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
@@ -287,22 +287,24 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-assoc.js", '337a7d32e1cd2ab9'],
     ["js/features/novice/novice-chat-import.js", '6a6ed0610e97b7cd'],
     ["js/features/novice/novice-chat-mining.js", '00faf7cb70a83997'],
-    ["js/features/novice/novice-chat-worker.js", 'f9ecdee37e8368ba'],
+    ["js/features/novice/novice-chat-worker.js", 'a3051c32674f10af'],
+    ["js/features/novice/novice-deep-worker.js", 'dee574cf515dac5f'],
+    ["js/features/novice/novice-deep.js", 'a442a7cf5a06192b'],
     ["js/features/novice/novice-diagnosis.js", 'd7204e27c65307c3'],
     ["js/features/novice/novice-dialogs.js", '946b7326533ee5ac'],
     ["js/features/novice/novice-facts.js", '8e19bb13292aa19d'],
     ["js/features/novice/novice-feedback.js", '2ee9d9510d775597'],
     ["js/features/novice/novice-kb.js", '900b94400e1c9f84'],
-    ["js/features/novice/novice-knowledge.js", 'aec8daa4f88b4b9f'],
+    ["js/features/novice/novice-knowledge.js", '5610eff0770d34ec'],
     ["js/features/novice/novice-lm.js", 'f6c6497b4d1351d6'],
-    ["js/features/novice/novice-mode.js", 'a640b76b74410b17'],
+    ["js/features/novice/novice-mode.js", '6b6fc4ec7f2f76b1'],
     ["js/features/novice/novice-panel-frame.js", '720cf071f8c1f7f1'],
-    ["js/features/novice/novice-panel.js", '311cd776232ae954'],
+    ["js/features/novice/novice-panel.js", '7205f3ed7f35a1ec'],
     ["js/features/novice/novice-passage.js", 'bca87f99956e473f'],
     ["js/features/novice/novice-pdf.js", '27dab05cd41b9838'],
     ["js/features/novice/novice-public.js", '48be48c16d135764'],
     ["js/features/novice/novice-reprocess.js", 'aa24a0b42da1cb75'],
-    ["js/features/novice/novice-rewrite.js", '1744297e764c97af'],
+    ["js/features/novice/novice-rewrite.js", '33428aebdb234db2'],
     ["js/features/novice/novice-routing.js", '84c42245c0724d0d'],
     ["js/features/novice/novice-slang.js", '3bb721d5b80e78b7'],
     ["js/features/novice/novice-spell.js", 'b748050bf32293ee'],
@@ -335,7 +337,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/search-text-utils.js", '17bc5ed41a1b3adc'],
     ["js/features/search.js", '2d84c28dd0f7cff7'],
     ["js/features/sedo.js", 'ab3bfa8dd2cf7d84'],
-    ["js/features/semantic-engine.js", 'be34aafa51d585c7'],
+    ["js/features/semantic-engine.js", '2bbed889eb0d8181'],
     ["js/features/smart-search.js", 'b699b567dd6e4958'],
     ["js/features/step-management.js", 'b5060f76e7c4c378'],
     ["js/features/storage-guard.js", 'c9605e242cdab059'],
