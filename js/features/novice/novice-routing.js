@@ -22,7 +22,7 @@
  * взять номер из справочника в Манго.
  */
 
-import { feedbackBoost, isRejected } from './novice-feedback.js';
+import { dislikedHere, dislikePenalty, feedbackBoost, isRejected } from './novice-feedback.js';
 
 const PHONE_RE =
     /(?<![\d-])(?:\+7|8)[\s\u00a0-]*\(?\d{3}\)?[\s\u00a0-]*\d{3}[\s\u00a0-]*\d{2}[\s\u00a0-]*\d{2}(?![\d-])/g;
@@ -313,7 +313,8 @@ export function minePhones(texts) {
 /**
  * Маршруты для текста обращения: какие продукты и ситуации упомянуты и что делать.
  * @param {string} notes текст текущего обращения
- * @param {{phones?: Map<string,{phone:string}>, learning?: object, topicId?: string|null}} [opts]
+ * @param {{phones?: Map<string,{phone:string}>, learning?: object, topicId?: string|null,
+ *   exclude?: Set<string>, dislikes?: Map<string, number>}} [opts]
  * @returns {Array<{id:string,label:string,kind:string,say:string[],steps:string[],phone:string,comment:string,score:number}>}
  */
 export function routeCall(notes, opts = {}) {
@@ -324,10 +325,14 @@ export function routeCall(notes, opts = {}) {
         const m = text.match(r.match);
         if (!m || r.unless?.test(text)) continue;
         if (opts.learning && isRejected(opts.learning, 'route', r.id, opts.topicId)) continue;
+        // 👎 в этом звонке или по тому же обращению раньше — маршрут не подходит.
+        const d = opts.dislikes?.get(`route|${r.id}`) || 0;
+        if (opts.exclude?.has(`route|${r.id}`) || dislikedHere(d)) continue;
         // Сильнее — явное упоминание продукта (alias), слабее — косвенные признаки.
         let score = r.alias.test(text) ? 2 : 1;
         if (r.kind === 'transfer' && /астрал/i.test(m[0])) score += 1;
         if (opts.learning) score += 0.6 * feedbackBoost(opts.learning, 'route', r.id, opts.topicId);
+        score += 0.3 * dislikePenalty(d);
         const phone = opts.phones?.get(r.id)?.phone || '';
         const fill = (s) =>
             s.replace(/\{номер\}/g, phone ? formatPhone(phone) : '[номер из справочника]');

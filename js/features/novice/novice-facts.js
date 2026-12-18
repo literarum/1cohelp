@@ -209,16 +209,31 @@ const ANCHOR_WORDS =
 /** Ведомства: у утверждений о разных ведомствах сроки разные — их не сравниваем. */
 const AGENCIES = [
     ['fns', /(?<![\p{L}])(?:фнс|ифнс|налогов\p{L}*|инспекц\p{L}*|нало[гж]\p{L}*)(?![\p{L}])/iu],
-    [
-        'sfr',
-        /(?<![\p{L}])(?:сфр|пфр|фсс|соцфонд\p{L}*|пенсионн\p{L}*|социальн\p{L}* фонд\p{L}*|фонд\p{L}*)(?![\p{L}])/iu,
-    ],
+    // СФР по направлениям: бывш. ПФР (ЕФС-1, кадровые сведения) и бывш. ФСС (СЭДО, больничные)
+    // — разные отчёты, каналы и сроки. «СФР» без направления совместим с обоими.
+    ['pfr', /(?<![\p{L}])(?:пфр|пенсионн\p{L}*|ефс-?1|сзв\p{L}*|дсв-?3|стд-?р)(?![\p{L}])/iu],
+    ['fss', /(?<![\p{L}])(?:фсс|сэдо|элн|больничн\p{L}*|пособи\p{L}*|соцстрах\p{L}*)(?![\p{L}])/iu],
+    ['sfr', /(?<![\p{L}])(?:сфр|соцфонд\p{L}*|социальн\p{L}* фонд\p{L}*|фонд\p{L}*)(?![\p{L}])/iu],
     ['stat', /(?<![\p{L}])(?:росстат\p{L}*|статистик\p{L}*|госстат\p{L}*)(?![\p{L}])/iu],
     ['rar', /(?<![\p{L}])(?:фсрар|росалкогол\p{L}*|алкогол\p{L}*|егаис)(?![\p{L}])/iu],
     ['rpn', /(?<![\p{L}])(?:рпн|росприроднадзор\p{L}*)(?![\p{L}])/iu],
     ['cb', /(?<![\p{L}])(?:цб|центробанк\p{L}*|банк\p{L}* росси\p{L}*)(?![\p{L}])/iu],
     ['fts', /(?<![\p{L}])(?:фтс|таможн\p{L}*)(?![\p{L}])/iu],
 ];
+
+/** СФР без направления совместим с бывш. ПФР и бывш. ФСС; ПФР и ФСС между собой — нет. */
+const SFR_CHANNELS = new Set(['pfr', 'fss']);
+function sameAgencies(a, b) {
+    for (const x of a)
+        for (const y of b)
+            if (
+                x === y ||
+                (x === 'sfr' && SFR_CHANNELS.has(y)) ||
+                (y === 'sfr' && SFR_CHANNELS.has(x))
+            )
+                return true;
+    return false;
+}
 
 /** Слова, которые не говорят о предмете: служебные, единицы, «срок», «течение». */
 const NOISE_WORDS =
@@ -275,6 +290,8 @@ function subjectOf(sentence, q) {
     if (!core.some((s) => anchorStems.has(s))) core = wide;
     const agencies = new Set();
     for (const [id, re] of AGENCIES) if (re.test(sentence)) agencies.add(id);
+    // Направление СФР названо — общий «СФР» лишний (иначе ПФР и ФСС сравнивались бы).
+    if (agencies.has('pfr') || agencies.has('fss')) agencies.delete('sfr');
     return {
         // Своя часть предложения — по ней сравнивается утверждение из текста.
         stems: new Set(core),
@@ -372,8 +389,7 @@ export class FactIndex {
         const b = fact.subject;
         if (claim.type !== fact.type) return 0;
         // Разные ведомства — разные сроки.
-        if (a.agencies.size && b.agencies.size && ![...a.agencies].some((x) => b.agencies.has(x)))
-            return 0;
+        if (a.agencies.size && b.agencies.size && !sameAgencies(a.agencies, b.agencies)) return 0;
         // Тот же тип документа или события обязателен.
         const sharedAnchor = [...a.anchors].some((s) => b.wideAnchors.has(s));
         if (!sharedAnchor) return 0;
@@ -394,7 +410,7 @@ export class FactIndex {
         if (!total) return 0;
         // Одного общего слова («ответ», «заявка») мало: «15 минут на ответ» — не про срок
         // ответа на требование. Нужно второе общее слово или то же ведомство.
-        const sameAgency = [...a.agencies].some((x) => b.agencies.has(x));
+        const sameAgency = sameAgencies(a.agencies, b.agencies);
         if (common < 2 && !sameAgency) return 0;
         let sim = shared / total;
         // Ведомство названо в тексте, но не в факте — факт мог быть о другом.

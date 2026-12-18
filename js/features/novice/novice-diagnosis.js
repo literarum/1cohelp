@@ -17,6 +17,7 @@
 
 import { activeTopics, classifyText, TOPIC_LABELS } from '../client-analytics-text.js';
 import { stems } from './novice-text.js';
+import { readCase, caseAnswers, caseAsks, refineChecklist, AGENCY_LABELS } from './novice-case.js';
 
 const NONE = '_none';
 /** Слова, которые ничего не говорят о теме (не показываются в объяснении). */
@@ -511,7 +512,7 @@ export const QUESTIONS = Object.freeze([
         options: [
             {
                 id: 'yes',
-                label: 'Да, есть текст ошибки',
+                label: 'Да, есть ошибка',
                 w: { errors: 3, sign: 1.2, send: 1.2 },
                 tip: 'Запишите текст ошибки в заметки дословно — по нему поиск найдёт решение.',
             },
@@ -520,11 +521,21 @@ export const QUESTIONS = Object.freeze([
     },
     {
         id: 'agency',
-        ask: 'Куда отправляется отчёт?',
-        hint: 'У каждого ведомства свои форматы, сроки и протоколы.',
+        ask: 'С каким ведомством связан вопрос: ФНС, СФР (ЕФС-1 или СЭДО), Росстат?',
+        hint: 'У каждого ведомства и направления свои отчёты, каналы, сроки и протоколы. СФР: ЕФС-1 и кадровые сведения — бывш. ПФР, больничные и запросы через СЭДО — бывш. ФСС.',
         options: [
             { id: 'fns', label: 'ФНС', w: { fns: 3, send: 1.2 } },
-            { id: 'sfr', label: 'СФР (ПФР, ФСС)', w: { sfr: 3, send: 1.2 } },
+            // СФР — одно ведомство, но два направления с разными отчётами и каналами.
+            {
+                id: 'pfr',
+                label: 'СФР: ЕФС-1, кадровые (бывш. ПФР)',
+                w: { sfr: 3, send: 1.2 },
+            },
+            {
+                id: 'fss',
+                label: 'СФР: СЭДО — больничные, запросы (бывш. ФСС)',
+                w: { sfr: 3, send: 1.1, claims: 1.2 },
+            },
             { id: 'stat', label: 'Росстат', w: { stat: 3, send: 1.2 } },
             { id: 'other', label: 'Другое ведомство', w: { other_gov: 3 } },
             {
@@ -666,10 +677,27 @@ export const CHECKLISTS = Object.freeze({
         'Проверьте код налогового органа получателя и КПП.',
         'При отказе посмотрите протокол форматно-логического контроля.',
     ],
+    // СФР, направление не ясно: сначала определить канал.
     sfr: [
-        'Уточните форму (ЕФС-1, РСВ, больничные) и период.',
-        'Проверьте регистрационный номер страхователя и получателя.',
-        'При отказе посмотрите протокол проверки СФР.',
+        'Определите направление: ЕФС-1 и кадровые сведения — канал бывш. ПФР; больничные (ЭЛН), входящие запросы и извещения — СЭДО (бывш. ФСС).',
+        'Проверьте регистрационный номер страхователя именно для этого направления.',
+        'При отказе посмотрите протокол или ответ СФР.',
+    ],
+    // СФР, бывш. ПФР: ЕФС-1, СЗВ-ТД, СТД-Р, ДСВ-3.
+    pfr: [
+        'Уточните форму (ЕФС-1 и подраздел, ДСВ-3) и период.',
+        'Проверьте регистрационный номер страхователя в СФР (вида 000-000-000000) и код органа СФР получателя.',
+        'Проверьте, подключено ли направление СФР (бывш. ПФР) в учётной записи.',
+        'При отказе откройте протокол проверки СФР и найдите код ошибки.',
+        'РСВ сдаётся в ФНС, а сведения о травматизме (бывш. 4-ФСС) с 2023 года — в ЕФС-1, раздел 2, по этому же каналу.',
+    ],
+    // СФР, бывш. ФСС: СЭДО — ЭЛН, входящие запросы и ответы, извещения, выплаты.
+    fss: [
+        'Уточните, что именно: больничный (ЭЛН), входящий запрос, ответ на запрос или извещение.',
+        'Проверьте регистрационный номер страхователя ФСС (10 цифр) и подписку страхователя на оператора в СЭДО.',
+        'Найдите сообщение в СЭДО по идентификатору или номеру ЭЛН и проверьте, расшифровано ли оно.',
+        'На входящий запрос нужно ответить в срок — сверьтесь с регламентом.',
+        'ЕФС-1 и сведения о травматизме идут по каналу бывш. ПФР, а не через СЭДО.',
     ],
     stat: [
         'Уточните форму статистики и период.',
@@ -766,13 +794,16 @@ export function applyAnswers(prior, answers, power = 1) {
  * Следующий вопрос — с наибольшим ожидаемым приростом информации.
  * @returns {null | {question:object, gain:number}}
  */
-export function nextQuestion(posterior, answers = {}) {
+export function nextQuestion(posterior, answers = {}, kase = null) {
     const ids = posterior.map((x) => x.id);
     const pr = posterior.map((x) => x.p);
     const h0 = entropy(pr);
     let best = null;
     for (const q of QUESTIONS) {
         if (answers[q.id] && answers[q.id] !== ASK) continue;
+        // Вопрос задаётся, только если он уместен для этого случая (а не просто различает темы).
+        if (kase && answers[q.id] !== ASK && !questionFits(q.id, kase, posterior, answers))
+            continue;
         const lik = answerLikelihoods(q, ids);
         let expected = 0;
         for (let oi = 0; oi < q.options.length; oi++) {
@@ -799,6 +830,94 @@ export function nextQuestion(posterior, answers = {}) {
     return best;
 }
 
+const pOf = (posterior, ...ids) =>
+    posterior.filter((x) => ids.includes(x.id)).reduce((a, x) => a + x.p, 0);
+
+/**
+ * Уместен ли вопрос при том, что уже известно из заметок. Информационный выигрыш считает
+ * только, насколько ответ сузит темы, — и потому предлагал «Что вы пытаетесь сделать?»,
+ * когда цель записана, и «Кто подписывает?» про извещения СЭДО.
+ */
+function questionFits(id, c, posterior, answers) {
+    if (c.empty) return true;
+    const stage = c.stage;
+    switch (id) {
+        case 'goal':
+            // Документ или текст ошибки названы — что делает клиент, понятно.
+            return !stage && !c.doc && !c.errorText && !answers.goal && posterior[0]?.p < 0.7;
+        case 'error':
+            // О тексте ошибки спрашивает «Спросите клиента»; здесь — только если о сбое ни слова.
+            return !c.errorText && !c.errorMentioned && !c.hardFailure && !c.failure;
+        case 'agency':
+            if (c.agency && c.agency !== 'sfr') return false;
+            if (['edo', 'connect', 'renew', 'install', 'login', 'sign'].includes(stage))
+                return false;
+            return (
+                c.agency === 'sfr' ||
+                c.report ||
+                ['send', 'sent', 'receive'].includes(stage) ||
+                pOf(posterior, 'send', 'fns', 'sfr', 'stat', 'claims') >= 0.4
+            );
+        case 'where':
+            return !c.where;
+        case 'cert':
+            return (
+                !c.cert &&
+                !['renew', 'install', 'connect', 'edo', 'receive'].includes(stage) &&
+                !/криптопро|csp|алгоритм/i.test(c.text) &&
+                // Текст ошибки известен и он не о подписи — спрашивать о сертификате невпопад.
+                !(
+                    c.errorText &&
+                    // «Не подписан на оператора» (СЭДО) — о подписке, не о подписи.
+                    !/серт|подпис(?!ан\p{L}*\s+на\s+оператор)|ключ|носител|токен|эп(?![\p{L}])/iu.test(
+                        c.errorText,
+                    )
+                ) &&
+                pOf(posterior, 'sign') >= 0.3
+            );
+        case 'signer':
+            return (
+                !/мчд|доверенн|руковод|директор|рукл|представител/i.test(c.text) &&
+                !['receive', 'edo', 'install', 'renew'].includes(stage) &&
+                c.agency !== 'fss' &&
+                pOf(posterior, 'mchd', 'sign') >= 0.35
+            );
+        case 'changed':
+        case 'before':
+            // Причина уже ясна (сертификат истёк) — «что менялось» не нужно.
+            return (
+                (c.failure || c.hardFailure) &&
+                c.cert !== 'expired' &&
+                !['connect', 'renew', 'edo'].includes(stage)
+            );
+        case 'letter':
+            return !c.docs.some((d) => d.id === 'claim') && !c.report && stage !== 'send';
+        case 'sent':
+            return (
+                !['send', 'sent', 'edo', 'connect', 'renew', 'install', 'login'].includes(stage) &&
+                c.direction !== 'in' &&
+                (c.report || pOf(posterior, 'send') >= 0.3)
+            );
+        case 'license':
+            return (
+                ['connect', 'renew', 'login', null].includes(stage) &&
+                pOf(posterior, 'billing', 'access') >= 0.3
+            );
+        case 'partner':
+            // «Документ от контрагента?» — только когда речь о документах, а не об учётной
+            // записи документооборота с ведомствами.
+            return (
+                stage !== 'edo' &&
+                !c.agency &&
+                /документ|упд|акт(?![\p{L}])|сч[её]т|накладн/iu.test(c.text) &&
+                !/документооборот/i.test(c.text) &&
+                pOf(posterior, 'edo') >= 0.2
+            );
+        default:
+            return true;
+    }
+}
+
 /** Темы, на которые влияет ответ на вопрос (вес варианта отличается от 1). */
 const topicsCache = new Map();
 function questionTopics(q) {
@@ -820,22 +939,7 @@ export const ASK = '_ask';
  * Только однозначные признаки: при сомнении вопрос будет задан.
  */
 const EVIDENCE = [
-    [
-        'agency',
-        'fns',
-        /(?<![\p{L}])(?:фнс|ифнс|налогов\p{L}*|инспекци\p{L}*|декларац\p{L}*|ндс|усн|6-ндфл|рсв)(?![\p{L}])/iu,
-    ],
-    [
-        'agency',
-        'sfr',
-        /(?<![\p{L}])(?:сфр|пфр|фсс|соцфонд\p{L}*|ефс-?1|сзв\p{L}*|4-фсс|больничн\p{L}*|пенсионн\p{L}*)(?![\p{L}])/iu,
-    ],
-    ['agency', 'stat', /(?<![\p{L}])(?:росстат\p{L}*|статистик\p{L}*|п-\d|окпо)(?![\p{L}])/iu],
-    [
-        'agency',
-        'other',
-        /(?<![\p{L}])(?:фсрар|росалкогол\p{L}*|рпн|росприроднадзор\p{L}*|цб|центробанк\p{L}*|фтс)(?![\p{L}])/iu,
-    ],
+    // Ведомство и канал СФР определяет карточка случая (novice-case.js).
     [
         'error',
         'yes',
@@ -941,6 +1045,9 @@ export function inferAnswers(notes) {
     const t = String(notes || '');
     const out = {};
     if (!t.trim()) return out;
+    // Карточка случая точнее отдельных признаков: стадия («отправили, статус не меняется»),
+    // ведомство и канал, документ. Её выводы — поверх признаков ниже.
+    const fromCase = caseAnswers(readCase(t));
     for (const [qid, oid, re] of EVIDENCE) {
         if (out[qid]) {
             // Два разных признака на один вопрос (ФНС и СФР) — неоднозначно: спросим.
@@ -953,8 +1060,8 @@ export function inferAnswers(notes) {
     }
     // «Ошибок нет» сильнее общего «ошибка».
     if (EVIDENCE.find((e) => e[0] === 'error' && e[1] === 'no')[2].test(t)) out.error = 'no';
-    // «Не уходит» и «уже отправил» сразу — неясно; оставим «не отправлен».
     for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+    Object.assign(out, fromCase);
     return out;
 }
 
@@ -975,11 +1082,22 @@ export function mergeAnswers(inferred, answers) {
 const ASK_DIRECTIVE_RE =
     /^(?:\d+[.)]\s*)?(?:необходимо\s+|нужно\s+|следует\s+)?(?:уточни(?:те|ть)|спроси(?:те|ть)|узна(?:йте|ть)|запроси(?:те|ть)|выясни(?:те|ть)|попроси(?:те|ть)\s+(?:клиента\s+)?(?:назвать|продиктовать|прочитать|сообщить|проверить))(?![\p{L}])/iu;
 
+/**
+ * Фраза из шаблона письма в ведомство или ответа клиенту, а не вопрос клиенту:
+ * «Подскажите, было ли наше заявление от 7 апреля обработано вами?».
+ */
+const LETTER_RE =
+    /(?<![\p{L}])(?:вами|наш\p{L}*\s+(?:заявлени|обращени|запрос|письм)\p{L}*|просим|прошу|сообщаем|направляем)(?![\p{L}])|^(?:подскажите|добрый|здравствуйте|уважаем)|(?<![\p{L}])от\s+\d{1,2}[.\s](?:\d{1,2}|\p{L}+)/iu;
+
 export function articleQuestions(text, limit = 3) {
     const out = [];
     const seen = new Set();
     for (const raw of String(text || '').split(/(?<=[.!?])\s+|\n+/)) {
-        const s = raw.replace(/^[\s•*\-–—]+/, '').trim();
+        const s = raw
+            .replace(/^[\s•*\-–—]+/, '')
+            // Номер следующего пункта списка, прилипший к концу фразы: «…установлен? 2.»
+            .replace(/\s+\d{1,2}[.)]$/, '')
+            .trim();
         if (s.length < 15 || s.length > 200) continue;
         const isQ =
             /\?$/.test(s) &&
@@ -990,6 +1108,7 @@ export function articleQuestions(text, limit = 3) {
         // Вопросы о фото и скриншотах — не для телефонной линии.
         if (/скрин|снимок|фото|сфотограф|прислать|пришлите|отправьте\s+на\s+почту/i.test(s))
             continue;
+        if (LETTER_RE.test(s) || /[«"][^»"]{25,}/.test(s)) continue;
         const key = s
             .toLowerCase()
             .replace(/[^\p{L}\d]+/gu, ' ')
@@ -1015,32 +1134,7 @@ export function confidenceLabel(p) {
  * @param {string} topTopic
  */
 export function missingFacts(notes, topTopic) {
-    const t = String(notes || '');
-    const low = t.toLowerCase();
-    const out = [];
-    if (!/(?<!\d)(\d{10}|\d{12})(?!\d)/.test(t))
-        out.push({ id: 'inn', ask: 'Подскажите, пожалуйста, ИНН организации.' });
-    if (
-        /ошибк|не работа|не отправ|не подпис|сбой|отказ/.test(low) &&
-        !/["«“].{6,}["»”]|текст ошибки|ошибк[аи]\s*[:—-]\s*\S|ошибк[аи]\s+\d{2,}|код\s+(?:ошибки\s+)?\d|0x[0-9a-f]{4,}/i.test(
-            t,
-        )
-    )
-        out.push({
-            id: 'errtext',
-            ask: 'Прочитайте, пожалуйста, текст ошибки дословно — я запишу.',
-        });
-    if (
-        ['send', 'fns', 'sfr', 'stat', 'claims'].includes(topTopic) &&
-        !/(20\d\d|квартал|месяц|год|период|\d\s?кв)/.test(low)
-    )
-        out.push({ id: 'period', ask: 'Уточните, пожалуйста, какой отчёт и за какой период.' });
-    if (topTopic === 'sign' && !/сертификат|токен|носител|рутокен|джакарт/.test(low))
-        out.push({
-            id: 'cert',
-            ask: 'Подскажите, какой сертификат используется и подключён ли носитель?',
-        });
-    return out;
+    return caseAsks(readCase(notes), topTopic).map(({ id, ask, why }) => ({ id, ask, why }));
 }
 
 /**
@@ -1049,13 +1143,87 @@ export function missingFacts(notes, topTopic) {
  *   known: Record<string,string> }}
  */
 export function diagnose(prior, notes, userAnswers = {}) {
+    const kase = readCase(notes);
     const inferred = inferAnswers(notes);
     const known = {};
     for (const [qid, oid] of Object.entries(inferred)) if (!userAnswers[qid]) known[qid] = oid;
     const own = {};
     for (const [qid, oid] of Object.entries(userAnswers)) if (oid !== ASK) own[qid] = oid;
-    const posterior = applyAnswers(applyAnswers(prior, known, 0.5), own);
-    return { posterior, answers: mergeAnswers(inferred, userAnswers), known };
+    let posterior = applyAnswers(applyAnswers(prior, known, 0.5), own);
+    posterior = anchorAgency(posterior, kase);
+    const answers = mergeAnswers(inferred, userAnswers);
+    // СФР — с каналом: бывш. ПФР или бывш. ФСС (ответ специалиста важнее заметок).
+    const channel = ['pfr', 'fss'].includes(answers.agency) ? answers.agency : kase.channel;
+    posterior = posterior.map((x) =>
+        x.id === 'sfr'
+            ? { ...x, channel: channel || null, label: AGENCY_LABELS[channel || 'sfr'] }
+            : x,
+    );
+    return { posterior, answers, known, case: kase };
+}
+
+/**
+ * Что проверить по теме: для СФР — по каналу (бывш. ПФР или бывш. ФСС), без пунктов, ответ на
+ * которые уже есть в заметках (текст ошибки, форма и период, срок сертификата).
+ * @param {{id:string, channel?:string|null}|null|undefined} top
+ */
+const GENERIC_TOPICS = new Set(['send', 'errors']);
+const AGENCY_CHECKLIST = { fns: 'fns', pfr: 'pfr', fss: 'fss', stat: 'stat', other: 'other_gov' };
+
+export function checklistFor(top, kase = null) {
+    if (!top || top.id === '_none') return [];
+    let list = CHECKLISTS[top.channel || top.id] || CHECKLISTS[top.id] || [];
+    // Общая тема («Отправка», «Ошибки»), а ведомство и канал из заметок известны: сначала
+    // пункты этого ведомства (ЕФС-1 — бывш. ПФР, СЭДО — бывш. ФСС), затем общие.
+    const own =
+        kase && GENERIC_TOPICS.has(top.id) ? CHECKLISTS[AGENCY_CHECKLIST[kase.agency]] : null;
+    if (own) list = [...own, ...list.filter((x) => !own.includes(x))].slice(0, 7);
+    return refineChecklist(list, kase);
+}
+
+/**
+ * Вопрос из статьи, ответ на который уже есть в заметках, не задаётся: текст ошибки, ИНН,
+ * ведомство, период, номер больничного или запроса.
+ */
+export function askKnown(ask, kase) {
+    if (!kase || kase.empty) return false;
+    const a = String(ask || '');
+    if (kase.errorText && /ошибк|текст\s+(?:сообщ|уведом)|что\s+(?:пишет|выда)/i.test(a))
+        return true;
+    if (kase.inn && /(?<![\p{L}])инн(?![\p{L}])/iu.test(a)) return true;
+    if (kase.agency && kase.agency !== 'sfr' && /ведомств|куда\s+(?:отправ|сда|направ)/i.test(a))
+        return true;
+    if (kase.period && /период|за\s+какой\s+(?:квартал|месяц|год)/i.test(a)) return true;
+    if (kase.ids && /номер\s+(?:больничн|элн|запрос|требован)/i.test(a)) return true;
+    if (kase.doc && /как(?:ой|ую)\s+(?:отч[её]т|форм|документ)/i.test(a)) return true;
+    return false;
+}
+
+const AGENCY_TOPIC = {
+    fns: 'fns',
+    pfr: 'sfr',
+    fss: 'sfr',
+    sfr: 'sfr',
+    stat: 'stat',
+    other: 'other_gov',
+};
+
+/**
+ * Ведомство или канал названы прямо (СЭДО, ЕФС-1, ФНС), а модель тем увела вероятность в
+ * тему, о которой в заметках ни слова (например, «МЧД» по слову «УП»), — тема ведомства
+ * поднимается. Слово из словаря темы надёжнее выученных связей.
+ */
+function anchorAgency(posterior, c) {
+    const t = AGENCY_TOPIC[c.agency];
+    if (!t) return posterior;
+    const top = posterior[0];
+    const mine = posterior.find((x) => x.id === t);
+    if (!top || !mine || top.id === t || mine.p >= 0.35) return posterior;
+    const hit = new Set(classifyText(c.text).topics);
+    if (hit.has(top.id)) return posterior;
+    const boosted = posterior.map((x) => ({ ...x, p: x.id === t ? x.p * 6 : x.p }));
+    const sum = boosted.reduce((a, x) => a + x.p, 0);
+    return boosted.map((x) => ({ ...x, p: x.p / sum })).sort((a, b) => b.p - a.p);
 }
 
 /** Подпись ответа: «Куда отправляется отчёт? — ФНС» → «Ведомство: ФНС». */

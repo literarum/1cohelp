@@ -31,13 +31,15 @@ import {
 } from './novice-knowledge.js';
 import {
     QUESTIONS,
-    CHECKLISTS,
     nextQuestion,
     diagnose,
     ASK,
     QUESTION_SHORT,
     confidenceLabel,
+    checklistFor,
 } from './novice-diagnosis.js';
+import { caseSummary } from './novice-case.js';
+import { appealDislikes } from './novice-feedback.js';
 import { attachPanelFrame } from './novice-panel-frame.js';
 import { registerDockWindow } from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
@@ -784,6 +786,8 @@ function refreshAdvice() {
         notes: state.lastNotes,
         answers: state.answers,
         learning: state.learning,
+        // Отвергнутое 👎 в этом звонке: не показывать, похожее опустить, искать замену.
+        exclude: state.hidden,
     });
     return state.advice;
 }
@@ -911,6 +915,20 @@ function toggleMemo(btn, m) {
  * «Уже известно из заметок»: ответы, которые помощник понял сам и не спрашивает повторно.
  * ✕ — «спросить всё равно» (вывод отменяется до сброса диагностики).
  */
+/**
+ * «Понято из заметок»: ведомство и канал (бывш. ПФР или бывш. ФСС), документ, что делает
+ * клиент, текст ошибки. Специалист видит, на чём основаны подсказки и вопросы.
+ * @param {Array<[string, string]>} rows
+ */
+function caseView(rows) {
+    if (!rows?.length) return null;
+    return h(
+        'dl',
+        { class: 'nv-case', 'aria-label': 'Понято из заметок' },
+        rows.map(([label, value]) => [h('dt', null, label), h('dd', null, value)]),
+    );
+}
+
 function knownView(known, rerender) {
     const entries = Object.entries(known || {});
     if (!entries.length) return null;
@@ -1000,6 +1018,8 @@ function renderHints() {
                 ),
             );
         head.append(topicBars(a.topics));
+        const understood = caseView(a.caseSummary);
+        if (understood) head.append(understood);
         parts.push(section(null, head));
     }
     if (state.callTotal > 1)
@@ -1293,7 +1313,8 @@ function renderHints() {
             ),
         );
     }
-    if (a.checklist.length) parts.push(section('Что проверить', checklist(a.topicId, a.checklist)));
+    if (a.checklist.length)
+        parts.push(section('Что проверить', checklist(a.channel || a.topicId, a.checklist)));
     if (!a.empty && !a.materials.length && !a.replies.length)
         parts.push(
             h(
@@ -1341,8 +1362,9 @@ function iconButton(ic, label, onClick) {
 }
 
 /**
- * 👍/👎 к подсказке — обучение с подкреплением (novice-feedback.js). 👎 убирает подсказку
- * из этого звонка сразу, а после нескольких 👎 она перестаёт предлагаться совсем.
+ * 👍/👎 к подсказке — обучение с подкреплением (novice-feedback.js). 👎 значит «не подходит
+ * к этому обращению»: подсказка скрывается, похожие на неё опускаются, и помощник сразу ищет
+ * замену; в похожих обращениях она будет ниже, в других вопросах той же темы — как прежде.
  * @param {string} kind вид подсказки (material, reply, case, route, tip, phrase…)
  * @param {string} item ключ подсказки
  * @param {string} [hostSel] селектор элемента подсказки, который скрыть по 👎
@@ -1359,18 +1381,30 @@ function rateButtons(kind, item, hostSel) {
         up.setAttribute('aria-pressed', 'true');
         notify.success('Учту: такие подсказки будут выше в похожих обращениях.');
     });
-    const down = iconButton('fa-thumbs-down', 'Не подходит — убрать и реже предлагать', () => {
-        if (down.classList.contains('is-on')) return;
-        giveFeedback({ kind, item, ctx, signal: 'down', query }).then((l) => (state.learning = l));
-        down.classList.add('is-on');
-        up.classList.remove('is-on');
-        down.setAttribute('aria-pressed', 'true');
-        state.hidden.add(`${kind}|${item}`);
-        const host = hostSel ? box.closest(hostSel) : null;
-        if (host) host.classList.add('nv-dismissed');
-        notify.info('Учту: эта подсказка будет реже. В этом звонке она скрыта.');
-        if (host) setTimeout(() => host.remove(), 320);
-    });
+    const down = iconButton(
+        'fa-thumbs-down',
+        'Не подходит к этому обращению — убрать и найти другое',
+        () => {
+            if (down.classList.contains('is-on')) return;
+            const tab = state.tab;
+            giveFeedback({ kind, item, ctx, signal: 'down', query }).then(
+                (l) => (state.learning = l),
+            );
+            down.classList.add('is-on');
+            up.classList.remove('is-on');
+            down.setAttribute('aria-pressed', 'true');
+            state.hidden.add(`${kind}|${item}`);
+            const host = hostSel ? box.closest(hostSel) : null;
+            if (host) host.classList.add('nv-dismissed');
+            notify.info('Учту: к этому обращению не подходит. Ищу другие варианты.');
+            // Пересобрать подсказки без отвергнутого: на его место — следующие по смыслу.
+            setTimeout(() => {
+                if (host) host.remove();
+                if (state.tab === tab && tab === 'hints') renderHints();
+                else if (state.tab === tab && tab === 'diag') renderDiag();
+            }, 320);
+        },
+    );
     up.setAttribute('aria-pressed', 'false');
     down.setAttribute('aria-pressed', 'false');
     box.append(up, down);
@@ -1401,19 +1435,22 @@ function renderDiag() {
     const prior = k.topicModel.posterior(notes, state.learning?.topics);
     const dx = diagnose(prior, notes, state.answers);
     const post = dx.posterior.filter((t) => t.id !== '_none');
-    const nq = nextQuestion(dx.posterior, dx.answers);
+    const nq = nextQuestion(dx.posterior, dx.answers, dx.case);
     const parts = [];
     // Продукт или вопрос не нашей линии (Астрал.Отчет, 1С-ЭДО, оплата…) — сначала маршрут.
     const routes = routeCall(notes, {
         phones: k.phones,
         learning: state.learning,
         topicId: post[0]?.id || null,
+        exclude: state.hidden,
+        dislikes: appealDislikes(state.learning, state.advice?.query || ''),
     }).filter(notHidden('route'));
     if (routes.length) parts.push(routesSection(routes));
     parts.push(
         section(
             'Вероятные причины',
             topicBars(post.slice(0, 4)),
+            caseView(caseSummary(dx.case)),
             knownView(dx.known, () => renderDiag()),
             notes.trim()
                 ? null
@@ -1472,7 +1509,7 @@ function renderDiag() {
                     { class: 'nv-topic-title' },
                     `${capital(confidenceLabel(top.p))}: ${top.label}`,
                 ),
-                checklist(top.id, CHECKLISTS[top.id] || []),
+                checklist(top.channel || top.id, checklistFor(top, dx.case)),
                 h(
                     'div',
                     { class: 'nv-actions' },
@@ -2566,7 +2603,7 @@ function feedbackView(learning) {
         h(
             'p',
             { class: 'nv-muted nv-small' },
-            '👍 поднимает подсказку выше в похожих обращениях, 👎 опускает (после нескольких 👎 подсказка не предлагается). Копирование, вставка в ответ и открытие материала считаются слабым «полезно». Старые оценки постепенно забываются — помощник подстраивается под новые правила.',
+            '👍 поднимает подсказку выше в похожих обращениях. 👎 значит «не подходит к этому обращению»: подсказка сразу скрывается, вместо неё и похожих на неё помощник ищет другие варианты, а в похожих обращениях опускает её. В других вопросах той же темы она по-прежнему предлагается. Копирование, вставка в ответ и открытие материала считаются слабым «полезно». Старые оценки постепенно забываются — помощник подстраивается под новые правила.',
         ),
         rows.length
             ? h(
@@ -2589,7 +2626,7 @@ function feedbackView(learning) {
             ? h(
                   'p',
                   { class: 'nv-small' },
-                  `Не подходит: ${sum.worst.slice(0, 3).map(label).join('; ')}`,
+                  `Не подходило в похожих обращениях: ${sum.worst.slice(0, 3).map(label).join('; ')}`,
               )
             : null,
         learning?.assoc?.length

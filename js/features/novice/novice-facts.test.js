@@ -66,6 +66,15 @@ describe('проверка фактов: извлечение сроков', () 
         expect(c.subject.anchors.size).toBeGreaterThan(0);
         expect([...c.subject.agencies]).toEqual(['sfr']);
     });
+
+    it('СФР по направлениям: ЕФС-1 (бывш. ПФР) и СЭДО (бывш. ФСС) не смешиваются', () => {
+        const [p] = extractClaims('Протокол по ЕФС-1 придёт в течение одного рабочего дня.');
+        const [f] = extractClaims(
+            'Ответ на запрос СЭДО нужно направить в течение трёх рабочих дней.',
+        );
+        expect([...p.subject.agencies]).toEqual(['pfr']);
+        expect([...f.subject.agencies]).toEqual(['fss']);
+    });
 });
 
 describe('проверка фактов: сверка с базой', () => {

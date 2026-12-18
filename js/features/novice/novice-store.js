@@ -209,6 +209,7 @@ export function resetFeedback() {
         l.feedback = {};
         l.helpful = {};
         l.assoc = [];
+        l.dislikes = [];
         l.feedbackMigrated = true;
     });
 }

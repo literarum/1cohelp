@@ -1112,6 +1112,26 @@ html.novice-panel-open #noviceAssistantBtn {
 }
 
 /* «Из заметок»: что помощник понял сам и не спрашивает повторно. */
+/* «Понято из заметок»: ведомство и канал, документ, что делает клиент, текст ошибки */
+.nv-case {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.125rem 0.75rem;
+    margin: 0.5rem 0 0.25rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: 0.5rem;
+    background: var(--nv-surface-2);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+.nv-case dt {
+    color: var(--nv-text-2);
+}
+.nv-case dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
 .nv-known {
     display: flex;
     flex-wrap: wrap;

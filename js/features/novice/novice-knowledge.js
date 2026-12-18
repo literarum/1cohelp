@@ -26,16 +26,25 @@ import {
     missingFacts,
     diagnose,
     articleQuestions,
-    CHECKLISTS,
     confidenceLabel,
+    checklistFor,
+    askKnown,
 } from './novice-diagnosis.js';
+import { caseSummary } from './novice-case.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
 import { PhraseModel } from './novice-lm.js';
 import { clip, htmlToText, sentences, stems, maskPersonal } from './novice-text.js';
 import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
 import { expandSlang, learnAbbreviations } from './novice-slang.js';
 import { isProfane } from './novice-chat-mining.js';
-import { feedbackBoost, isRejected, rerank } from './novice-feedback.js';
+import {
+    appealDislikes,
+    dislikedHere,
+    dislikePenalty,
+    feedbackBoost,
+    isRejected,
+    rerank,
+} from './novice-feedback.js';
 import { buildPhoneBook, routeCall } from './novice-routing.js';
 import { chunkPdfPages, ensurePdfTexts } from './novice-pdf.js';
 import { KB_ID, isTocText, mineSpeechTable } from './novice-kb.js';
@@ -155,6 +164,11 @@ const ASSOC_WEIGHT = 1.2;
 const STRICT_SEARCH = true;
 /** Подсказка показывается, если её балл не ниже этой доли от лучшей. */
 const SHOW_RATIO = 0.55;
+/**
+ * Первая подсказка после 👎 должна быть не слабее этой доли лучшего балла до отказа:
+ * иначе на место отвергнутой попадал бы случайный хвост поиска.
+ */
+const REPLACE_RATIO = 0.2;
 
 /**
  * Индексы подсказок: точные основы плюс другие формы слова (класс Snowball) чуть ниже —
@@ -1308,12 +1322,20 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
 /**
  * Подсказки по текущему обращению.
  * @param {ReturnType<typeof buildKnowledge> extends Promise<infer K> ? K : never} k
- * @param {{ notes:string, answers?:Record<string,string>, learning?:{topics:object, helpful:object} }} ctx
+ * exclude — «вид|ключ» подсказок, отвергнутых 👎 в текущем звонке: они не показываются,
+ * похожие на них опускаются, а на их места ищутся другие варианты.
+ * @param {{ notes:string, answers?:Record<string,string>, learning?:{topics:object, helpful:object},
+ *   exclude?: Set<string>|string[] }} ctx
  */
 export function advise(k, ctx) {
     const notes = String(ctx.notes || '');
     const expanded = k.expand ? k.expand(notes) : notes;
     const learning = ctx.learning || { topics: {}, helpful: {} };
+    const exclude = ctx.exclude instanceof Set ? ctx.exclude : new Set(ctx.exclude || []);
+    // Слова обращения: для «помогло», для фрагмента, отвечающего на вопрос, и для отказов 👎,
+    // которые относятся к похожим обращениям, а не ко всей теме.
+    const adviceQuery = keyQuery(k.materials, expanded, 10);
+    const dislikes = appealDislikes(learning, adviceQuery);
     const cls = classifyText(expanded);
     const prior = k.topicModel.posterior(notes, learning.topics);
     // Что уже известно из заметок («ФНС», «ошибка при отправке») — не спрашиваем повторно.
@@ -1343,7 +1365,10 @@ export function advise(k, ctx) {
                     freshness(m) +
                 0.15 * feedbackBoost(learning, 'material', h.id, topicId);
             const prev = hits.get(h.id);
-            if (!prev || prev.score < score) hits.set(h.id, { ...m, score, why: h.why || [] });
+            // own — балл по словам самого обращения (без поиска по названию темы).
+            const own = Math.max(prev?.own || 0, factor >= 1 ? score : 0);
+            if (!prev || prev.score < score) hits.set(h.id, { ...m, score, why: h.why || [], own });
+            else prev.own = own;
         }
     };
     // С глубокой моделью — гибридное ранжирование (слова + смысл), без неё — по словам и теме.
@@ -1362,7 +1387,12 @@ export function advise(k, ctx) {
             const score = Math.min(1.6, 0.9 + 0.08 * words) * (m.boost || 1);
             const prev = hits.get(key);
             if (!prev || prev.score < score)
-                hits.set(key, { ...m, score, why: [...(prev?.why || []), 'название'] });
+                hits.set(key, {
+                    ...m,
+                    score,
+                    own: score,
+                    why: [...(prev?.why || []), 'название'],
+                });
         }
     }
     if (!hybrid && topicId) addHits(`${top.label} ${evidence.join(' ')}`, 0.6);
@@ -1382,7 +1412,7 @@ export function advise(k, ctx) {
         } else if (add > 0.05 && !isRejected(learning, 'material', item, topicId))
             hits.set(item, { ...m, score: add, why: ['помогало в похожих вопросах'] });
     }
-    const ranked = [...hits.values()].sort((a, b) => b.score - a.score);
+    const ranked = notHereMaterials(k, [...hits.values()], exclude, dislikes);
     // Кейсы из тестов — отдельно («Как правильно»): коротких вопросов теста много, в общем
     // списке они вытесняли бы инструкции. Показываются только при сильном совпадении.
     // Не больше двух фрагментов одного PDF или одной статьи базы знаний (её разделов и частей):
@@ -1399,10 +1429,12 @@ export function advise(k, ctx) {
         })
         .slice(0, 8)
         // Хвост заметно слабее лучшего — чаще шум, чем помощь (разметка 100 реальных запросов:
-        // на базе без статей список короче на четверть, доля полезного выше).
-        .filter((m, i, arr) => i === 0 || m.score >= SHOW_RATIO * arr[0].score);
-    // Слова обращения для «помогло» и для фрагмента, отвечающего на вопрос.
-    const adviceQuery = keyQuery(k.materials, expanded, 10);
+        // на базе без статей список короче на четверть, доля полезного выше). Замена
+        // отвергнутому 👎 тоже должна быть сопоставима с ним по силе — иначе вместо ответа
+        // показывался бы случайный хвост поиска.
+        .filter((m, i, arr) =>
+            i === 0 ? m.score >= REPLACE_RATIO * ranked.best : m.score >= SHOW_RATIO * arr[0].score,
+        );
     for (const m of materials) {
         if (String(m.text || '').length <= 150) continue;
         const passage = bestPassage(m.text, adviceQuery, (st) => k.materials.idf(st), {
@@ -1454,6 +1486,9 @@ export function advise(k, ctx) {
                     common / Math.sqrt(theirs.size) >= 0.35
                 );
             })
+            .filter(
+                (m) => !exclude.has(`tip|${m.key}`) && !dislikedHere(dislikes.get(`tip|${m.key}`)),
+            )
             .sort((x, y) => y.score - x.score)
             .slice(0, 2);
     }
@@ -1467,7 +1502,13 @@ export function advise(k, ctx) {
               .filter((c) => c && c.key)
         : [];
     const seenText = new Set();
+    const rejectedAnswers = rejectedTexts(k, exclude, ['case', 'reply']);
     const unique = similar.filter((c) => {
+        // Отвергнутое в этом звонке и почти тот же ответ — не предлагать снова.
+        const kind = c.kind === 'dialog' || c.kind === 'colleague' ? 'reply' : 'case';
+        if (exclude.has(`${kind}|${c.key}`) || dislikedHere(dislikes.get(`${kind}|${c.key}`)))
+            return false;
+        if (nearAny(c.answer || c.title || '', rejectedAnswers)) return false;
         const t = (c.answer || c.title || '')
             .toLowerCase()
             .replace(/[^\p{L}\d]+/gu, ' ')
@@ -1511,6 +1552,8 @@ export function advise(k, ctx) {
         ctx: topicId,
         id: (x) => x.key,
         score: (x, i) => -0.35 * i,
+        exclude,
+        dislikes,
     });
     const rankedReplies = rerank(replies, fbOpts('reply'));
     const rankedCases = rerank(cases, fbOpts('case'));
@@ -1518,7 +1561,7 @@ export function advise(k, ctx) {
 
     // Что спросить: недостающие факты, затем самый информативный вопрос диагностики.
     const facts = missingFacts(notes, topicId);
-    const nq = nextQuestion(posterior, dx.answers);
+    const nq = nextQuestion(posterior, dx.answers, dx.case);
     // Вопросы из самых подходящих статей и регламентов: «Уточните у клиента, какой
     // криптопровайдер установлен» — точнее общих вопросов, потому что про этот случай.
     const articleAsks = [];
@@ -1531,6 +1574,9 @@ export function advise(k, ctx) {
             const qs = stems(q).filter((x) => x.length > 3);
             const known = qs.filter((x) => noteStems.has(x)).length;
             if (qs.length && known / qs.length > 0.6) continue;
+            // Ответ уже в заметках (текст ошибки, ИНН, ведомство, период) — не спрашиваем.
+            if (askKnown(q, dx.case)) continue;
+            if (articleAsks.some((x) => x.text === q)) continue;
             articleAsks.push({ text: q, title: m.title, key: m.key });
         }
         if (articleAsks.length >= 3) break;
@@ -1575,7 +1621,10 @@ export function advise(k, ctx) {
         topicId,
         topicConfidence: top ? confidenceLabel(top.p) : '',
         evidence,
-        checklist: topicId ? CHECKLISTS[topicId] || [] : [],
+        checklist: topicId ? checklistFor(top, dx.case) : [],
+        // Канал СФР (бывш. ПФР или бывш. ФСС) и что помощник понял из заметок.
+        channel: top?.channel || null,
+        caseSummary: caseSummary(dx.case),
         facts,
         question: nq?.question || null,
         known: dx.known,
@@ -1590,7 +1639,13 @@ export function advise(k, ctx) {
         tips,
         trend,
         trends: k.bursts || [],
-        routes: routeCall(notes, { phones: k.phones, learning, topicId }),
+        routes: routeCall(notes, {
+            phones: k.phones,
+            learning,
+            topicId,
+            exclude,
+            dislikes,
+        }),
     };
 }
 
@@ -1762,6 +1817,86 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
         hits.set(r.key, { ...r.m, score, why });
     }
 }
+
+/** Документ материала: фрагменты одного PDF или одной статьи базы — один документ. */
+const materialDoc = (m) => {
+    const key = String(m.key);
+    // Шаг алгоритма — часть алгоритма: «step:раздел:id:n» → «alg:раздел:id».
+    if (key.startsWith('step:')) return `alg:${key.split(':').slice(1, 3).join(':')}`;
+    if (m.kind === 'kb' || m.kind === 'pdf') return `${m.kind}:${key.split(':')[1].split('#')[0]}`;
+    return key;
+};
+
+const contentStems = (text) => new Set(stems(String(text || '')).filter((x) => x.length > 2));
+
+/** Сходство множеств основ: косинус. */
+function stemSim(a, b) {
+    if (!a.size || !b.size) return 0;
+    let common = 0;
+    for (const x of a) if (b.has(x)) common++;
+    return common / Math.sqrt(a.size * b.size);
+}
+
+/**
+ * Материалы без отвергнутых в этом обращении (relevance feedback, Rocchio): отвергнутое 👎
+ * в звонке убирается, другие фрагменты того же документа и материалы с почти тем же
+ * названием опускаются, отказ по похожему прошлому обращению — опускает или скрывает.
+ * Список отсортирован; best — лучший балл до отказов (порог для замены).
+ */
+function notHereMaterials(k, list, exclude, dislikes) {
+    list.sort((a, b) => b.score - a.score);
+    const best = list.find((m) => m.kind !== 'quiz')?.score || 0;
+    const rejected = [];
+    for (const id of exclude) {
+        if (!id.startsWith('material|')) continue;
+        const m = k.byKey.get(id.slice('material|'.length));
+        if (m) rejected.push({ doc: materialDoc(m), title: contentStems(m.title) });
+    }
+    // Есть отвергнутое (в звонке или в том же обращении раньше) — ищем замену.
+    const replacing =
+        rejected.length > 0 || list.some((m) => dislikedHere(dislikes.get(`material|${m.key}`)));
+    const out = [];
+    for (const m of list) {
+        const id = `material|${m.key}`;
+        const d = dislikes.get(id) || 0;
+        if (exclude.has(id) || dislikedHere(d)) continue;
+        let f = Math.exp(dislikePenalty(d) / 3);
+        if (replacing) {
+            const doc = materialDoc(m);
+            const title = contentStems(m.title);
+            for (const r of rejected)
+                if (r.doc === doc) f = Math.min(f, 0.5);
+                else if (stemSim(r.title, title) >= 0.6) f = Math.min(f, 0.65);
+            // Замена отвергнутому должна совпадать со словами обращения: найденное по
+            // названию темы — общий материал темы, а не ответ на этот вопрос.
+            if (typeof m.own === 'number' && m.own < m.score)
+                f = Math.min(f, Math.max(m.own, 0.3 * m.score) / m.score);
+        }
+        out.push(f < 1 ? { ...m, score: m.score * f } : m);
+    }
+    out.sort((a, b) => b.score - a.score);
+    out.best = best;
+    return out;
+}
+
+/** Основы текстов ответов, отвергнутых в этом звонке (похожие случаи и ответы). */
+function rejectedTexts(k, exclude, kinds) {
+    const out = [];
+    for (const id of exclude) {
+        const [kind, ...rest] = id.split('|');
+        if (!kinds.includes(kind)) continue;
+        const c = k.byKey.get(rest.join('|'));
+        if (c) out.push(contentStems(c.answer || c.title || c.text));
+    }
+    return out;
+}
+
+/** Почти тот же ответ, что отвергнутый: другая запись с тем же текстом. */
+const nearAny = (text, sets) => {
+    if (!sets.length) return false;
+    const mine = contentStems(text);
+    return sets.some((s) => stemSim(mine, s) >= 0.7);
+};
 
 /** Минимальная сумма редкости общих слов обращения и вопроса из переписки. */
 const ANSWER_ANCHOR = 4;
