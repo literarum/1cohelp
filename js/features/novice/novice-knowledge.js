@@ -2093,7 +2093,7 @@ export function advise(k, ctx) {
     const trend = burstsFor(k.bursts, expanded, qv)[0] || null;
     if (trend)
         tips.push(
-            `Похоже на массовую проблему: «${trend.label}» — ${trend.count} ${plural(trend.count, 'клиент', 'клиента', 'клиентов')} за последние дни (обычно ${trend.expected < 1 ? 'меньше одного' : `около ${Math.round(trend.expected)}`}). ${trend.semantic ? 'Это догадка по смыслу обращений — сверьте с примерами. ' : ''}${trend.confirmed ? `В базе есть материал: «${trend.confirmed}». ` : ''}Проверьте объявления и памятки; если решения нет — сообщите наставнику.`,
+            `Похоже на массовую проблему: «${trend.label}» — ${trend.count} ${plural(trend.count, 'клиент', 'клиента', 'клиентов')} за последние дни (обычно ${trend.expected < 1 ? 'меньше одного' : `около ${Math.round(trend.expected)}`}). ${trend.semantic && !trend.code ? 'Это догадка по смыслу обращений — сверьте с примерами. ' : ''}${trend.confirmed ? `В базе есть материал: «${trend.confirmed}». ` : ''}Проверьте объявления и памятки; если решения нет — сообщите наставнику.`,
         );
     if (client?.blacklisted)
         tips.push(

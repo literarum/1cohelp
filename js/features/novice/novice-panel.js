@@ -760,11 +760,11 @@ function trendsSection(trends) {
                               'span',
                               {
                                   class: 'nv-trend-tag nv-muted nv-small',
-                                  title: 'Обращения написаны разными словами, но похожи по смыслу. Сверьте с примерами.',
+                                  title: t.code
+                                      ? 'У обращений один и тот же код ошибки, хотя написаны они по-разному.'
+                                      : 'Обращения написаны разными словами, но похожи по смыслу. Сверьте с примерами.',
                               },
-                              t.confirmed
-                                  ? `по смыслу · в базе: «${t.confirmed}»`
-                                  : 'по смыслу, догадка',
+                              `${t.code ? 'общий код ошибки' : 'по смыслу, догадка'}${t.confirmed ? ` · в базе: «${t.confirmed}»` : ''}`,
                           )
                         : null,
                     t.examples?.[0]
@@ -4250,15 +4250,20 @@ function importDraftView() {
 function onNotesInput(e) {
     if (e.target?.id !== 'clientNotes' || !root || root.hidden) return;
     clearTimeout(notesTimer);
+    // Новый звонок (Ctrl+Enter поставил линию) — подсказки по нему сразу, без паузы набора.
+    const call = currentCall(e.target.value, e.target.selectionStart);
+    const newCall = call.index !== state.callIndex || call.total !== state.callTotal;
     notesTimer = setTimeout(
         () => {
             if (state.tab === 'hints' && state.knowledge) renderHints();
             else if (state.tab === 'diag' && state.knowledge) renderDiag();
         },
-        adviceDelay(
-            e.target.value.slice(0, e.target.selectionStart ?? undefined),
-            state.lastAdviceMs,
-        ),
+        newCall
+            ? 120
+            : adviceDelay(
+                  e.target.value.slice(0, e.target.selectionStart ?? undefined),
+                  state.lastAdviceMs,
+              ),
     );
 }
 
