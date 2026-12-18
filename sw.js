@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261218-1118';
+const ASSET_QUERY_VERSION = '20261218-1128';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261218-1118';
-const VERSION = `20261218-1118`;
+const MAIN_CSS_QUERY_VERSION = '20261218-1128';
+const VERSION = `20261218-1128`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -66,7 +66,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/narrow-layout.css", '03c6226ac5bd7d78'],
     ["css/components/new-year-mode.css", 'ec11543c7892c15b'],
     ["css/components/notification-settings.css", '552d68618ed91df1'],
-    ["css/components/novice.css", '00a93b378c13e391'],
+    ["css/components/novice.css", 'fd13942aa15418d1'],
     ["css/components/onboarding-tour.css", '1bb0c77268e3be85'],
     ["css/components/pdf-dropzone.css", 'a0379744b90ea3f6'],
     ["css/components/polish-v15.css", '5e4a0c50308fa95c'],
@@ -118,10 +118,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '54a56912e9735a1e'],
+    ["index.html", '27b7438bf520ac28'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", '4b90d2594ec78ceb'],
+    ["js/app/app-version.js", '56f51294bebe7f6e'],
     ["js/app/boot-profile.js", 'cf23f6545d6ce22b'],
     ["js/app/data-clear.js", '98d8de55fe24fce4'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", 'c5ec48a59be1e680'],
+    ["js/constants-pwa.js", '0db4f825f0705e35'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '9458bec5f4ec732f'],
+    ["js/data/changelog.js", 'ac27676d89bc0f4a'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
