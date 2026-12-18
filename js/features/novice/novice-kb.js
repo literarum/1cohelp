@@ -787,8 +787,11 @@ export async function loadKb() {
     return emptyKb();
 }
 
-/** Добавить статьи (повторный импорт того же файла заменяет его статьи). */
-export async function appendKb(name, articles) {
+/**
+ * Добавить статьи (повторный импорт того же файла заменяет его статьи).
+ * @param {object} [extra] — дополнительные сведения об источнике (например, conflicts).
+ */
+export async function appendKb(name, articles, extra = {}) {
     const cur = await loadKb();
     const kept = cur.articles.filter((a) => a.src !== name);
     const seen = new Set(kept.map(articleKey));
@@ -816,6 +819,7 @@ export async function appendKb(name, articles) {
                 duplicates: dup,
                 dropped: Math.max(0, all.length - MAX_ARTICLES),
                 importedAt: new Date().toISOString(),
+                ...extra,
             },
             ...cur.sources.filter((s) => s.name !== name),
         ].slice(0, 100),

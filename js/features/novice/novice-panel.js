@@ -45,6 +45,7 @@ import { appealDislikes } from './novice-feedback.js';
 import { attachPanelFrame } from './novice-panel-frame.js';
 import { registerDockWindow } from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
+import { checkStatements, findContradictions, statementIndexOf } from './novice-claims.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
 import {
     appendDialogs,
@@ -55,7 +56,15 @@ import {
     giveFeedback,
     resetFeedback,
     confirmTopic,
+    updateLearning,
 } from './novice-store.js';
+import {
+    completionStats,
+    currentContour,
+    KEEP_CHECK_MS,
+    recordCompletion,
+    sentenceAt,
+} from './novice-lm-context.js';
 import { clip } from './novice-text.js';
 import {
     addToCorpus,
@@ -2176,12 +2185,38 @@ export function rateRules(changes, sig) {
 
 /** Проверка сроков и чисел текста по базе знаний (novice-facts.js). */
 export function factsFor(text) {
+    let out = [];
     try {
-        return checkFacts(text, factIndexOf(state.knowledge));
+        out = checkFacts(text, factIndexOf(state.knowledge));
     } catch {
-        return [];
+        out = [];
     }
+    // Утверждения «нужно / не нужно / можно / нельзя» (novice-claims.js). «Частично» не
+    // показывается: совпадение предмета слабое, предупреждение было бы шумом.
+    try {
+        for (const s of checkStatements(text, statementIndexOf(state.knowledge)))
+            if (s.state !== 'partial')
+                out.push({
+                    verdict: 'statement',
+                    state: s.state,
+                    claim: { raw: s.sentence },
+                    facts: s.sources,
+                    strong: s.state === 'refuted',
+                });
+    } catch {
+        /* проверка утверждений необязательна */
+    }
+    return out;
 }
+
+const STATEMENT_HEAD = {
+    refuted: (t) => `В базе сказано обратное: «${clip(t, 90)}» — сверьте`,
+    conditional: (t) =>
+        `В базе обратное, но с условием: «${clip(t, 90)}» — уточните, подходит ли случай клиента`,
+    conflict: (t) => `Источники в базе расходятся по «${clip(t, 90)}» — сверьте, какой актуален`,
+    outdated: (t) =>
+        `«${clip(t, 90)}» подтверждается только устаревшим материалом — проверьте, действует ли`,
+};
 
 /**
  * Блок «Проверка по базе»: расхождения — предупреждением с цитатой и источником,
@@ -2193,8 +2228,13 @@ export function factsFor(text) {
 export function factsView(facts, getText, onApply) {
     if (!facts?.length) return null;
     // Расхождения, противоречия между источниками и сроки в других единицах — с цитатами.
-    const conflicts = facts.filter((f) => ['conflict', 'disputed', 'units'].includes(f.verdict));
+    const conflicts = facts.filter(
+        (f) =>
+            ['conflict', 'disputed', 'units'].includes(f.verdict) ||
+            (f.verdict === 'statement' && f.state !== 'confirmed'),
+    );
     const agrees = facts.filter((f) => f.verdict === 'agree');
+    const confirmed = facts.filter((f) => f.verdict === 'statement' && f.state === 'confirmed');
     const source = (f) =>
         f.key
             ? h(
@@ -2226,13 +2266,15 @@ export function factsView(facts, getText, onApply) {
                     h(
                         'span',
                         null,
-                        c.verdict === 'disputed'
-                            ? `Источники в базе называют разные сроки для «${c.claim.raw}» — сверьте, какой актуален`
-                            : c.verdict === 'units'
-                              ? `Срок «${c.claim.raw}» в базе указан в других единицах (рабочие и календарные дни) — сверьте по календарю`
-                              : c.strong
-                                ? `Срок «${c.claim.raw}» расходится с базой знаний`
-                                : `Сверьте срок «${c.claim.raw}» — в базе похожий случай с другим сроком`,
+                        c.verdict === 'statement'
+                            ? STATEMENT_HEAD[c.state](c.claim.raw)
+                            : c.verdict === 'disputed'
+                              ? `Источники в базе называют разные сроки для «${c.claim.raw}» — сверьте, какой актуален`
+                              : c.verdict === 'units'
+                                ? `Срок «${c.claim.raw}» в базе указан в других единицах (рабочие и календарные дни) — сверьте по календарю`
+                                : c.strong
+                                  ? `Срок «${c.claim.raw}» расходится с базой знаний`
+                                  : `Сверьте срок «${c.claim.raw}» — в базе похожий случай с другим сроком`,
                     ),
                 ),
                 c.facts.map((f) =>
@@ -2256,7 +2298,7 @@ export function factsView(facts, getText, onApply) {
                     : null,
             ),
         ),
-        agrees.length
+        agrees.length || confirmed.length
             ? h(
                   'p',
                   { class: 'nv-fact nv-fact--ok' },
@@ -2264,7 +2306,14 @@ export function factsView(facts, getText, onApply) {
                   h(
                       'span',
                       null,
-                      ` Сверено с базой: ${agrees.map((a) => `«${a.claim.raw}»`).join(', ')}`,
+                      ` Сверено с базой: ${[
+                          ...agrees.map((a) => `«${a.claim.raw}»`),
+                          ...(confirmed.length
+                              ? [
+                                    `${confirmed.length} ${confirmed.length === 1 ? 'утверждение' : confirmed.length < 5 ? 'утверждения' : 'утверждений'} «нужно / можно»`,
+                                ]
+                              : []),
+                      ].join(', ')}`,
                   ),
               )
             : null,
@@ -2588,7 +2637,7 @@ export function attachLiveSuggestions(area, box, getOpts) {
 function completionFor(before) {
     const k = state.knowledge;
     if (!k) return null;
-    const s = k.lm?.suggest(before, { minConfidence: 0.12 });
+    const s = k.lm?.suggest(before, { minConfidence: 0.12, context: contourFor(before) });
     if (s?.completion?.trim()) return s.completion;
     const tail = (before.split(/(?<=[.!?…])\s+|\n/).pop() || '').trimStart();
     if (tail.length < 4) return null;
@@ -2604,6 +2653,7 @@ function completionFor(before) {
 /** Серый «призрачный» текст продолжения поверх поля; Tab — принять, Esc — скрыть. */
 export function attachAutocomplete(area, ghost) {
     let suggestion = null;
+    let shownFor = null;
     let timer = null;
     const clear = () => {
         suggestion = null;
@@ -2614,8 +2664,12 @@ export function attachAutocomplete(area, ghost) {
         const lm = state.knowledge?.lm;
         if (!lm || document.activeElement !== area || area.selectionStart !== area.value.length)
             return clear();
-        const s = lm.suggest(area.value);
+        const s = lm.suggest(area.value, { context: contourFor(area.value) });
         if (!s) return clear();
+        if (s.completion !== suggestion || area.value !== shownFor) {
+            shownFor = area.value;
+            countCompletion('shown');
+        }
         suggestion = s.completion;
         ghost.replaceChildren(
             h('span', { class: 'nv-ghost-pre' }, area.value),
@@ -2651,6 +2705,13 @@ export function attachAutocomplete(area, ghost) {
             e.preventDefault();
             area.setRangeText(add, caret, caret, 'end');
             area.dispatchEvent(new Event('input', { bubbles: true }));
+            countCompletion('accepted');
+            // Осталось ли дополнение без правок: проверка чуть позже, когда фраза дописана.
+            const prefix = area.value.slice(0, caret + add.length);
+            setTimeout(() => {
+                if (area.value.startsWith(prefix))
+                    countCompletion('kept', sentenceAt(area.value, caret + add.length - 1));
+            }, KEEP_CHECK_MS);
             return;
         }
         // Продолжения нет: первый Tab не уводит фокус из черновика (подсказка «нет вариантов»),
@@ -3164,9 +3225,33 @@ function qualityView(k) {
               )
             : null,
         rankerLine(k),
+        completionLine(),
         benchBlock(),
     );
 }
+
+/** Автодополнение: доля принятых и оставленных без правок (главная мера его качества). */
+function completionLine() {
+    const c = completionStats(state.learning);
+    if (!c) return null;
+    return h(
+        'p',
+        { class: 'nv-small nv-muted' },
+        `Автодополнение: показано ${c.shown}, принято Tab ${c.accepted} (${c.acceptedPct}%), осталось без правок ${c.kept} (${c.keptPct}% принятых). Ваших формулировок в личном контуре: ${c.phrases}.`,
+    );
+}
+
+/** Текущий контур автодополнения: материалы обращения, заметки, черновик, ваши фразы. */
+const contourFor = (draft) =>
+    currentContour({
+        advice: state.advice,
+        notes: state.lastNotes,
+        draft,
+        learning: state.learning,
+    });
+
+const countCompletion = (event, phrase) =>
+    updateLearning((l) => recordCompletion(l, event, phrase)).then((l) => (state.learning = l));
 
 /** Проверка обученного порядка выдачи на отложенных вопросах из ваших данных. */
 function rankerLine(k) {
@@ -3492,6 +3577,39 @@ async function renderLearn() {
     body.replaceChildren(...parts);
 }
 
+/** Противоречия загруженного файла: новое утверждение и обратное ему из базы. */
+function conflictsView(list) {
+    if (!Array.isArray(list) || !list.length) return null;
+    return h(
+        'details',
+        { class: 'nv-conflicts' },
+        h(
+            'summary',
+            null,
+            `Расходится с базой: ${list.length} — проверьте, какая статья актуальна`,
+        ),
+        h(
+            'ul',
+            null,
+            list.slice(0, 20).map((c) =>
+                h(
+                    'li',
+                    null,
+                    h('b', null, clip(c.title, 90)),
+                    h('q', null, c.sentence),
+                    h(
+                        'span',
+                        { class: 'nv-muted' },
+                        c.inBatch ? 'В этой же загрузке — ' : 'В базе — ',
+                        h('b', null, clip(c.other?.title || '', 90)),
+                    ),
+                    h('q', null, c.other?.text || ''),
+                ),
+            ),
+        ),
+    );
+}
+
 /** Раздел «База знаний и документы»: импорт выгрузок с решениями ошибок и инструкций. */
 async function kbSection() {
     const { loadKb } = await import('./novice-kb.js');
@@ -3534,6 +3652,7 @@ async function kbSection() {
                                   { class: 'nv-muted nv-small' },
                                   `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · статей: ${s.articles}`,
                               ),
+                              conflictsView(s.conflicts),
                           ),
                       ),
               )
@@ -3568,6 +3687,19 @@ async function kbSection() {
 async function importKbFiles(files) {
     if (!files.length) return;
     const { parseKbFile, parseKbArchive, appendKb } = await import('./novice-kb.js');
+    // Противоречия считаются по знаниям до загрузки: новая статья против уже известного.
+    const before = state.knowledge ? statementIndexOf(state.knowledge) : null;
+    let conflicts = 0;
+    const save = async (name, articles) => {
+        let found = [];
+        try {
+            found = findContradictions(articles, before);
+        } catch (e) {
+            console.warn('[novice] сверка противоречий не удалась', e);
+        }
+        conflicts += found.length;
+        await appendKb(name, articles, found.length ? { conflicts: found } : {});
+    };
     let total = 0;
     const chatFiles = [];
     const failed = [];
@@ -3586,7 +3718,7 @@ async function importKbFiles(files) {
                 });
                 for (const g of res.groups) {
                     stage(`Сохраняю «${g.name}»…`);
-                    await appendKb(`${f.name} · ${g.name}`, g.articles);
+                    await save(`${f.name} · ${g.name}`, g.articles);
                     total += g.articles.length;
                 }
                 chatFiles.push(...res.chats);
@@ -3599,7 +3731,7 @@ async function importKbFiles(files) {
                 notify.warning(`В «${f.name}» не нашлось статей с текстом.`);
                 continue;
             }
-            await appendKb(f.name, articles);
+            await save(f.name, articles);
             total += articles.length;
         } catch (e) {
             console.warn('[novice] не удалось разобрать базу знаний', f.name, e);
@@ -3620,6 +3752,10 @@ async function importKbFiles(files) {
             `Выучено статей и разделов: ${total.toLocaleString('ru-RU')}.${skipped ? ` Картинки и другие файлы без текста пропущены: ${skipped}.` : ''}`,
         );
     }
+    if (conflicts)
+        notify.warning(
+            `Новые статьи расходятся с базой в ${conflicts} ${pluralRu(conflicts, 'месте', 'местах', 'местах')}. Список — в разделе «База знаний и документы».`,
+        );
     // Чаты из архива — к обычному обучению на переписках (выбор наставника, затем «Выучить»).
     if (chatFiles.length) {
         notify.info(

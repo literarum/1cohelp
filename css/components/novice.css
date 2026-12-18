@@ -964,6 +964,30 @@ html.dark .nv-item-note--warn b {
     display: flex;
     flex-direction: column;
 }
+.nv-conflicts {
+    margin-top: 0.25rem;
+}
+.nv-conflicts summary {
+    cursor: pointer;
+    color: #b45309;
+}
+html.dark .nv-conflicts summary {
+    color: #fbbf24;
+}
+.nv-conflicts ul {
+    margin: 0.375rem 0 0;
+    padding: 0 0 0 1rem;
+    display: grid;
+    gap: 0.5rem;
+}
+.nv-conflicts li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+.nv-conflicts q {
+    font-style: italic;
+}
 .nv-section > .nv-qcard {
     margin-top: 0.75rem;
 }

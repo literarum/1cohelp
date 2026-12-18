@@ -19,6 +19,7 @@
 import { maskPersonal, clip, words } from './novice-text.js';
 import { classifyText } from '../client-analytics-text.js';
 import { expandSlang } from './novice-slang.js';
+import { belongsTo, messageRole } from './novice-threads.js';
 import { outcomeAfter } from './novice-outcome.js';
 
 const B = '(?<![\\p{L}\\d])';
@@ -175,7 +176,10 @@ export function maskNames(text) {
             // Фамилия сразу после имени: «{имя} Петровой» → «{имя}».
             .replace(/\{имя\}(\s+[А-ЯЁ][а-яё]{2,20}(?:-[А-ЯЁ][а-яё]{2,20})?)+/gu, '{имя}')
             // Фамилия перед именем: «Петрова {имя}» → «{имя}».
-            .replace(/(?<![\p{L}])[А-ЯЁ][а-яё]{2,20}(?:ов|ев|ёв|ин|ын|ск|цк)(?:а|ой|ым|ому|у|ий|ая|ой)?\s+\{имя\}/gu, '{имя}')
+            .replace(
+                /(?<![\p{L}])[А-ЯЁ][а-яё]{2,20}(?:ов|ев|ёв|ин|ын|ск|цк)(?:а|ой|ым|ому|у|ий|ая|ой)?\s+\{имя\}/gu,
+                '{имя}',
+            )
     );
 }
 
@@ -372,6 +376,19 @@ export function mineStaffChats(chats, opts = {}) {
                         continue;
                     }
                     if (msgs[j].replyTo != null && String(msgs[j].replyTo) !== String(m.id)) break;
+                    // Разговоры переплетены: между вопросом и кандидатом свой вопрос задал
+                    // третий участник — ответ берётся, только если по сути он ближе к нашему.
+                    const others = [];
+                    for (let x = i + 1; x < j; x++) {
+                        const o = msgs[x];
+                        if (o.fromId === m.fromId || o.fromId === msgs[j].fromId) continue;
+                        if (kindOf[x] === 'work' && messageRole(o.text) === 'question')
+                            others.push(o.text);
+                    }
+                    if (!belongsTo(msgs[j].text, text, others)) {
+                        if (answerIdx.length) break;
+                        continue;
+                    }
                     answerIdx.push(j);
                     if (answerIdx.length >= 3) break;
                 }

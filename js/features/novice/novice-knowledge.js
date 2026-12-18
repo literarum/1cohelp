@@ -70,7 +70,7 @@ import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
 import { burstsFor, detectBursts } from './novice-trends.js';
 import { bestPassage } from './novice-passage.js';
 import { termWeigher } from './novice-deep.js';
-import { buildGraph, collectFacts, queryGraph } from './novice-graph.js';
+import { buildGraph, collectFacts, errorCodes, isAction, queryGraph } from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
 import { recurringProblems } from './novice-chat-meaning.js';
 
@@ -2644,17 +2644,68 @@ export function answerQuality(text, index) {
     return Math.min(1, work * 1.6) * (urls > 1 ? 0.5 : 1);
 }
 
+/** Нормализованный текст ответа — для подсчёта, сколько раз он дан на разные вопросы. */
+const answerKey = (t) =>
+    String(t || '')
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/[^\p{L}\d]+/gu, ' ')
+        .trim()
+        .slice(0, 160);
+
+/**
+ * Качество ответа по нескольким измерениям, а не одним признаком «ответил наставник»:
+ * - предметность (доля рабочих слов базы, answerQuality);
+ * - конкретность действия (что сделать) или точной детали (код, путь, раздел в кавычках);
+ * - проверка делом («помогло» после ответа) — самый сильный признак;
+ * - авторитет (наставник) — добавляет доверия, но не гарантирует пользу ответа;
+ * - шаблонность: один и тот же ответ на много разных вопросов («перезагрузите») — общий
+ *   совет, редкий подтверждённый ответ ценнее.
+ * @param {{answer:string, mentor?:boolean, ok?:boolean}} c
+ * @param {number} [repeats] сколько раз этот же ответ дан на разные вопросы
+ * @returns {{quality:number, dims:{specific:number, actionable:boolean, confirmed:boolean,
+ *   authority:boolean, generic:boolean}}}
+ */
+export function answerProfile(c, index, repeats = 1) {
+    const text = String(c.answer || '');
+    const specific = answerQuality(text, index);
+    const actionable =
+        isAction(text) || errorCodes(text).length > 0 || /[«"][^«»"]{3,60}[»"]/u.test(text);
+    const confirmed = c.ok === true;
+    const authority = !!c.mentor;
+    const generic = repeats >= 3;
+    let q = specific;
+    if (actionable) q += 0.15;
+    if (authority) q += 0.25;
+    if (confirmed) q += 0.4;
+    q = Math.min(1, q);
+    if (generic) q *= confirmed ? 0.9 : 0.75;
+    // Ответ наставника или проверенный делом не отбрасывается из-за краткости («да, нужно
+    // переотправить»), но и не получает высшую оценку автоматически.
+    if (authority || confirmed) q = Math.max(q, 0.45);
+    return {
+        quality: q,
+        dims: { specific, actionable, confirmed, authority, generic },
+    };
+}
+
 /** Векторы вопросов и ответов из переписок (только годные ответы). */
 async function buildAnswers(list, deep, index) {
     const K = deep.dim;
     const items = [];
     const tick = slicer();
+    const repeats = new Map();
+    for (const c of list)
+        if (c.answer) {
+            const key = answerKey(c.answer);
+            if (key.length >= 8) repeats.set(key, (repeats.get(key) || 0) + 1);
+        }
     for (const c of list) {
         if ((c.kind !== 'dialog' && c.kind !== 'colleague') || !c.answer) continue;
         await tick();
         // «Не помогло» после ответа — не подсказывать; «помогло» — ответ проверен делом.
         if (c.ok === false) continue;
-        const quality = c.mentor || c.ok ? 1 : answerQuality(c.answer, index);
+        const { quality } = answerProfile(c, index, repeats.get(answerKey(c.answer)) || 1);
         if (quality < 0.35) continue;
         // Короткий вопрос без контекста («а 1С его видит?») не сравнить с обращением.
         if (!c.mentor && String(c.text || '').length < 30) continue;
