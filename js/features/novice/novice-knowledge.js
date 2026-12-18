@@ -68,7 +68,7 @@ import { chunkPdfPages, ensurePdfTexts } from './novice-pdf.js';
 import { KB_ID, isTocText, mineSpeechTable } from './novice-kb.js';
 import { ruStem } from './novice-stem.js';
 import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
-import { burstsFor, detectBursts } from './novice-trends.js';
+import { burstsFor, detectBursts, detectSemanticBursts, trendFreshness } from './novice-trends.js';
 import { bestPassage } from './novice-passage.js';
 import { termWeigher } from './novice-deep.js';
 import { buildGraph, collectFacts, errorCodes, isAction, queryGraph } from './novice-graph.js';
@@ -1349,6 +1349,39 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         isTerm: materials.titleStems.size >= 30 ? isTerm : null,
         ...(deps.now ? { now: deps.now } : {}),
     });
+    // Смысловые всплески: те же жалобы разными словами (гипотеза, подтверждается материалом
+    // базы). Обращения, уже вошедшие в найденный по словам всплеск, не учитываются.
+    if (deep && bursts.length < 4) {
+        const confirm = dense?.keys?.length
+            ? (c) => {
+                  let best = 0.8;
+                  let at = -1;
+                  const K = dense.K;
+                  for (let i = 0; i < dense.keys.length; i++) {
+                      let d = 0;
+                      for (let j = 0; j < K; j++) d += c[j] * dense.b[i * K + j];
+                      if (d > best) {
+                          best = d;
+                          at = i;
+                      }
+                  }
+                  return at < 0
+                      ? null
+                      : src.materials.find((m) => m.key === dense.keys[at])?.title || null;
+              }
+            : null;
+        bursts.push(
+            ...detectSemanticBursts(src.trendRecords || [], {
+                embed: (t) => deep.embed(t),
+                codesOf: errorCodes,
+                confirm,
+                skip: (t) => burstsFor(bursts, t).length > 0,
+                limit: 4 - bursts.length,
+                ...(deps.now ? { now: deps.now } : {}),
+            }),
+        );
+    }
+    const freshness = trendFreshness(src.trendRecords || [], deps.now || Date.now());
     await pause();
     onProgress('Индексирую обращения и переписки…');
     const casesKey = fingerprint([abbrKey, ...src.cases.flatMap((c) => [c.key, c.text])]);
@@ -1518,6 +1551,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         assocWeight,
         isTerm,
         bursts,
+        trendFreshness: freshness,
         quiz,
         memos,
         cases,
@@ -2056,10 +2090,10 @@ export function advise(k, ctx) {
     const client = clientContext(k, notes);
     const tips = [];
     // Массовая проблема: таких обращений сейчас много — решение, скорее всего, общее.
-    const trend = burstsFor(k.bursts, expanded)[0] || null;
+    const trend = burstsFor(k.bursts, expanded, qv)[0] || null;
     if (trend)
         tips.push(
-            `Похоже на массовую проблему: «${trend.label}» — ${trend.count} ${plural(trend.count, 'клиент', 'клиента', 'клиентов')} за последние дни (обычно ${trend.expected < 1 ? 'меньше одного' : `около ${Math.round(trend.expected)}`}). Проверьте объявления и памятки; если решения нет — сообщите наставнику.`,
+            `Похоже на массовую проблему: «${trend.label}» — ${trend.count} ${plural(trend.count, 'клиент', 'клиента', 'клиентов')} за последние дни (обычно ${trend.expected < 1 ? 'меньше одного' : `около ${Math.round(trend.expected)}`}). ${trend.semantic ? 'Это догадка по смыслу обращений — сверьте с примерами. ' : ''}${trend.confirmed ? `В базе есть материал: «${trend.confirmed}». ` : ''}Проверьте объявления и памятки; если решения нет — сообщите наставнику.`,
         );
     if (client?.blacklisted)
         tips.push(
@@ -2142,6 +2176,7 @@ export function advise(k, ctx) {
         tips,
         trend,
         trends: k.bursts || [],
+        trendFreshness: k.trendFreshness || null,
         routes: routeCall(notes, {
             phones: k.phones,
             learning,

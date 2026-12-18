@@ -46,6 +46,7 @@ import { attachPanelFrame } from './novice-panel-frame.js';
 import { registerDockWindow } from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
 import { checkStatements, findContradictions, statementIndexOf } from './novice-claims.js';
+import { memoryLayers } from './novice-memory.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
 import {
     appendDialogs,
@@ -754,6 +755,18 @@ function trendsSection(trends) {
                         { class: 'nv-trend-count' },
                         `${t.count} ${pluralRu(t.count, 'клиент', 'клиента', 'клиентов')}`,
                     ),
+                    t.semantic
+                        ? h(
+                              'span',
+                              {
+                                  class: 'nv-trend-tag nv-muted nv-small',
+                                  title: 'Обращения написаны разными словами, но похожи по смыслу. Сверьте с примерами.',
+                              },
+                              t.confirmed
+                                  ? `по смыслу · в базе: «${t.confirmed}»`
+                                  : 'по смыслу, догадка',
+                          )
+                        : null,
                     t.examples?.[0]
                         ? h('span', { class: 'nv-trend-example nv-muted' }, `«${t.examples[0]}»`)
                         : null,
@@ -765,6 +778,17 @@ function trendsSection(trends) {
             { class: 'nv-muted nv-small' },
             'За последние два дня — заметно больше обычного. Похоже на массовую проблему: проверьте объявления и памятки.',
         ),
+    );
+}
+
+/** Журнал обращений давно не пополнялся: «массовых проблем нет» ни о чём не говорит. */
+export const STALE_TREND_DAYS = 3;
+function staleTrendsNote(f) {
+    if (!f?.lastDay || f.days == null || f.days <= STALE_TREND_DAYS) return null;
+    return h(
+        'p',
+        { class: 'nv-weak nv-small' },
+        `Журнал обращений последний раз пополнялся ${f.days} ${pluralRu(f.days, 'день', 'дня', 'дней')} назад — отсутствие массовых проблем ничего не говорит о сегодняшнем дне.`,
     );
 }
 
@@ -1297,6 +1321,8 @@ function renderHints() {
             ),
         );
         if (a.trends?.length) parts.push(trendsSection(a.trends));
+        const stale = staleTrendsNote(a.trendFreshness);
+        if (stale) parts.push(stale);
     } else {
         const head = h('div', { class: 'nv-topic' });
         if (a.topicId) {
@@ -3283,7 +3309,23 @@ function qualityView(k) {
         rankerLine(k),
         completionLine(),
         strictnessLine(),
+        memoryLine(k),
         benchBlock(),
+    );
+}
+
+/** Слои памяти помощника (novice-memory.js): объём каждого, без смешения между ними. */
+function memoryLine(k) {
+    const layers = memoryLayers(k, state.learning, { advice: state.advice }).filter(
+        (l) => l.items > 0 && l.id !== 'operative',
+    );
+    if (!layers.length) return null;
+    return h(
+        'p',
+        { class: 'nv-small nv-muted' },
+        `Память помощника по слоям: ${layers
+            .map((l) => `${l.label.toLowerCase()} — ${l.items.toLocaleString('ru-RU')}`)
+            .join(', ')}. Оценки меняют только порядок подсказок, а не содержание материалов.`,
     );
 }
 
@@ -3661,21 +3703,23 @@ function conflictsView(list) {
         h(
             'ul',
             null,
-            list.slice(0, 20).map((c) =>
-                h(
-                    'li',
-                    null,
-                    h('b', null, clip(c.title, 90)),
-                    h('q', null, c.sentence),
+            list
+                .slice(0, 20)
+                .map((c) =>
                     h(
-                        'span',
-                        { class: 'nv-muted' },
-                        c.inBatch ? 'В этой же загрузке — ' : 'В базе — ',
-                        h('b', null, clip(c.other?.title || '', 90)),
+                        'li',
+                        null,
+                        h('b', null, clip(c.title, 90)),
+                        h('q', null, c.sentence),
+                        h(
+                            'span',
+                            { class: 'nv-muted' },
+                            c.inBatch ? 'В этой же загрузке — ' : 'В базе — ',
+                            h('b', null, clip(c.other?.title || '', 90)),
+                        ),
+                        h('q', null, c.other?.text || ''),
                     ),
-                    h('q', null, c.other?.text || ''),
                 ),
-            ),
         ),
     );
 }
@@ -4211,7 +4255,10 @@ function onNotesInput(e) {
             if (state.tab === 'hints' && state.knowledge) renderHints();
             else if (state.tab === 'diag' && state.knowledge) renderDiag();
         },
-        adviceDelay(e.target.value.slice(0, e.target.selectionStart ?? undefined), state.lastAdviceMs),
+        adviceDelay(
+            e.target.value.slice(0, e.target.selectionStart ?? undefined),
+            state.lastAdviceMs,
+        ),
     );
 }
 
