@@ -943,6 +943,13 @@ html.novice-panel-open #noviceAssistantBtn {
 .nv-qcard + .nv-qcard {
     margin-top: 0.5rem;
 }
+/* Путь навигационной ссылки 1С: моноширинно и с переносом по «/» и «.», а не посреди слова. */
+.nv-item-snippet--path {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 0.6875rem;
+    word-break: break-all;
+    -webkit-line-clamp: 2;
+}
 .nv-item-snippet.is-open {
     display: block;
     -webkit-line-clamp: unset;

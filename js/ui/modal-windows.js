@@ -1542,9 +1542,13 @@ function windowsOnScreen() {
 
 /** Свернуть все окна в док. */
 export function minimizeAll() {
-    windowsOnScreen().forEach((o, i) => {
-        if (i === 0) minimizeModal(o);
-        else setTimeout(() => minimizeModal(o), motionMs(60) * i);
+    const list = [
+        ...windowsOnScreen().map((o) => () => minimizeModal(o)),
+        ...externalOnScreen().map((id) => () => minimizeExternal(id)),
+    ];
+    list.forEach((fn, i) => {
+        if (i === 0) fn();
+        else setTimeout(fn, motionMs(60) * i);
     });
 }
 
@@ -1556,12 +1560,16 @@ export function restoreAll() {
     const chips = dock ? Array.from(dock.querySelectorAll('.mw-dock-chips > .mw-chip')) : [];
     const owners = Array.from(state.keys());
     const docked = chips
-        .map((ch) => owners.find((o) => state.get(o)?.chip === ch))
+        .map((ch) => {
+            if (ch.dataset.ext) return () => restoreExternal(ch.dataset.ext);
+            const o = owners.find((x) => state.get(x)?.chip === ch);
+            return o ? () => restoreModal(o) : null;
+        })
         .filter(Boolean);
     const list = docked.slice(-free);
-    list.forEach((o, i) => {
-        if (i === 0) restoreModal(o);
-        else setTimeout(() => restoreModal(o), motionMs(90) * i);
+    list.forEach((fn, i) => {
+        if (i === 0) fn();
+        else setTimeout(fn, motionMs(90) * i);
     });
 }
 
@@ -1580,6 +1588,7 @@ export function closeAllWindows() {
     closingAll = true;
     try {
         closeEach(list);
+        for (const [id, x] of external) if (x.chip || x.opts.isOpen()) closeExternal(id);
     } finally {
         closingAll = false;
     }
@@ -1620,7 +1629,7 @@ function syncDockUi() {
     const chipCount = chips.children.length;
     const hasChips = chipCount > 0;
     const floatingCount = visibleFloating().length;
-    const onScreen = windowsOnScreen().length;
+    const onScreen = windowsOnScreen().length + externalOnScreen().length;
     const total = onScreen + chipCount;
     const tools = d.querySelector('.mw-dock-tools');
     tools.hidden = total < 2;
@@ -1655,21 +1664,32 @@ function syncDockUi() {
 }
 
 function makeChip(overlay) {
-    const title = titleOf(overlay);
+    const isClone = overlay.hasAttribute('data-mw-clone');
+    return buildChip({
+        id: overlay.id || '',
+        title: titleOf(overlay),
+        icon: iconOf(overlay),
+        kicker: isClone ? 'Копия' : 'Окно',
+        suffix: isClone ? ' (копия)' : '',
+        onRestore: () => restoreModal(overlay),
+        onClose: () => closeDocked(overlay),
+    });
+}
+
+/** Ярлык окна в доке: «окошко» со значком, подпись и кнопка закрытия. */
+function buildChip({ id, title, icon, kicker, suffix = '', onRestore, onClose }) {
     const chip = document.createElement('div');
     chip.className = 'mw-chip';
-    chip.dataset.for = overlay.id || '';
+    chip.dataset.for = id;
     const main = document.createElement('button');
     main.type = 'button';
     main.className = 'mw-chip-main';
-    const isClone = overlay.hasAttribute('data-mw-clone');
-    main.title = `Показать окно «${title}»${isClone ? ' (копия)' : ''}`;
+    main.title = `Показать окно «${title}»${suffix}`;
     main.setAttribute('aria-label', main.title);
-    main.innerHTML = `<span class="mw-chip-win" aria-hidden="true"><span class="mw-chip-dots"><i></i><i></i><i></i></span><i class="fas ${iconOf(
-        overlay,
-    )}"></i></span><span class="mw-chip-text"><span class="mw-chip-kicker">${isClone ? 'Копия' : 'Окно'}</span><span class="mw-chip-title"></span></span>`;
+    main.innerHTML = `<span class="mw-chip-win" aria-hidden="true"><span class="mw-chip-dots"><i></i><i></i><i></i></span><i class="fas ${icon}"></i></span><span class="mw-chip-text"><span class="mw-chip-kicker"></span><span class="mw-chip-title"></span></span>`;
+    main.querySelector('.mw-chip-kicker').textContent = kicker;
     main.querySelector('.mw-chip-title').textContent = title;
-    main.addEventListener('click', () => restoreModal(overlay));
+    main.addEventListener('click', onRestore);
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'mw-chip-close';
@@ -1678,17 +1698,14 @@ function makeChip(overlay) {
     close.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
     close.addEventListener('click', (e) => {
         e.stopPropagation();
-        closeDocked(overlay);
+        onClose();
     });
     chip.append(main, close);
     return chip;
 }
 
-function removeChip(overlay, animate = true) {
-    const s = state.get(overlay);
-    const chip = s?.chip;
-    if (!chip) return;
-    s.chip = null;
+/** Убрать ярлык из дока (с короткой анимацией). */
+function dropChip(chip, animate = true) {
     const done = () => {
         chip.remove();
         syncDockUi();
@@ -1702,6 +1719,146 @@ function removeChip(overlay, animate = true) {
             { duration: motionDuration('fast'), easing: EASE_IN },
         ).onfinish = done;
     } else done();
+}
+
+/** Короткий «отклик» ярлыка, когда окно в него долетело. */
+function pulseChip(chip) {
+    if (chip.animate && motionMs(1))
+        chip.animate(
+            [{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }],
+            { duration: motionDuration('base'), easing: motionEasing('spring') },
+        );
+}
+
+// ---------------------------------------------------------------------------
+// Внешние окна: панели вне модальных оверлеев (например, помощник новичка) в общем доке
+// ---------------------------------------------------------------------------
+
+/** id → { opts, chip } */
+const external = new Map();
+
+/**
+ * Подключить к доку окно, которое не является модальным оверлеем.
+ * @param {string} id
+ * @param {{ title:string, icon?:string, kicker?:string, element:()=>HTMLElement|null,
+ *   isOpen:()=>boolean, show:()=>void, hide:()=>void, close?:()=>void }} opts
+ *   show/hide — показать и спрятать окно без потери состояния; close — закрыть насовсем.
+ */
+export function registerDockWindow(id, opts) {
+    external.set(id, { opts, chip: external.get(id)?.chip || null });
+    return {
+        minimize: () => minimizeExternal(id),
+        restore: () => restoreExternal(id),
+        isDocked: () => !!external.get(id)?.chip,
+        /** Окно открыли другим путём (кнопкой) — ярлык в доке больше не нужен. */
+        forget: () => {
+            const x = external.get(id);
+            if (x?.chip) {
+                const chip = x.chip;
+                x.chip = null;
+                dropChip(chip);
+            }
+        },
+        sync: () => syncDockUi(),
+    };
+}
+
+/** Внешние окна на экране (не свёрнутые). */
+function externalOnScreen() {
+    return [...external].filter(([, x]) => !x.chip && x.opts.isOpen()).map(([id]) => id);
+}
+
+/** Свернуть внешнее окно в док: оно «улетает» в ярлык и прячется, состояние сохраняется. */
+export function minimizeExternal(id) {
+    const x = external.get(id);
+    if (!x || x.chip || !x.opts.isOpen()) return false;
+    const el = x.opts.element();
+    const d = ensureDock();
+    const chip = buildChip({
+        id,
+        title: x.opts.title,
+        icon: x.opts.icon || 'fa-window-maximize',
+        kicker: x.opts.kicker || 'Окно',
+        onRestore: () => restoreExternal(id),
+        onClose: () => closeExternal(id),
+    });
+    chip.dataset.ext = id;
+    d.querySelector('.mw-dock-chips').append(chip);
+    x.chip = chip;
+    syncDockUi();
+    const from = el?.getBoundingClientRect();
+    const cr = chip.getBoundingClientRect();
+    const finish = () => {
+        x.minimizing = false;
+        x.opts.hide();
+        el?.getAnimations?.().forEach((a) => a.cancel());
+        syncDockUi();
+        pulseChip(chip);
+    };
+    if (motionMs(1) && el?.animate && from?.width && from?.height) {
+        x.minimizing = true;
+        el.animate(
+            [
+                { transformOrigin: '0 0', transform: 'none', opacity: 1 },
+                {
+                    transformOrigin: '0 0',
+                    transform: `translate(${cr.left - from.left}px, ${cr.top - from.top}px) scale(${cr.width / from.width}, ${cr.height / from.height})`,
+                    opacity: 0,
+                },
+            ],
+            { duration: motionDuration('slow'), easing: EASE_IN, fill: 'forwards' },
+        ).onfinish = finish;
+    } else finish();
+    return true;
+}
+
+/** Развернуть внешнее окно из дока на прежнее место. */
+export function restoreExternal(id) {
+    const x = external.get(id);
+    if (!x?.chip) return false;
+    const chip = x.chip;
+    const cr = chip.getBoundingClientRect();
+    x.chip = null;
+    x.opts.show();
+    dropChip(chip);
+    const el = x.opts.element();
+    const to = el?.getBoundingClientRect();
+    if (motionMs(1) && el?.animate && to?.width && to?.height && cr.width) {
+        el.animate(
+            [
+                {
+                    transformOrigin: '0 0',
+                    transform: `translate(${cr.left - to.left}px, ${cr.top - to.top}px) scale(${cr.width / to.width}, ${cr.height / to.height})`,
+                    opacity: 0,
+                },
+                { transformOrigin: '0 0', transform: 'none', opacity: 1 },
+            ],
+            { duration: motionDuration('slow'), easing: motionEasing('emphasized') },
+        );
+    }
+    syncDockUi();
+    return true;
+}
+
+/** Закрыть внешнее окно (и свёрнутое тоже). */
+function closeExternal(id) {
+    const x = external.get(id);
+    if (!x) return;
+    if (x.chip) {
+        const chip = x.chip;
+        x.chip = null;
+        dropChip(chip);
+    }
+    (x.opts.close || x.opts.hide)();
+    syncDockUi();
+}
+
+function removeChip(overlay, animate = true) {
+    const s = state.get(overlay);
+    const chip = s?.chip;
+    if (!chip) return;
+    s.chip = null;
+    dropChip(chip, animate);
 }
 
 /** Свернуть окно в док. Окно не закрывается: введённые данные и состояние сохраняются. */
@@ -1738,15 +1895,7 @@ export function minimizeModal(overlay, { reason } = {}) {
         scheduleScrollGuard();
         syncDockUi();
         syncFreeScroll();
-        if (chip.animate && motionMs(1))
-            chip.animate(
-                [
-                    { transform: 'scale(1)' },
-                    { transform: 'scale(1.06)' },
-                    { transform: 'scale(1)' },
-                ],
-                { duration: motionDuration('base'), easing: motionEasing('spring') },
-            );
+        pulseChip(chip);
     };
     if (motionMs(1) && s.panel.animate && from.w && from.h) {
         const dx = cr.left - from.x;

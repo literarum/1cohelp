@@ -21,7 +21,14 @@ import {
     getStoreVersion,
     saveToIndexedDB,
 } from '../../db/indexeddb.js';
-import { buildKnowledge, advise, KIND_LABELS, SOURCE_STORES } from './novice-knowledge.js';
+import {
+    buildKnowledge,
+    advise,
+    KIND_LABELS,
+    SOURCE_STORES,
+    noticeAgeDays,
+    NOTICE_STALE_DAYS,
+} from './novice-knowledge.js';
 import {
     QUESTIONS,
     CHECKLISTS,
@@ -32,6 +39,7 @@ import {
     confidenceLabel,
 } from './novice-diagnosis.js';
 import { attachPanelFrame } from './novice-panel-frame.js';
+import { registerDockWindow } from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
 import {
@@ -45,6 +53,15 @@ import {
     confirmTopic,
 } from './novice-store.js';
 import { clip } from './novice-text.js';
+import {
+    addToCorpus,
+    cacheRead,
+    cacheRemove,
+    corpusFromChats,
+    reviveDeep,
+    scrubText,
+    trainFromStore,
+} from './novice-deep.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './novice-feedback.js';
@@ -75,6 +92,14 @@ const persist = {
         );
     },
 };
+
+/** Корпус и модель глубокого обучения (novice-deep.js) — там же, в Cache Storage. */
+const deepStore = () => ({
+    name: MODEL_CACHE,
+    corpusUrl: modelUrl('deep-corpus'),
+    metaUrl: modelUrl('deep-corpus-meta'),
+    modelUrl: modelUrl('deep-model'),
+});
 
 const deps = {
     persist,
@@ -114,6 +139,14 @@ const state = {
     close: false,
     learning: null,
     importDraft: null,
+    /** Глубокая модель: undefined — ещё не читали, null — нет. */
+    deep: undefined,
+    /** Описание входных данных сохранённой модели и корпуса переписок. */
+    deepMeta: null,
+    corpusMeta: null,
+    /** Идёт глубокое обучение: { step, done, total, detail, startedAt }. */
+    deepJob: null,
+    deepError: '',
 };
 
 let root = null;
@@ -160,12 +193,15 @@ async function ensureKnowledge(force = false) {
     state.building = (async () => {
         try {
             state.learning = await loadLearning();
+            if (state.deep === undefined) await loadDeep();
+            deps.deep = state.deep || null;
             const k = await buildKnowledge(deps, (stage) => {
                 state.stage = stage;
                 if (state.tab === 'hints' || state.tab === 'learn') renderStage();
             });
             state.knowledge = k;
             state.signature = sig;
+            scheduleDeepTraining();
             return k;
         } finally {
             state.building = null;
@@ -173,6 +209,326 @@ async function ensureKnowledge(force = false) {
         }
     })();
     return state.building;
+}
+
+// ---------------------------------------------------------------------------
+// Глубокое обучение: все переписки, обращения и база → векторы слов и текстов (novice-deep.js)
+// ---------------------------------------------------------------------------
+
+/** Прочитать сохранённую модель и описание корпуса. */
+async function loadDeep() {
+    const store = deepStore();
+    try {
+        const [saved, corpus] = await Promise.all([
+            cacheRead(store.name, store.modelUrl),
+            cacheRead(store.name, store.metaUrl),
+        ]);
+        state.corpusMeta = corpus?.data || null;
+        state.deep = saved?.data ? reviveDeep(saved.data) : null;
+        state.deepMeta = state.deep ? saved.key || saved.data.meta || null : null;
+    } catch {
+        state.deep = null;
+    }
+}
+
+/**
+ * Тексты для обучения из собранных знаний: материалы базы — «язык базы», обращения, архив и
+ * пары из переписок — «язык обращений». Корпус переписок целиком читает фоновый поток.
+ */
+function deepInput(k) {
+    const base = [];
+    const chat = [];
+    const pairs = [];
+    for (const x of k.byKey.values()) {
+        // Памятки из рабочих чатов написаны языком переписок, а не базы.
+        if (
+            x.kind === 'appeal' ||
+            x.kind === 'archive' ||
+            x.kind === 'tip' ||
+            x.kind === 'notice'
+        ) {
+            const t = scrubText(x.text);
+            if (t) chat.push(t);
+        } else if (x.kind === 'dialog' || x.kind === 'colleague') {
+            const q = scrubText(x.text);
+            const a = scrubText(x.answer);
+            if (q) chat.push(q);
+            if (a) chat.push(a);
+            if (q && a) pairs.push([q, a]);
+        } else {
+            const t = `${x.title || ''}\n${x.text || ''}`.trim();
+            if (t.length > 20) base.push(t);
+        }
+    }
+    return { base, chat, pairs };
+}
+
+/** Модель устарела: новые переписки, заметно изменилась база или обращения. */
+function deepStale(input) {
+    const m = state.deepMeta;
+    if (!state.deep || !m) return true;
+    if ((state.corpusMeta?.updatedAt || 0) !== (m.corpusAt || 0)) return true;
+    const moved = (a, b, share) => Math.abs(a - b) > Math.max(20, b * share);
+    return (
+        moved(input.base.length, m.base || 0, 0.05) || moved(input.chat.length, m.chat || 0, 0.1)
+    );
+}
+
+let deepTimer = null;
+/** После сборки знаний — в свободное время проверить, не пора ли переобучить глубокую модель. */
+function scheduleDeepTraining() {
+    if (deepTimer || state.deepJob || state.deepError) return;
+    deepTimer = setTimeout(() => {
+        deepTimer = null;
+        const k = state.knowledge;
+        if (!k || state.deepJob) return;
+        const input = deepInput(k);
+        if (deepStale(input)) trainDeepModel(input).catch(() => {});
+    }, 4000);
+}
+
+let deepWorker = null;
+/** Обучение в фоновом потоке; без него — здесь же, частями. */
+function deepCall(msg, onProgress) {
+    if (deepWorker === null && typeof Worker !== 'undefined') {
+        try {
+            deepWorker = new Worker(new URL('./novice-deep-worker.js', import.meta.url), {
+                type: 'module',
+            });
+        } catch {
+            deepWorker = false;
+        }
+    }
+    if (deepWorker) {
+        return new Promise((resolve, reject) => {
+            const done = () => {
+                deepWorker.removeEventListener('message', onMsg);
+                deepWorker.removeEventListener('error', onErr);
+            };
+            const onMsg = (e) => {
+                const d = e.data || {};
+                if (d.type === 'progress') return onProgress(d);
+                done();
+                if (d.type === 'error') reject(new Error(d.message));
+                else resolve(d.model);
+            };
+            const onErr = (err) => {
+                done();
+                deepWorker.terminate();
+                deepWorker = false;
+                err.preventDefault?.();
+                deepCall(msg, onProgress).then(resolve, reject);
+            };
+            deepWorker.addEventListener('message', onMsg);
+            deepWorker.addEventListener('error', onErr);
+            deepWorker.postMessage(msg);
+        });
+    }
+    return (async () => {
+        const { yieldToBrowser } = await import('./novice-knowledge.js');
+        return trainFromStore(msg, { onProgress, tick: yieldToBrowser });
+    })();
+}
+
+const DEEP_STEPS = [
+    ['tokens', 'Читаю все тексты: каждое слово'],
+    ['pairs', 'Считаю связи слов в контексте'],
+    ['svd', 'Строю векторы смысла'],
+    ['salience', 'Учу, какие слова важны в вопросах'],
+    ['jargon', 'Учу сленг и обращение на «Вы»'],
+];
+
+/** Глубокое обучение: в фоне, с прогрессом во вкладке «Обучение». */
+async function trainDeepModel(input, manual = false) {
+    if (state.deepJob) return;
+    const corpusAt = state.corpusMeta?.updatedAt || 0;
+    state.deepJob = { step: 'tokens', done: 0, total: 0, detail: '', startedAt: Date.now() };
+    state.deepError = '';
+    if (state.tab === 'learn' && !job) renderLearn();
+    let last = 0;
+    try {
+        const model = await deepCall(
+            {
+                op: 'train',
+                store: deepStore(),
+                base: input.base,
+                chat: input.chat,
+                pairs: input.pairs,
+                meta: { corpusAt, base: input.base.length, chat: input.chat.length },
+            },
+            (p) => {
+                state.deepJob = { ...state.deepJob, ...p };
+                const now = Date.now();
+                if (state.tab === 'learn' && !job && now - last > 400) {
+                    last = now;
+                    renderDeepProgress();
+                }
+            },
+        );
+        state.deep = reviveDeep(model);
+        state.deepMeta = model.meta || null;
+        state.deepJob = null;
+        // Знания пересобираются с новой моделью (тяжёлые этапы берутся из кэша).
+        state.knowledge = null;
+        await ensureKnowledge(true);
+        if (manual)
+            notify.success(
+                `Глубокое обучение завершено: ${model.stats.texts.toLocaleString('ru-RU')} текстов, ${model.stats.vocab.toLocaleString('ru-RU')} основ слов.`,
+            );
+    } catch (e) {
+        state.deepJob = null;
+        state.deepError = String(e?.message || e);
+        if (manual) notify.error(`Глубокое обучение не удалось: ${state.deepError}`);
+    }
+    if (state.tab === 'learn' && !job) renderLearn();
+    else if (state.tab === 'hints' && body) renderHints();
+}
+
+function renderDeepProgress() {
+    const el = body?.querySelector('.nv-deep-progress');
+    if (!el) return renderLearn();
+    el.replaceWith(deepProgressView());
+}
+
+function deepProgressView() {
+    const j = state.deepJob;
+    const idx = DEEP_STEPS.findIndex(([id]) => id === j.step);
+    const pct = j.total ? Math.min(100, Math.round((j.done / j.total) * 100)) : null;
+    return h(
+        'div',
+        { class: 'nv-deep-progress', role: 'status', 'aria-live': 'polite' },
+        h(
+            'ol',
+            { class: 'nv-job-steps' },
+            DEEP_STEPS.map(([id, label], i) =>
+                h(
+                    'li',
+                    { class: i < idx ? 'is-done' : i === idx ? 'is-current' : '' },
+                    icon(
+                        i < idx
+                            ? 'fas fa-circle-check'
+                            : i === idx
+                              ? 'fas fa-circle-notch fa-spin'
+                              : 'far fa-circle',
+                    ),
+                    h(
+                        'span',
+                        null,
+                        label,
+                        i === idx && pct !== null && j.step === 'tokens'
+                            ? ` — ${j.done.toLocaleString('ru-RU')} из ${j.total.toLocaleString('ru-RU')}`
+                            : '',
+                    ),
+                ),
+            ),
+        ),
+        j.detail ? h('p', { class: 'nv-muted nv-small' }, j.detail) : null,
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'Идёт в фоне: помощником можно пользоваться, подсказки улучшатся, когда обучение закончится.',
+        ),
+    );
+}
+
+/** Раздел «Глубокое обучение» во вкладке «Обучение». */
+function deepView(dialogs) {
+    const d = state.deep;
+    const st = d?.stats || {};
+    const n = (x) => (x || 0).toLocaleString('ru-RU');
+    const corpus = state.corpusMeta;
+    const children = [
+        h(
+            'p',
+            { class: 'nv-small' },
+            'Помощник прочитывает все тексты целиком — каждое сообщение переписок, каждое обращение, каждую статью и материал базы — и учит, какие слова встречаются в одних и тех же ситуациях («серт» — «сертификат», «рукль» — «директор»), какие слова в вопросе важны, а какие — просто вежливость. Так подсказки находятся по смыслу, даже когда слова не совпадают.',
+        ),
+    ];
+    if (state.deepJob) children.push(deepProgressView());
+    else if (d) {
+        children.push(
+            h(
+                'dl',
+                { class: 'nv-stats' },
+                [
+                    ['Текстов прочитано', n(st.texts)],
+                    ['Из них переписок и обращений', n(st.chatTexts)],
+                    ['Материалов базы', n(st.baseTexts)],
+                    ['Слов обработано', n(st.tokens)],
+                    ['Основ слов в словаре', n(st.vocab)],
+                    ['Связей между словами', n(st.links)],
+                    ['Пар «вопрос → ответ»', n(st.pairs)],
+                    [
+                        'Ответов коллег, пригодных для подсказок',
+                        n(state.knowledge?.answers?.keys.length),
+                    ],
+                    ['Сленг → термин базы', n(d.jargon.length)],
+                    ['Обращения «ты» → «Вы»', n(d.imperatives.length)],
+                ].map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
+            ),
+            d.examples?.length
+                ? h(
+                      'p',
+                      { class: 'nv-small nv-muted' },
+                      `Примеры выученных связей: ${d.examples
+                          .slice(0, 6)
+                          .map((x) => `${x.word} → ${x.near.slice(0, 3).join(', ')}`)
+                          .join('; ')}.`,
+                  )
+                : null,
+            h(
+                'p',
+                { class: 'nv-muted nv-small' },
+                `Обучено: ${st.trainedAt ? new Date(st.trainedAt).toLocaleString('ru-RU') : '—'} за ${((st.ms || 0) / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} с. Переобучается само после загрузки переписок и заметных изменений в базе.`,
+            ),
+        );
+    } else
+        children.push(
+            h(
+                'p',
+                { class: 'nv-small nv-muted' },
+                state.deepError
+                    ? `Пока не обучено: ${state.deepError}.`
+                    : 'Модель ещё не обучена — обучение начнётся само через несколько секунд.',
+            ),
+        );
+    if (!corpus?.texts && dialogs?.sources?.length)
+        children.push(
+            h(
+                'p',
+                { class: 'nv-small nv-muted' },
+                'Переписки, загруженные до этой версии, сохранены только парами «вопрос → ответ». Загрузите выгрузки чатов ещё раз — помощник выучит их целиком (повторы не задвоятся).',
+            ),
+        );
+    else if (corpus?.texts)
+        children.push(
+            h(
+                'p',
+                { class: 'nv-small nv-muted' },
+                `Корпус переписок: ${n(corpus.texts)} сообщений, ${n(corpus.pairs)} пар «сообщение → ответ». Хранится обезличенно (без имён, дат и авторов) только на этом компьютере и не попадает в резервную копию.`,
+            ),
+        );
+    children.push(
+        h(
+            'div',
+            { class: 'nv-actions' },
+            textButton(state.deepJob ? 'Обучение идёт…' : 'Обучить заново', 'fa-brain', () => {
+                const k = state.knowledge;
+                if (k && !state.deepJob) trainDeepModel(deepInput(k), true);
+            }),
+        ),
+    );
+    return section('Глубокое обучение', ...children);
+}
+
+/** Забыть корпус и модель (вместе с перепиской). */
+async function forgetDeep() {
+    const store = deepStore();
+    await cacheRemove(store.name, [store.corpusUrl, store.metaUrl, store.modelUrl]).catch(() => {});
+    state.deep = null;
+    state.deepMeta = null;
+    state.corpusMeta = null;
+    state.deepError = '';
 }
 
 // ---------------------------------------------------------------------------
@@ -188,6 +544,8 @@ const TABS = [
 
 /** Перемещение и размер окна (novice-panel-frame.js). */
 let frame = null;
+/** Помощник в общем доке окон (свернуть/развернуть, «свернуть все», «закрыть все»). */
+let dockWin = null;
 
 function buildShell() {
     document.addEventListener('copilot1co:remote-store-write', onRemoteWrite);
@@ -213,6 +571,18 @@ function buildShell() {
         },
         icon('fas fa-columns'),
     );
+    const minBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: ui('btn ghost icon round'),
+            title: 'Свернуть в док — заметки и подсказки сохранятся',
+            'aria-label': 'Свернуть помощника в док',
+            dataset: { nvMinimize: '' },
+        },
+        icon('fas fa-window-minimize'),
+    );
+    minBtn.addEventListener('click', () => dockWin?.minimize());
     const head = h(
         'header',
         {
@@ -227,6 +597,7 @@ function buildShell() {
             h('p', { class: 'nv-sub', id: 'nvSub' }, 'Режим новичка'),
         ),
         dockBtn,
+        minBtn,
         closeBtn,
     );
     tabButtons = TABS.map(([id, label, ic]) => {
@@ -271,6 +642,16 @@ function buildShell() {
     });
     document.body.append(root);
     frame = attachPanelFrame(root, head, { dockButton: dockBtn });
+    dockWin = registerDockWindow('novice', {
+        title: 'Помощник',
+        kicker: 'Панель',
+        icon: 'fa-hands-helping',
+        element: () => root,
+        isOpen: () => isNovicePanelOpen(),
+        show: () => openNovicePanel(),
+        hide: () => closeNovicePanel(),
+        close: () => closeNovicePanel(),
+    });
 }
 
 function switchTab(id) {
@@ -494,9 +875,18 @@ export function materialDisplay(m) {
         kind = `Шаг ${step[2]} · ${clip(alg, 40)}`;
         title = step[3] || `Шаг ${step[2]}`;
     }
+    // Объявление: дата публикации и честное предупреждение, если оно старое.
+    const age = noticeAgeDays(m);
+    if (age != null) {
+        if (m.date) kind += ` · ${m.date.split('-').reverse().join('.')}`;
+        if (age > NOTICE_STALE_DAYS) kind += ' · возможно, уже неактуально';
+    }
     // Место материала, где есть слова обращения (novice-passage.js), — вместо начала текста.
     if (m.passage) return { kind, title, snippet: m.passage };
-    let text = String(m.text || '').trim();
+    let text = String(m.text || '')
+        .replace(/[_=]{3,}|-{4,}/g, ' ')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim();
     const head = title.trim().toLowerCase();
     if (head && text.toLowerCase().startsWith(head))
         text = text.slice(head.length).replace(/^[\s.:—-]+/, '');
@@ -718,7 +1108,12 @@ function renderHints() {
                                 h('span', { class: 'nv-item-title' }, materialDisplay(m).title),
                                 h(
                                     'span',
-                                    { class: 'nv-item-snippet' },
+                                    {
+                                        class:
+                                            m.kind === 'link' && !/\s/.test(m.text || '')
+                                                ? 'nv-item-snippet nv-item-snippet--path'
+                                                : 'nv-item-snippet',
+                                    },
                                     clip(materialDisplay(m).snippet, 150),
                                 ),
                             ),
@@ -808,10 +1203,14 @@ function renderHints() {
                                       h(
                                           'span',
                                           { class: `nv-kind nv-kind--${m.kind}` },
-                                          KIND_LABELS[m.kind],
+                                          materialDisplay(m).kind,
                                       ),
                                       h('span', { class: 'nv-item-title' }, m.title),
-                                      h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
+                                      h(
+                                          'span',
+                                          { class: 'nv-item-snippet' },
+                                          clip(materialDisplay(m).snippet, 150),
+                                      ),
                                   ),
                                   rateButtons('tip', m.key, '.nv-item'),
                               ),
@@ -1330,8 +1729,26 @@ export function rejectedRules() {
     return rejectedItems(state.learning, 'rule');
 }
 
+/** Выученное глубокой моделью для «Обработать»: формы «ты» → «Вы» и сленг → термин базы. */
+let learnedCache = { deep: null, value: null };
+export function learnedRewrite() {
+    const d = state.deep || null;
+    if (learnedCache.deep !== d)
+        learnedCache = {
+            deep: d,
+            value: d
+                ? {
+                      imperatives: new Map(d.imperatives.map(([a, b]) => [a, b])),
+                      jargon: new Map(d.jargon.map((x) => [x[0], x[1]])),
+                  }
+                : null,
+        };
+    return learnedCache.value;
+}
+
 function runRewrite(text) {
     replyResult = rewriteText(text, {
+        learned: learnedRewrite(),
         tone: state.tone,
         greet: state.greet,
         close: state.close,
@@ -1691,6 +2108,7 @@ export function attachLiveSuggestions(area, box, getOpts) {
         while (cut > 0 && /[\p{L}\d-]/u.test(text[cut - 1])) cut--;
         const typingWord = caret === text.length || !/[\p{L}\d]/u.test(text[caret] || '');
         const r = rewriteText(text, {
+            learned: learnedRewrite(),
             tone: o.tone,
             greet: false,
             close: false,
@@ -2217,11 +2635,17 @@ async function renderLearn() {
                 const empty = COUNT_LABELS.filter(([key]) => !(k.counts[key] > 0)).map(
                     ([, label]) => label,
                 );
+                // Длинный перечень того, чего нет, — свёрнут: он нужен редко и заслоняет главное.
                 return empty.length
                     ? h(
-                          'p',
-                          { class: 'nv-muted nv-small nv-stats-empty' },
-                          `Пока нет: ${empty.join(', ').toLowerCase()}.`,
+                          'details',
+                          { class: 'nv-more nv-stats-empty' },
+                          h('summary', null, `Ещё не загружено: ${empty.length}`),
+                          h(
+                              'p',
+                              { class: 'nv-muted nv-small' },
+                              `${empty.join(', ').replace(/^./, (c) => c.toUpperCase())}.`,
+                          ),
                       )
                     : null;
             })(),
@@ -2241,6 +2665,7 @@ async function renderLearn() {
             ),
         ),
     );
+    parts.push(deepView(dialogs));
     parts.push(feedbackView(await loadLearning()));
     const file = h('input', {
         type: 'file',
@@ -2300,6 +2725,7 @@ async function renderLearn() {
                           )
                               return;
                           await clearDialogs();
+                          await forgetDeep();
                           state.knowledge = null;
                           await ensureKnowledge(true);
                           switchTab('learn');
@@ -2595,8 +3021,14 @@ function chatCall(msg, onProgress) {
             };
         }
         const corpus = mod.learnChats(localChats || [], msg.kind, onProgress);
+        let deepCorpus = null;
+        try {
+            deepCorpus = await addToCorpus(msg.store, corpusFromChats(localChats || []));
+        } catch {
+            /* корпус не сохранился — эти чаты выучены без глубокой модели */
+        }
         localChats = null;
-        return { type: 'learned', corpus };
+        return { type: 'learned', corpus, deepCorpus };
     })();
 }
 
@@ -2653,8 +3085,12 @@ async function learnDraft(d) {
     });
     await nextFrame();
     let corpus;
+    let deepCorpus = null;
     try {
-        ({ corpus } = await chatCall({ op: 'learn', kind: d.kind }, () => {}));
+        ({ corpus, deepCorpus } = await chatCall(
+            { op: 'learn', kind: d.kind, store: deepStore() },
+            () => {},
+        ));
     } catch (e) {
         setJob(null);
         notify.error(`Не удалось выучить переписки: ${e.message}`);
@@ -2671,12 +3107,16 @@ async function learnDraft(d) {
         );
         return renderLearn();
     }
+    if (deepCorpus) state.corpusMeta = deepCorpus;
     setJob({ current: 'save', detail: '' });
     await appendDialogs(corpus, {
         name: d.kind === 'staff' ? 'Рабочие чаты' : 'Переписки с клиентами',
     });
     state.importDraft = null;
     await retrainWithJob();
+    // Переписки сразу прочитываются целиком (глубокое обучение) — с ходом и итогом на вкладке.
+    if (state.knowledge && !state.deepJob)
+        trainDeepModel(deepInput(state.knowledge), true).catch(() => {});
     notify.success(
         d.kind === 'staff'
             ? `Выучено: фраз для клиента — ${corpus.replies.length}, советов коллег — ${corpus.pairs.length}, памяток — ${tips}, отметок наставника — ${corpus.banned?.length || 0}. Болтовня и личное пропущены.`
@@ -2867,6 +3307,8 @@ export function isNovicePanelOpen() {
 
 export function openNovicePanel(tab) {
     if (!root) buildShell();
+    // Открыли кнопкой, пока помощник свёрнут в док, — ярлык больше не нужен.
+    dockWin?.forget();
     root.hidden = false;
     document.documentElement.classList.add('novice-panel-open');
     frame?.apply();
@@ -2876,6 +3318,7 @@ export function openNovicePanel(tab) {
     document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
     if (state.knowledge && signature() !== state.signature) scheduleRevalidate();
+    dockWin?.sync();
 }
 
 export function closeNovicePanel() {
@@ -2889,11 +3332,18 @@ export function closeNovicePanel() {
     document.removeEventListener('keyup', onNotesCaret, true);
     document.removeEventListener('mouseup', onNotesCaret, true);
     if (root.contains(document.activeElement)) btn?.focus();
+    dockWin?.sync();
 }
 
 export function toggleNovicePanel() {
     if (isNovicePanelOpen()) closeNovicePanel();
+    else if (dockWin?.isDocked()) dockWin.restore();
     else openNovicePanel();
+}
+
+/** Свёрнут ли помощник в док. */
+export function isNovicePanelDocked() {
+    return !!dockWin?.isDocked();
 }
 
 /** Знания для «Обработать» в любом поле (база формулировок). */
@@ -2942,6 +3392,9 @@ export async function getPhraseBank() {
 /** Полное удаление панели (режим выключен). */
 export function destroyNovicePanel() {
     closeNovicePanel();
+    // Режим новичка выключен — ярлыка помощника в доке тоже быть не должно.
+    dockWin?.forget();
+    dockWin = null;
     document.removeEventListener('copilot1co:remote-store-write', onRemoteWrite);
     root?.remove();
     root = null;

@@ -829,6 +829,8 @@ const PROTECT_RE = new RegExp(
         '(?:https?:\\/\\/|www\\.)[^\\s<>"«»]+[^\\s<>"«».,;:!?)]',
         'e1cib\\/[^\\s<>"«»]+',
         '[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+',
+        // @упоминание (Telegram): имя бота или участника не исправляется.
+        '(?<![\\w.])@[A-Za-z0-9_]{3,}',
         '[A-Za-z]:\\\\[^\\s"«»]+',
         '\\{[^{}\\s]{1,20}\\}',
         '«[^«»\\n]{1,160}»',
@@ -1106,12 +1108,68 @@ function fixSpelling(text, speller, changes, doubts) {
     });
 }
 
+/** Частицы -то, -нибудь, -либо пишутся через дефис: «что то» → «что-то». */
+const PARTICLE_RE =
+    /(?<![\p{L}\d-])(что|чего|чему|чем|кто|кого|кому|кем|как|где|куда|откуда|когда|почему|зачем|какой|какая|какое|какие|какого|какую|каких|каким|какими|какому|чей|чья|чьё|чье|чьи|сколько)\s+(то|нибудь|либо)(?![\p{L}\d-])(?!\s*,)(?!\s+же(?![\p{L}]))/giu;
+/** «что бы» перед глаголом в неопределённой форме — союз «чтобы». */
+const CHTOBY_RE =
+    /(?<![\p{L}\d-])(ч)то\s+бы(?=\s+(?:не\s+)?(?:\p{L}+-(?:то|нибудь)\s+|вам\s+|его\s+|её\s+|ее\s+|их\s+)?\p{L}+(?:ть|ти|чь)(?:ся|сь)?(?![\p{L}]))/giu;
+function fixParticles(text, changes) {
+    let s = text.replace(PARTICLE_RE, (m, w, p) => {
+        if (skipped(m, `${w}-${p}`)) return m;
+        changes.push({ from: m, to: `${w}-${p}`, reason: 'орфография' });
+        return `${w}-${p}`;
+    });
+    s = s.replace(CHTOBY_RE, (m, c) => {
+        const to = `${c}тобы`;
+        if (skipped(m, to)) return m;
+        changes.push({ from: m, to, reason: 'орфография' });
+        return to;
+    });
+    return s;
+}
+
+/**
+ * Формы на «ты», выученные из переписок и подтверждённые там же формой на «Вы» («почисть» →
+ * «почистите», «скопируй» → «скопируйте»), — novice-deep.js.
+ */
+function applyLearnedImperatives(text, list, changes) {
+    const map = list instanceof Map ? list : new Map(list.map(([a, b]) => [a, b]));
+    if (!map.size) return text;
+    return text.replace(/(?<![\p{L}\d-])\p{L}{3,}(?![\p{L}\d-])/gu, (w) => {
+        const to0 = map.get(w.toLowerCase().replace(/ё/g, 'е'));
+        if (!to0) return w;
+        const to = matchCase(w, to0);
+        if (to === w || skipped(w, to)) return w;
+        changes.push({ from: w, to, reason: 'обращение на «Вы»' });
+        return to;
+    });
+}
+
+/**
+ * Рабочий сленг → термин базы в той же форме («конфу» → «конфигурацию»), выученный по
+ * общим соседям слов. Только если словарь считает слово ошибкой (обычные слова не трогаются).
+ */
+function applyLearnedJargon(text, list, speller, changes) {
+    if (!speller?.ready) return text;
+    const map = list instanceof Map ? list : new Map(list.map((x) => [x[0], x[1]]));
+    return text.replace(/(?<![\p{L}\d-])\p{L}{3,}(?![\p{L}\d-])/gu, (w) => {
+        const to0 = map.get(w.toLowerCase().replace(/ё/g, 'е'));
+        if (!to0 || speller.check(w).ok) return w;
+        const to = matchCase(w, to0);
+        if (to === w || skipped(w, to)) return w;
+        changes.push({ from: w, to, reason: 'рабочий жаргон' });
+        return to;
+    });
+}
+
 /**
  * Переписать текст.
  * @param {string} text
  * @param {{ tone?: 'professional'|'friendly'|'concise', capitalYou?: boolean,
  *           greet?: boolean, close?: boolean, bank?: PhraseBank|null,
  *           banned?: Array<{phrase:string, count?:number, stress?:boolean}>,
+ *           learned?: {imperatives?:Array<[string,string]>, jargon?:Array<[string,string]>},
  *           skip?: Set<string>|string[], prefer?: Set<string>|string[] }} [opts] — skip:
  *           ключи правок (ruleKey), которые не делать (специалист их отменял); prefer —
  *           исправления возможных опечаток, которые специалист принимал (делать сразу)
@@ -1163,7 +1221,13 @@ function rewriteCore(text, opts) {
         return ', ';
     });
     s = dedupeWords(s, changes);
+    s = fixParticles(s, changes);
     if (tone !== 'friendly') rules(TY_TO_VY, 'обращение на «Вы»');
+    const size = (x) => (x instanceof Map ? x.size : x?.length || 0);
+    if (tone !== 'friendly' && size(opts.learned?.imperatives))
+        s = applyLearnedImperatives(s, opts.learned.imperatives, changes);
+    if (size(opts.learned?.jargon))
+        s = applyLearnedJargon(s, opts.learned.jargon, opts.speller, changes);
     if (tone === 'professional') {
         rules(PROFESSIONAL, 'деловой стиль');
         rules(MENTOR, 'как пишет наставник');

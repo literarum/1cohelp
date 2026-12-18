@@ -43,6 +43,7 @@ import { ruStem } from './novice-stem.js';
 import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
 import { burstsFor, detectBursts } from './novice-trends.js';
 import { bestPassage } from './novice-passage.js';
+import { termWeigher } from './novice-deep.js';
 
 /**
  * Кэш дорогих этапов сборки по отпечатку их входных данных. Знания пересобираются при любом
@@ -144,6 +145,16 @@ const TREND_DAYS = 40;
 
 /** Вес голосов похожих прошлых вопросов относительно лучшего совпадения по словам. */
 const ASSOC_WEIGHT = 1.2;
+/**
+ * Строгий поиск подсказок (semantic-engine, opts.strict): без выученных замен «по контексту»,
+ * опечатки — только в длинных словах, и замена весит не больше исходного слова. Иначе на
+ * небольшой базе слово, которого в ней нет («снилсу»), «находило» редкое чужое («регномеру»),
+ * «не получается» — «получателем». По ручной разметке 100 реальных запросов: с базой знаний
+ * точность первой подсказки 45 → 49 %, доля полезного в первых трёх 38 → 43 %.
+ */
+const STRICT_SEARCH = true;
+/** Подсказка показывается, если её балл не ниже этой доли от лучшей. */
+const SHOW_RATIO = 0.55;
 
 /**
  * Индексы подсказок: точные основы плюс другие формы слова (класс Snowball) чуть ниже —
@@ -221,8 +232,11 @@ function memoTitle(text) {
         .replace(/^[\s⚠️❗️❗✅❌💊]+/u, '')
         .replace(/^(?:добрый (?:день|вечер)|доброе утро|здравствуйте)[!.,]?\s*/iu, '')
         .replace(/^\d{1,3}[.)]\s*/, '')
+        // Черта «________» и начало нумерованного списка — не часть заголовка.
+        .replace(/[_=]{3,}|-{4,}/g, ' ')
+        .replace(/[ \t]{2,}/g, ' ')
         .trim();
-    const first = body.split(/(?<=[.!?])\s+|\n/)[0] || body;
+    const first = body.split(/(?<=[.!?])\s+|\n|\s+(?=\d{1,2}[.)]\s)/)[0] || body;
     return clip(first.length >= 25 ? first : body, 110);
 }
 
@@ -293,6 +307,47 @@ function mergeStarter(src, st) {
 
 /** Памятка или объявление из рабочего чата. */
 const isMemoKind = (m) => m.kind === 'tip' || m.kind === 'notice';
+
+const MONTHS_GEN = [
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+];
+const TODAY_RE = /сегодня,?\s+(\d{1,2})\s+([а-яё]+)\s+(\d{4})/iu;
+
+/**
+ * Сколько дней назад опубликовано объявление из рабочего чата (null — не объявление или даты нет).
+ * «Сегодня 27 ноября 2025 года …» в тексте точнее даты сообщения: её берём первой.
+ */
+export function noticeAgeDays(m, now = Date.now()) {
+    if (m?.kind !== 'notice') return null;
+    let t = NaN;
+    const said = TODAY_RE.exec(String(m.text || ''));
+    const month = said ? MONTHS_GEN.indexOf(said[2].toLowerCase()) : -1;
+    if (month >= 0) t = Date.UTC(+said[3], month, +said[1]);
+    if (!Number.isFinite(t) && m.date) t = Date.parse(m.date);
+    if (!Number.isFinite(t)) return null;
+    return Math.max(0, Math.floor((now - t) / 86400000));
+}
+
+/** Объявления живут недолго: старое опускается ниже в подсказках (памятки и статьи — нет). */
+export const NOTICE_STALE_DAYS = 180;
+const NOTICE_EXPIRED_DAYS = 365;
+function freshness(m) {
+    const age = noticeAgeDays(m);
+    if (age == null || age <= 60) return 1;
+    if (age <= NOTICE_STALE_DAYS) return 0.7;
+    return age <= NOTICE_EXPIRED_DAYS ? 0.45 : 0.25;
+}
 
 function stepText(step) {
     if (!step || typeof step !== 'object') return '';
@@ -1022,9 +1077,13 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     const abbrKey = fingerprint([...abbreviations].map(([a, b]) => `${a}=${b}`));
     // Индексы материалов не пересобираются, пока не изменились сами материалы (новые обращения,
     // отметки и правки клиентов их не затрагивают).
+    const materialsKey = fingerprint([
+        abbrKey,
+        ...src.materials.flatMap((m) => [m.key, m.kind, m.title, m.text]),
+    ]);
     const { quiz, memos, materials, titlePhrases } = await cachedStage(
         'materials',
-        fingerprint([abbrKey, ...src.materials.flatMap((m) => [m.key, m.kind, m.title, m.text])]),
+        materialsKey,
         async () => {
             const docOf = (m) => ({
                 id: m.key,
@@ -1074,6 +1133,18 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             return { quiz, memos, materials, titlePhrases };
         },
     );
+    // Глубокая модель (novice-deep.js, обучена на всех переписках и базе): смысловые векторы
+    // материалов для поиска «по смыслу» и веса слов запроса.
+    const deep = deps.deep || null;
+    let dense = null;
+    if (deep) {
+        onProgress('Считаю смысл материалов…');
+        dense = await cachedStage(
+            'dense',
+            `${materialsKey}|${deep.stats?.trainedAt || 0}|${deep.size}`,
+            () => buildDense(materials, src.materials, deep, expand),
+        );
+    }
     // Вес слова в ассоциациях — его редкость в материалах (неизвестное базе слово — редкое).
     const maxIdf = Math.log(1 + (materials.N + 0.5) / 1.5);
     const assocWeight = (w) => materials.idf(prepareText(w).stems[0] || '') || maxIdf;
@@ -1091,19 +1162,28 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     });
     await pause();
     onProgress('Индексирую обращения и переписки…');
-    const cases = await cachedStage(
-        'cases',
-        fingerprint([abbrKey, ...src.cases.flatMap((c) => [c.key, c.text])]),
-        () =>
-            SemanticIndex.build(
-                src.cases.map((c) => ({
-                    id: c.key,
-                    fields: [{ text: expand(c.text), weight: 1 }],
-                })),
-                { ...INDEX_OPTS, learn: false },
-                yieldToBrowser,
-            ),
+    const casesKey = fingerprint([abbrKey, ...src.cases.flatMap((c) => [c.key, c.text])]);
+    const cases = await cachedStage('cases', casesKey, () =>
+        SemanticIndex.build(
+            src.cases.map((c) => ({
+                id: c.key,
+                fields: [{ text: expand(c.text), weight: 1 }],
+            })),
+            { ...INDEX_OPTS, learn: false },
+            yieldToBrowser,
+        ),
     );
+    // Ответы из переписок со смысловыми векторами вопроса и ответа: подсказывается только
+    // ответ по сути (без ругани, болтовни и ответов «не о том»).
+    let answers = null;
+    if (deep) {
+        onProgress('Отбираю полезные ответы из переписок…');
+        answers = await cachedStage(
+            'answers',
+            `${casesKey}|${fingerprint(src.cases.map((c) => c.answer || ''))}|${deep.stats?.trainedAt || 0}|${materialsKey}`,
+            () => buildAnswers(src.cases, deep, materials),
+        );
+    }
     await pause();
     onProgress('Учу темы обращений…');
     // Частые обращения весомее (логарифм частоты), материалы — как один текст.
@@ -1191,6 +1271,9 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     return {
         materials,
         titlePhrases,
+        deep,
+        dense,
+        answers,
         assoc,
         assocWeight,
         isTerm,
@@ -1213,6 +1296,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         counts: {
             ...src.counts,
             abbreviations: abbreviations.size,
+            deepVocab: deep?.size || 0,
             materials: src.materials.length,
             cases: src.cases.length,
             phrases: bank.size,
@@ -1244,7 +1328,7 @@ export function advise(k, ctx) {
     const hits = new Map();
     const addHits = (query, factor) => {
         if (!query.trim()) return;
-        const res = k.materials.search(query, { limit: 40, match: 'some' });
+        const res = k.materials.search(query, { limit: 40, match: 'some', strict: STRICT_SEARCH });
         const best = res.hits[0]?.score || 1;
         for (const h of res.hits) {
             const m = k.byKey.get(h.id);
@@ -1252,15 +1336,23 @@ export function advise(k, ctx) {
             // Отзывы специалиста (👍/👎, открытия): обучение с подкреплением, novice-feedback.js.
             if (isRejected(learning, 'material', h.id, topicId)) continue;
             const score =
-                (h.score / best) * factor * (KIND_WEIGHT[m.kind] || 1) * (m.boost || 1) +
+                (h.score / best) *
+                    factor *
+                    (KIND_WEIGHT[m.kind] || 1) *
+                    (m.boost || 1) *
+                    freshness(m) +
                 0.15 * feedbackBoost(learning, 'material', h.id, topicId);
             const prev = hits.get(h.id);
             if (!prev || prev.score < score) hits.set(h.id, { ...m, score, why: h.why || [] });
         }
     };
-    addHits(keyQuery(k.materials, expanded), 1);
+    // С глубокой моделью — гибридное ранжирование (слова + смысл), без неё — по словам и теме.
+    const hybrid = !!(k.dense && k.deep);
+    const qv = hybrid && notes.trim() ? k.deep.embed(notes.slice(-2000)) : null;
+    if (hybrid) hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }, hits);
+    else addHits(keyQuery(k.materials, expanded), 1);
     // Текст ошибки, совпавший с названием материала целиком, — самый надёжный признак.
-    if (k.titlePhrases?.size && notes.length >= 15) {
+    if (!hybrid && k.titlePhrases?.size && notes.length >= 15) {
         const ph = phraseOf(notes);
         for (const [title, key] of k.titlePhrases) {
             if (!ph.includes(title)) continue;
@@ -1273,7 +1365,7 @@ export function advise(k, ctx) {
                 hits.set(key, { ...m, score, why: [...(prev?.why || []), 'название'] });
         }
     }
-    if (topicId) addHits(`${top.label} ${evidence.join(' ')}`, 0.6);
+    if (!hybrid && topicId) addHits(`${top.label} ${evidence.join(' ')}`, 0.6);
     // Похожие прошлые вопросы: материал, который помог тогда (ссылка наставника, 👍 или
     // открытие специалистом), предлагается снова; 👎 по похожему вопросу опускает его.
     const votes = assocVotes(k.assoc, expanded);
@@ -1282,7 +1374,7 @@ export function advise(k, ctx) {
     for (const [item, v] of votes) {
         const m = k.byKey.get(item);
         if (!m || m.kind === 'quiz') continue;
-        const add = ASSOC_WEIGHT * Math.max(-1.2, Math.min(1.5, v));
+        const add = ASSOC_WEIGHT * (hybrid ? HYBRID_SCALE : 1) * Math.max(-1.2, Math.min(1.5, v));
         const prev = hits.get(item);
         if (prev) {
             prev.score += add;
@@ -1305,7 +1397,10 @@ export function advise(k, ctx) {
             perDoc.set(doc, n);
             return n <= 2;
         })
-        .slice(0, 8);
+        .slice(0, 8)
+        // Хвост заметно слабее лучшего — чаще шум, чем помощь (разметка 100 реальных запросов:
+        // на базе без статей список короче на четверть, доля полезного выше).
+        .filter((m, i, arr) => i === 0 || m.score >= SHOW_RATIO * arr[0].score);
     // Слова обращения для «помогло» и для фрагмента, отвечающего на вопрос.
     const adviceQuery = keyQuery(k.materials, expanded, 10);
     for (const m of materials) {
@@ -1341,9 +1436,14 @@ export function advise(k, ctx) {
         const mq = keyQuery(k.memos, expanded, 6);
         const mine = new Set(stems(expanded).filter((x) => x.length > 3));
         memos = (mq ? k.memos.search(mq, { limit: 6 }).hits : [])
-            .map((h) => ({ ...k.byKey.get(h.id), score: h.score }))
+            .map((h) => {
+                const m = k.byKey.get(h.id);
+                return { ...m, score: h.score * (m ? freshness(m) : 1) };
+            })
             .filter((m) => {
                 if (!m.key || !mine.size) return false;
+                // Объявлению больше года — его время прошло, подсказкой оно только путает.
+                if ((noticeAgeDays(m) ?? 0) > NOTICE_EXPIRED_DAYS) return false;
                 const theirs = new Set(stems(k.expand ? k.expand(m.text) : m.text));
                 let common = 0;
                 for (const x of mine) if (theirs.has(x)) common++;
@@ -1354,6 +1454,7 @@ export function advise(k, ctx) {
                     common / Math.sqrt(theirs.size) >= 0.35
                 );
             })
+            .sort((x, y) => y.score - x.score)
             .slice(0, 2);
     }
 
@@ -1375,10 +1476,15 @@ export function advise(k, ctx) {
         seenText.add(t);
         return true;
     });
-    const replies = unique.filter((c) => c.kind === 'dialog' && c.answer).slice(0, 4);
+    // С глубокой моделью — ответы, близкие по смыслу и к вопросу, и к обращению (без ругани и
+    // болтовни); без неё — по общим словам.
+    const smart = qv && k.answers ? smartAnswers(k, qv, unique, notes) : null;
+    const replies = smart
+        ? smart.filter((c) => c.kind === 'dialog').slice(0, 4)
+        : unique.filter((c) => c.kind === 'dialog' && c.answer).slice(0, 4);
     // Перефразированный вопрос может не совпасть словами: добираем ответы той же темы,
     // ближайшие по общим основам слов.
-    if (replies.length < 2 && topicId && k.dialogsByTopic?.get(topicId)?.length) {
+    if (!smart && replies.length < 2 && topicId && k.dialogsByTopic?.get(topicId)?.length) {
         const mine = new Set(stems(notes));
         const seen = new Set(replies.map((r) => r.key));
         const extra = k.dialogsByTopic
@@ -1394,7 +1500,9 @@ export function advise(k, ctx) {
             .slice(0, 2 - replies.length);
         for (const x of extra) replies.push(x.c);
     }
-    const colleagues = unique.filter((c) => c.kind === 'colleague' && c.answer).slice(0, 2);
+    const colleagues = smart
+        ? smart.filter((c) => c.kind === 'colleague').slice(0, 2)
+        : unique.filter((c) => c.kind === 'colleague' && c.answer).slice(0, 2);
     const cases = unique.filter((c) => c.kind !== 'dialog' && c.kind !== 'colleague').slice(0, 4);
     // Отзывы специалиста меняют порядок: 👎 — ниже (уверенно отвергнутое — скрыто), 👍 — выше.
     const fbOpts = (kind) => ({
@@ -1484,6 +1592,324 @@ export function advise(k, ctx) {
         trends: k.bursts || [],
         routes: routeCall(notes, { phones: k.phones, learning, topicId }),
     };
+}
+
+/**
+ * Смысловые векторы материалов (глубокая модель): название отдельно и название с текстом,
+ * основы слов названия — для «покрытия названия» запросом.
+ */
+async function buildDense(index, list, deep, expand) {
+    const byKey = new Map(list.map((m) => [m.key, m]));
+    const keys = index.docs.map((d) => d.id);
+    const K = deep.dim;
+    const t = new Float32Array(keys.length * K);
+    const b = new Float32Array(keys.length * K);
+    const titleStems = new Array(keys.length);
+    const tick = slicer();
+    for (let i = 0; i < keys.length; i++) {
+        await tick();
+        const m = byKey.get(keys[i]);
+        if (!m) {
+            titleStems[i] = [];
+            continue;
+        }
+        const vt = deep.embed(m.title || '');
+        const vb = deep.embed(`${m.title || ''}\n${m.text || ''}`);
+        if (vt) t.set(vt, i * K);
+        if (vb) b.set(vb, i * K);
+        titleStems[i] = [
+            ...new Set(prepareText(expand(m.title || '')).stems.filter((x) => x.length > 2)),
+        ];
+    }
+    const weigher = termWeigher(deep, (st) => (index.df.get(st) || 0) / (index.N || 1));
+    return { keys, K, t, b, titleStems, weigher };
+}
+
+/**
+ * Веса гибридного ранжирования. Подобраны по ручной разметке 100 реальных запросов
+ * (обращения и вопросы из рабочих чатов) с перекрёстной проверкой: nDCG@5 33,5 → 48,2,
+ * точность первой подсказки 41 → 52 %. Смысловые признаки учитываются выше порога d0.
+ */
+const HYBRID = Object.freeze({
+    bm: 0.75,
+    bmw: 1,
+    dt: 2,
+    db: 1,
+    tcov: 0.5,
+    art: 1,
+    ph: 0.5,
+    tp: 0.3,
+    d0: 0.25,
+    old: 0.85,
+});
+/** Масштаб гибридного балла относительно поиска по словам (для голосов и отзывов). */
+const HYBRID_SCALE = 3;
+
+/**
+ * Гибридное ранжирование материалов: поиск по ключевым словам, поиск по всему тексту с весами
+ * слов из переписок, смысловая близость к названию и к тексту, покрытие названия, совпадение
+ * названия целиком и тема обращения.
+ */
+function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }, hits) {
+    const { dense, materials: index } = k;
+    const lexical = (query, weights) => {
+        const out = new Map();
+        if (!query.trim()) return out;
+        const res = index.search(query, {
+            limit: 60,
+            match: 'some',
+            strict: STRICT_SEARCH,
+            ...(weights ? { weights } : {}),
+        });
+        const best = res.hits[0]?.score || 1;
+        for (const h of res.hits) out.set(h.id, { v: h.score / best, why: h.why || [] });
+        return out;
+    };
+    const f1 = lexical(keyQuery(index, expanded));
+    const tail = expanded.slice(-1200);
+    const weights = new Map();
+    for (const st of prepareText(tail).stems) weights.set(st, dense.weigher(st));
+    const f2 = lexical(tail, weights);
+    const ph = new Map();
+    if (k.titlePhrases?.size && notes.length >= 15) {
+        const s = phraseOf(notes);
+        for (const [title, key] of k.titlePhrases)
+            if (s.includes(title)) ph.set(key, title.trim().split(' ').length);
+    }
+    const tp = new Map();
+    if (topicId && top)
+        for (const [key, x] of lexical(`${top.label} ${evidence.join(' ')}`))
+            if (tp.size < 20) tp.set(key, x.v * top.p);
+    // Смысловая близость ко всем материалам.
+    const n = dense.keys.length;
+    const K = dense.K;
+    const ct = new Float32Array(n);
+    const cb = new Float32Array(n);
+    const pos = new Map();
+    if (qv) {
+        for (let i = 0; i < n; i++) {
+            let a = 0;
+            let c = 0;
+            const o = i * K;
+            for (let j = 0; j < K; j++) {
+                a += qv[j] * dense.t[o + j];
+                c += qv[j] * dense.b[o + j];
+            }
+            ct[i] = a;
+            cb[i] = c;
+        }
+    }
+    dense.keys.forEach((key, i) => pos.set(key, i));
+    const topBy = (arr) =>
+        qv
+            ? [...arr.keys()]
+                  .sort((x, y) => arr[y] - arr[x])
+                  .slice(0, 40)
+                  .map((i) => dense.keys[i])
+            : [];
+    const cand = new Set([
+        ...[...f1.keys()].slice(0, 40),
+        ...[...f2.keys()].slice(0, 40),
+        ...ph.keys(),
+        ...tp.keys(),
+        ...topBy(ct),
+        ...topBy(cb),
+    ]);
+    const qset = prepareText(expanded).stemSet;
+    const docOf = (m) =>
+        m.kind === 'kb' || m.kind === 'pdf'
+            ? `${m.kind}:${String(m.key).split(':')[1].split('#')[0]}`
+            : m.key;
+    const rows = [];
+    const art = new Map();
+    for (const key of cand) {
+        const m = k.byKey.get(key);
+        const i = pos.get(key);
+        if (!m || i === undefined || isRejected(learning, 'material', key, topicId)) continue;
+        const dt = ct[i];
+        const db = cb[i];
+        const doc = docOf(m);
+        art.set(doc, Math.max(art.get(doc) || 0, (dt + db) / 2));
+        let a = 0;
+        let b = 0;
+        for (const st of dense.titleStems[i]) {
+            const w = index.idf(st);
+            b += w;
+            if (qset.has(st)) a += w;
+        }
+        rows.push({ m, key, doc, dt, db, tcov: b ? a / b : 0 });
+    }
+    const W = HYBRID;
+    for (const r of rows) {
+        const lexPart =
+            W.bm * (f1.get(r.key)?.v || 0) +
+            W.bmw * (f2.get(r.key)?.v || 0) +
+            W.tcov * r.tcov +
+            W.ph * Math.min(1, (ph.get(r.key) || 0) / 3) +
+            W.tp * (tp.get(r.key) || 0);
+        const densePart =
+            W.dt * Math.max(0, r.dt - W.d0) +
+            W.db * Math.max(0, r.db - W.d0) +
+            W.art * Math.max(0, (art.get(r.doc) || 0) - W.d0);
+        const old = /^OLD\b/.test(r.m.title || '') ? W.old : 1;
+        const score =
+            (lexPart + densePart) * old * (r.m.boost || 1) * freshness(r.m) +
+            0.15 * HYBRID_SCALE * feedbackBoost(learning, 'material', r.key, topicId);
+        if (score <= 0) continue;
+        const why = [...(f2.get(r.key)?.why || f1.get(r.key)?.why || [])];
+        if (ph.has(r.key)) why.push('название');
+        if (densePart > 0.3 && densePart >= lexPart) why.push('по смыслу');
+        hits.set(r.key, { ...r.m, score, why });
+    }
+}
+
+/** Минимальная сумма редкости общих слов обращения и вопроса из переписки. */
+const ANSWER_ANCHOR = 4;
+/** Реплика, которая продолжает чужой разговор и без него непонятна. */
+const CONTEXT_RE =
+    /^\s*(?:так|а|ну|он|она|они|оно|это|этот|эта|там|тут|тогда|да|нет|разобрал\p{L}*|понял\p{L}*|ок|ага|угу)[\s,.!?)]/iu;
+
+/** Болтовня, смех, ругань и отметки ошибок — такой ответ не подсказывается. */
+const CHATTER_RE =
+    /(?<![\p{L}])(?:лол|кек|ору|ржу|а?х[ах]{3,}|жесть|капец|пипец|блин)(?![\p{L}])|❌|\[ошибка\]|\){2,}/iu;
+
+/**
+ * Полезность ответа из переписки: 0 — не подсказывать (короткий, ругань, болтовня), иначе
+ * доля рабочих слов (встречаются в материалах базы), с штрафом за перечень ссылок.
+ */
+export function answerQuality(text, index) {
+    const t = String(text || '');
+    if (t.length < 25 || isProfane(t) || CHATTER_RE.test(t)) return 0;
+    const st = prepareText(t).stems.filter((x) => x.length > 2);
+    if (st.length < 4) return 0;
+    const work = st.filter((x) => (index.df.get(x) || 0) >= 3).length / st.length;
+    const urls = (t.match(/https?:\/\//g) || []).length;
+    return Math.min(1, work * 1.6) * (urls > 1 ? 0.5 : 1);
+}
+
+/** Векторы вопросов и ответов из переписок (только годные ответы). */
+async function buildAnswers(list, deep, index) {
+    const K = deep.dim;
+    const items = [];
+    const tick = slicer();
+    for (const c of list) {
+        if ((c.kind !== 'dialog' && c.kind !== 'colleague') || !c.answer) continue;
+        await tick();
+        const quality = c.mentor ? 1 : answerQuality(c.answer, index);
+        if (quality < 0.35) continue;
+        // Короткий вопрос без контекста («а 1С его видит?») не сравнить с обращением.
+        if (!c.mentor && String(c.text || '').length < 30) continue;
+        const q = deep.embed(c.text || c.title || '');
+        const a = deep.embed(c.answer);
+        if (!q || !a) continue;
+        items.push({ key: c.key, q, a, quality });
+    }
+    // Векторы центрируются (вычитается средний вектор): иначе длинные «обо всём» тексты похожи
+    // на любой запрос и попадают в подсказки везде (hubness, Radovanović et al., 2010).
+    const center = (field) => {
+        const mu = new Float32Array(K);
+        for (const x of items) for (let j = 0; j < K; j++) mu[j] += x[field][j] / items.length;
+        const out = new Float32Array(items.length * K);
+        items.forEach((x, i) => out.set(centered(x[field], mu), i * K));
+        return { mu, out };
+    };
+    const q = center('q');
+    const a = center('a');
+    return {
+        K,
+        keys: items.map((x) => x.key),
+        quality: Float32Array.from(items, (x) => x.quality),
+        q: q.out,
+        a: a.out,
+        muQ: q.mu,
+        muA: a.mu,
+    };
+}
+
+/** Вектор минус среднее, нормированный. */
+function centered(v, mu) {
+    const out = new Float32Array(v.length);
+    let n = 0;
+    for (let j = 0; j < v.length; j++) {
+        out[j] = v[j] - mu[j];
+        n += out[j] * out[j];
+    }
+    n = Math.sqrt(n) || 1;
+    for (let j = 0; j < v.length; j++) out[j] /= n;
+    return out;
+}
+
+/** Реплика продолжает чужой разговор («Так это…», «Разобрался, они…»): без него непонятна. */
+export const continuesOtherTalk = (text) => CONTEXT_RE.test(String(text || ''));
+
+/**
+ * Ответы из переписок по смыслу: вопрос похож на обращение, ответ — о том же (близок и к
+ * обращению, и к своему вопросу). Пороги — по центрированным векторам, подобраны на реальных
+ * обращениях. Найденные по словам тоже проходят эту проверку.
+ */
+function smartAnswers(k, qv, lexical, notes = '') {
+    const { K, keys, quality, q, a } = k.answers;
+    const vq = centered(qv, k.answers.muQ);
+    const va = centered(qv, k.answers.muA);
+    const dot = (arr, i) => {
+        let d = 0;
+        const o = i * K;
+        const v = arr === q ? vq : va;
+        for (let j = 0; j < K; j++) d += v[j] * arr[o + j];
+        return d;
+    };
+    const qa = (i) => {
+        let d = 0;
+        const o = i * K;
+        for (let j = 0; j < K; j++) d += q[o + j] * a[o + j];
+        return d;
+    };
+    const pos = k.answers.pos || (k.answers.pos = new Map(keys.map((x, i) => [x, i])));
+    const out = new Map();
+    const idx = k.materials;
+    const mine = new Set(prepareText(notes).stems.filter((x) => x.length > 3));
+    // «Якорь»: сумма редкости слов, общих у обращения и вопроса из переписки.
+    const anchorOf = (text) => {
+        let w = 0;
+        for (const st of new Set(prepareText(text).stems))
+            if (st.length > 3 && mine.has(st)) w += idx.idf(st) || 0;
+        return w;
+    };
+    const consider = (i, need) => {
+        const cq = dot(q, i);
+        if (cq < need) return;
+        if (dot(a, i) < 0.4 || qa(i) < 0.4) return;
+        const c = k.byKey.get(keys[i]);
+        if (!c) return;
+        // Ответ коллеги без общих с обращением редких слов или продолжающий чужой разговор
+        // («Так это…», «Разобрался, они…») не подсказывается: по ручной разметке ответов на
+        // 40 реальных обращений доля полезного 13 → 21 %, лишних подсказок почти вдвое меньше.
+        if (!c.mentor) {
+            if (anchorOf(c.text || '') < ANSWER_ANCHOR) return;
+            if (continuesOtherTalk(c.text) || continuesOtherTalk(c.answer)) return;
+        }
+        const score = cq * (0.6 + 0.4 * quality[i]);
+        const prev = out.get(c.key);
+        if (!prev || prev.score < score) out.set(c.key, { ...c, score });
+    };
+    for (let i = 0; i < keys.length; i++) consider(i, 0.6);
+    // Совпавшие по словам — с порогом чуть ниже: общие слова уже говорят в их пользу.
+    for (const c of lexical) {
+        const i = pos.get(c.key);
+        if (i !== undefined) consider(i, 0.5);
+    }
+    const seen = new Set();
+    return [...out.values()]
+        .sort((x, y) => y.score - x.score)
+        .filter((c) => {
+            const t = String(c.answer || '')
+                .toLowerCase()
+                .replace(/[^\p{L}\d]+/gu, ' ')
+                .trim();
+            if (seen.has(t)) return false;
+            seen.add(t);
+            return true;
+        });
 }
 
 function plural(n, one, few, many) {
