@@ -407,7 +407,7 @@ export class SemanticIndex {
     }
 
     /** Единицы, которыми может быть «закрыт» термин запроса. */
-    candidates(term) {
+    candidates(term, strict = false) {
         const units = [];
         const seen = new Set();
         const present = (stems) => stems.every((s) => this.post.has(s));
@@ -439,17 +439,18 @@ export class SemanticIndex {
             for (const p of this.prefixStems(mainStem, 10)) push([p], W.prefix, 'prefix');
         }
         // синонимы тезауруса
-        for (const u of relatedUnitsForKey(term.key)) push(u.stems, W.synonym, 'synonym');
+        const syn = strict ? W.synonym * (typeof strict === 'number' ? strict : 1) : W.synonym;
+        for (const u of relatedUnitsForKey(term.key)) push(u.stems, syn, 'synonym');
         for (const u of weakUnitsForKey(term.key)) push(u.stems, W.topic, 'topic');
-        // выученные ассоциации
-        if (single || term.negation) {
+        // выученные ассоциации (в строгом режиме подсказок — нет: на малой базе это шум)
+        if (!strict && (single || term.negation)) {
             for (const n of this.neighbors(mainStem)) {
                 push([n.s], Math.min(W.context, 0.18 + n.v * 0.07), 'context');
             }
         }
         // опечатки: только если точного совпадения нет
         const hasExact = units.some((u) => u.kind === 'exact');
-        if (!hasExact && mainStem.length >= 4 && !isNumeric(mainStem)) {
+        if (!hasExact && mainStem.length >= (strict ? 6 : 4) && !isNumeric(mainStem)) {
             const maxD = mainStem.length >= 8 ? 2 : 1;
             for (const f of this.fuzzyStems(mainStem, maxD)) {
                 push([f.s], W.typo - 0.08 * (f.d - 1), 'typo');
@@ -461,7 +462,20 @@ export class SemanticIndex {
     // ---------------------------------------------------------------------
     // Поиск
     // ---------------------------------------------------------------------
-    _unitDocs(unit) {
+    /** Редкость самого термина запроса; если его нет в базе — медианная редкость слова базы. */
+    _termIdf(term) {
+        const known = term.stems.filter((st) => this.post.has(st));
+        if (known.length === term.stems.length)
+            return known.reduce((a, st) => a + this.idf(st), 0) / known.length;
+        if (this._medianIdf === undefined || this._medianIdfN !== this.N) {
+            const v = [...this.post.keys()].map((st) => this.idf(st)).sort((a, b) => a - b);
+            this._medianIdf = v.length ? v[v.length >> 1] : 1;
+            this._medianIdfN = this.N;
+        }
+        return this._medianIdf;
+    }
+
+    _unitDocs(unit, idfCap = Infinity) {
         // документы, где есть все слова единицы; значение — оценка (вес × idf × насыщение tf)
         const out = new Map();
         const stems = unit.stems;
@@ -477,7 +491,7 @@ export class SemanticIndex {
                 anchorStem = st;
             }
         }
-        const idfAvg = stems.reduce((a, s) => a + this.idf(s), 0) / stems.length;
+        const idfAvg = Math.min(idfCap, stems.reduce((a, s) => a + this.idf(s), 0) / stems.length);
         for (const [di] of anchor) {
             let tfMin = Infinity;
             let ok = true;
@@ -501,7 +515,8 @@ export class SemanticIndex {
 
     /**
      * @param {string} query
-     * @param {{ limit?: number, boost?: (id:any)=>number, allowLayout?: boolean }} [opts]
+     * @param {{ limit?: number, boost?: (id:any)=>number, allowLayout?: boolean, strict?: boolean|number }} [opts]
+     *   strict — подсказки: без замен «по контексту», опечатки — только в длинных словах; число — множитель веса синонимов
      * @returns {{ hits: Array<{id:any, index:number, score:number, why:string[], kinds:string[], exact:boolean}>, soft: boolean, suggestion: string|null, terms: number }}
      */
     search(query, opts = {}) {
@@ -557,11 +572,15 @@ export class SemanticIndex {
 
         // по каждому термину: карта doc → { s, kind, label, unit }
         const perTerm = [];
+        // opts.strict — подсказки по свободному тексту: без слабых замен, и замена весит не больше
+        // исходного слова (иначе отсутствующее в базе слово «находит» редкое чужое).
+        const strict = opts.strict ? (typeof opts.strict === 'number' ? opts.strict : true) : false;
         for (const t of allTerms) {
-            const units = this.candidates(t);
+            const units = this.candidates(t, strict);
+            const own = strict ? this._termIdf(t) : Infinity;
             const m = new Map();
             for (const u of units) {
-                const docs = this._unitDocs(u);
+                const docs = this._unitDocs(u, u.kind === 'exact' ? Infinity : own);
                 for (const [di, s] of docs) {
                     const cur = m.get(di);
                     if (!cur) m.set(di, { s, kind: u.kind, label: u.label, unit: u, second: 0 });

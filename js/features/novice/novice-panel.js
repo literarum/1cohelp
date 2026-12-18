@@ -21,7 +21,14 @@ import {
     getStoreVersion,
     saveToIndexedDB,
 } from '../../db/indexeddb.js';
-import { buildKnowledge, advise, KIND_LABELS, SOURCE_STORES } from './novice-knowledge.js';
+import {
+    buildKnowledge,
+    advise,
+    KIND_LABELS,
+    SOURCE_STORES,
+    noticeAgeDays,
+    NOTICE_STALE_DAYS,
+} from './novice-knowledge.js';
 import {
     QUESTIONS,
     CHECKLISTS,
@@ -32,6 +39,7 @@ import {
     confidenceLabel,
 } from './novice-diagnosis.js';
 import { attachPanelFrame } from './novice-panel-frame.js';
+import { registerDockWindow } from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
 import {
@@ -450,6 +458,10 @@ function deepView(dialogs) {
                     ['Основ слов в словаре', n(st.vocab)],
                     ['Связей между словами', n(st.links)],
                     ['Пар «вопрос → ответ»', n(st.pairs)],
+                    [
+                        'Ответов коллег, пригодных для подсказок',
+                        n(state.knowledge?.answers?.keys.length),
+                    ],
                     ['Сленг → термин базы', n(d.jargon.length)],
                     ['Обращения «ты» → «Вы»', n(d.imperatives.length)],
                 ].map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
@@ -532,6 +544,8 @@ const TABS = [
 
 /** Перемещение и размер окна (novice-panel-frame.js). */
 let frame = null;
+/** Помощник в общем доке окон (свернуть/развернуть, «свернуть все», «закрыть все»). */
+let dockWin = null;
 
 function buildShell() {
     document.addEventListener('copilot1co:remote-store-write', onRemoteWrite);
@@ -557,6 +571,18 @@ function buildShell() {
         },
         icon('fas fa-columns'),
     );
+    const minBtn = h(
+        'button',
+        {
+            type: 'button',
+            class: ui('btn ghost icon round'),
+            title: 'Свернуть в док — заметки и подсказки сохранятся',
+            'aria-label': 'Свернуть помощника в док',
+            dataset: { nvMinimize: '' },
+        },
+        icon('fas fa-window-minimize'),
+    );
+    minBtn.addEventListener('click', () => dockWin?.minimize());
     const head = h(
         'header',
         {
@@ -571,6 +597,7 @@ function buildShell() {
             h('p', { class: 'nv-sub', id: 'nvSub' }, 'Режим новичка'),
         ),
         dockBtn,
+        minBtn,
         closeBtn,
     );
     tabButtons = TABS.map(([id, label, ic]) => {
@@ -615,6 +642,16 @@ function buildShell() {
     });
     document.body.append(root);
     frame = attachPanelFrame(root, head, { dockButton: dockBtn });
+    dockWin = registerDockWindow('novice', {
+        title: 'Помощник',
+        kicker: 'Панель',
+        icon: 'fa-hands-helping',
+        element: () => root,
+        isOpen: () => isNovicePanelOpen(),
+        show: () => openNovicePanel(),
+        hide: () => closeNovicePanel(),
+        close: () => closeNovicePanel(),
+    });
 }
 
 function switchTab(id) {
@@ -838,9 +875,18 @@ export function materialDisplay(m) {
         kind = `Шаг ${step[2]} · ${clip(alg, 40)}`;
         title = step[3] || `Шаг ${step[2]}`;
     }
+    // Объявление: дата публикации и честное предупреждение, если оно старое.
+    const age = noticeAgeDays(m);
+    if (age != null) {
+        if (m.date) kind += ` · ${m.date.split('-').reverse().join('.')}`;
+        if (age > NOTICE_STALE_DAYS) kind += ' · возможно, уже неактуально';
+    }
     // Место материала, где есть слова обращения (novice-passage.js), — вместо начала текста.
     if (m.passage) return { kind, title, snippet: m.passage };
-    let text = String(m.text || '').trim();
+    let text = String(m.text || '')
+        .replace(/[_=]{3,}|-{4,}/g, ' ')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim();
     const head = title.trim().toLowerCase();
     if (head && text.toLowerCase().startsWith(head))
         text = text.slice(head.length).replace(/^[\s.:—-]+/, '');
@@ -1062,7 +1108,12 @@ function renderHints() {
                                 h('span', { class: 'nv-item-title' }, materialDisplay(m).title),
                                 h(
                                     'span',
-                                    { class: 'nv-item-snippet' },
+                                    {
+                                        class:
+                                            m.kind === 'link' && !/\s/.test(m.text || '')
+                                                ? 'nv-item-snippet nv-item-snippet--path'
+                                                : 'nv-item-snippet',
+                                    },
                                     clip(materialDisplay(m).snippet, 150),
                                 ),
                             ),
@@ -1152,10 +1203,14 @@ function renderHints() {
                                       h(
                                           'span',
                                           { class: `nv-kind nv-kind--${m.kind}` },
-                                          KIND_LABELS[m.kind],
+                                          materialDisplay(m).kind,
                                       ),
                                       h('span', { class: 'nv-item-title' }, m.title),
-                                      h('span', { class: 'nv-item-snippet' }, clip(m.text, 150)),
+                                      h(
+                                          'span',
+                                          { class: 'nv-item-snippet' },
+                                          clip(materialDisplay(m).snippet, 150),
+                                      ),
                                   ),
                                   rateButtons('tip', m.key, '.nv-item'),
                               ),
@@ -2580,11 +2635,17 @@ async function renderLearn() {
                 const empty = COUNT_LABELS.filter(([key]) => !(k.counts[key] > 0)).map(
                     ([, label]) => label,
                 );
+                // Длинный перечень того, чего нет, — свёрнут: он нужен редко и заслоняет главное.
                 return empty.length
                     ? h(
-                          'p',
-                          { class: 'nv-muted nv-small nv-stats-empty' },
-                          `Пока нет: ${empty.join(', ').toLowerCase()}.`,
+                          'details',
+                          { class: 'nv-more nv-stats-empty' },
+                          h('summary', null, `Ещё не загружено: ${empty.length}`),
+                          h(
+                              'p',
+                              { class: 'nv-muted nv-small' },
+                              `${empty.join(', ').replace(/^./, (c) => c.toUpperCase())}.`,
+                          ),
                       )
                     : null;
             })(),
@@ -3053,6 +3114,9 @@ async function learnDraft(d) {
     });
     state.importDraft = null;
     await retrainWithJob();
+    // Переписки сразу прочитываются целиком (глубокое обучение) — с ходом и итогом на вкладке.
+    if (state.knowledge && !state.deepJob)
+        trainDeepModel(deepInput(state.knowledge), true).catch(() => {});
     notify.success(
         d.kind === 'staff'
             ? `Выучено: фраз для клиента — ${corpus.replies.length}, советов коллег — ${corpus.pairs.length}, памяток — ${tips}, отметок наставника — ${corpus.banned?.length || 0}. Болтовня и личное пропущены.`
@@ -3243,6 +3307,8 @@ export function isNovicePanelOpen() {
 
 export function openNovicePanel(tab) {
     if (!root) buildShell();
+    // Открыли кнопкой, пока помощник свёрнут в док, — ярлык больше не нужен.
+    dockWin?.forget();
     root.hidden = false;
     document.documentElement.classList.add('novice-panel-open');
     frame?.apply();
@@ -3252,6 +3318,7 @@ export function openNovicePanel(tab) {
     document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
     if (state.knowledge && signature() !== state.signature) scheduleRevalidate();
+    dockWin?.sync();
 }
 
 export function closeNovicePanel() {
@@ -3265,11 +3332,18 @@ export function closeNovicePanel() {
     document.removeEventListener('keyup', onNotesCaret, true);
     document.removeEventListener('mouseup', onNotesCaret, true);
     if (root.contains(document.activeElement)) btn?.focus();
+    dockWin?.sync();
 }
 
 export function toggleNovicePanel() {
     if (isNovicePanelOpen()) closeNovicePanel();
+    else if (dockWin?.isDocked()) dockWin.restore();
     else openNovicePanel();
+}
+
+/** Свёрнут ли помощник в док. */
+export function isNovicePanelDocked() {
+    return !!dockWin?.isDocked();
 }
 
 /** Знания для «Обработать» в любом поле (база формулировок). */
@@ -3318,6 +3392,9 @@ export async function getPhraseBank() {
 /** Полное удаление панели (режим выключен). */
 export function destroyNovicePanel() {
     closeNovicePanel();
+    // Режим новичка выключен — ярлыка помощника в доке тоже быть не должно.
+    dockWin?.forget();
+    dockWin = null;
     document.removeEventListener('copilot1co:remote-store-write', onRemoteWrite);
     root?.remove();
     root = null;

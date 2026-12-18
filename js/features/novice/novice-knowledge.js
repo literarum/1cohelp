@@ -145,6 +145,16 @@ const TREND_DAYS = 40;
 
 /** Вес голосов похожих прошлых вопросов относительно лучшего совпадения по словам. */
 const ASSOC_WEIGHT = 1.2;
+/**
+ * Строгий поиск подсказок (semantic-engine, opts.strict): без выученных замен «по контексту»,
+ * опечатки — только в длинных словах, и замена весит не больше исходного слова. Иначе на
+ * небольшой базе слово, которого в ней нет («снилсу»), «находило» редкое чужое («регномеру»),
+ * «не получается» — «получателем». По ручной разметке 100 реальных запросов: с базой знаний
+ * точность первой подсказки 45 → 49 %, доля полезного в первых трёх 38 → 43 %.
+ */
+const STRICT_SEARCH = true;
+/** Подсказка показывается, если её балл не ниже этой доли от лучшей. */
+const SHOW_RATIO = 0.55;
 
 /**
  * Индексы подсказок: точные основы плюс другие формы слова (класс Snowball) чуть ниже —
@@ -222,8 +232,11 @@ function memoTitle(text) {
         .replace(/^[\s⚠️❗️❗✅❌💊]+/u, '')
         .replace(/^(?:добрый (?:день|вечер)|доброе утро|здравствуйте)[!.,]?\s*/iu, '')
         .replace(/^\d{1,3}[.)]\s*/, '')
+        // Черта «________» и начало нумерованного списка — не часть заголовка.
+        .replace(/[_=]{3,}|-{4,}/g, ' ')
+        .replace(/[ \t]{2,}/g, ' ')
         .trim();
-    const first = body.split(/(?<=[.!?])\s+|\n/)[0] || body;
+    const first = body.split(/(?<=[.!?])\s+|\n|\s+(?=\d{1,2}[.)]\s)/)[0] || body;
     return clip(first.length >= 25 ? first : body, 110);
 }
 
@@ -294,6 +307,47 @@ function mergeStarter(src, st) {
 
 /** Памятка или объявление из рабочего чата. */
 const isMemoKind = (m) => m.kind === 'tip' || m.kind === 'notice';
+
+const MONTHS_GEN = [
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+];
+const TODAY_RE = /сегодня,?\s+(\d{1,2})\s+([а-яё]+)\s+(\d{4})/iu;
+
+/**
+ * Сколько дней назад опубликовано объявление из рабочего чата (null — не объявление или даты нет).
+ * «Сегодня 27 ноября 2025 года …» в тексте точнее даты сообщения: её берём первой.
+ */
+export function noticeAgeDays(m, now = Date.now()) {
+    if (m?.kind !== 'notice') return null;
+    let t = NaN;
+    const said = TODAY_RE.exec(String(m.text || ''));
+    const month = said ? MONTHS_GEN.indexOf(said[2].toLowerCase()) : -1;
+    if (month >= 0) t = Date.UTC(+said[3], month, +said[1]);
+    if (!Number.isFinite(t) && m.date) t = Date.parse(m.date);
+    if (!Number.isFinite(t)) return null;
+    return Math.max(0, Math.floor((now - t) / 86400000));
+}
+
+/** Объявления живут недолго: старое опускается ниже в подсказках (памятки и статьи — нет). */
+export const NOTICE_STALE_DAYS = 180;
+const NOTICE_EXPIRED_DAYS = 365;
+function freshness(m) {
+    const age = noticeAgeDays(m);
+    if (age == null || age <= 60) return 1;
+    if (age <= NOTICE_STALE_DAYS) return 0.7;
+    return age <= NOTICE_EXPIRED_DAYS ? 0.45 : 0.25;
+}
 
 function stepText(step) {
     if (!step || typeof step !== 'object') return '';
@@ -1274,7 +1328,7 @@ export function advise(k, ctx) {
     const hits = new Map();
     const addHits = (query, factor) => {
         if (!query.trim()) return;
-        const res = k.materials.search(query, { limit: 40, match: 'some' });
+        const res = k.materials.search(query, { limit: 40, match: 'some', strict: STRICT_SEARCH });
         const best = res.hits[0]?.score || 1;
         for (const h of res.hits) {
             const m = k.byKey.get(h.id);
@@ -1282,7 +1336,11 @@ export function advise(k, ctx) {
             // Отзывы специалиста (👍/👎, открытия): обучение с подкреплением, novice-feedback.js.
             if (isRejected(learning, 'material', h.id, topicId)) continue;
             const score =
-                (h.score / best) * factor * (KIND_WEIGHT[m.kind] || 1) * (m.boost || 1) +
+                (h.score / best) *
+                    factor *
+                    (KIND_WEIGHT[m.kind] || 1) *
+                    (m.boost || 1) *
+                    freshness(m) +
                 0.15 * feedbackBoost(learning, 'material', h.id, topicId);
             const prev = hits.get(h.id);
             if (!prev || prev.score < score) hits.set(h.id, { ...m, score, why: h.why || [] });
@@ -1339,7 +1397,10 @@ export function advise(k, ctx) {
             perDoc.set(doc, n);
             return n <= 2;
         })
-        .slice(0, 8);
+        .slice(0, 8)
+        // Хвост заметно слабее лучшего — чаще шум, чем помощь (разметка 100 реальных запросов:
+        // на базе без статей список короче на четверть, доля полезного выше).
+        .filter((m, i, arr) => i === 0 || m.score >= SHOW_RATIO * arr[0].score);
     // Слова обращения для «помогло» и для фрагмента, отвечающего на вопрос.
     const adviceQuery = keyQuery(k.materials, expanded, 10);
     for (const m of materials) {
@@ -1375,9 +1436,14 @@ export function advise(k, ctx) {
         const mq = keyQuery(k.memos, expanded, 6);
         const mine = new Set(stems(expanded).filter((x) => x.length > 3));
         memos = (mq ? k.memos.search(mq, { limit: 6 }).hits : [])
-            .map((h) => ({ ...k.byKey.get(h.id), score: h.score }))
+            .map((h) => {
+                const m = k.byKey.get(h.id);
+                return { ...m, score: h.score * (m ? freshness(m) : 1) };
+            })
             .filter((m) => {
                 if (!m.key || !mine.size) return false;
+                // Объявлению больше года — его время прошло, подсказкой оно только путает.
+                if ((noticeAgeDays(m) ?? 0) > NOTICE_EXPIRED_DAYS) return false;
                 const theirs = new Set(stems(k.expand ? k.expand(m.text) : m.text));
                 let common = 0;
                 for (const x of mine) if (theirs.has(x)) common++;
@@ -1388,6 +1454,7 @@ export function advise(k, ctx) {
                     common / Math.sqrt(theirs.size) >= 0.35
                 );
             })
+            .sort((x, y) => y.score - x.score)
             .slice(0, 2);
     }
 
@@ -1411,7 +1478,7 @@ export function advise(k, ctx) {
     });
     // С глубокой моделью — ответы, близкие по смыслу и к вопросу, и к обращению (без ругани и
     // болтовни); без неё — по общим словам.
-    const smart = qv && k.answers ? smartAnswers(k, qv, unique) : null;
+    const smart = qv && k.answers ? smartAnswers(k, qv, unique, notes) : null;
     const replies = smart
         ? smart.filter((c) => c.kind === 'dialog').slice(0, 4)
         : unique.filter((c) => c.kind === 'dialog' && c.answer).slice(0, 4);
@@ -1591,6 +1658,7 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
         const res = index.search(query, {
             limit: 60,
             match: 'some',
+            strict: STRICT_SEARCH,
             ...(weights ? { weights } : {}),
         });
         const best = res.hits[0]?.score || 1;
@@ -1685,7 +1753,7 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
             W.art * Math.max(0, (art.get(r.doc) || 0) - W.d0);
         const old = /^OLD\b/.test(r.m.title || '') ? W.old : 1;
         const score =
-            (lexPart + densePart) * old * (r.m.boost || 1) +
+            (lexPart + densePart) * old * (r.m.boost || 1) * freshness(r.m) +
             0.15 * HYBRID_SCALE * feedbackBoost(learning, 'material', r.key, topicId);
         if (score <= 0) continue;
         const why = [...(f2.get(r.key)?.why || f1.get(r.key)?.why || [])];
@@ -1694,6 +1762,12 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
         hits.set(r.key, { ...r.m, score, why });
     }
 }
+
+/** Минимальная сумма редкости общих слов обращения и вопроса из переписки. */
+const ANSWER_ANCHOR = 4;
+/** Реплика, которая продолжает чужой разговор и без него непонятна. */
+const CONTEXT_RE =
+    /^\s*(?:так|а|ну|он|она|они|оно|это|этот|эта|там|тут|тогда|да|нет|разобрал\p{L}*|понял\p{L}*|ок|ага|угу)[\s,.!?)]/iu;
 
 /** Болтовня, смех, ругань и отметки ошибок — такой ответ не подсказывается. */
 const CHATTER_RE =
@@ -1765,12 +1839,15 @@ function centered(v, mu) {
     return out;
 }
 
+/** Реплика продолжает чужой разговор («Так это…», «Разобрался, они…»): без него непонятна. */
+export const continuesOtherTalk = (text) => CONTEXT_RE.test(String(text || ''));
+
 /**
  * Ответы из переписок по смыслу: вопрос похож на обращение, ответ — о том же (близок и к
  * обращению, и к своему вопросу). Пороги — по центрированным векторам, подобраны на реальных
  * обращениях. Найденные по словам тоже проходят эту проверку.
  */
-function smartAnswers(k, qv, lexical) {
+function smartAnswers(k, qv, lexical, notes = '') {
     const { K, keys, quality, q, a } = k.answers;
     const vq = centered(qv, k.answers.muQ);
     const va = centered(qv, k.answers.muA);
@@ -1789,12 +1866,28 @@ function smartAnswers(k, qv, lexical) {
     };
     const pos = k.answers.pos || (k.answers.pos = new Map(keys.map((x, i) => [x, i])));
     const out = new Map();
+    const idx = k.materials;
+    const mine = new Set(prepareText(notes).stems.filter((x) => x.length > 3));
+    // «Якорь»: сумма редкости слов, общих у обращения и вопроса из переписки.
+    const anchorOf = (text) => {
+        let w = 0;
+        for (const st of new Set(prepareText(text).stems))
+            if (st.length > 3 && mine.has(st)) w += idx.idf(st) || 0;
+        return w;
+    };
     const consider = (i, need) => {
         const cq = dot(q, i);
         if (cq < need) return;
         if (dot(a, i) < 0.4 || qa(i) < 0.4) return;
         const c = k.byKey.get(keys[i]);
         if (!c) return;
+        // Ответ коллеги без общих с обращением редких слов или продолжающий чужой разговор
+        // («Так это…», «Разобрался, они…») не подсказывается: по ручной разметке ответов на
+        // 40 реальных обращений доля полезного 13 → 21 %, лишних подсказок почти вдвое меньше.
+        if (!c.mentor) {
+            if (anchorOf(c.text || '') < ANSWER_ANCHOR) return;
+            if (continuesOtherTalk(c.text) || continuesOtherTalk(c.answer)) return;
+        }
         const score = cq * (0.6 + 0.4 * quality[i]);
         const prev = out.get(c.key);
         if (!prev || prev.score < score) out.set(c.key, { ...c, score });

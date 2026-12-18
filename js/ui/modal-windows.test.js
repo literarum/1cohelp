@@ -412,3 +412,85 @@ describe('оконный режим модалок', () => {
         expect(document.documentElement.classList.contains('mw-dragging')).toBe(false);
     });
 });
+
+describe('внешнее окно в общем доке (панель помощника)', () => {
+    function panel(id) {
+        const el = document.createElement('aside');
+        el.id = id;
+        document.body.append(el);
+        const calls = { show: 0, hide: 0, close: 0 };
+        const win = mw.registerDockWindow(id, {
+            title: 'Помощник',
+            kicker: 'Панель',
+            icon: 'fa-hands-helping',
+            element: () => el,
+            isOpen: () => !el.hidden,
+            show: () => {
+                calls.show++;
+                el.hidden = false;
+            },
+            hide: () => {
+                calls.hide++;
+                el.hidden = true;
+            },
+            close: () => {
+                calls.close++;
+                el.hidden = true;
+            },
+        });
+        return { el, win, calls };
+    }
+    const chipOf = (id) => document.querySelector(`#mwDock .mw-chip[data-ext="${id}"]`);
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+
+    it('сворачивается в ярлык и разворачивается по щелчку; закрытое окно не сворачивается', async () => {
+        const { el, win, calls } = panel('extA');
+        el.hidden = true;
+        expect(win.minimize()).toBe(false);
+        el.hidden = false;
+        expect(win.minimize()).toBe(true);
+        await settle();
+        expect(el.hidden).toBe(true);
+        expect(win.isDocked()).toBe(true);
+        expect(chipOf('extA').textContent).toContain('Помощник');
+        chipOf('extA').querySelector('.mw-chip-main').click();
+        await settle();
+        expect(el.hidden).toBe(false);
+        expect(win.isDocked()).toBe(false);
+        expect(chipOf('extA')).toBeNull();
+        expect(calls.close).toBe(0);
+    });
+
+    it('«Свернуть все» / «Вернуть» / «Закрыть все» — вместе с обычными окнами', async () => {
+        const { el, win, calls } = panel('extB');
+        const o = makeModal('extWithModal');
+        show(o);
+        mw.minimizeAll();
+        await settle();
+        expect(win.isDocked()).toBe(true);
+        expect(mw.isDocked(o)).toBe(true);
+        // Возвращаются последние свёрнутые, сколько поместится, — помощник свёрнут последним.
+        mw.restoreAll();
+        await new Promise((r) => setTimeout(r, 40));
+        expect(el.hidden).toBe(false);
+        expect(win.isDocked()).toBe(false);
+        win.minimize();
+        await settle();
+        mw.closeAllWindows();
+        expect(calls.close).toBe(1);
+        expect(chipOf('extB')).toBeNull();
+        expect(o.classList.contains('hidden')).toBe(true);
+    });
+
+    it('открыли другим путём — ярлык убирается (forget), повторного ярлыка не бывает', async () => {
+        const { el, win } = panel('extC');
+        win.minimize();
+        await settle();
+        el.hidden = false;
+        win.forget();
+        expect(chipOf('extC')).toBeNull();
+        expect(win.minimize()).toBe(true);
+        expect(win.minimize()).toBe(false);
+        expect(document.querySelectorAll('#mwDock .mw-chip[data-ext="extC"]').length).toBe(1);
+    });
+});

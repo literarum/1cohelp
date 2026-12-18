@@ -95,3 +95,21 @@ describe('rankItems поверх движка', () => {
         expect(rankItems(items, '  ', f).items).toBe(items);
     });
 });
+
+describe('semantic-engine: строгий режим (подсказки помощника)', () => {
+    it('короткую «опечатку» не исправляет: лучше промолчать, чем угадать', () => {
+        const ix = new SemanticIndex(docs);
+        expect(ix.search('парль').hits.map((h) => h.id)).toContain(3);
+        expect(ix.search('парль', { strict: true }).hits).toHaveLength(0);
+    });
+
+    it('замена по теме весит не больше редкости самого слова, точные совпадения — как были', () => {
+        const ix = new SemanticIndex(docs);
+        const loose = ix.search('драйвер').hits;
+        const strict = ix.search('драйвер', { strict: true }).hits;
+        const score = (hits, id) => hits.find((h) => h.id === id)?.score || 0;
+        expect(score(strict, 5)).toBeCloseTo(score(loose, 5), 5);
+        expect(score(strict, 6)).toBeLessThan(score(loose, 6));
+        expect(strict[0].id).toBe(5);
+    });
+});
