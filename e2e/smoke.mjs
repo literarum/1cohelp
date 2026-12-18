@@ -432,6 +432,17 @@ await check('многооконность: вторая закладка отк�
     await p.waitForFunction(() => /окно 1/.test(document.getElementById('bookmarkDetailTitle')?.textContent || ''), null, { timeout: 10000 });
     const floating = await p.evaluate(() => document.getElementById('bookmarkDetailModal').classList.contains('mw-floating'));
     assert(floating, 'окно закладки открылось модалкой с затемнением — страница под ним недоступна');
+    // Окно появляется с анимацией масштаба: пока она идёт, панель меньше итоговой, и точка,
+    // свободная сейчас, после анимации может оказаться под окном (так падало на медленном CI).
+    await p.evaluate(() => {
+        const m = document.getElementById('bookmarkDetailModal');
+        return Promise.all(
+            document
+                .getAnimations()
+                .filter((a) => m.contains(a.effect?.target))
+                .map((a) => a.finished.catch(() => {})),
+        );
+    });
     // Щелчок мышью по видимой части второй карточки — окно первой закладки не модальное.
     const point = await p.evaluate((id) => {
         const el = document.querySelector(`#bookmarksContainer .bookmark-item[data-id="${id}"]`);
