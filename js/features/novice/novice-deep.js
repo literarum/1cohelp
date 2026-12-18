@@ -900,6 +900,70 @@ function exampleNeighbours(emb, baseDf, baseN, chatN) {
  * Подготовить модель к работе.
  * @param {ReturnType<typeof trainDeep> extends Promise<infer M> ? M : never} model
  */
+const SUBWORD_MIN = 5;
+const SUBWORD_WEIGHT = 0.3;
+const SUBWORD_SIM = 0.45;
+
+/** Буквенные n-граммы (3–4) основы с границами слова, как в fastText. */
+function ngramsOf(s) {
+    const w = `<${s}>`;
+    const out = new Set();
+    for (let n = 3; n <= 4; n++) for (let i = 0; i + n <= w.length; i++) out.add(w.slice(i, i + n));
+    return out;
+}
+
+/**
+ * Векторы для незнакомых слов по буквенным n-граммам (идея fastText без переобучения):
+ * словарные слова с наибольшей долей общих n-грамм (Жаккар ≥ SUBWORD_SIM), до трёх.
+ * Индекс n-грамм строится при первом незнакомом слове; ответы запоминаются.
+ * @returns {(s:string)=>Array<{i:number, sim:number}>}
+ */
+export function subwordFallback(vocab, counts, id) {
+    let index = null;
+    const sizes = [];
+    const memo = new Map();
+    const build = () => {
+        index = new Map();
+        vocab.forEach((w, i) => {
+            if (!usable(w) || w.length < 4 || (counts?.[i] || 0) < 3) {
+                sizes[i] = 0;
+                return;
+            }
+            const g = ngramsOf(w);
+            sizes[i] = g.size;
+            for (const x of g) {
+                let list = index.get(x);
+                if (!list) index.set(x, (list = []));
+                list.push(i);
+            }
+        });
+    };
+    return (s) => {
+        if (id.has(s)) return [];
+        let hit = memo.get(s);
+        if (hit) return hit;
+        if (!index) build();
+        const g = ngramsOf(s);
+        const common = new Map();
+        for (const x of g) {
+            const list = index.get(x);
+            // Слишком частая n-грамма (окончание, приставка) почти ничего не говорит.
+            if (!list || list.length > 3000) continue;
+            for (const i of list) common.set(i, (common.get(i) || 0) + 1);
+        }
+        const best = [];
+        for (const [i, c] of common) {
+            const sim = c / (g.size + sizes[i] - c);
+            if (sim >= SUBWORD_SIM) best.push({ i, sim });
+        }
+        best.sort((a, b) => b.sim - a.sim || (counts?.[b.i] || 0) - (counts?.[a.i] || 0));
+        hit = best.slice(0, 3);
+        if (memo.size > 20000) memo.clear();
+        memo.set(s, hit);
+        return hit;
+    };
+}
+
 export function reviveDeep(model) {
     if (!model || model.version !== DEEP_VERSION || !Array.isArray(model.vocab)) return null;
     const V = model.vocab.length;
@@ -919,17 +983,30 @@ export function reviveDeep(model) {
         for (let c = 0; c < K; c++) d += vec[a + c] * vec[b + c];
         return d;
     };
+    const oov = subwordFallback(model.vocab, model.counts, id);
     /** Вектор текста (SIF): null — ни одного знакомого слова. */
     const embedStems = (stems) => {
         const counts = new Map();
+        const unknown = new Map();
         for (const s of stems) {
             const i = id.get(s);
             if (i !== undefined) counts.set(i, (counts.get(i) || 0) + 1);
+            else if (usable(s) && s.length >= SUBWORD_MIN)
+                unknown.set(s, (unknown.get(s) || 0) + 1);
         }
-        if (!counts.size) return null;
+        // Незнакомое слово (опечатка, редкая форма, новый термин) — по словарным словам,
+        // близким по буквенным n-граммам: «сертефикат» → «сертификат».
+        const near = [];
+        for (const s of unknown.keys()) for (const x of oov(s)) near.push(x);
+        if (!counts.size && !near.length) return null;
         const out = new Float32Array(K);
         for (const [i, c] of counts) {
             const w = sif[i] * Math.min(2, 1 + Math.log(c) * 0.5);
+            const o = i * K;
+            for (let k = 0; k < K; k++) out[k] += w * vec[o + k];
+        }
+        for (const { i, sim } of near) {
+            const w = sif[i] * sim * SUBWORD_WEIGHT;
             const o = i * K;
             for (let k = 0; k < K; k++) out[k] += w * vec[o + k];
         }

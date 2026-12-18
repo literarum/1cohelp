@@ -67,6 +67,7 @@ import {
     trainFromStore,
 } from './novice-deep.js';
 import { createNeuralEngine } from './novice-neural.js';
+import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './novice-feedback.js';
@@ -1102,6 +1103,54 @@ export function joinLines(text) {
     return out;
 }
 
+/**
+ * Когда решение применимо: условия и исключения из самой статьи (novice-chunking.js) и
+ * расхождения с обращением, найденные проверкой применимости (novice-applicability.js).
+ */
+function materialNotes(m) {
+    const rows = [];
+    if (m.applies?.conditions)
+        rows.push(['Когда применимо', clip(m.applies.conditions, 160), 'nv-item-note']);
+    if (m.applies?.exceptions)
+        rows.push(['Не применяется', clip(m.applies.exceptions, 160), 'nv-item-note']);
+    if (m.mismatch?.length)
+        rows.push([
+            'Проверьте применимость',
+            m.mismatch.slice(0, 2).join('; '),
+            'nv-item-note nv-item-note--warn',
+        ]);
+    if (!rows.length) return null;
+    return rows.map(([label, text, cls]) =>
+        h('span', { class: cls }, h('b', null, `${label}: `), text),
+    );
+}
+
+/** Связанные материалы (novice-related.js): по явной ссылке или общему редкому коду. */
+function relatedLine(m) {
+    if (!m.related?.length) return null;
+    return h(
+        'div',
+        { class: 'nv-item-related' },
+        h('span', { class: 'nv-item-related-label' }, 'Связано:'),
+        m.related.map((r) =>
+            h(
+                'button',
+                {
+                    type: 'button',
+                    class: 'nv-related-link',
+                    title: r.why,
+                    onClick: () => {
+                        signal('material', r.key, 'open');
+                        if (r.href) openMaterial(r);
+                        else if (r.url) window.open(r.url, '_blank', 'noopener,noreferrer');
+                    },
+                },
+                clip(r.title || 'материал', 70),
+            ),
+        ),
+    );
+}
+
 export function materialDisplay(m) {
     let kind = KIND_LABELS[m.kind] || m.kind;
     let title = String(m.title || '');
@@ -1387,6 +1436,7 @@ function renderHints() {
                                     },
                                     clip(materialDisplay(m).snippet, 150),
                                 ),
+                                materialNotes(m),
                             ),
                             m.kind === 'pdf' && m.href
                                 ? h(
@@ -1417,6 +1467,7 @@ function renderHints() {
                                   )
                                 : null,
                             rateButtons('material', m.key, '.nv-item'),
+                            relatedLine(m),
                         ),
                     ),
                 ),
@@ -2920,6 +2971,79 @@ const KEPT_LABELS = [
     ['kbDuplicates', 'Повторов статей базы знаний пропущено'],
 ];
 
+/**
+ * Версии и свежесть: у каждого производного слоя знаний — своя версия и дата, и видно, какой
+ * обучен на старых данных (модель смысла слов переобучается в фоне, порядок выдачи — при
+ * пересборке знаний).
+ */
+function versionsView(k, learning) {
+    const date = (t) => (t ? new Date(t).toLocaleString('ru-RU') : '—');
+    const v = k.versions || {};
+    const rows = [['Приложение', APP_VERSION]];
+    rows.push(['Знания помощника', `собраны ${date(k.builtAt)} · база ${v.corpus || '—'}`]);
+    const stale = [];
+    if (v.deep) {
+        const input = deepInput(k);
+        const old = deepStale(input);
+        rows.push([
+            'Модель смысла слов',
+            `версия ${v.deep.version}, обучена ${date(v.deep.trainedAt)} на ${v.deep.base.toLocaleString('ru-RU')} материалах и ${v.deep.chat.toLocaleString('ru-RU')} текстах переписок${old ? ' — устарела' : ' — актуальна'}`,
+        ]);
+        if (old)
+            stale.push(
+                `модель смысла слов обучена до последних изменений (материалов тогда ${v.deep.base.toLocaleString('ru-RU')}, сейчас ${input.base.length.toLocaleString('ru-RU')}) — переобучится в фоне`,
+            );
+    } else rows.push(['Модель смысла слов', 'ещё не обучена']);
+    const info = neural().info;
+    const read = k.neural?.mat.keys.length || 0;
+    const total = k.dense?.keys.length || 0;
+    rows.push([
+        'Нейросеть смысла фраз',
+        info
+            ? `${info.name}: прочитано материалов ${read.toLocaleString('ru-RU')}${total ? ` из ${total.toLocaleString('ru-RU')}` : ''}`
+            : 'не загружена',
+    ]);
+    if (info && total && read < total) stale.push('нейросеть ещё дочитывает материалы');
+    const r = k.ranker;
+    rows.push([
+        'Порядок выдачи',
+        r
+            ? r.used
+                ? `обучен по вашим данным ${date(r.trainedAt)} (${r.report.reason})`
+                : `ручной: ${r.report?.reason || 'обученный не принят'}`
+            : k.rankerJob
+              ? 'обучается в фоне'
+              : 'ручной (нужна модель смысла слов)',
+    ]);
+    const fb = Object.keys(learning?.feedback || {}).length;
+    const dis = Array.isArray(learning?.dislikes) ? learning.dislikes.length : 0;
+    rows.push([
+        'Отзывы специалиста',
+        `${fb.toLocaleString('ru-RU')} оценок, ${dis} отказов по обращениям`,
+    ]);
+    return h(
+        'div',
+        { class: 'nv-passport', role: 'group', 'aria-label': 'Версии и свежесть знаний' },
+        h(
+            'p',
+            { class: `nv-passport-head${stale.length ? ' nv-passport-head--warn' : ''}` },
+            icon(stale.length ? 'fas fa-clock-rotate-left' : 'fas fa-circle-check'),
+            h(
+                'span',
+                null,
+                stale.length
+                    ? `Версии и свежесть: ${stale.join('; ')}`
+                    : 'Версии и свежесть: все слои знаний собраны по текущим данным',
+            ),
+        ),
+        h(
+            'dl',
+            { class: 'nv-stats nv-stats--text nv-passport-list' },
+            rows.map(([label, val]) => [h('dt', null, label), h('dd', null, val)]),
+        ),
+    );
+}
+
 function passportView(k) {
     const c = k.counts || {};
     const losses = LOSS_LABELS.filter(([key]) => c[key] > 0);
@@ -3039,7 +3163,78 @@ function qualityView(k) {
                       .join(', ')}.`,
               )
             : null,
+        rankerLine(k),
+        benchBlock(),
     );
+}
+
+/** Проверка обученного порядка выдачи на отложенных вопросах из ваших данных. */
+function rankerLine(k) {
+    const r = k.ranker?.report;
+    if (!r) return null;
+    const pct = (x) => `${Math.round((x || 0) * 100)}%`;
+    const t = r.base?.test && r.learned?.test;
+    return h(
+        'p',
+        { class: 'nv-small nv-muted' },
+        t
+            ? `Порядок выдачи: проверен на ${r.test} отложенных вопросах из ваших данных — верный материал первым: ручной порядок ${pct(r.base.test.p1)}, обученный ${pct(r.learned.test.p1)}. ${r.reason[0].toUpperCase()}${r.reason.slice(1)}.`
+            : `Порядок выдачи: ${r.reason}.`,
+    );
+}
+
+/**
+ * «Проверить движок»: эталонный набор (novice-bench.js) — вымышленные обращения с трудными
+ * соседями (другое ведомство, отправка вместо получения, просроченный вместо действующего…).
+ * Собирается отдельно и не трогает рабочие знания.
+ */
+function benchBlock() {
+    const out = h('div', { class: 'nv-bench', 'aria-live': 'polite' });
+    const btn = textButton('Проверить движок', 'fa-vial-circle-check', async () => {
+        btn.disabled = true;
+        out.replaceChildren(h('p', { class: 'nv-small nv-muted' }, 'Проверяю…'));
+        try {
+            const B = await import('./novice-bench.js');
+            const k = await buildKnowledge(B.benchDeps());
+            const r = B.runBench(k, advise);
+            const dims = Object.entries(r.byDim)
+                .map(([d, x]) => `${d} ${x.solved}/${x.n}`)
+                .join(', ');
+            out.replaceChildren(
+                h(
+                    'p',
+                    { class: 'nv-small' },
+                    icon(r.fails.length ? 'fas fa-circle-exclamation' : 'fas fa-circle-check'),
+                    ` Эталонный набор: решено ${r.solved} из ${r.n} обращений (${dims}).`,
+                ),
+                r.fails.length
+                    ? h(
+                          'ul',
+                          { class: 'nv-rules' },
+                          r.fails.map((f) =>
+                              h('li', null, `${f.dim}: «${f.q}» → ${f.got || 'ничего'}`),
+                          ),
+                      )
+                    : h(
+                          'p',
+                          { class: 'nv-small nv-muted' },
+                          'Ни разу не выбран материал, отличающийся от нужного одним признаком.',
+                      ),
+            );
+        } catch (e) {
+            console.warn('[novice] проверка движка не удалась:', e);
+            out.replaceChildren(
+                h(
+                    'p',
+                    { class: 'nv-small nv-muted' },
+                    'Проверка не удалась — подробности в консоли.',
+                ),
+            );
+        } finally {
+            btn.disabled = false;
+        }
+    });
+    return h('div', null, h('div', { class: 'nv-actions' }, btn), out);
 }
 
 /** Встроенные знания: работают сразу, даже на новой пустой базе. */
@@ -3165,6 +3360,7 @@ async function renderLearn() {
     if (job) return renderJob();
     const k = state.knowledge;
     const dialogs = await loadDialogs();
+    const learning = await loadLearning();
     const parts = [];
     parts.push(
         section(
@@ -3197,6 +3393,7 @@ async function renderLearn() {
                     : null;
             })(),
             passportView(k),
+            versionsView(k, learning),
             qualityView(k),
             builtInView(k),
             speechView(k),
@@ -3218,7 +3415,7 @@ async function renderLearn() {
     parts.push(deepView(dialogs));
     await neural().status();
     parts.push(neuralView());
-    parts.push(feedbackView(await loadLearning()));
+    parts.push(feedbackView(learning));
     const file = h('input', {
         type: 'file',
         accept: '.json,.html,.htm,.txt',

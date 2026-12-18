@@ -23,7 +23,7 @@ const W = (src) => new RegExp(`(?<![\\p{L}\\d])(?:${src})(?![\\p{L}])`, 'iu');
 const L = '\\p{L}*';
 
 /** Документы и формы: id, подпись, ведомство или канал, вид (отчёт / входящий / прочее). */
-const DOCS = [
+export const DOCS = [
     // ФНС
     ['ndfl6', '6-НДФЛ', 'fns', 'report', W(`6[-\\s]?ндфл${L}`)],
     ['nds', 'декларация по НДС', 'fns', 'report', W('ндс')],
@@ -113,7 +113,7 @@ const DOCS = [
 ];
 
 /** Ведомства и каналы. Порядок важен: конкретный канал СФР раньше общего «СФР». */
-const AGENCY_RE = [
+export const AGENCY_RE = [
     [
         'fss',
         W(
@@ -215,7 +215,7 @@ const STATUS_RE =
     /(?<![\p{L}])(?:статус\p{L}*|висит|висят|отправлено\s+(?:в|оператору)|доставлен\p{L}*|документооборот\s+не\s+заверш\p{L}*|не\s+меня\p{L}*)/iu;
 
 /** Стадии работы клиента (что он делает), по порядку проверки. */
-const STAGES = [
+export const STAGES = [
     [
         'install',
         W(
@@ -376,6 +376,8 @@ function withoutResolved(t) {
  * Карточка случая из заметок.
  * @param {string} notes
  */
+export { stageOf, clausesOf, RESOLVED_RE, NOT_RESOLVED_RE };
+
 export function readCase(notes) {
     const t = String(notes || '').replace(/\s+/g, ' ');
     const found = DOCS.filter(([, , , , re]) => re.test(t)).map(([id, label, agency, kind, re]) => ({

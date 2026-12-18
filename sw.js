@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261218-1557';
+const ASSET_QUERY_VERSION = '20261218-1659';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261218-1557';
-const VERSION = `20261218-1557`;
+const MAIN_CSS_QUERY_VERSION = '20261218-1659';
+const VERSION = `20261218-1659`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -66,7 +66,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/narrow-layout.css", '03c6226ac5bd7d78'],
     ["css/components/new-year-mode.css", 'ec11543c7892c15b'],
     ["css/components/notification-settings.css", '552d68618ed91df1'],
-    ["css/components/novice.css", '4437b48501937b10'],
+    ["css/components/novice.css", '76fa919fb9ac355e'],
     ["css/components/onboarding-tour.css", '1bb0c77268e3be85'],
     ["css/components/pdf-dropzone.css", 'a0379744b90ea3f6'],
     ["css/components/polish-v15.css", '5e4a0c50308fa95c'],
@@ -118,7 +118,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'b036a5f6ef7fa4e6'],
+    ["index.html", '2089071f57f40902'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '0ddd4ea34a361e13'],
@@ -150,7 +150,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '7c06c539f81b6fd3'],
+    ["js/constants-pwa.js", '2d92c7d507e67a4f'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/data/changelog.js", '484fe1e956d66dd4'],
@@ -284,23 +284,28 @@ const PRECACHE_MANIFEST = [
     ["js/features/notes-inn-check.js", '946efab84a71d6c0'],
     ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
     ["js/features/notes-snippets.js", '5f5c5de8f0771730'],
+    ["js/features/novice/novice-applicability.js", 'c3d279092084e0de'],
     ["js/features/novice/novice-assoc.js", 'dbae28a5cf9c3c79'],
+    ["js/features/novice/novice-bench.js", '91a78c572ce2c593'],
     ["js/features/novice/novice-bert-simd.js", 'edc59eff0e6ec8cc'],
     ["js/features/novice/novice-bert.js", '5240fc88e8fc913d'],
-    ["js/features/novice/novice-case.js", '04b32b8c69a37b53'],
+    ["js/features/novice/novice-case.js", 'c90749f949745d9b'],
     ["js/features/novice/novice-chat-import.js", '8179dfaccbea3066'],
     ["js/features/novice/novice-chat-meaning.js", '7a953cb61abdba39'],
     ["js/features/novice/novice-chat-mining.js", '9952a9eb78619a09'],
     ["js/features/novice/novice-chat-worker.js", 'a3051c32674f10af'],
+    ["js/features/novice/novice-chunking.js", 'a7e46227256e0c51'],
+    ["js/features/novice/novice-context.js", '1638e7cda7018ff9'],
     ["js/features/novice/novice-deep-worker.js", 'dee574cf515dac5f'],
-    ["js/features/novice/novice-deep.js", 'a442a7cf5a06192b'],
+    ["js/features/novice/novice-deep.js", 'b9f94c8229f1e0fb'],
     ["js/features/novice/novice-diagnosis.js", '9a2dd1e6802766a6'],
     ["js/features/novice/novice-dialogs.js", '0059e9d6d6b55997'],
+    ["js/features/novice/novice-facets.js", '21a8f6732106b66b'],
     ["js/features/novice/novice-facts.js", 'fd3ca8ddcf19fea3'],
     ["js/features/novice/novice-feedback.js", '16d6ff2067bd57e2'],
     ["js/features/novice/novice-graph.js", '4cff72ff8324231d'],
     ["js/features/novice/novice-kb.js", 'a5b5c2dafbdceb9c'],
-    ["js/features/novice/novice-knowledge.js", '568fe3860aec36e7'],
+    ["js/features/novice/novice-knowledge.js", '7c2dfe7e505f33a8'],
     ["js/features/novice/novice-lm.js", 'f6c6497b4d1351d6'],
     ["js/features/novice/novice-mode.js", '6b6fc4ec7f2f76b1'],
     ["js/features/novice/novice-negation.js", '283abe987143ff48'],
@@ -309,17 +314,21 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-neural.js", 'a59a47d368544f92'],
     ["js/features/novice/novice-outcome.js", 'b3d8f5f32cc0cc39'],
     ["js/features/novice/novice-panel-frame.js", '1f97eac880861710'],
-    ["js/features/novice/novice-panel.js", '8e639c011b070824'],
+    ["js/features/novice/novice-panel.js", '0e16df075b34abce'],
     ["js/features/novice/novice-passage.js", 'b4a46fa89b04654d'],
     ["js/features/novice/novice-pdf.js", '10aeed2995f6072d'],
     ["js/features/novice/novice-public.js", '48be48c16d135764'],
+    ["js/features/novice/novice-related.js", 'a187d35054b98ce9'],
     ["js/features/novice/novice-reprocess.js", 'aa24a0b42da1cb75'],
+    ["js/features/novice/novice-reranker.js", '28ab952d11252373'],
     ["js/features/novice/novice-rewrite.js", '33428aebdb234db2'],
     ["js/features/novice/novice-routing.js", '6489d5f2b41ba424'],
-    ["js/features/novice/novice-slang.js", '3bb721d5b80e78b7'],
+    ["js/features/novice/novice-slang.js", '86b877460edf9f1d'],
     ["js/features/novice/novice-spell.js", 'b748050bf32293ee'],
     ["js/features/novice/novice-stem.js", '524f5ba318539fb8'],
     ["js/features/novice/novice-store.js", '5a5d24c2f8daf166'],
+    ["js/features/novice/novice-temporal.js", 'f4c416460b11dc91'],
+    ["js/features/novice/novice-terminology.js", 'f396751c8994b3bd'],
     ["js/features/novice/novice-text.js", '95d05db79e0552ca'],
     ["js/features/novice/novice-trends.js", '12e1a02e4471505d'],
     ["js/features/onboarding-tour.js", 'e2760abedc98e30c'],

@@ -33,6 +33,13 @@ import {
 } from './novice-diagnosis.js';
 import { caseSummary } from './novice-case.js';
 import { applyAttempts, focusText, readAttempts } from './novice-negation.js';
+import { caseFacets, codesOf, materialFacets } from './novice-facets.js';
+import { readContext } from './novice-context.js';
+import { learnTerms, termIndex, termMatches } from './novice-terminology.js';
+import { RANK_FEATURES, fitRanker } from './novice-reranker.js';
+import { solutionOf } from './novice-chunking.js';
+import { buildRelated } from './novice-related.js';
+import { applicability } from './novice-applicability.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
 import { PhraseModel } from './novice-lm.js';
 import {
@@ -45,7 +52,7 @@ import {
     maskPersonal,
 } from './novice-text.js';
 import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
-import { expandSlang, learnAbbreviations } from './novice-slang.js';
+import { expandSlang, learnAbbreviations, learnAbbreviationSenses } from './novice-slang.js';
 import { isProfane } from './novice-chat-mining.js';
 import {
     appealDislikes,
@@ -96,11 +103,11 @@ function starterId(starter) {
     if (!starterIds.has(starter)) starterIds.set(starter, `s${++starterSeq}`);
     return starterIds.get(starter);
 }
-async function cachedStage(name, key, make) {
-    const hit = stageCache.get(name);
+async function cachedStage(name, key, make, cache = stageCache) {
+    const hit = cache.get(name);
     if (hit && hit.key === key) return hit.value;
     const value = await make();
-    stageCache.set(name, { key, value });
+    cache.set(name, { key, value });
     return value;
 }
 
@@ -1208,6 +1215,9 @@ export function workLexicon(texts, builtin = []) {
  * @param {(stage:string)=>void} [onProgress]
  */
 export async function buildKnowledge(deps, onProgress = () => {}) {
+    // Отдельная сборка (эталонный набор «Проверить движок») не трогает кэш рабочих знаний.
+    const cache = deps.isolated ? new Map() : stageCache;
+    const stage = (name, key, make) => cachedStage(name, key, make, cache);
     onProgress('Читаю базу…');
     const src = await collectSources(deps);
     // Встроенные знания (эталон наставника и модель тем по эталонной базе): помощник умеет
@@ -1221,13 +1231,15 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
     ];
     const abbrInputKey = fingerprint([ASSET_QUERY_VERSION, ...abbrInput]);
-    const learned = await cachedStage('abbr', abbrInputKey, async () => {
+    const learned = await stage('abbr', abbrInputKey, async () => {
         const saved = await persistedGet(deps, 'abbr', abbrInputKey);
         if (Array.isArray(saved)) return new Map(saved);
         const made = learnAbbreviations(abbrInput);
         persistLater(deps, 'abbr', abbrInputKey, () => [...made]);
         return made;
     });
+    // Многозначные сокращения: значение выбирается по словам текста (novice-slang.js).
+    const senses = await stage('senses', abbrInputKey, () => learnAbbreviationSenses(abbrInput));
     // Свои сокращения важнее встроенных.
     const abbreviations = new Map([
         ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
@@ -1239,7 +1251,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         const key = String(t ?? '');
         let v = expanded.get(key);
         if (v === undefined) {
-            v = expandSlang(fixHomoglyphs(key), abbreviations);
+            v = expandSlang(fixHomoglyphs(key), abbreviations, senses);
             expanded.set(key, v);
         }
         return v;
@@ -1247,14 +1259,17 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     onProgress('Индексирую материалы…');
     await pause();
     // Отпечаток словаря сокращений: от него зависит раскрытие текста в индексах и модели.
-    const abbrKey = fingerprint([...abbreviations].map(([a, b]) => `${a}=${b}`));
+    const abbrKey = fingerprint([
+        ...[...abbreviations].map(([a, b]) => `${a}=${b}`),
+        ...[...senses].map(([a, v]) => `${a}~${v.map((x) => x.expansion).join('/')}`),
+    ]);
     // Индексы материалов не пересобираются, пока не изменились сами материалы (новые обращения,
     // отметки и правки клиентов их не затрагивают).
     const materialsKey = fingerprint([
         abbrKey,
         ...src.materials.flatMap((m) => [m.key, m.kind, m.title, m.text]),
     ]);
-    const { quiz, memos, materials, titlePhrases } = await cachedStage(
+    const { quiz, memos, materials, titlePhrases } = await stage(
         'materials',
         materialsKey,
         async () => {
@@ -1312,7 +1327,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     let dense = null;
     if (deep) {
         onProgress('Считаю смысл материалов…');
-        dense = await cachedStage(
+        dense = await stage(
             'dense',
             `${materialsKey}|${deep.stats?.trainedAt || 0}|${deep.size}`,
             () => buildDense(materials, src.materials, deep, expand),
@@ -1336,7 +1351,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     await pause();
     onProgress('Индексирую обращения и переписки…');
     const casesKey = fingerprint([abbrKey, ...src.cases.flatMap((c) => [c.key, c.text])]);
-    const cases = await cachedStage('cases', casesKey, () =>
+    const cases = await stage('cases', casesKey, () =>
         SemanticIndex.build(
             src.cases.map((c) => ({
                 id: c.key,
@@ -1351,7 +1366,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     let answers = null;
     if (deep) {
         onProgress('Отбираю полезные ответы из переписок…');
-        answers = await cachedStage(
+        answers = await stage(
             'answers',
             `${casesKey}|${fingerprint(src.cases.map((c) => c.answer || ''))}|${deep.stats?.trainedAt || 0}|${materialsKey}`,
             () => buildAnswers(src.cases, deep, materials),
@@ -1361,7 +1376,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     // переписок, смысловые выжимки чатов (novice-graph.js).
     onProgress('Связываю ошибки, причины и решения…');
     await pause();
-    const graph = await cachedStage(
+    const graph = await stage(
         'graph',
         fingerprint([
             materialsKey,
@@ -1379,7 +1394,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     const graphVecs = deep && graph?.N ? graph.nodes.map((n) => deep.embed(n.symptom)) : null;
     // Частые проблемы из переписок: одинаковые по сути вопросы — одна тема, с лучшим ответом и
     // исходами «помогло / не помогло» (вкладка «Обучение»).
-    const problems = await cachedStage(
+    const problems = await stage(
         'problems',
         fingerprint([
             casesKey,
@@ -1413,24 +1428,20 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     ]);
     // Между запусками: та же версия приложения (а с ней встроенные знания и словарь тем).
     const topicSavedKey = `${ASSET_QUERY_VERSION}|${starter ? 'starter' : 'none'}|${topicInputKey}`;
-    const topicModel = await cachedStage(
-        'topics',
-        `${starterId(starter)}|${topicInputKey}`,
-        async () => {
-            const saved = TopicModel.revive(await persistedGet(deps, 'topics', topicSavedKey), {
-                expand,
-            });
-            if (saved) return saved;
-            // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
-            const model = await new TopicModel({ expand }).trainAsync(
-                topicInput,
-                { base: starter?.topicModel || null },
-                yieldToBrowser,
-            );
-            persistLater(deps, 'topics', topicSavedKey, () => model.serialize());
-            return model;
-        },
-    );
+    const topicModel = await stage('topics', `${starterId(starter)}|${topicInputKey}`, async () => {
+        const saved = TopicModel.revive(await persistedGet(deps, 'topics', topicSavedKey), {
+            expand,
+        });
+        if (saved) return saved;
+        // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
+        const model = await new TopicModel({ expand }).trainAsync(
+            topicInput,
+            { base: starter?.topicModel || null },
+            yieldToBrowser,
+        );
+        persistLater(deps, 'topics', topicSavedKey, () => model.serialize());
+        return model;
+    });
     await pause();
     onProgress('Учу формулировки ответов…');
     const lm = new PhraseModel();
@@ -1478,9 +1489,22 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     );
     const byKey = new Map();
     for (const m of src.materials) byKey.set(m.key, m);
+    // Измерения материалов (ведомство, документ, операция, компонент, код ошибки): по ним
+    // проверяется применимость к обращению (novice-applicability.js).
+    // Устойчивые выражения базы («контейнер закрытого ключа»): отдельный сигнал поиска.
+    const terms = await stage('terms', materialsKey, () => {
+        const list = src.materials.filter((m) => m.kind !== 'quiz' && !isMemoKind(m));
+        const t = learnTerms(list.map((m) => `${m.title}\n${m.text}`));
+        return { terms: t, index: termIndex(list, t) };
+    });
+    const facets = await stage('facets', materialsKey, () => {
+        const out = new Map();
+        for (const m of src.materials) if (m.kind !== 'quiz') out.set(m.key, materialFacets(m));
+        return out;
+    });
     for (const c of src.cases) byKey.set(c.key, c);
     onProgress('');
-    return {
+    const k = {
         materials,
         titlePhrases,
         deep,
@@ -1500,6 +1524,16 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         lm,
         bank,
         byKey,
+        facets,
+        terms: terms.terms,
+        termIndex: terms.index,
+        related: await stage('related', materialsKey, () =>
+            buildRelated(
+                src.materials.filter((m) => m.kind !== 'quiz' && !isMemoKind(m)),
+                facets,
+            ),
+        ),
+        senses,
         dialogsByTopic,
         expand,
         abbreviations,
@@ -1516,10 +1550,124 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             cases: src.cases.length,
             phrases: bank.size,
             graphFacts: graph?.N || 0,
+            terms: terms.terms.size,
+            senses: senses.size,
             problems: problems?.length || 0,
         },
         builtAt: Date.now(),
+        // Версии производных знаний (раздел «Версии и свежесть»): у каждого слоя — своя
+        // отметка, чтобы было видно, что пересобрано, а что обучено на старых данных.
+        versions: {
+            format: ASSET_QUERY_VERSION,
+            corpus: materialsKey.slice(0, 8),
+            cases: casesKey.slice(0, 8),
+            deep: deep
+                ? {
+                      version: deep.version,
+                      trainedAt: deep.stats?.trainedAt || 0,
+                      base: deep.stats?.baseTexts || 0,
+                      chat: deep.stats?.chatTexts || 0,
+                  }
+                : null,
+        },
     };
+    // Порядок выдачи, обученный по своим данным (novice-reranker.js): только с глубокой моделью
+    // (гибридный поиск). Считается один раз на набор данных и сохраняется между запусками.
+    if (deep && dense) {
+        onProgress('Учу порядок выдачи по вашим данным…');
+        await pause();
+        const rankKey = fingerprint([
+            ASSET_QUERY_VERSION,
+            materialsKey,
+            casesKey,
+            deep.stats?.trainedAt || 0,
+            ...(src.assoc || []).map((a) => `${a.q}|${a.item}`),
+        ]);
+        const ready = stageCache.get('ranker');
+        if (ready?.key === rankKey) k.ranker = ready.value;
+        else {
+            const saved = await persistedGet(deps, 'ranker', rankKey);
+            if (saved?.w) k.ranker = saved;
+            else {
+                // Обучение — в фоне: подсказки доступны сразу с ручным порядком, обученный
+                // включается, когда готов (и только если прошёл проверку).
+                const job = (async () => {
+                    const made = fitRanker(await rankerGroups(k, src), HYBRID);
+                    stageCache.set('ranker', {
+                        key: rankKey,
+                        value: { ...made, trainedAt: Date.now() },
+                    });
+                    k.ranker = { ...made, trainedAt: Date.now() };
+                    k.counts.rankerQueries = made.report?.queries || 0;
+                    persistLater(deps, 'ranker', rankKey, () => k.ranker);
+                    return made;
+                })();
+                k.rankerJob = job;
+                if (deps.waitRanker) await job;
+            }
+        }
+        if (k.ranker) stageCache.set('ranker', { key: rankKey, value: k.ranker });
+        k.counts.rankerQueries = k.ranker?.report?.queries || 0;
+    }
+    onProgress('');
+    return k;
+}
+
+const EMPTY_LEARNING = Object.freeze({ topics: {}, helpful: {} });
+
+/**
+ * Вопросы для обучения порядка выдачи: ссылки наставника (вопрос → статья) и вопросы из
+ * переписок, ответ на которые почти дословно пересказывает один материал (ответ покрыт текстом
+ * материала на 70 %+, и этот материал заметно впереди второго по поиску).
+ */
+async function rankerGroups(k, src) {
+    const targets = [];
+    for (const a of src.assoc || []) {
+        const m = k.byKey.get(a.item);
+        if (m) targets.push({ q: a.q, doc: materialDoc(m), weight: 1 });
+    }
+    const answered = (src.cases || []).filter(
+        (c) => (c.kind === 'dialog' || c.kind === 'colleague') && c.answer?.length > 60 && c.text,
+    );
+    let checked = 0;
+    for (const c of answered) {
+        if (checked++ >= 8000 || targets.length >= 400) break;
+        if (checked % 200 === 0) await pause();
+        const a = new Set(stems(c.answer).filter((x) => x.length > 3));
+        if (a.size < 8) continue;
+        const q = keyQuery(k.materials, c.answer, 10);
+        if (!q) continue;
+        const hits = k.materials.search(q, { limit: 2, match: 'some' }).hits;
+        const m = hits[0] && k.byKey.get(hits[0].id);
+        if (!m || hits[0].score <= 1.3 * (hits[1]?.score || 0)) continue;
+        const ms = new Set(stems(`${m.title} ${m.text}`).filter((x) => x.length > 3));
+        let common = 0;
+        for (const x of a) if (ms.has(x)) common++;
+        if (common / a.size >= 0.7) targets.push({ q: c.text, doc: materialDoc(m), weight: 0.6 });
+    }
+    const groups = [];
+    for (const t of targets) {
+        if (groups.length % 25 === 0) await pause();
+        const expanded = k.expand(t.q);
+        const kf = caseFacets(t.q);
+        const rows = hybridRows(k, t.q, expanded, {
+            learning: EMPTY_LEARNING,
+            topicId: null,
+            top: null,
+            evidence: [],
+            qv: k.deep.embed(focusText(t.q, 2000)),
+            nq: null,
+            fit: (m) => (k.facets?.get(m.key) ? applicability(kf, k.facets.get(m.key)) : null),
+            query: t.q,
+        });
+        for (const r of rows) r.rel = materialDoc(r.m) === t.doc ? 1 : 0;
+        groups.push({
+            q: t.q,
+            weight: t.weight,
+            rows: rows.map((r) => ({ x: r.x, mult: r.mult, rel: r.rel, doc: materialDoc(r.m) })),
+        });
+    }
+    return groups;
 }
 
 /**
@@ -1535,7 +1683,10 @@ export function advise(k, ctx) {
     // Ответы специалиста на вопросы диагностики («Сертификат: нет / истёк») — тоже слова
     // обращения: раньше они меняли только вероятности тем, но не поиск материалов и случаев.
     const told = answerSearchText(ctx.answers);
-    const asked = told ? `${notes}\n${told}` : notes;
+    // Понимание заметок по частям (novice-context.js): текущая проблема без решённой
+    // предыстории и без «исправного», идентификаторы ошибок из любой части заметок.
+    const cx = readContext(notes);
+    const asked = told ? `${cx.query}\n${told}` : cx.query;
     const expanded = k.expand ? k.expand(asked) : asked;
     const learning = ctx.learning || { topics: {}, helpful: {} };
     const exclude = ctx.exclude instanceof Set ? ctx.exclude : new Set(ctx.exclude || []);
@@ -1552,6 +1703,12 @@ export function advise(k, ctx) {
     const hasInput = !!notes.trim() || Object.keys(ctx.answers || {}).length > 0;
     const topicId = hasInput && top && top.id !== '_none' && top.p >= 0.25 ? top.id : null;
     const evidence = topicId ? k.topicModel.explain(notes, topicId) : [];
+    // Измерения обращения: материал другого ведомства или канала не перекрывается близостью слов.
+    const kf = caseFacets(`${cx.current}\n${told}`);
+    const fit = (m) =>
+        k.facets?.get(m.key)
+            ? applicability(kf, k.facets.get(m.key), { strict: learning.strict })
+            : null;
 
     // Материалы: по словам заметок и по теме; выученная польза поднимает материал выше.
     const hits = new Map();
@@ -1564,9 +1721,11 @@ export function advise(k, ctx) {
             if (!m) continue;
             // Отзывы специалиста (👍/👎, открытия): обучение с подкреплением, novice-feedback.js.
             if (isRejected(learning, 'material', h.id, topicId)) continue;
+            const ap = fit(m);
             const score =
                 (h.score / best) *
                     factor *
+                    (ap ? ap.factor : 1) *
                     (KIND_WEIGHT[m.kind] || 1) *
                     (m.boost || 1) *
                     freshness(m) +
@@ -1580,11 +1739,17 @@ export function advise(k, ctx) {
     };
     // С глубокой моделью — гибридное ранжирование (слова + смысл), без неё — по словам и теме.
     const hybrid = !!(k.dense && k.deep);
-    const qv = hybrid && notes.trim() ? k.deep.embed(focusText(notes, 2000)) : null;
+    const qv = hybrid && notes.trim() ? k.deep.embed(focusText(cx.query || notes, 2000)) : null;
     // Вектор заметок от нейросетевой модели смысла предложений (если загружена и готов).
     const nv = neuralQuery(k, notes, ctx);
     if (hybrid)
-        hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv, nq: nv }, hits);
+        hybridHits(
+            k,
+            notes,
+            expanded,
+            { learning, topicId, top, evidence, qv, nq: nv, fit, query: cx.query },
+            hits,
+        );
     else {
         addHits(keyQuery(k.materials, expanded), 1);
         if (nv) neuralMaterialHits(k, nv, learning, topicId, hits);
@@ -1657,6 +1822,34 @@ export function advise(k, ctx) {
             expand: k.expand,
         });
         if (passage) m.passage = passage;
+        // Условия и исключения решения (novice-chunking.js): когда это решение применимо.
+        const sol = solutionOf(m.text, { max: 160 });
+        if (sol && (sol.conditions || sol.exceptions))
+            m.applies = { conditions: sol.conditions, exceptions: sol.exceptions };
+    }
+    // Связанные материалы (novice-related.js): на один шаг от лучших, только по явной ссылке
+    // или общему редкому коду ошибки, и только применимые к обращению.
+    const shown = new Set(materials.map((m) => materialDoc(m)));
+    for (const m of materials.slice(0, 3)) {
+        const rel = [];
+        for (const r of k.related?.get(m.key) || []) {
+            const x = k.byKey.get(r.key);
+            if (!x || shown.has(materialDoc(x)) || exclude.has(`material|${r.key}`)) continue;
+            if (isRejected(learning, 'material', r.key, topicId)) continue;
+            const ap = fit(x);
+            if (ap && ap.factor < 0.8) continue;
+            rel.push({
+                key: x.key,
+                title: x.title,
+                kind: x.kind,
+                href: x.href,
+                url: x.url,
+                why: r.why,
+            });
+            shown.add(materialDoc(x));
+            if (rel.length >= 2) break;
+        }
+        if (rel.length) m.related = rel;
     }
     let quiz = [];
     if (k.quiz?.N) {
@@ -1877,7 +2070,7 @@ export function advise(k, ctx) {
                           limit: 8,
                           ...graphSemantic(k, notes, ctx, qv),
                       }),
-                      readAttempts(notes),
+                      cx.attempts,
                   ),
                   {
                       learning,
@@ -2146,6 +2339,8 @@ const HYBRID = Object.freeze({
     // Нейросетевая близость (0…1 выше 90-го процентиля случайных пар базы): по весу — как
     // близость к названию у глубокой модели.
     nn: 2,
+    // Устойчивые выражения заметок в материале (доля их веса).
+    term: 0.5,
 });
 /** Масштаб гибридного балла относительно поиска по словам (для голосов и отзывов). */
 const HYBRID_SCALE = 3;
@@ -2155,8 +2350,39 @@ const HYBRID_SCALE = 3;
  * слов из переписок, смысловая близость к названию и к тексту, покрытие названия, совпадение
  * названия целиком и тема обращения.
  */
-function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv, nq }, hits) {
+/**
+ * Точный канал кодов ошибок: материалы, где встречается тот же код, что в обращении, попадают
+ * в кандидаты даже при слабом совпадении остальных слов (код — самый точный признак проблемы).
+ * Коды, встречающиеся в слишком многих материалах (не различают проблемы), пропускаются.
+ */
+function codeCandidates(k, text) {
+    if (!k.facets) return [];
+    if (!k.byCode) {
+        k.byCode = new Map();
+        for (const [key, f] of k.facets)
+            for (const c of f.codes || []) {
+                let list = k.byCode.get(c);
+                if (!list) k.byCode.set(c, (list = []));
+                list.push(key);
+            }
+    }
+    const out = [];
+    for (const c of codesOf(text)) {
+        const list = k.byCode.get(c);
+        if (list && list.length <= 12) out.push(...list);
+    }
+    return out.slice(0, 24);
+}
+
+export function hybridRows(
+    k,
+    notes,
+    expanded,
+    { learning, topicId, top, evidence, qv, nq, fit, query },
+) {
     const { dense, materials: index } = k;
+    // Совпадение устойчивых выражений заметок с материалами (novice-terminology.js).
+    const tm = termMatches(query || notes, k.terms, k.termIndex);
     const lexical = (query, weights) => {
         const out = new Map();
         if (!query.trim()) return out;
@@ -2222,6 +2448,11 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv, 
         ...topBy(ct),
         ...topBy(cb),
         ...(nn ? nn.top(30) : []),
+        ...[...tm]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 20)
+            .map(([key]) => key),
+        ...codeCandidates(k, query || notes),
     ]);
     const qset = prepareText(expanded).stemSet;
     const docOf = (m) =>
@@ -2249,26 +2480,63 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv, 
     }
     const W = HYBRID;
     for (const r of rows) {
-        const lexPart =
-            W.bm * (f1.get(r.key)?.v || 0) +
-            W.bmw * (f2.get(r.key)?.v || 0) +
-            W.tcov * r.tcov +
-            W.ph * Math.min(1, (ph.get(r.key) || 0) / 3) +
-            W.tp * (tp.get(r.key) || 0);
-        const densePart =
-            W.dt * Math.max(0, r.dt - W.d0) +
-            W.db * Math.max(0, r.db - W.d0) +
-            W.art * Math.max(0, (art.get(r.doc) || 0) - W.d0) +
-            W.nn * r.nn;
+        // Признаки ранжирования (novice-reranker.js): по ним считается и ручной балл, и
+        // обученный по своим данным.
+        r.x = {
+            bm: f1.get(r.key)?.v || 0,
+            bmw: f2.get(r.key)?.v || 0,
+            tcov: r.tcov,
+            ph: Math.min(1, (ph.get(r.key) || 0) / 3),
+            tp: tp.get(r.key) || 0,
+            term: tm.get(r.key) || 0,
+            dt: Math.max(0, r.dt - W.d0),
+            db: Math.max(0, r.db - W.d0),
+            art: Math.max(0, (art.get(r.doc) || 0) - W.d0),
+            nn: r.nn,
+        };
         const old = /^OLD\b/.test(r.m.title || '') ? W.old : 1;
+        r.ap = fit ? fit(r.m) : null;
+        r.mult = old * (r.ap ? r.ap.factor : 1) * (r.m.boost || 1) * freshness(r.m);
+        r.why = [...(f2.get(r.key)?.why || f1.get(r.key)?.why || [])];
+        if (ph.has(r.key)) r.why.push('название');
+    }
+    return rows;
+}
+
+/** Признаки, которые относятся к смыслу (для объяснения «по смыслу»). */
+const DENSE_FEATURES = ['dt', 'db', 'art', 'nn'];
+
+/**
+ * Гибридное ранжирование материалов: поиск по ключевым словам, поиск по всему тексту с весами
+ * слов из переписок, смысловая близость к названию и к тексту, покрытие названия, совпадение
+ * названия целиком, тема обращения и устойчивые выражения. Веса — обученные по своим данным
+ * (k.ranker, если обучение дало прирост на отложенной проверке) или ручные (HYBRID).
+ */
+function hybridHits(k, notes, expanded, opts, hits) {
+    const { learning, topicId } = opts;
+    const rows = hybridRows(k, notes, expanded, opts);
+    const w = k.ranker?.used ? k.ranker.w : HYBRID;
+    for (const r of rows) {
+        let lexPart = 0;
+        let densePart = 0;
+        for (const f of RANK_FEATURES) {
+            const v = (w[f] || 0) * r.x[f];
+            if (DENSE_FEATURES.includes(f)) densePart += v;
+            else lexPart += v;
+        }
         const score =
-            (lexPart + densePart) * old * (r.m.boost || 1) * freshness(r.m) +
+            (lexPart + densePart) * r.mult +
             0.15 * HYBRID_SCALE * feedbackBoost(learning, 'material', r.key, topicId);
         if (score <= 0) continue;
-        const why = [...(f2.get(r.key)?.why || f1.get(r.key)?.why || [])];
-        if (ph.has(r.key)) why.push('название');
+        const why = r.why;
         if (densePart > 0.3 && densePart >= lexPart) why.push('по смыслу');
-        hits.set(r.key, { ...r.m, score, why });
+        if (r.ap?.matches.length) why.push(...r.ap.matches);
+        hits.set(r.key, {
+            ...r.m,
+            score,
+            why,
+            ...(r.ap?.reasons.length ? { mismatch: r.ap.reasons } : {}),
+        });
     }
 }
 

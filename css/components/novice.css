@@ -430,6 +430,48 @@ html.novice-docked .nv-panel.is-docked {
     font-weight: 600;
     overflow-wrap: anywhere;
 }
+.nv-item-note {
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+    overflow-wrap: anywhere;
+}
+.nv-item-note b {
+    font-weight: 600;
+    color: var(--nv-text);
+}
+.nv-item-note--warn b {
+    color: #b45309;
+}
+html.dark .nv-item-note--warn b {
+    color: #fbbf24;
+}
+.nv-item:has(.nv-item-related) {
+    flex-wrap: wrap;
+}
+.nv-item-related {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+    padding: 0 0.75rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-related-link {
+    color: var(--nv-accent);
+    text-align: left;
+    overflow-wrap: anywhere;
+    border-radius: 0.25rem;
+    transition: color var(--motion-fast) var(--ease-standard);
+}
+.nv-related-link:hover {
+    text-decoration: underline;
+}
+.nv-related-link:focus-visible {
+    outline: 2px solid var(--nv-accent);
+    outline-offset: 1px;
+}
 .nv-item-snippet {
     font-size: 0.75rem;
     color: var(--nv-text-2);
@@ -885,6 +927,15 @@ html.novice-docked .nv-panel.is-docked {
     text-align: right;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
+}
+/* Строки с текстом, а не числом (версии и свежесть знаний). */
+.nv-stats--text {
+    grid-template-columns: minmax(7rem, max-content) 1fr;
+}
+.nv-stats--text dd {
+    text-align: left;
+    font-weight: 500;
+    overflow-wrap: anywhere;
 }
 .nv-file {
     position: absolute;
