@@ -29,11 +29,21 @@ import {
     confidenceLabel,
     checklistFor,
     askKnown,
+    answerSearchText,
 } from './novice-diagnosis.js';
 import { caseSummary } from './novice-case.js';
+import { applyAttempts, focusText, readAttempts } from './novice-negation.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
 import { PhraseModel } from './novice-lm.js';
-import { clip, htmlToText, sentences, stems, maskPersonal } from './novice-text.js';
+import {
+    clip,
+    contentKey,
+    hashText,
+    htmlToText,
+    sentences,
+    stems,
+    maskPersonal,
+} from './novice-text.js';
 import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
 import { expandSlang, learnAbbreviations } from './novice-slang.js';
 import { isProfane } from './novice-chat-mining.js';
@@ -53,6 +63,9 @@ import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
 import { burstsFor, detectBursts } from './novice-trends.js';
 import { bestPassage } from './novice-passage.js';
 import { termWeigher } from './novice-deep.js';
+import { buildGraph, collectFacts, queryGraph } from './novice-graph.js';
+import { calibrate } from './novice-neural.js';
+import { recurringProblems } from './novice-chat-meaning.js';
 
 /**
  * Кэш дорогих этапов сборки по отпечатку их входных данных. Знания пересобираются при любом
@@ -234,7 +247,64 @@ const KIND_WEIGHT = {
     kb: 1.05,
 };
 
+/** Порог слабого совпадения лучшего материала (гибридный поиск). */
+const WEAK_SCORE = 1.85;
+
 const pause = () => new Promise((r) => setTimeout(r, 0));
+
+/** Длинный текст → части не длиннее max по границам строк и пробелов, без потери хвоста. */
+function textPieces(text, max) {
+    const out = [];
+    let cur = '';
+    for (const line of String(text ?? '').split(/\n+/)) {
+        let rest = line.trim();
+        while (rest) {
+            const room = max - cur.length - (cur ? 1 : 0);
+            if (rest.length <= room) {
+                cur = cur ? `${cur}\n${rest}` : rest;
+                break;
+            }
+            if (cur && rest.length <= max) {
+                out.push(cur);
+                cur = '';
+                continue;
+            }
+            const cut = rest.lastIndexOf(' ', max);
+            const at = cut > max * 0.5 ? cut : max;
+            if (cur) out.push(cur);
+            out.push(rest.slice(0, at).trim());
+            cur = '';
+            rest = rest.slice(at).trim();
+        }
+    }
+    if (cur) out.push(cur);
+    return out;
+}
+
+/**
+ * Материал с длинным текстом (регламент, закладка, учебный шаг) → части по MAX_FIELD знаков.
+ * Раньше всё после 5000 знаков обрезалось и в поиск не попадало. Первая часть сохраняет ключ
+ * материала (оценки 👍/👎 не теряются), остальные — «ключ#2», «ключ#3».
+ */
+function pushParts(materials, m, onSplit) {
+    const flat = (t) => String(t).replace(/\s+/g, ' ').trim();
+    if (String(m.text || '').length <= MAX_FIELD) {
+        materials.push({ ...m, text: flat(m.text || '') });
+        return;
+    }
+    const parts = textPieces(m.text, MAX_FIELD);
+    onSplit?.(parts.length);
+    parts.forEach((text, n) => {
+        const part = {
+            ...m,
+            title: `${m.title} (ч. ${n + 1}/${parts.length})`,
+            text: flat(text),
+            ...(n ? { key: `${m.key}#${n + 1}` } : {}),
+        };
+        if (n) delete part.insert;
+        materials.push(part);
+    });
+}
 
 /**
  * Заголовок памятки: первая содержательная фраза без хештегов, приветствия и номера пункта;
@@ -440,6 +510,11 @@ export async function collectSources(deps) {
     const language = [];
     const counts = {};
     const bump = (k, n = 1) => (counts[k] = (counts[k] || 0) + n);
+    // Длинный материал разбит на части (раньше хвост обрезался) — для паспорта полноты.
+    const splitField = (n) => {
+        bump('splitMaterials');
+        bump('splitParts', n);
+    };
     const safe = async (fn) => {
         try {
             return (await fn()) || [];
@@ -484,13 +559,17 @@ export async function collectSources(deps) {
         steps.forEach((s, i) => {
             const text = stepText(s);
             if (!text.trim()) return;
-            materials.push({
-                key: `step:${section}:${id}:${i}`,
-                kind: 'step',
-                title: `${title} — шаг ${i + 1}${s?.title ? `: ${s.title}` : ''}`,
-                text: clip(text, MAX_FIELD),
-                href: buildAppLinkHref({ ...baseRef, stepIndex: i }),
-            });
+            pushParts(
+                materials,
+                {
+                    key: `step:${section}:${id}:${i}`,
+                    kind: 'step',
+                    title: `${title} — шаг ${i + 1}${s?.title ? `: ${s.title}` : ''}`,
+                    text: text,
+                    href: buildAppLinkHref({ ...baseRef, stepIndex: i }),
+                },
+                splitField,
+            );
             bump('steps');
             const ex = exampleText(s);
             if (ex) language.push({ text: ex, source: `Пример из «${title}»`, weight: 1.2 });
@@ -507,13 +586,17 @@ export async function collectSources(deps) {
         // Содержимое регламента может быть разметкой редактора — в знания идёт текст.
         const text = htmlToText(r.content || r.contentHtml || '');
         if (!text) continue;
-        materials.push({
-            key: `reg:${r.id}`,
-            kind: 'reglament',
-            title: r.title || 'Регламент',
-            text: clip(text, MAX_FIELD),
-            href: buildAppLinkHref({ type: 'reglament', section: 'reglaments', id: r.id }),
-        });
+        pushParts(
+            materials,
+            {
+                key: `reg:${r.id}`,
+                kind: 'reglament',
+                title: r.title || 'Регламент',
+                text: text,
+                href: buildAppLinkHref({ type: 'reglament', section: 'reglaments', id: r.id }),
+            },
+            splitField,
+        );
         language.push({
             text: clip(text, 1500),
             source: `Регламент «${r.title || ''}»`,
@@ -538,21 +621,25 @@ export async function collectSources(deps) {
         const folder = folders.get(b.folder) || '';
         const forClient = /клиент/i.test(folder);
         const fav = favorites.has(`bookmark_note:${b.id}`) || favorites.has(`bookmark:${b.id}`);
-        materials.push({
-            key: `bm:${b.id}`,
-            kind: 'bookmark',
-            title: b.title || 'Закладка',
-            folder,
-            text: clip([text, b.url].filter(Boolean).join('\n'), MAX_FIELD),
-            href: buildAppLinkHref({
-                type: b.url ? 'bookmark' : 'bookmark_note',
-                section: 'bookmarks',
-                id: b.id,
-            }),
-            boost: (fav ? 1.15 : 1) * (/временн|друго/i.test(folder) ? 0.85 : 1),
-            ...(forClient && text ? { insert: text } : {}),
-            ...(/^https?:\/\//i.test(String(b.url || '')) ? { url: String(b.url) } : {}),
-        });
+        pushParts(
+            materials,
+            {
+                key: `bm:${b.id}`,
+                kind: 'bookmark',
+                title: b.title || 'Закладка',
+                folder,
+                text: [text, b.url].filter(Boolean).join('\n'),
+                href: buildAppLinkHref({
+                    type: b.url ? 'bookmark' : 'bookmark_note',
+                    section: 'bookmarks',
+                    id: b.id,
+                }),
+                boost: (fav ? 1.15 : 1) * (/временн|друго/i.test(folder) ? 0.85 : 1),
+                ...(forClient && text ? { insert: text } : {}),
+                ...(/^https?:\/\//i.test(String(b.url || '')) ? { url: String(b.url) } : {}),
+            },
+            splitField,
+        );
         if (forClient && text) {
             language.push({
                 text: clip(text, 3000),
@@ -607,12 +694,16 @@ export async function collectSources(deps) {
         for (const st of Array.isArray(c.steps) ? c.steps : []) {
             const text = htmlToText(st.bodyHtml || '');
             if (!text) continue;
-            materials.push({
-                key: `tr:${c.id}:${st.id}`,
-                kind: 'training',
-                title: `${c.title || 'Обучение'}: ${st.title || ''}`,
-                text: clip(text, MAX_FIELD),
-            });
+            pushParts(
+                materials,
+                {
+                    key: `tr:${c.id}:${st.id}`,
+                    kind: 'training',
+                    title: `${c.title || 'Обучение'}: ${st.title || ''}`,
+                    text: text,
+                },
+                splitField,
+            );
             bump('training');
         }
     }
@@ -649,12 +740,16 @@ export async function collectSources(deps) {
         );
         const text = htmlToText(p.instructionsHtml || '');
         if (!text) continue;
-        materials.push({
-            key: `mq:${p.id}`,
-            kind: 'training',
-            title: p.title || 'Задание наставника',
-            text: clip(text, MAX_FIELD),
-        });
+        pushParts(
+            materials,
+            {
+                key: `mq:${p.id}`,
+                kind: 'training',
+                title: p.title || 'Задание наставника',
+                text: text,
+            },
+            splitField,
+        );
         bump('training');
     }
     await pause();
@@ -700,7 +795,10 @@ export async function collectSources(deps) {
             prev.count++;
             continue;
         }
-        if (byText.size >= MAX_CASES) continue;
+        if (byText.size >= MAX_CASES) {
+            bump('lostAppeals');
+            continue;
+        }
         const c = {
             key: `ca:${r.id}`,
             kind: 'appeal',
@@ -720,10 +818,11 @@ export async function collectSources(deps) {
     bump('appeals', byText.size);
     if (skipped) bump('appealsSkipped', skipped);
     bump('clients', clients.size);
-    const archive = (await safe(() => deps.getAll('appealArchive')))
+    const archiveAll = (await safe(() => deps.getAll('appealArchive')))
         .filter((a) => a?.notes)
-        .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')))
-        .slice(0, MAX_ARCHIVE);
+        .sort((a, b) => String(b.archivedAt || '').localeCompare(String(a.archivedAt || '')));
+    if (archiveAll.length > MAX_ARCHIVE) bump('lostArchive', archiveAll.length - MAX_ARCHIVE);
+    const archive = archiveAll.slice(0, MAX_ARCHIVE);
     for (const a of archive) {
         for (const inn of String(a.notes).match(INN_RE) || [])
             addClient(inn, {
@@ -743,11 +842,28 @@ export async function collectSources(deps) {
 
     const dialogs = await safe(async () => await deps.getOne('preferences', 'noviceDialogs'));
     const pairs = Array.isArray(dialogs?.pairs) ? dialogs.pairs : [];
+    // Не поместилось в хранилище переписок при загрузке (лимиты) — паспорт полноты.
+    for (const [from, to] of [
+        ['pairs', 'lostPairs'],
+        ['replies', 'lostReplies'],
+        ['tips', 'lostTips'],
+        ['facts', 'lostFacts'],
+    ])
+        if (dialogs?.dropped?.[from] > 0) bump(to, dialogs.dropped[from]);
     const isoDay = (t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
     let colleague = 0;
     /** Вопросы, на которые наставник ответил ссылкой, — для ассоциаций (в конце сборки). */
     const refPairs = [];
-    pairs.forEach((p, i) => {
+    // Ключ пары — от её текста, а не от позиции: новая переписка добавляется в начало списка,
+    // и по номеру 👍/👎 и «помогло» доставались бы чужим ответам.
+    const usedKeys = new Set();
+    const stableKey = (prefix, text) => {
+        let key = `${prefix}:${contentKey(text)}`;
+        for (let n = 2; usedKeys.has(key); n++) key = `${prefix}:${contentKey(text)}.${n}`;
+        usedKeys.add(key);
+        return key;
+    };
+    pairs.forEach((p) => {
         // Вопрос коллеги в рабочем чате — «Совет коллеги», а не ответ клиенту.
         const staff = p.src === 'staff' || p.src === 'mentor';
         if (staff) colleague++;
@@ -758,27 +874,31 @@ export async function collectSources(deps) {
                 w: p.src === 'mentor' || p.src === 'thread' ? 1 : 0.7,
             });
         cases.push({
-            key: `dlg:${i}`,
+            key: stableKey('dlg', `${p.q}\u0001${p.a}`),
             kind: staff ? 'colleague' : 'dialog',
             mentor: p.src === 'mentor',
             title: clip(p.q, 140),
             text: p.q,
             answer: p.a,
+            // Исход совета в переписке: «помогло» / «не помогло» (novice-outcome.js).
+            ...(typeof p.ok === 'boolean' ? { ok: p.ok } : {}),
             date: isoDay(p.date),
         });
     });
     bump('dialogPairs', pairs.length - colleague);
+    bump('confirmedAdvice', pairs.filter((p) => p.ok === true).length);
+    bump('failedAdvice', pairs.filter((p) => p.ok === false).length);
     bump('colleaguePairs', colleague);
     const replies = Array.isArray(dialogs?.replies) ? dialogs.replies : [];
     for (const r of replies) language.push({ text: r, source: 'Ответ из переписки', weight: 2 });
     bump('replies', replies.length);
     // Памятки и объявления из рабочих чатов — материалы (с датой: могут устареть).
     const tips = Array.isArray(dialogs?.tips) ? dialogs.tips : [];
-    tips.forEach((t, i) => {
+    tips.forEach((t) => {
         const text = String(t?.text || '');
         if (!text) return;
         materials.push({
-            key: `tip:${i}`,
+            key: stableKey('tip', text),
             kind: t.notice ? 'notice' : 'tip',
             title: memoTitle(text),
             text,
@@ -827,13 +947,22 @@ export async function collectSources(deps) {
     const seenPdf = new Set();
     /** Таблицы замен речевого стандарта из документов: слово → { better, doc }. */
     const docSpeech = [];
-    for (const doc of await safe(() => ensurePdfTexts(deps, deps.onPdfProgress))) {
+    const pdfTexts = await safe(() => ensurePdfTexts(deps, deps.onPdfProgress));
+    const ps = pdfTexts.stats;
+    if (ps) {
+        if (ps.failed) bump('pdfFailed', ps.failed);
+        if (ps.empty) bump('pdfEmpty', ps.empty);
+        if (ps.tooBig) bump('pdfTooBig', ps.tooBig);
+        if (ps.cutPages) bump('pdfCutPages', ps.cutPages);
+    }
+    for (const doc of pdfTexts) {
         for (const x of mineSpeechTable(doc.pages.join('\n')))
             docSpeech.push({ ...x, doc: doc.title });
         if (seenPdf.has(doc.hash)) continue;
         seenPdf.add(doc.hash);
         const parent = parentHref.get(`${doc.parentType}:${doc.parentId}`);
         const parts = chunkPdfPages(doc.pages);
+        if (parts.dropped) bump('pdfCutChunks', parts.dropped);
         parts.forEach((part, n) => {
             materials.push({
                 key: `pdf:${doc.id}:${n}`,
@@ -858,6 +987,10 @@ export async function collectSources(deps) {
     // длинная статья — фрагменты по ~900 знаков.
     const kb = await safe(async () => await deps.getOne('preferences', KB_ID));
     const kbArticles = Array.isArray(kb?.articles) ? kb.articles : [];
+    for (const s of Array.isArray(kb?.sources) ? kb.sources : []) {
+        if (s?.duplicates > 0) bump('kbDuplicates', s.duplicates);
+        if (s?.dropped > 0) bump('lostKb', s.dropped);
+    }
     const kbTitles = new Set(
         kbArticles.map((a) =>
             String(a?.title || '')
@@ -865,7 +998,8 @@ export async function collectSources(deps) {
                 .toLowerCase(),
         ),
     );
-    kbArticles.forEach((a, i) => {
+    const kbKeys = new Set();
+    kbArticles.forEach((a) => {
         if (!a?.text) return;
         const parts = a.text.length > 1500 ? chunkPdfPages([a.text]) : [{ text: a.text }];
         // Ключ по id статьи (выгрузка Confluence) — оценки 👍/👎 переживают повторный импорт.
@@ -875,10 +1009,16 @@ export async function collectSources(deps) {
                   .slice(0, 40)
             : '';
         const url = /^https?:\/\//.test(String(a.url || '')) ? String(a.url) : '';
+        // Без id — ключ от названия, файла и ссылки (не от позиции в списке: после повторного
+        // импорта или удаления статьи 👍/👎 оставались бы на чужих статьях). Совпадение — плюс
+        // хеш текста.
+        let base = id || `h${hashText(`${a.title}\u0001${a.src || ''}\u0001${url}`)}`;
+        if (kbKeys.has(base)) base = `${base}.${contentKey(a.text)}`;
+        kbKeys.add(base);
         const toc = isTocText(a.text, kbTitles);
         parts.forEach((part, n) => {
             materials.push({
-                key: id ? `kb:${id}:${n}` : `kb:${i}:${n}`,
+                key: `kb:${base}:${n}`,
                 kind: 'kb',
                 title: parts.length > 1 ? `${a.title} (${n + 1}/${parts.length})` : a.title,
                 text: part.text,
@@ -922,9 +1062,18 @@ export async function collectSources(deps) {
         (x) => x?.route && x?.phone,
     );
 
+    // Знания из одиночных сообщений переписок: «если …, то …», «ошибка из-за …», «помогло …».
+    const chatFacts = (Array.isArray(dialogs?.facts) ? dialogs.facts : []).filter(
+        (f) =>
+            f?.symptom &&
+            !isProfane(`${f.symptom} ${f.cause || ''} ${(f.actions || []).join(' ')}`),
+    );
+    bump('chatFacts', chatFacts.length);
+
     return {
         materials,
         cases,
+        chatFacts,
         language,
         counts,
         clients,
@@ -1208,6 +1357,45 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             () => buildAnswers(src.cases, deep, materials),
         );
     }
+    // Граф «ошибка → причина → что делать»: статьи, алгоритмы, регламенты, разборы и ответы из
+    // переписок, смысловые выжимки чатов (novice-graph.js).
+    onProgress('Связываю ошибки, причины и решения…');
+    await pause();
+    const graph = await cachedStage(
+        'graph',
+        fingerprint([
+            materialsKey,
+            casesKey,
+            ...src.cases.map((c) => c.answer || ''),
+            ...(src.chatFacts || []).map(
+                (f) => `${f.symptom}|${f.cause}|${(f.actions || []).join('|')}`,
+            ),
+        ]),
+        () => buildGraph(collectFacts(src), { expand }),
+    );
+    // Смысловые векторы симптомов графа (глубокая модель): подтверждают частичное совпадение
+    // слов. Одной близости векторов слов мало — по реальным обращениям она путает соседние
+    // темы («сведения по доверенности» и «место представления сведений»).
+    const graphVecs = deep && graph?.N ? graph.nodes.map((n) => deep.embed(n.symptom)) : null;
+    // Частые проблемы из переписок: одинаковые по сути вопросы — одна тема, с лучшим ответом и
+    // исходами «помогло / не помогло» (вкладка «Обучение»).
+    const problems = await cachedStage(
+        'problems',
+        fingerprint([
+            casesKey,
+            deep?.stats?.trainedAt || 0,
+            ...src.cases.map((c) => `${c.answer || ''}|${c.ok ?? ''}`),
+        ]),
+        () =>
+            recurringProblems(
+                src.cases.filter((c) => !c.builtIn),
+                {
+                    expand,
+                    limit: 15,
+                    ...(deep ? { similar: deepSimilar(deep) } : {}),
+                },
+            ),
+    );
     await pause();
     onProgress('Учу темы обращений…');
     // Частые обращения весомее (логарифм частоты), материалы — как один текст.
@@ -1298,6 +1486,9 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         deep,
         dense,
         answers,
+        graph,
+        graphVecs,
+        problems,
         assoc,
         assocWeight,
         isTerm,
@@ -1324,6 +1515,8 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             materials: src.materials.length,
             cases: src.cases.length,
             phrases: bank.size,
+            graphFacts: graph?.N || 0,
+            problems: problems?.length || 0,
         },
         builtAt: Date.now(),
     };
@@ -1339,7 +1532,11 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
  */
 export function advise(k, ctx) {
     const notes = String(ctx.notes || '');
-    const expanded = k.expand ? k.expand(notes) : notes;
+    // Ответы специалиста на вопросы диагностики («Сертификат: нет / истёк») — тоже слова
+    // обращения: раньше они меняли только вероятности тем, но не поиск материалов и случаев.
+    const told = answerSearchText(ctx.answers);
+    const asked = told ? `${notes}\n${told}` : notes;
+    const expanded = k.expand ? k.expand(asked) : asked;
     const learning = ctx.learning || { topics: {}, helpful: {} };
     const exclude = ctx.exclude instanceof Set ? ctx.exclude : new Set(ctx.exclude || []);
     // Слова обращения: для «помогло», для фрагмента, отвечающего на вопрос, и для отказов 👎,
@@ -1383,9 +1580,15 @@ export function advise(k, ctx) {
     };
     // С глубокой моделью — гибридное ранжирование (слова + смысл), без неё — по словам и теме.
     const hybrid = !!(k.dense && k.deep);
-    const qv = hybrid && notes.trim() ? k.deep.embed(notes.slice(-2000)) : null;
-    if (hybrid) hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }, hits);
-    else addHits(keyQuery(k.materials, expanded), 1);
+    const qv = hybrid && notes.trim() ? k.deep.embed(focusText(notes, 2000)) : null;
+    // Вектор заметок от нейросетевой модели смысла предложений (если загружена и готов).
+    const nv = neuralQuery(k, notes, ctx);
+    if (hybrid)
+        hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv, nq: nv }, hits);
+    else {
+        addHits(keyQuery(k.materials, expanded), 1);
+        if (nv) neuralMaterialHits(k, nv, learning, topicId, hits);
+    }
     // Текст ошибки, совпавший с названием материала целиком, — самый надёжный признак.
     if (!hybrid && k.titlePhrases?.size && notes.length >= 15) {
         const ph = phraseOf(notes);
@@ -1431,11 +1634,14 @@ export function advise(k, ctx) {
     const materials = ranked
         .filter((m) => {
             if (m.kind === 'quiz') return false;
-            if (m.kind !== 'pdf' && m.kind !== 'kb') return true;
-            const doc = `${m.kind}:${m.key.split(':')[1].split('#')[0]}`;
+            // Части одной длинной закладки, регламента, учебного шага («ключ#2») — одна, лучшая.
+            const split = m.kind !== 'pdf' && m.kind !== 'kb';
+            const doc = split
+                ? m.key.replace(/#\d+$/, '')
+                : `${m.kind}:${m.key.split(':')[1].split('#')[0]}`;
             const n = (perDoc.get(doc) || 0) + 1;
             perDoc.set(doc, n);
-            return n <= 2;
+            return n <= (split ? 1 : 2);
         })
         .slice(0, 8)
         // Хвост заметно слабее лучшего — чаще шум, чем помощь (разметка 100 реальных запросов:
@@ -1469,6 +1675,7 @@ export function advise(k, ctx) {
                 for (const x of mine) if (theirs.has(x)) common++;
                 return common >= 3 && common / Math.min(mine.size, theirs.size) >= 0.4;
             })
+            .filter((m) => !exclude.has(`material|${m.key}`))
             .slice(0, 2);
     }
 
@@ -1511,14 +1718,37 @@ export function advise(k, ctx) {
               .hits.map((h) => ({ ...k.byKey.get(h.id), score: h.score }))
               .filter((c) => c && c.key)
         : [];
+    // Перефразированный вопрос из переписок — по смыслу (нейросетевая модель): без общих слов.
+    const neuralCases = new Set();
+    if (nv && k.neural.cases) {
+        const nn = neuralScores(k.neural.cases, nv);
+        const have = new Set(similar.map((c) => c.key));
+        for (const key of nn.top(8, k.neural.cases.cut.q998)) {
+            neuralCases.add(key);
+            const c = k.byKey.get(key);
+            if (c && !have.has(key)) similar.push({ ...c, score: nn.of(key) });
+        }
+    }
     const seenText = new Set();
     const rejectedAnswers = rejectedTexts(k, exclude, ['case', 'reply']);
-    const unique = similar.filter((c) => {
-        // Отвергнутое в этом звонке и почти тот же ответ — не предлагать снова.
+    /**
+     * Единый последний фильтр для всех каналов ответов (найденные по словам, по смыслу, по теме):
+     * отвергнутое в этом звонке, 👎 по похожим обращениям, уверенно отвергнутое по опыту, почти
+     * тот же текст, что отвергнутый, и совет, после которого написали «не помогло». Раньше
+     * ответы глубокой модели (smartAnswers) и добор по теме его обходили и могли вернуть
+     * отвергнутое.
+     */
+    const admissible = (c) => {
+        if (!c?.key) return false;
         const kind = c.kind === 'dialog' || c.kind === 'colleague' ? 'reply' : 'case';
         if (exclude.has(`${kind}|${c.key}`) || dislikedHere(dislikes.get(`${kind}|${c.key}`)))
             return false;
-        if (nearAny(c.answer || c.title || '', rejectedAnswers)) return false;
+        if (learning.feedback && isRejected(learning, kind, c.key, topicId)) return false;
+        if (c.ok === false) return false;
+        return !nearAny(c.answer || c.title || '', rejectedAnswers);
+    };
+    const unique = similar.filter((c) => {
+        if (!admissible(c)) return false;
         const t = (c.answer || c.title || '')
             .toLowerCase()
             .replace(/[^\p{L}\d]+/gu, ' ')
@@ -1529,7 +1759,8 @@ export function advise(k, ctx) {
     });
     // С глубокой моделью — ответы, близкие по смыслу и к вопросу, и к обращению (без ругани и
     // болтовни); без неё — по общим словам.
-    const smart = qv && k.answers ? smartAnswers(k, qv, unique, notes) : null;
+    const smart =
+        qv && k.answers ? smartAnswers(k, qv, unique, notes, neuralCases).filter(admissible) : null;
     const replies = smart
         ? smart.filter((c) => c.kind === 'dialog').slice(0, 4)
         : unique.filter((c) => c.kind === 'dialog' && c.answer).slice(0, 4);
@@ -1540,7 +1771,7 @@ export function advise(k, ctx) {
         const seen = new Set(replies.map((r) => r.key));
         const extra = k.dialogsByTopic
             .get(topicId)
-            .filter((c) => !seen.has(c.key))
+            .filter((c) => !seen.has(c.key) && admissible(c))
             .map((c) => {
                 let common = 0;
                 for (const s of c.stems) if (mine.has(s)) common++;
@@ -1632,6 +1863,34 @@ export function advise(k, ctx) {
         topicConfidence: top ? confidenceLabel(top.p) : '',
         evidence,
         checklist: topicId ? checklistFor(top, dx.case) : [],
+        // Слабое совпадение (только с глубокой моделью, где шкала баллов известна): на 80
+        // размеченных реальных запросах ниже порога у 8 из 9 правильного ответа в базе не было.
+        weak: hybrid && materials.length > 0 && materials[0].score < WEAK_SCORE,
+        // Известные причины и действия по симптомам из заметок (граф знаний).
+        // Уже испробованное по заметкам («переустановили — не помогло») — отдельно, причина,
+        // противоречащая исправному («сертификат действующий»), — ниже.
+        causes: k.graph
+            ? rerank(
+                  applyAttempts(
+                      queryGraph(k.graph, notes, {
+                          idf: (st) => k.materials.idf(st),
+                          limit: 8,
+                          ...graphSemantic(k, notes, ctx, qv),
+                      }),
+                      readAttempts(notes),
+                  ),
+                  {
+                      learning,
+                      kind: 'cause',
+                      ctx: topicId,
+                      id: (c) => c.id,
+                      score: (c) => c.score,
+                      weight: 0.3,
+                      exclude,
+                      dislikes,
+                  },
+              ).slice(0, 4)
+            : [],
         // Канал СФР (бывш. ПФР или бывш. ФСС) и что помощник понял из заметок.
         channel: top?.channel || null,
         caseSummary: caseSummary(dx.case),
@@ -1658,6 +1917,184 @@ export function advise(k, ctx) {
         }),
     };
 }
+
+/**
+ * Смысловая близость заметок к симптомам графа: нейросетевая модель смысла предложений
+ * (novice-neural.js), если загружена и вектор заметок готов, иначе векторы глубокой модели —
+ * только как подтверждение частичного совпадения слов.
+ */
+function graphSemantic(k, notes, ctx, qv) {
+    const nq = neuralQuery(k, notes, ctx);
+    if (nq && k.neural.graph) {
+        const vecs = k.neural.graph.vecs;
+        const c = k.neural.cut.graph;
+        return {
+            semantic: (i) => dotVec(nq, vecs[i]),
+            semCut: { alone: Math.max(c.q998, 0.5), support: Math.max(c.q99, 0.4) },
+        };
+    }
+    if (!k.graphVecs || !k.deep || !notes.trim()) return {};
+    const v = qv || k.deep.embed(focusText(notes, 2000));
+    if (!v) return {};
+    const vecs = k.graphVecs;
+    return { semantic: (i) => (vecs[i] ? k.deep.cos(v, vecs[i]) : 0), semCut: DEEP_GRAPH_CUT };
+}
+/**
+ * Смысловая близость двух вопросов из переписок для склейки тем (глубокая модель). Сдвиг 0,35:
+ * близость векторов 0,85 и выше считается той же темой — на реальных переписках так
+ * «КриптоПро не видит рутокен» и «криптопро не видит серт налоговой» становятся одной темой,
+ * а соседние («не видит серт в 1С») — нет.
+ */
+function deepSimilar(deep) {
+    const cache = new Map();
+    const vec = (c) => {
+        let v = cache.get(c.key);
+        if (v === undefined) cache.set(c.key, (v = deep.embed(c.text || '')));
+        return v;
+    };
+    return (a, b) => {
+        const x = vec(a);
+        const y = vec(b);
+        return x && y ? deep.cos(x, y) - 0.35 : 0;
+    };
+}
+
+/** Текст материала для нейросетевой модели: название и начало текста. */
+const neuralMaterialText = (m) => `${m.title || ''}\n${String(m.text || '').slice(0, 1200)}`.trim();
+
+/**
+ * Подключить нейросетевую модель смысла предложений к собранным знаниям: векторы материалов,
+ * симптомов графа и вопросов из переписок (в фоновом потоке, с кэшем — второй раз мгновенно).
+ * Знания работают и до окончания: подсказки по смыслу появляются, когда векторы готовы.
+ * @param {ReturnType<typeof buildKnowledge> extends Promise<infer K> ? K : never} k
+ * @param {ReturnType<typeof import('./novice-neural.js').createNeuralEngine>} engine
+ * @param {{ onProgress?: (p:{step:string, done:number, total:number})=>void,
+ *   isStale?: ()=>boolean }} [opts] isStale — знания пересобраны, работа не нужна
+ * @returns {Promise<boolean>} true — подключена
+ */
+export async function attachNeural(k, engine, opts = {}) {
+    const info = await engine.status();
+    if (!info || !k) return false;
+    const stale = () => opts.isStale?.() === true;
+    const matKeys = k.materials.docs.map((d) => d.id).filter((key) => k.byKey.get(key)?.text);
+    const caseKeys = [];
+    for (const [key, c] of k.byKey) {
+        if ((c.kind !== 'colleague' && c.kind !== 'dialog') || !c.answer || c.ok === false)
+            continue;
+        if (String(c.text || '').length < 20) continue;
+        caseKeys.push(key);
+    }
+    const parts = [
+        {
+            name: 'mat',
+            step: 'материалы базы',
+            keys: matKeys,
+            text: (key) => neuralMaterialText(k.byKey.get(key)),
+        },
+        {
+            name: 'graph',
+            step: 'симптомы ошибок',
+            keys: (k.graph?.nodes || []).map((n) => n.id),
+            text: (id) => k.graph.nodes[id].symptom,
+        },
+        {
+            name: 'cases',
+            step: 'вопросы из переписок',
+            keys: caseKeys,
+            text: (key) => k.byKey.get(key).text,
+        },
+    ];
+    const total = parts.reduce((a, p) => a + p.keys.length, 0);
+    let done = 0;
+    const out = {};
+    for (const p of parts) {
+        if (stale()) return false;
+        const vecs = await engine.embed(p.keys.map(p.text), {
+            cache: true,
+            onProgress: (x) => opts.onProgress?.({ step: p.step, done: done + x.done, total }),
+        });
+        done += p.keys.length;
+        opts.onProgress?.({ step: p.step, done, total });
+        out[p.name] = {
+            keys: p.keys,
+            vecs,
+            pos: new Map(p.keys.map((key, i) => [key, i])),
+            cut: calibrate(vecs),
+        };
+    }
+    if (stale()) return false;
+    k.neural = {
+        info,
+        mat: out.mat,
+        graph: out.graph,
+        cases: out.cases,
+        cut: { graph: out.graph.cut },
+    };
+    return true;
+}
+
+/**
+ * Близость вектора заметок к набору векторов нейросетевой модели: of(ключ) — 0…1 выше
+ * 90-го процентиля случайных пар (0 — не ближе обычного), top(n) — ближайшие ключи.
+ */
+function neuralScores(set, nq) {
+    const raw = new Float32Array(set.keys.length);
+    for (let i = 0; i < raw.length; i++) raw[i] = dotVec(nq, set.vecs[i]);
+    const lo = set.cut.q90;
+    const span = Math.max(0.05, 1 - lo);
+    return {
+        raw,
+        of(key) {
+            const i = set.pos.get(key);
+            return i === undefined ? 0 : Math.max(0, (raw[i] - lo) / span);
+        },
+        top(n, min = set.cut.q99) {
+            return [...raw.keys()]
+                .filter((i) => raw[i] >= min)
+                .sort((a, b) => raw[b] - raw[a])
+                .slice(0, n)
+                .map((i) => set.keys[i]);
+        },
+    };
+}
+
+/** Материалы по смыслу (без глубокой модели): ближайшие сильнее 99-го процентиля. */
+function neuralMaterialHits(k, nq, learning, topicId, hits) {
+    const nn = neuralScores(k.neural.mat, nq);
+    for (const key of nn.top(8)) {
+        const m = k.byKey.get(key);
+        if (!m || isRejected(learning, 'material', key, topicId)) continue;
+        const score = (0.4 + 0.6 * nn.of(key)) * (KIND_WEIGHT[m.kind] || 1) * (m.boost || 1);
+        const prev = hits.get(key);
+        if (!prev) hits.set(key, { ...m, score, why: ['по смыслу'], own: score });
+        else if (prev.score < score)
+            hits.set(key, { ...prev, score, why: [...(prev.why || []), 'по смыслу'] });
+    }
+}
+
+/** Пороги близости векторов глубокой модели для графа (по реальным обращениям). */
+const DEEP_GRAPH_CUT = Object.freeze({ alone: Infinity, support: 0.78 });
+
+/** Скалярное произведение (векторы нормированы — косинус); нет вектора — 0. */
+function dotVec(a, b) {
+    if (!a || !b) return 0;
+    let d = 0;
+    for (let j = 0; j < a.length; j++) d += a[j] * b[j];
+    return d;
+}
+
+/**
+ * Вектор заметок от нейросетевой модели: считается в фоновом потоке, поэтому приходит в ctx
+ * готовым ({ text, vec }). Годится, только если посчитан для этих же заметок.
+ */
+function neuralQuery(k, notes, ctx) {
+    const q = ctx.neuralQuery;
+    if (!k.neural || !q?.vec || q.text !== neuralText(notes)) return null;
+    return q.vec;
+}
+
+/** Текст заметок, по которому считается вектор нейросетевой модели (хвост — свежее). */
+export const neuralText = (notes) => focusText(notes, 1500);
 
 /**
  * Смысловые векторы материалов (глубокая модель): название отдельно и название с текстом,
@@ -1706,6 +2143,9 @@ const HYBRID = Object.freeze({
     tp: 0.3,
     d0: 0.25,
     old: 0.85,
+    // Нейросетевая близость (0…1 выше 90-го процентиля случайных пар базы): по весу — как
+    // близость к названию у глубокой модели.
+    nn: 2,
 });
 /** Масштаб гибридного балла относительно поиска по словам (для голосов и отзывов). */
 const HYBRID_SCALE = 3;
@@ -1715,7 +2155,7 @@ const HYBRID_SCALE = 3;
  * слов из переписок, смысловая близость к названию и к тексту, покрытие названия, совпадение
  * названия целиком и тема обращения.
  */
-function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }, hits) {
+function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv, nq }, hits) {
     const { dense, materials: index } = k;
     const lexical = (query, weights) => {
         const out = new Map();
@@ -1772,6 +2212,8 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
                   .slice(0, 40)
                   .map((i) => dense.keys[i])
             : [];
+    // Нейросетевая модель: близость заметок к каждому материалу (по своей шкале модели).
+    const nn = nq ? neuralScores(k.neural.mat, nq) : null;
     const cand = new Set([
         ...[...f1.keys()].slice(0, 40),
         ...[...f2.keys()].slice(0, 40),
@@ -1779,6 +2221,7 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
         ...tp.keys(),
         ...topBy(ct),
         ...topBy(cb),
+        ...(nn ? nn.top(30) : []),
     ]);
     const qset = prepareText(expanded).stemSet;
     const docOf = (m) =>
@@ -1802,7 +2245,7 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
             b += w;
             if (qset.has(st)) a += w;
         }
-        rows.push({ m, key, doc, dt, db, tcov: b ? a / b : 0 });
+        rows.push({ m, key, doc, dt, db, tcov: b ? a / b : 0, nn: nn ? nn.of(key) : 0 });
     }
     const W = HYBRID;
     for (const r of rows) {
@@ -1815,7 +2258,8 @@ function hybridHits(k, notes, expanded, { learning, topicId, top, evidence, qv }
         const densePart =
             W.dt * Math.max(0, r.dt - W.d0) +
             W.db * Math.max(0, r.db - W.d0) +
-            W.art * Math.max(0, (art.get(r.doc) || 0) - W.d0);
+            W.art * Math.max(0, (art.get(r.doc) || 0) - W.d0) +
+            W.nn * r.nn;
         const old = /^OLD\b/.test(r.m.title || '') ? W.old : 1;
         const score =
             (lexPart + densePart) * old * (r.m.boost || 1) * freshness(r.m) +
@@ -1940,7 +2384,9 @@ async function buildAnswers(list, deep, index) {
     for (const c of list) {
         if ((c.kind !== 'dialog' && c.kind !== 'colleague') || !c.answer) continue;
         await tick();
-        const quality = c.mentor ? 1 : answerQuality(c.answer, index);
+        // «Не помогло» после ответа — не подсказывать; «помогло» — ответ проверен делом.
+        if (c.ok === false) continue;
+        const quality = c.mentor || c.ok ? 1 : answerQuality(c.answer, index);
         if (quality < 0.35) continue;
         // Короткий вопрос без контекста («а 1С его видит?») не сравнить с обращением.
         if (!c.mentor && String(c.text || '').length < 30) continue;
@@ -1992,7 +2438,7 @@ export const continuesOtherTalk = (text) => CONTEXT_RE.test(String(text || ''));
  * обращению, и к своему вопросу). Пороги — по центрированным векторам, подобраны на реальных
  * обращениях. Найденные по словам тоже проходят эту проверку.
  */
-function smartAnswers(k, qv, lexical, notes = '') {
+function smartAnswers(k, qv, lexical, notes = '', neural = new Set()) {
     const { K, keys, quality, q, a } = k.answers;
     const vq = centered(qv, k.answers.muQ);
     const va = centered(qv, k.answers.muA);
@@ -2029,11 +2475,12 @@ function smartAnswers(k, qv, lexical, notes = '') {
         // Ответ коллеги без общих с обращением редких слов или продолжающий чужой разговор
         // («Так это…», «Разобрался, они…») не подсказывается: по ручной разметке ответов на
         // 40 реальных обращений доля полезного 13 → 21 %, лишних подсказок почти вдвое меньше.
+        // Вопрос, близкий по смыслу по нейросетевой модели, не обязан совпадать словами.
         if (!c.mentor) {
-            if (anchorOf(c.text || '') < ANSWER_ANCHOR) return;
+            if (!neural.has(c.key) && anchorOf(c.text || '') < ANSWER_ANCHOR) return;
             if (continuesOtherTalk(c.text) || continuesOtherTalk(c.answer)) return;
         }
-        const score = cq * (0.6 + 0.4 * quality[i]);
+        const score = cq * (0.6 + 0.4 * quality[i]) * (c.ok ? 1.15 : 1);
         const prev = out.get(c.key);
         if (!prev || prev.score < score) out.set(c.key, { ...c, score });
     };
@@ -2041,7 +2488,7 @@ function smartAnswers(k, qv, lexical, notes = '') {
     // Совпавшие по словам — с порогом чуть ниже: общие слова уже говорят в их пользу.
     for (const c of lexical) {
         const i = pos.get(c.key);
-        if (i !== undefined) consider(i, 0.5);
+        if (i !== undefined) consider(i, neural.has(c.key) ? 0.4 : 0.5);
     }
     const seen = new Set();
     return [...out.values()]

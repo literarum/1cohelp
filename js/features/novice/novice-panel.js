@@ -24,6 +24,8 @@ import {
 import {
     buildKnowledge,
     advise,
+    attachNeural,
+    neuralText,
     KIND_LABELS,
     SOURCE_STORES,
     noticeAgeDays,
@@ -64,6 +66,7 @@ import {
     scrubText,
     trainFromStore,
 } from './novice-deep.js';
+import { createNeuralEngine } from './novice-neural.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './novice-feedback.js';
@@ -103,6 +106,19 @@ const deepStore = () => ({
     modelUrl: modelUrl('deep-model'),
 });
 
+/**
+ * Нейросетевая модель смысла предложений (novice-neural.js): файлы модели загружает
+ * специалист, модель и векторы базы — в Cache Storage, считает фоновый поток.
+ */
+let neuralEngine = null;
+const neural = () =>
+    neuralEngine ||
+    (neuralEngine = createNeuralEngine({
+        name: MODEL_CACHE,
+        modelUrl: new URL('./__novice-model/neural-model.bin', location.href).href,
+        vecUrl: new URL('./__novice-model/neural-vectors.bin', location.href).href,
+    }));
+
 const deps = {
     persist,
     getAll: (s) => getAllFromIndexedDB(s),
@@ -118,6 +134,13 @@ const deps = {
 /** Состояние помощника (одно на приложение). */
 const state = {
     knowledge: null,
+    /** Нейросетевая модель: знания, к которым подключается; вектор заметок; ход работы. */
+    neuralFor: null,
+    neuralQuery: null,
+    neuralPending: '',
+    neuralProgress: null,
+    neuralError: '',
+    neuralImport: '',
     building: null,
     signature: '',
     stage: '',
@@ -204,6 +227,7 @@ async function ensureKnowledge(force = false) {
             state.knowledge = k;
             state.signature = sig;
             scheduleDeepTraining();
+            startNeural(k);
             return k;
         } finally {
             state.building = null;
@@ -796,8 +820,190 @@ function refreshAdvice() {
         learning: state.learning,
         // Отвергнутое 👎 в этом звонке: не показывать, похожее опустить, искать замену.
         exclude: state.hidden,
+        // Вектор заметок от нейросетевой модели (считается в фоне, см. requestNeuralQuery).
+        neuralQuery: state.neuralQuery,
     });
+    requestNeuralQuery();
     return state.advice;
+}
+
+// ---------------------------------------------------------------------------
+// Нейросетевая модель смысла предложений
+// ---------------------------------------------------------------------------
+
+/** Подключить модель к собранным знаниям: векторы базы в фоне (с кэшем). */
+function startNeural(k) {
+    if (typeof Worker === 'undefined' || state.neuralFor === k) return;
+    state.neuralFor = k;
+    state.neuralQuery = null;
+    attachNeural(k, neural(), {
+        isStale: () => state.knowledge !== k,
+        onProgress: (p) => {
+            state.neuralProgress = p;
+            if (state.tab === 'learn' && !job) updateNeuralProgress();
+        },
+    })
+        .then((ok) => {
+            state.neuralProgress = null;
+            state.neuralError = '';
+            if (!ok || state.knowledge !== k) return;
+            if (state.tab === 'hints') renderHints();
+            else if (state.tab === 'diag') renderDiag();
+            else if (state.tab === 'learn' && !job) renderLearn();
+        })
+        .catch((e) => {
+            console.warn('[novice] нейросетевая модель:', e);
+            state.neuralProgress = null;
+            state.neuralError = String(e?.message || e);
+            if (state.tab === 'learn' && !job) renderLearn();
+        });
+}
+
+/**
+ * Вектор заметок считается в фоновом потоке; когда готов (и заметки те же) — подсказки
+ * пересчитываются с ним. Запрашивается только последний текст.
+ */
+function requestNeuralQuery() {
+    const k = state.knowledge;
+    if (!k?.neural) return;
+    const text = neuralText(state.lastNotes);
+    if (text.length < 6 || state.neuralQuery?.text === text || state.neuralPending === text) return;
+    state.neuralPending = text;
+    neural()
+        .embedQuery(text)
+        .then((vec) => {
+            if (state.neuralPending === text) state.neuralPending = '';
+            if (state.knowledge !== k || neuralText(currentNotes()) !== text) return;
+            state.neuralQuery = { text, vec };
+            if (!root || root.hidden) return;
+            if (state.tab === 'hints') renderHints();
+            else if (state.tab === 'diag') renderDiag();
+        })
+        .catch(() => {
+            if (state.neuralPending === text) state.neuralPending = '';
+        });
+}
+
+const mb = (bytes) =>
+    `${(bytes / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
+
+/** Строка прогресса векторизации базы (обновляется без перерисовки вкладки). */
+function neuralProgressText() {
+    const p = state.neuralProgress;
+    if (!p) return '';
+    return `Читаю базу нейросетью: ${p.step} — ${p.done.toLocaleString('ru-RU')} из ${p.total.toLocaleString('ru-RU')}. Подсказки работают и сейчас; по смыслу станут точнее, когда чтение закончится.`;
+}
+
+function updateNeuralProgress() {
+    const el = root?.querySelector('.nv-neural-progress');
+    if (el) el.textContent = neuralProgressText();
+    else if (state.neuralProgress) renderLearn();
+}
+
+/** Вкладка «Обучение»: модель смысла предложений — состояние, загрузка, удаление. */
+function neuralView() {
+    const eng = neural();
+    const info = eng.info;
+    const k = state.knowledge;
+    const file = h('input', {
+        type: 'file',
+        accept: '.safetensors,.txt,.json',
+        multiple: true,
+        class: 'nv-file',
+        id: 'noviceNeuralFiles',
+    });
+    file.addEventListener('change', () => importNeural([...file.files]));
+    const children = [
+        h(
+            'p',
+            { class: 'nv-small' },
+            'Нейросеть, обученная на миллионах русских текстов, понимает смысл фразы целиком: «компьютер не находит флешку с подписью» и «ключевой носитель не обнаружен» для неё — одно и то же, хотя общих слов нет. Помощник находит по смыслу материалы, причины ошибок и ответы коллег. Работает на этом компьютере, без интернета; модель хранится в браузере и не попадает в резервную копию.',
+        ),
+    ];
+    if (state.neuralImport)
+        children.push(h('p', { class: 'nv-small nv-neural-progress' }, state.neuralImport));
+    else if (info) {
+        const n = (x) => (x || 0).toLocaleString('ru-RU');
+        children.push(
+            h(
+                'dl',
+                { class: 'nv-stats' },
+                [
+                    ['Модель', info.name],
+                    ['Слоёв × размер', `${info.layers} × ${info.hidden}`],
+                    ['Словарь частей слов', n(info.vocab)],
+                    ['Занимает', mb(info.bytes)],
+                    ['Ускорение', info.simd ? 'WebAssembly SIMD' : 'нет (медленнее)'],
+                    ['Материалов прочитано', n(k?.neural?.mat.keys.length)],
+                    ['Симптомов ошибок', n(k?.neural?.graph.keys.length)],
+                    ['Вопросов из переписок', n(k?.neural?.cases.keys.length)],
+                ].map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
+            ),
+            state.neuralProgress
+                ? h('p', { class: 'nv-small nv-neural-progress' }, neuralProgressText())
+                : null,
+        );
+    } else
+        children.push(
+            h(
+                'p',
+                { class: 'nv-small nv-muted' },
+                'Модель не загружена. Подойдёт компактная модель BERT для русского языка, например rubert-tiny2 (лицензия MIT): скачайте со страницы модели файлы model.safetensors, vocab.txt и config.json (по желанию — tokenizer_config.json) и выберите их все сразу.',
+            ),
+        );
+    if (state.neuralError)
+        children.push(
+            h('p', { class: 'nv-small nv-error' }, `Не получилось: ${state.neuralError}`),
+        );
+    children.push(
+        h(
+            'div',
+            { class: 'nv-actions' },
+            h(
+                'label',
+                { class: 'nv-btn nv-file-label', for: 'noviceNeuralFiles' },
+                icon('fas fa-microchip'),
+                h('span', null, info ? 'Заменить модель' : 'Загрузить файлы модели'),
+            ),
+            file,
+            info
+                ? textButton('Удалить модель', 'fa-trash-can', async () => {
+                      if (!window.confirm('Удалить нейросетевую модель? Её можно загрузить снова.'))
+                          return;
+                      await eng.remove();
+                      if (state.knowledge) state.knowledge.neural = null;
+                      state.neuralFor = null;
+                      state.neuralQuery = null;
+                      renderLearn();
+                  })
+                : null,
+        ),
+    );
+    return section('Нейросеть смысла предложений', ...children);
+}
+
+async function importNeural(files) {
+    if (!files.length) return;
+    state.neuralError = '';
+    state.neuralImport = 'Читаю файлы…';
+    renderLearn();
+    try {
+        await neural().importFiles(files, (step) => {
+            state.neuralImport = step;
+            const el = root?.querySelector('.nv-neural-progress');
+            if (el) el.textContent = step;
+        });
+        state.neuralImport = '';
+        notify.success(
+            'Модель загружена. Помощник читает базу — это займёт несколько минут один раз.',
+        );
+        state.neuralFor = null;
+        if (state.knowledge) startNeural(state.knowledge);
+    } catch (e) {
+        state.neuralImport = '';
+        state.neuralError = String(e?.message || e);
+    }
+    if (state.tab === 'learn' && !job) renderLearn();
 }
 
 /** Неявный сигнал (вставил, скопировал, открыл) — слабее, чем 👍. */
@@ -1121,10 +1327,24 @@ function renderHints() {
             ),
         );
     }
+    if (a.causes?.length && !a.empty) parts.push(causesSection(a.causes, 2));
     if (a.materials.length) {
         parts.push(
             section(
                 'Из вашей базы',
+                // Слабое совпадение: точного ответа в базе, скорее всего, нет — честно говорим.
+                a.weak
+                    ? h(
+                          'p',
+                          { class: 'nv-weak', role: 'note' },
+                          icon('fas fa-circle-question'),
+                          h(
+                              'span',
+                              null,
+                              'Точного совпадения в базе не нашлось — ниже ближайшее. Уточните у клиента текст ошибки или что именно он делает.',
+                          ),
+                      )
+                    : null,
                 h(
                     'ul',
                     { class: 'nv-list' },
@@ -1278,6 +1498,14 @@ function renderHints() {
                             `${c.mentor ? 'Вопрос наставнику' : 'Вопрос в рабочем чате'}${c.date ? ` · ${c.date}` : ''}: ${clip(c.text, 160)}`,
                         ),
                         h('p', null, c.answer),
+                        c.ok
+                            ? h(
+                                  'p',
+                                  { class: 'nv-ok-badge' },
+                                  icon('fas fa-circle-check'),
+                                  ' Проверено: после этого совета написали «помогло»',
+                              )
+                            : null,
                         h(
                             'div',
                             { class: 'nv-actions' },
@@ -1492,6 +1720,9 @@ function renderDiag() {
                   ),
         ),
     );
+    // Известные причины и решения по симптомам из заметок (граф знаний).
+    const causes = (state.advice?.causes || []).filter(notHidden('cause'));
+    if (causes.length) parts.push(causesSection(causes, 4));
     if (nq) {
         const q = nq.question;
         parts.push(
@@ -1910,7 +2141,8 @@ export function factsFor(text) {
  */
 export function factsView(facts, getText, onApply) {
     if (!facts?.length) return null;
-    const conflicts = facts.filter((f) => f.verdict === 'conflict');
+    // Расхождения, противоречия между источниками и сроки в других единицах — с цитатами.
+    const conflicts = facts.filter((f) => ['conflict', 'disputed', 'units'].includes(f.verdict));
     const agrees = facts.filter((f) => f.verdict === 'agree');
     const source = (f) =>
         f.key
@@ -1943,9 +2175,13 @@ export function factsView(facts, getText, onApply) {
                     h(
                         'span',
                         null,
-                        c.strong
-                            ? `Срок «${c.claim.raw}» расходится с базой знаний`
-                            : `Сверьте срок «${c.claim.raw}» — в базе похожий случай с другим сроком`,
+                        c.verdict === 'disputed'
+                            ? `Источники в базе называют разные сроки для «${c.claim.raw}» — сверьте, какой актуален`
+                            : c.verdict === 'units'
+                              ? `Срок «${c.claim.raw}» в базе указан в других единицах (рабочие и календарные дни) — сверьте по календарю`
+                              : c.strong
+                                ? `Срок «${c.claim.raw}» расходится с базой знаний`
+                                : `Сверьте срок «${c.claim.raw}» — в базе похожий случай с другим сроком`,
                     ),
                 ),
                 c.facts.map((f) =>
@@ -2397,6 +2633,130 @@ export function attachAutocomplete(area, ghost) {
  * «Куда направить»: продукт или ситуация не нашей линии — что сказать, какой номер
  * продиктовать, можно ли перевести (правила наставника, novice-routing.js).
  */
+const CAUSE_SOURCE = {
+    kb: ['fas fa-book', 'База знаний'],
+    pdf: ['fas fa-file-pdf', 'Документ'],
+    reglament: ['fas fa-scale-balanced', 'Регламент'],
+    algorithm: ['fas fa-diagram-project', 'Алгоритм'],
+    step: ['fas fa-diagram-project', 'Алгоритм'],
+    bookmark: ['fas fa-bookmark', 'Закладка'],
+    tip: ['fas fa-thumbtack', 'Памятка'],
+    notice: ['fas fa-bullhorn', 'Объявление'],
+    mentor: ['fas fa-user-graduate', 'Разбор наставника'],
+    thread: ['fas fa-user-graduate', 'Разбор наставника'],
+    colleague: ['fas fa-user-group', 'Ответ коллеги'],
+    dialog: ['fas fa-comments', 'Переписка'],
+    chat: ['fas fa-comments', 'Переписки'],
+};
+
+/**
+ * «Причины и решения»: граф знаний «ошибка → причина → что делать». Симптом, причина,
+ * действия, источники (статья открывается) и сколько источников это подтверждают.
+ */
+function causesSection(causes, limit) {
+    const list = causes.filter(notHidden('cause')).slice(0, limit);
+    if (!list.length) return null;
+    return section(
+        'Причины и решения',
+        ...list.map((c) => {
+            const sources = c.sources.map((src) => {
+                const [ic, label] = CAUSE_SOURCE[src.kind] || ['fas fa-circle-info', 'Источник'];
+                const m = state.knowledge?.byKey?.get(src.key);
+                const title = src.title ? `${label}: ${src.title}` : label;
+                if (m?.href || m?.url)
+                    return h(
+                        'button',
+                        {
+                            type: 'button',
+                            class: 'nv-fact-src',
+                            title: `${title} — открыть`,
+                            onClick: () => {
+                                signal('cause', c.id, 'open');
+                                if (m.href) openMaterial(m);
+                                else window.open(m.url, '_blank', 'noopener');
+                            },
+                        },
+                        icon(ic),
+                        ` ${clip(src.title || label, 48)}`,
+                    );
+                return h('span', { class: 'nv-fact-src', title }, icon(ic), ` ${label}`);
+            });
+            const text = [
+                `Симптом: ${c.symptom}`,
+                c.cause ? `Причина: ${c.cause}` : '',
+                ...c.actions.map((x, i) => `${i + 1}. ${x}`),
+                c.tried?.length ? `Уже пробовали: ${c.tried.join('; ')}` : '',
+            ]
+                .filter(Boolean)
+                .join('\n');
+            return h(
+                'div',
+                { class: 'nv-cause' },
+                h(
+                    'p',
+                    { class: 'nv-cause-sym' },
+                    icon('fas fa-triangle-exclamation'),
+                    h('span', null, clip(c.symptom, 160)),
+                ),
+                c.cause
+                    ? h('p', { class: 'nv-cause-why' }, h('b', null, 'Причина: '), c.cause)
+                    : null,
+                c.actions.length
+                    ? h(
+                          'ol',
+                          { class: 'nv-cause-steps' },
+                          c.actions.map((x) => h('li', null, x)),
+                      )
+                    : null,
+                // Действия, которые по заметкам уже сделаны и не помогли, — не советуем снова.
+                c.tried?.length
+                    ? h(
+                          'p',
+                          { class: 'nv-cause-tried' },
+                          icon('fas fa-rotate-left'),
+                          h('span', null, `Уже пробовали: ${c.tried.join('; ')}`),
+                      )
+                    : null,
+                h(
+                    'div',
+                    { class: 'nv-cause-meta' },
+                    ...sources,
+                    c.confirmed
+                        ? h(
+                              'span',
+                              { class: 'nv-ok-badge' },
+                              icon('fas fa-circle-check'),
+                              ' Помогло на практике',
+                          )
+                        : null,
+                    c.support > 1
+                        ? h(
+                              'span',
+                              { class: 'nv-muted nv-small' },
+                              `Подтверждают ${c.support} ${pluralRu(c.support, 'источник', 'источника', 'источников')}`,
+                          )
+                        : null,
+                ),
+                h(
+                    'div',
+                    { class: 'nv-actions' },
+                    textButton('В заметки', 'fa-file-pen', () => {
+                        signal('cause', c.id, 'insert');
+                        appendToNotes(
+                            c.cause ? `Причина: ${c.cause}` : `Проверить: ${c.actions[0]}`,
+                        );
+                    }),
+                    textButton('Копировать', 'fa-copy', () => {
+                        signal('cause', c.id, 'copy');
+                        copyText(text);
+                    }),
+                    rateButtons('cause', c.id, '.nv-cause'),
+                ),
+            );
+        }),
+    );
+}
+
 function routesSection(routes) {
     return section(
         'Куда направить',
@@ -2534,7 +2894,120 @@ const COUNT_LABELS = [
     ['pdfChunks', 'Фрагменты PDF'],
     ['kbArticles', 'Статьи загруженной базы знаний'],
     ['docSpeech', 'Замены из речевых стандартов'],
+    ['graphFacts', 'Связей «ошибка → причина → что делать»'],
+    ['chatFacts', 'Знаний из сообщений чатов («если…, то…», «помогло…»)'],
+    ['confirmedAdvice', 'Советов, подтверждённых «помогло»'],
+    ['failedAdvice', 'Советов с «не помогло» (не подсказываются)'],
 ];
+
+/** Паспорт полноты: что не вошло в знания помощника и почему (ошибки, лимиты, повторы). */
+const LOSS_LABELS = [
+    ['lostAppeals', 'Обращений не вошло: предел 8000 разных вопросов'],
+    ['lostArchive', 'Заметок архива не вошло: предел 3000 последних'],
+    ['lostPairs', 'Вопросов и ответов из переписок не поместилось в хранилище'],
+    ['lostReplies', 'Фраз оператора не поместилось в хранилище'],
+    ['lostTips', 'Памяток из чатов не поместилось в хранилище'],
+    ['lostFacts', 'Знаний из сообщений не поместилось (оставлены самые частые)'],
+    ['lostKb', 'Статей базы знаний не вошло: предел 20 000'],
+    ['pdfFailed', 'PDF не прочитаны: файл повреждён или защищён паролем'],
+    ['pdfEmpty', 'PDF без текста (скан без распознавания)'],
+    ['pdfTooBig', 'PDF не прочитаны: файла нет или он больше 25 МБ'],
+    ['pdfCutPages', 'Страниц очень длинных PDF не прочитано'],
+    ['pdfCutChunks', 'Фрагментов PDF не вошло'],
+];
+const KEPT_LABELS = [
+    ['splitMaterials', 'Длинных материалов разбито на части (текст сохранён целиком)'],
+    ['kbDuplicates', 'Повторов статей базы знаний пропущено'],
+];
+
+function passportView(k) {
+    const c = k.counts || {};
+    const losses = LOSS_LABELS.filter(([key]) => c[key] > 0);
+    const kept = KEPT_LABELS.filter(([key]) => c[key] > 0);
+    const row = ([key, label]) => [
+        h('dt', null, label),
+        h('dd', null, c[key].toLocaleString('ru-RU')),
+    ];
+    return h(
+        'div',
+        { class: 'nv-passport', role: 'group', 'aria-label': 'Полнота обработки' },
+        h(
+            'p',
+            { class: `nv-passport-head${losses.length ? ' nv-passport-head--warn' : ''}` },
+            icon(losses.length ? 'fas fa-circle-exclamation' : 'fas fa-circle-check'),
+            h(
+                'span',
+                null,
+                losses.length
+                    ? 'Полнота обработки: часть загруженного не вошла в знания'
+                    : 'Полнота обработки: всё загруженное обработано целиком',
+            ),
+        ),
+        losses.length || kept.length
+            ? h('dl', { class: 'nv-stats nv-passport-list' }, [...losses, ...kept].map(row))
+            : null,
+    );
+}
+
+/**
+ * «Что понял из переписок»: частые проблемы (похожие по сути вопросы коллег — одна тема),
+ * сколько раз спрашивали, лучший ответ и исходы «помогло / не помогло».
+ */
+function problemsView(k) {
+    const list = k.problems || [];
+    if (!list.length) return null;
+    return section(
+        'Что понял из переписок',
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'Частые проблемы: похожие по смыслу вопросы из рабочих чатов собраны в темы. Ответ — подтверждённый «помогло», иначе наставника или самый полный.',
+        ),
+        h(
+            'ul',
+            { class: 'nv-problems' },
+            list.map((p) =>
+                h(
+                    'li',
+                    null,
+                    h(
+                        'details',
+                        null,
+                        h(
+                            'summary',
+                            null,
+                            h('span', { class: 'nv-problem-label' }, p.label),
+                            h(
+                                'span',
+                                { class: 'nv-problem-count', title: 'Сколько раз спрашивали' },
+                                `×${p.count}`,
+                            ),
+                        ),
+                        p.answer
+                            ? h('p', { class: 'nv-small' }, p.answer)
+                            : h(
+                                  'p',
+                                  { class: 'nv-muted nv-small' },
+                                  'Однозначного ответа в переписках нет — хороший вопрос для наставника.',
+                              ),
+                        p.confirmed || p.failed
+                            ? h(
+                                  'p',
+                                  { class: 'nv-muted nv-small' },
+                                  [
+                                      p.confirmed ? `помогло: ${p.confirmed}` : '',
+                                      p.failed ? `не помогло: ${p.failed}` : '',
+                                  ]
+                                      .filter(Boolean)
+                                      .join(' · '),
+                              )
+                            : null,
+                    ),
+                ),
+            ),
+        ),
+    );
+}
 
 /** Качество модели тем (на отложенной части базы) и выученные сокращения. */
 function qualityView(k) {
@@ -2723,6 +3196,7 @@ async function renderLearn() {
                       )
                     : null;
             })(),
+            passportView(k),
             qualityView(k),
             builtInView(k),
             speechView(k),
@@ -2739,7 +3213,11 @@ async function renderLearn() {
             ),
         ),
     );
+    const problems = problemsView(k);
+    if (problems) parts.push(problems);
     parts.push(deepView(dialogs));
+    await neural().status();
+    parts.push(neuralView());
     parts.push(feedbackView(await loadLearning()));
     const file = h('input', {
         type: 'file',

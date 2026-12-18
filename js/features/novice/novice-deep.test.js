@@ -212,6 +212,59 @@ describe('гибридные подсказки с глубокой модель
     });
 });
 
+describe('единый фильтр ответов из переписок (и найденных по смыслу)', () => {
+    // Ответы наставника: без них ответ из переписки должен ещё пройти проверку полезности.
+    const pair = (q, a, extra = {}) => ({ q, a, src: 'mentor', ...extra });
+    const dialogs = {
+        pairs: [
+            pair(
+                'кукумбер истек у клиента что делать с продлением',
+                'продлите сертификат в удостоверяющем центре заранее',
+            ),
+            pair(
+                'у бухгалтера кукумбер истек как быть с продлением',
+                'продлите сертификат в удостоверяющем центре заранее, до окончания срока',
+            ),
+            pair(
+                'кукумбер истек у директора что делать с продлением',
+                'переустановите программу целиком',
+                { ok: false },
+            ),
+            // Другие темы: векторы ответов центрируются, без них «похоже всё на всё».
+            ...[
+                'принтер не печатает бумага застряла в лотке что делать',
+                'принтер не печатает картридж закончился как быть',
+            ].map((q) => pair(q, 'проверьте лоток бумагу и картридж принтера, замените картридж')),
+            ...[
+                'почта не приходит письма застряли что делать',
+                'почта не приходит письма пропали как быть',
+            ].map((q) => pair(q, 'проверьте папку спам и настройки сервера входящих писем')),
+        ],
+        replies: [],
+        tips: [],
+    };
+    const deps = async () => ({
+        starter: false,
+        deep: reviveDeep(await model()),
+        getAll: async () => [],
+        getOne: async (s, key) => (key === 'noviceDialogs' ? dialogs : undefined),
+    });
+    const NOTES = 'кукумбер истек у клиента что делать с продлением';
+
+    it('«не помогло» не подсказывается, отвергнутое и почти тот же ответ — тоже', async () => {
+        const k = await buildKnowledge(await deps());
+        expect(k.answers).toBeTruthy();
+        const a = advise(k, { notes: NOTES });
+        const shown = [...a.colleagues, ...a.replies];
+        expect(shown.length).toBeGreaterThan(0);
+        expect(shown.map((c) => c.answer).join(' ')).not.toMatch(/переустановите программу/);
+        const first = shown[0];
+        const b = advise(k, { notes: NOTES, exclude: new Set([`reply|${first.key}`]) });
+        const again = [...b.colleagues, ...b.replies].map((c) => c.answer);
+        expect(again.some((x) => /продлите сертификат/.test(x))).toBe(false);
+    });
+});
+
 describe('полезность ответа из переписки', () => {
     const index = {
         df: new Map(

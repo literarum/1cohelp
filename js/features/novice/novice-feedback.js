@@ -60,7 +60,7 @@ const SHRINK = 3;
 /** Априорное распределение: Beta(1, 1) — ничего не известно. */
 const PRIOR_A = 1;
 const PRIOR_B = 1;
-const MAX_KEYS = 6000;
+const MAX_KEYS = 12000;
 
 const keyOf = (kind, ctx, item) => `${kind}|${ctx || '_'}|${item}`;
 
@@ -70,10 +70,10 @@ const keyOf = (kind, ctx, item) => `${kind}|${ctx || '_'}|${item}`;
  * их отказ по-прежнему общий.
  */
 export const CONTEXTUAL_KINDS = Object.freeze(
-    new Set(['material', 'case', 'reply', 'tip', 'route', 'question']),
+    new Set(['material', 'case', 'reply', 'tip', 'route', 'question', 'cause']),
 );
 /** Сколько отказов «по обращению» хранить. */
-const MAX_DISLIKES = 800;
+const MAX_DISLIKES = 2000;
 /** Сходство обращений: от него отказ начинает действовать, и с него — то же обращение. */
 const DISLIKE_MIN_SIM = 0.4;
 const DISLIKE_SAME_SIM = 0.75;
@@ -116,9 +116,13 @@ export function recordFeedback(
 
 const round = (x) => Math.round(x * 1000) / 1000;
 
-/** Основы значимых слов обращения — «подпись» обращения для отказа. */
+/**
+ * Основы значимых слов обращения — «подпись» обращения для отказа. Порядок запроса
+ * (keyQuery: самые редкие и значимые слова первыми) сохраняется: раньше основы сортировались
+ * по алфавиту и обрезались до 24 — у длинного обращения терялись слова с конца алфавита.
+ */
 function signatureOf(query) {
-    return [...assocTerms(query).keys()].sort().slice(0, 24);
+    return [...assocTerms(query).keys()].slice(0, 24);
 }
 
 /** Сходство двух обращений: косинус множеств основ слов. */

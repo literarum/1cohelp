@@ -162,8 +162,27 @@ const ERROR_TEXT_RE = new RegExp(
     `(?:ошибк${L}|пишет|выда[её]т|показывает|сообщает|выходит|вылезает|вылезло|выскакивает|приходит|пришло|пришел|пришёл|отвечает|говорит|получен${L}|статус${L}?|кри|крит)\\s*(?:[:—–-]|,?\\s*что)\\s*((?:[^\\s,.;!?]+\\s+){2,}[^\\s,.;!?]+)`,
     'iu',
 );
-/** Текст в кавычках — почти всегда дословное сообщение. */
-const QUOTED_RE = /["«“„]([^"»”“]{8,})["»”“]/u;
+/** Текст в кавычках — почти всегда дословное сообщение (кроме названий, см. isNameQuote). */
+const QUOTED_ALL_RE = /["«“„]([^"»”“]{8,})["»”“]/gu;
+/** Организационная форма или «организация», «компания» перед кавычками: дальше — название. */
+const ORG_BEFORE_RE = new RegExp(
+    `(?:^|[^\\p{L}])(?:ооо|оао|зао|пао|ао|нао|ип|нко|ано|тсж|тсн|снт|жск|гбу|гку|гау|мбу|мку|мау|мбоу|маоу|мкоу|гбоу|фгуп|фгбу|муп|гуп|кфх|пк|спк|организаци${L}|компани${L}|фирм${L}|предприяти${L}|учреждени${L}|магазин${L}|клиент${L}|общество)\\s*$`,
+    'iu',
+);
+/**
+ * Кавычки вокруг названия, а не сообщения: перед ними организационная форма («ООО «Северный
+ * ветер»») или в кавычках только слова с заглавной буквы без признаков сообщения.
+ */
+function isNameQuote(t, q) {
+    const before = t.slice(Math.max(0, q.index - 30), q.index);
+    if (ORG_BEFORE_RE.test(before)) return true;
+    const words = q[1].trim().split(/\s+/);
+    return (
+        words.length <= 5 &&
+        words.every((w) => /^[\p{Lu}\d]/u.test(w)) &&
+        !new RegExp(MSG_WORDS, 'iu').test(`${q[1]} `)
+    );
+}
 /** Типовые формулировки сообщений программ и ведомств. */
 const MSG_PHRASE_RE = new RegExp(
     `(?:не\\s+найден${L}|не\\s+соответств${L}|не\\s+подписан${L}\\s+на|не\\s+зарегистрир${L}|недоступен\\s+сервис|не\\s+прописан${L}|нет\\s+в\\s+списке|нет\\s+нужного\\s+поля|выбраны\\s+неправильн${L}|отсутству${L}\\s+\\p{L}+|структур${L}\\s+файл${L}|ошибк${L}\\s+(?:синтаксис${L}|расшифров${L}|формат${L}|флк|подпис${L}|сертификат${L})|0x[0-9a-f]{4,}|код\\s+(?:ошибки\\s+)?\\d{2,})`,
@@ -174,6 +193,19 @@ const PERIOD_RE = new RegExp(
     `(?<![\\p{L}\\d])(?:20\\d\\d|\\d{2}\\s*-?(?:й|го|ий)?\\s+год${L}|квартал${L}|\\d\\s*кв${L}|полугоди${L}|9\\s+месяц${L}|январ${L}|феврал${L}|март${L}|апрел${L}|ма[йя]|июн${L}|июл${L}|август${L}|сентябр${L}|октябр${L}|ноябр${L}|декабр${L}|за\\s+(?:год|месяц|квартал))(?![\\p{L}])`,
     'iu',
 );
+const MONTHS = 'январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр';
+/**
+ * Даты событий — не отчётный период: «звонил 15 марта», «прошлый звонок 12.02.2025»,
+ * «в марте отправляли». Период — «за март», «за 2024 год», «4 квартал».
+ */
+const EVENT_DATE_RE = new RegExp(
+    `(?<![\\p{L}\\d])(?:\\d{1,2}\\.\\d{1,2}(?:\\.\\d{2,4})?|\\d{1,2}(?:-?(?:го|ого))?\\s+(?:${MONTHS})\\p{L}*(?:\\s+20\\d\\d(?:\\s*(?:г\\.|года?))?)?|(?:в|во|с|со|до|после|от|на|к)\\s+(?:(?:прошл|позапрошл|эт|текущ)\\p{L}*\\s+)?(?:${MONTHS})\\p{L}*)(?![\\p{L}\\d])`,
+    'giu',
+);
+const EVENT_DATE_ONE_RE = new RegExp(EVENT_DATE_RE.source, 'iu');
+/** Есть ли отчётный период (даты событий не считаются). */
+export const hasPeriod = (t) => PERIOD_RE.test(String(t || '').replace(EVENT_DATE_RE, ' '));
+
 const DATE_RE =
     /(?<![\p{L}\d])(?:\d{1,2}\.\d{1,2}(?:\.\d{2,4})?|\d{1,2}-?(?:го|ого)|\d{1,2}\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)\p{L}*|вчера|сегодня|позавчера|утром|в\s+(?:пн|вт|ср|чт|пт|понедельник|вторник|среду|четверг|пятницу)|на\s+прошлой\s+неделе|неделю\s+назад)(?![\p{L}])/iu;
 const ID_RE =
@@ -295,8 +327,10 @@ function stageOf(t) {
 /** Текст ошибки, если он уже записан (дословно или достаточно конкретно), иначе null. */
 export function errorTextOf(notes) {
     const t = String(notes || '');
-    const q = QUOTED_RE.exec(t);
-    if (q) return q[1].trim();
+    for (const q of t.matchAll(QUOTED_ALL_RE)) {
+        if (isNameQuote(t, q)) continue;
+        return q[1].trim();
+    }
     const m = ERROR_TEXT_RE.exec(t);
     if (m && new RegExp(MSG_WORDS, 'iu').test(`${m[1]} `)) return m[1].trim();
     // «Ошибка - …»: после тире или двоеточия идёт описание из трёх и больше слов.
@@ -312,22 +346,56 @@ export function errorTextOf(notes) {
     return null;
 }
 
+/** Части заметок: запятая, точка, тире, «а», «но», «сейчас», «теперь» начинают новую. */
+const CLAUSE_SPLIT_RE = /[,;.!?]|\s[—–-]\s|\s(?=(?:а|но|однако|сейчас|теперь|зато)\s)/iu;
+/** С документом всё в порядке: «принят», «сдан», «ушёл», «прошёл», «без проблем». */
+const RESOLVED_RE = new RegExp(
+    `(?<![\\p{L}])(?:принят${L}|приняли|сдан(?:а|о|ы)?|уш[её]л|ушл(?:а|о|и)|прош[её]л|прошл(?:а|о|и)|дош[её]л|дошл(?:а|о|и)|отправил(?:ся|ась|ось|ись)|в\\s+порядке|без\\s+проблем|всё\\s+(?:ок|хорошо|нормально)|все\\s+(?:ок|хорошо|нормально))(?![\\p{L}])`,
+    'iu',
+);
+const NOT_RESOLVED_RE = new RegExp(
+    `(?<![\\p{L}])не\\s+(?:принят${L}|приняли|сдан${L}|уш[её]л|ушл${L}|прош[её]л|прошл${L}|дош[её]л|дошл${L}|отправил${L})|ошибк${L}|отказ${L}|висит|не\\s+меня`,
+    'iu',
+);
+const clausesOf = (t) => t.split(CLAUSE_SPLIT_RE).map((x) => x.trim()).filter(Boolean);
+/** Документ упомянут только в частях «с ним всё в порядке». */
+function docResolved(t, re) {
+    const parts = clausesOf(t).filter((c) => re.test(c));
+    return (
+        parts.length > 0 && parts.every((c) => RESOLVED_RE.test(c) && !NOT_RESOLVED_RE.test(c))
+    );
+}
+/** Заметки без частей «всё в порядке». */
+function withoutResolved(t) {
+    return clausesOf(t)
+        .filter((c) => !(RESOLVED_RE.test(c) && !NOT_RESOLVED_RE.test(c)))
+        .join(', ');
+}
+
 /**
  * Карточка случая из заметок.
  * @param {string} notes
  */
 export function readCase(notes) {
     const t = String(notes || '').replace(/\s+/g, ' ');
-    const docs = DOCS.filter(([, , , , re]) => re.test(t)).map(([id, label, agency, kind]) => ({
+    const found = DOCS.filter(([, , , , re]) => re.test(t)).map(([id, label, agency, kind, re]) => ({
         id,
         label,
         agency,
         kind,
+        resolved: docResolved(t, re),
     }));
+    // «ЕФС-1 уже принят, сейчас проблема с больничным в СЭДО»: принятый документ — предыстория.
+    // Если все упомянутые документы «в порядке», это не предыстория, а сам вопрос — их оставляем.
+    const open = found.filter((d) => !d.resolved);
+    const docs = (open.length ? open : found).map(({ resolved, ...d }) => d);
+    const resolvedDocs = open.length ? found.filter((d) => d.resolved).map((d) => d.label) : [];
     // Частные формы раньше общих: «6-НДФЛ» — не просто «НДФЛ».
     const doc = docs.find((d) => d.id !== 'ndfl' || !docs.some((x) => x.id === 'ndfl6')) || null;
     const agencies = new Set();
-    for (const [id, re] of AGENCY_RE) if (re.test(t)) agencies.add(id);
+    // Ведомство из текста — без частей о принятых документах («ЕФС-1 в ПФР принят»).
+    const live = resolvedDocs.length ? withoutResolved(t) : t;
+    for (const [id, re] of AGENCY_RE) if (re.test(live)) agencies.add(id);
     for (const d of docs) agencies.add(d.agency);
     // «СФР» без признаков канала — общее ведомство; с признаками — конкретный канал.
     const channels = ['pfr', 'fss'].filter((c) => agencies.has(c));
@@ -362,6 +430,8 @@ export function readCase(notes) {
         channel: agency === 'pfr' || agency === 'fss' ? agency : null,
         docs,
         doc,
+        /** Документы, о которых сказано, что с ними всё в порядке (предыстория). */
+        resolvedDocs,
         /** Есть ли среди документов отчёт за период. */
         report: docs.some((d) => d.kind === 'report'),
         direction,
@@ -374,8 +444,8 @@ export function readCase(notes) {
             /(?<![\p{L}])(?:отказ\p{L}*|отклон\p{L}*|протокол\p{L}*|не\s+принял\p{L}*|не\s+прош\p{L}*)(?![\p{L}])/iu.test(
                 t,
             ),
-        period: PERIOD_RE.test(t),
-        date: DATE_RE.test(t),
+        period: hasPeriod(t),
+        date: DATE_RE.test(t) || EVENT_DATE_ONE_RE.test(t),
         ids: ID_RE.test(t),
         inn: INN_RE.test(t),
         status: STATUS_RE.test(t),
@@ -603,6 +673,7 @@ export function caseSummary(c) {
                 .filter((x, i, a) => a.indexOf(x) === i)
                 .join(', '),
         ]);
+    if (c.resolvedDocs?.length) out.push(['Уже в порядке', c.resolvedDocs.join(', ')]);
     const STAGE_LABELS = {
         send: 'не получается отправить',
         sent: 'отправлено, ждёт ответа',

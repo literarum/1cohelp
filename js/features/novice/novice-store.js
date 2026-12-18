@@ -11,14 +11,17 @@
 import { getFromIndexedDB, saveToIndexedDB } from '../../db/indexeddb.js';
 import { migrateHelpful, recordFeedback } from './novice-feedback.js';
 import { recordAssoc } from './novice-assoc.js';
+import { contentKey, factKey } from './novice-text.js';
 
 export const DIALOGS_ID = 'noviceDialogs';
 export const LEARNING_ID = 'noviceLearning';
 const MAX_PAIRS = 20000;
 const MAX_REPLIES = 30000;
-const MAX_TIPS = 3000;
+const MAX_TIPS = 6000;
 const MAX_RULES = 300;
 const MAX_BANNED = 300;
+/** Знания из одиночных сообщений переписок (novice-chat-meaning.js). */
+const MAX_FACTS = 20000;
 
 export function emptyDialogs() {
     return {
@@ -30,6 +33,7 @@ export function emptyDialogs() {
         tips: [],
         rules: [],
         banned: [],
+        facts: [],
     };
 }
 
@@ -76,9 +80,11 @@ export async function appendDialogs(corpus, source) {
         return true;
     });
     const curTips = Array.isArray(cur.tips) ? cur.tips : [];
-    const seenTips = new Set(curTips.map((t) => String(t.text).slice(0, 160).toLowerCase()));
+    // Повтор памятки — по всему тексту (раньше по первым 160 знакам: разные объявления с
+    // одинаковым началом склеивались).
+    const seenTips = new Set(curTips.map((t) => contentKey(t.text)));
     const tips = (corpus.tips || []).filter((t) => {
-        const key = String(t.text).slice(0, 160).toLowerCase();
+        const key = contentKey(t.text);
         if (seenTips.has(key)) return false;
         seenTips.add(key);
         return true;
@@ -101,9 +107,30 @@ export async function appendDialogs(corpus, source) {
         if (prev) prev.count += b.count || 1;
         else banned.set(key, { ...b, count: b.count || 1 });
     }
+    // Факты из сообщений: повторы складываются (n — сколько раз это написали).
+    const facts = new Map();
+    for (const f of [...(corpus.facts || []), ...(Array.isArray(cur.facts) ? cur.facts : [])]) {
+        if (!f?.symptom) continue;
+        const key = factKey(f);
+        const prev = facts.get(key);
+        if (prev) prev.n = (prev.n || 1) + (f.n || 1);
+        else facts.set(key, { ...f, n: f.n || 1 });
+    }
+    // Сколько не поместилось в хранилище (паспорт полноты во вкладке «Обучение»).
+    const allFacts = [...facts.values()];
+    const was = cur.dropped || {};
+    const over = (n, max) => Math.max(0, n - max);
+    const dropped = {
+        pairs: (was.pairs || 0) + over(pairs.length + cur.pairs.length, MAX_PAIRS),
+        replies: (was.replies || 0) + over(replies.length + cur.replies.length, MAX_REPLIES),
+        tips: (was.tips || 0) + over(tips.length + curTips.length, MAX_TIPS),
+        facts: Math.max(was.facts || 0, over(allFacts.length, MAX_FACTS)),
+    };
     const next = {
         ...cur,
         version: 2,
+        dropped,
+        facts: allFacts.sort((a, b) => b.n - a.n).slice(0, MAX_FACTS),
         pairs: [...pairs, ...cur.pairs].slice(0, MAX_PAIRS),
         replies: [...replies, ...cur.replies].slice(0, MAX_REPLIES),
         tips: [...tips, ...curTips].slice(0, MAX_TIPS),
@@ -120,6 +147,7 @@ export async function appendDialogs(corpus, source) {
                 replies: replies.length,
                 tips: tips.length,
                 rules: rules.length,
+                facts: (corpus.facts || []).length,
             },
             ...cur.sources,
         ].slice(0, 200),

@@ -498,6 +498,153 @@ html.novice-docked .nv-panel.is-docked {
 .nv-route--explain {
     border-left-color: var(--nv-text-3);
 }
+/* «Что понял из переписок»: частые проблемы */
+.nv-problems {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.nv-problems li + li {
+    border-top: 1px solid var(--nv-border);
+}
+.nv-problems details {
+    padding: 0.375rem 0;
+}
+.nv-problems summary {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    cursor: pointer;
+    list-style: none;
+}
+.nv-problems summary::-webkit-details-marker {
+    display: none;
+}
+.nv-problem-label {
+    flex: 1;
+    min-width: 0;
+}
+.nv-problem-count {
+    flex-shrink: 0;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    background: var(--nv-accent-soft);
+    color: var(--nv-accent);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+.nv-problems details > p {
+    margin: 0.375rem 0 0;
+}
+
+/* Отметка «помогло на практике» (исход совета в переписке) */
+.nv-ok-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+    color: var(--nv-add);
+    font-size: 0.6875rem;
+    font-weight: 600;
+}
+
+/* Причины и решения (граф знаний «ошибка → причина → что делать») */
+.nv-cause {
+    border: 1px solid var(--nv-border);
+    border-left: 3px solid #d97706;
+    border-radius: 0.75rem;
+    background: var(--nv-surface-2);
+    padding: 0.625rem 0.75rem;
+}
+.nv-cause + .nv-cause {
+    margin-top: 0.5rem;
+}
+.nv-cause-sym {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0;
+    font-weight: 600;
+}
+.nv-cause-sym i {
+    padding-top: 0.2rem;
+    color: #d97706;
+    font-size: 0.75rem;
+}
+.nv-cause-why {
+    margin: 0.375rem 0 0;
+    color: var(--nv-text-2);
+}
+.nv-cause-steps {
+    margin: 0.375rem 0 0;
+    padding-left: 1.125rem;
+    list-style: decimal;
+    font-size: 0.8125rem;
+    color: var(--nv-text-2);
+}
+.nv-cause-steps li + li {
+    margin-top: 0.125rem;
+}
+.nv-weak {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0 0 0.5rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+}
+.nv-weak i {
+    padding-top: 0.15rem;
+    color: #d97706;
+}
+.nv-passport {
+    margin-top: 0.625rem;
+}
+.nv-passport-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--nv-text-2);
+}
+.nv-passport-head i {
+    padding-top: 0.2rem;
+    font-size: 0.75rem;
+    color: #16a34a;
+}
+.nv-passport-head--warn i {
+    color: #d97706;
+}
+.nv-passport-list {
+    margin-top: 0.375rem;
+}
+.nv-cause-tried {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0.375rem 0 0;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-cause-tried i {
+    padding-top: 0.15rem;
+    font-size: 0.6875rem;
+}
+.nv-cause-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    margin-top: 0.375rem;
+}
+.nv-cause-meta .nv-fact-src {
+    margin-top: 0;
+}
+.nv-cause .nv-actions {
+    margin-top: 0.5rem;
+}
 .nv-route-head {
     display: flex;
     flex-wrap: wrap;

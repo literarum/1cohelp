@@ -21,7 +21,7 @@
 import { ruStem } from './novice-stem.js';
 
 /** Сколько выученных из действий ассоциаций хранить. */
-export const MAX_LEARNED = 500;
+export const MAX_LEARNED = 1500;
 /** Период полураспада выученной ассоциации (дни): правила и статьи меняются. */
 const HALF_LIFE_DAYS = 180;
 const DAY = 86400000;
