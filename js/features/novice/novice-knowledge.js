@@ -164,6 +164,10 @@ function itemMemo(cache, name) {
             next.set(key, v);
             return v;
         },
+        /** Заменить сохранённое значение (например, ссылкой на итоговый массив сборки). */
+        put(key, v) {
+            if (next.has(key)) next.set(key, v);
+        },
         /** Записать итог в замеры этапа stage. */
         report(stage = name) {
             const r = stageReuse.get(stage) || { reused: 0, made: 0 };
@@ -1581,10 +1585,11 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 // (сверка с материалами) считается заново.
                 const memo = itemMemo(cache, 'answers');
                 const deepId = `${deep.stats?.trainedAt || 0}|${deep.size}`;
-                const embed = (t) => memo.get(`${deepId}|${t}`, () => deep.embed(t));
-                return buildAnswers(src.cases, deep, materials, embed).finally(() =>
-                    memo.report('answers'),
-                );
+                const keyOf = (t) => `${deepId}|${t}`;
+                const embed = (t) => rawVector(memo.get(keyOf(t), () => deep.embed(t)));
+                return buildAnswers(src.cases, deep, materials, embed, (t, ref) =>
+                    memo.put(keyOf(t), ref),
+                ).finally(() => memo.report('answers'));
             },
         );
     }
@@ -2710,6 +2715,9 @@ async function buildDense(index, list, deep, expand, memoOf = (m, make) => make(
         }));
         if (v.vt) t.set(v.vt, i * K);
         if (v.vb) b.set(v.vb, i * K);
+        // Память сборки ссылается на итоговые массивы, а не держит вторую копию векторов.
+        if (v.vt) v.vt = t.subarray(i * K, (i + 1) * K);
+        if (v.vb) v.vb = b.subarray(i * K, (i + 1) * K);
         titleStems[i] = v.ts;
     }
     const weigher = termWeigher(deep, (st) => (index.df.get(st) || 0) / (index.N || 1));
@@ -3089,7 +3097,24 @@ export function answerProfile(c, index, repeats = 1) {
 }
 
 /** Векторы вопросов и ответов из переписок (только годные ответы). */
-async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t)) {
+/**
+ * Исходный вектор из памяти инкрементальной сборки: сам вектор или ссылка на итог прошлой
+ * сборки ответов (центрированный вектор, его длина до нормировки и среднее). Ссылка не
+ * дублирует векторы в памяти: итоговые массивы и так держит сборка.
+ */
+function rawVector(v) {
+    if (!v || v instanceof Float32Array || Array.isArray(v)) return v;
+    const { res, i, field } = v;
+    const K = res.K;
+    const c = field === 'q' ? res.q : res.a;
+    const mu = field === 'q' ? res.muQ : res.muA;
+    const n = (field === 'q' ? res.nq : res.na)[i];
+    const out = new Float32Array(K);
+    for (let j = 0; j < K; j++) out[j] = c[i * K + j] * n + mu[j];
+    return out;
+}
+
+async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t), remember = null) {
     const K = deep.dim;
     const items = [];
     const tick = slicer();
@@ -3111,7 +3136,7 @@ async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t)) {
         const q = embed(c.text || c.title || '');
         const a = embed(c.answer);
         if (!q || !a) continue;
-        items.push({ key: c.key, q, a, quality });
+        items.push({ key: c.key, q, a, quality, qt: c.text || c.title || '', at: c.answer });
     }
     // Векторы центрируются (вычитается средний вектор): иначе длинные «обо всём» тексты похожи
     // на любой запрос и попадают в подсказки везде (hubness, Radovanović et al., 2010).
@@ -3119,12 +3144,18 @@ async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t)) {
         const mu = new Float32Array(K);
         for (const x of items) for (let j = 0; j < K; j++) mu[j] += x[field][j] / items.length;
         const out = new Float32Array(items.length * K);
-        items.forEach((x, i) => out.set(centered(x[field], mu), i * K));
-        return { mu, out };
+        // Длина вектора до нормировки — чтобы следующая сборка восстановила исходный вектор.
+        const norms = new Float32Array(items.length);
+        items.forEach((x, i) => {
+            const c = centered(x[field], mu);
+            out.set(c.v, i * K);
+            norms[i] = c.n;
+        });
+        return { mu, out, norms };
     };
     const q = center('q');
     const a = center('a');
-    return {
+    const res = {
         K,
         keys: items.map((x) => x.key),
         quality: Float32Array.from(items, (x) => x.quality),
@@ -3132,10 +3163,18 @@ async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t)) {
         a: a.out,
         muQ: q.mu,
         muA: a.mu,
+        nq: q.norms,
+        na: a.norms,
     };
+    if (remember)
+        items.forEach((x, i) => {
+            remember(x.qt, { res, i, field: 'q' });
+            remember(x.at, { res, i, field: 'a' });
+        });
+    return res;
 }
 
-/** Вектор минус среднее, нормированный. */
+/** Вектор минус среднее, нормированный; n — длина до нормировки. */
 function centered(v, mu) {
     const out = new Float32Array(v.length);
     let n = 0;
@@ -3145,7 +3184,7 @@ function centered(v, mu) {
     }
     n = Math.sqrt(n) || 1;
     for (let j = 0; j < v.length; j++) out[j] /= n;
-    return out;
+    return { v: out, n };
 }
 
 /** Реплика продолжает чужой разговор («Так это…», «Разобрался, они…»): без него непонятна. */
@@ -3158,8 +3197,8 @@ export const continuesOtherTalk = (text) => CONTEXT_RE.test(String(text || ''));
  */
 function smartAnswers(k, qv, lexical, notes = '', neural = new Set()) {
     const { K, keys, quality, q, a } = k.answers;
-    const vq = centered(qv, k.answers.muQ);
-    const va = centered(qv, k.answers.muA);
+    const vq = centered(qv, k.answers.muQ).v;
+    const va = centered(qv, k.answers.muA).v;
     const dot = (arr, i) => {
         let d = 0;
         const o = i * K;

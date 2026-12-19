@@ -23,6 +23,77 @@ const tokenize = (text) =>
 
 const norm = (t) => t.toLowerCase().replace(/ё/g, 'е');
 
+/**
+ * Счётчики продолжений одного контекста: как Map(слово → частота), но первые два слова — в
+ * полях объекта (у большинства контекстов одно-два продолжения, а пустой Map занимает
+ * вчетверо больше). С третьим словом превращается в обычный Map, порядок перебора тот же.
+ */
+export class SmallCounts {
+    constructor() {
+        this.k0 = undefined;
+        this.v0 = 0;
+        this.k1 = undefined;
+        this.v1 = 0;
+        this.m = null;
+    }
+
+    get size() {
+        if (this.m) return this.m.size;
+        return (this.k0 !== undefined) + (this.k1 !== undefined);
+    }
+
+    get(k) {
+        if (this.m) return this.m.get(k);
+        if (k === this.k0 && k !== undefined) return this.v0;
+        if (k === this.k1 && k !== undefined) return this.v1;
+        return undefined;
+    }
+
+    has(k) {
+        return this.get(k) !== undefined;
+    }
+
+    set(k, v) {
+        if (this.m) this.m.set(k, v);
+        else if (this.k0 === undefined || this.k0 === k) {
+            this.k0 = k;
+            this.v0 = v;
+        } else if (this.k1 === undefined || this.k1 === k) {
+            this.k1 = k;
+            this.v1 = v;
+        } else {
+            this.m = new Map([
+                [this.k0, this.v0],
+                [this.k1, this.v1],
+                [k, v],
+            ]);
+            this.k0 = this.k1 = undefined;
+        }
+        return this;
+    }
+
+    *entries() {
+        if (this.m) {
+            yield* this.m;
+            return;
+        }
+        if (this.k0 !== undefined) yield [this.k0, this.v0];
+        if (this.k1 !== undefined) yield [this.k1, this.v1];
+    }
+
+    [Symbol.iterator]() {
+        return this.entries();
+    }
+
+    *keys() {
+        for (const [k] of this.entries()) yield k;
+    }
+
+    *values() {
+        for (const [, v] of this.entries()) yield v;
+    }
+}
+
 export class PhraseModel {
     constructor() {
         /** контекст (n-1 слов, через \u0001) → Map(следующее слово → частота) */
@@ -59,7 +130,7 @@ export class PhraseModel {
             toks.forEach((t) => {
                 const k = norm(t);
                 let m = this.surface.get(k);
-                if (!m) this.surface.set(k, (m = new Map()));
+                if (!m) this.surface.set(k, (m = new SmallCounts()));
                 m.set(t, (m.get(t) || 0) + weight);
                 if (/^[\p{L}\d]/u.test(k)) this.unigram.set(k, (this.unigram.get(k) || 0) + weight);
             });
@@ -69,7 +140,7 @@ export class PhraseModel {
                     let m = this.next.get(ctx);
                     if (!m) {
                         if (this.next.size >= MAX_CONTEXTS) continue;
-                        this.next.set(ctx, (m = new Map()));
+                        this.next.set(ctx, (m = new SmallCounts()));
                     }
                     const fresh = !m.has(seq[i]);
                     m.set(seq[i], (m.get(seq[i]) || 0) + weight);

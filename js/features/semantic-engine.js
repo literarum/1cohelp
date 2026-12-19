@@ -184,7 +184,9 @@ export class SemanticIndex {
             for (const f of fields) {
                 const p = prepareText(f.text);
                 const stems = p.stems;
-                prepFields.push({ stems, w: f.weight, norm: p.norm });
+                // Нормализованный текст поля не хранится: поиск идёт по основам, а копия
+                // текста каждого документа удваивала память индекса.
+                prepFields.push({ stems, w: f.weight });
                 len += stems.length;
                 for (let i = 0; i < stems.length; i++) {
                     const st = stems[i];
@@ -210,7 +212,9 @@ export class SemanticIndex {
                 m.set(di, v);
                 this.df.set(st, (this.df.get(st) || 0) + 1);
             }
-            this.docs.push({ id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: tf });
+            // Основы документа — массивом (частоты уже в post): Map на каждый документ занимал
+            // втрое больше памяти, а читаются только сами основы.
+            this.docs.push({ id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: [...tf.keys()] });
             this.totalLen += Math.max(1, len);
             this.N = this.docs.length;
             this.avgLen = this.N ? this.totalLen / this.N : 1;
@@ -297,7 +301,7 @@ export class SemanticIndex {
         const pair = new Map();
         for (const d of this.docs) {
             const cand = [];
-            for (const st of d.tfKeys.keys()) {
+            for (const st of d.tfKeys) {
                 const df = this.df.get(st) || 0;
                 if (df < 2 || df > maxDf || st.length < 3 || isNumeric(st)) continue;
                 cand.push(st);
@@ -653,7 +657,7 @@ export class SemanticIndex {
         if (parsed.excludes.length) {
             scored = scored.filter((x) => {
                 const d = this.docs[x.di];
-                return !parsed.excludes.some((e) => d.tfKeys.has(e));
+                return !parsed.excludes.some((e) => d.tfKeys.includes(e));
             });
         }
         // фразы в кавычках: слова подряд в одном поле

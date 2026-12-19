@@ -39,6 +39,86 @@ const TAU_GRID = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6];
 /** Сетка показателя: как быстро растёт осторожность с длиной текста (0 — не растёт). */
 const GAMMA_GRID = [0, 0.25, 0.5, 0.75, 1];
 
+/**
+ * Общий словарь признаков модели тем: признак → номер. Ведёт себя как Set (has, add, size,
+ * перебор), но номер признака общий для всех тем — веса тем хранятся в числовых массивах.
+ */
+class FeatureSpace {
+    constructor(list = []) {
+        this.ids = new Map();
+        this.names = [];
+        for (const f of list) this.add(f);
+    }
+
+    id(f) {
+        let i = this.ids.get(f);
+        if (i === undefined) {
+            i = this.names.length;
+            this.ids.set(f, i);
+            this.names.push(f);
+        }
+        return i;
+    }
+
+    add(f) {
+        this.id(f);
+        return this;
+    }
+
+    has(f) {
+        return this.ids.has(f);
+    }
+
+    get size() {
+        return this.names.length;
+    }
+
+    [Symbol.iterator]() {
+        return this.names[Symbol.iterator]();
+    }
+}
+
+/**
+ * Веса признаков одной темы: как Map(признак → вес), но в Float64Array по номерам общего
+ * словаря. На реальной базе (≈ 230 тыс. признаков, 900 тыс. весов) вдвое меньше памяти, чем
+ * 15 словарей Map, при тех же числах (точность double сохраняется).
+ */
+class TopicColumn {
+    constructor(space) {
+        this.space = space;
+        this.w = new Float64Array(Math.max(64, space.size));
+    }
+
+    get(f) {
+        const i = this.space.ids.get(f);
+        if (i === undefined || i >= this.w.length) return undefined;
+        return this.w[i] || undefined;
+    }
+
+    set(f, v) {
+        const i = this.space.id(f);
+        if (i >= this.w.length) {
+            const next = new Float64Array(Math.max(i + 1, this.w.length * 2));
+            next.set(this.w);
+            this.w = next;
+        }
+        this.w[i] = v;
+        return this;
+    }
+
+    delete(f) {
+        const i = this.space.ids.get(f);
+        if (i !== undefined && i < this.w.length) this.w[i] = 0;
+    }
+
+    /** Признаки с ненулевым весом, в порядке словаря. */
+    *[Symbol.iterator]() {
+        const names = this.space.names;
+        const n = Math.min(this.w.length, names.length);
+        for (let i = 0; i < n; i++) if (this.w[i]) yield [names[i], this.w[i]];
+    }
+}
+
 export class TopicModel {
     /**
      * @param {{ expand?: (text:string)=>string }} [opts] expand — дописывает полные формы
@@ -51,14 +131,21 @@ export class TopicModel {
         this.gamma = 0.5;
         /** Качество на отложенной части: точность, лог-потери, ошибка калибровки. */
         this.calibration = null;
-        /** тема → Map(признак → вес) */
+        /** тема → веса признаков (TopicColumn: как Map признак → вес) */
         this.counts = new Map();
         /** тема → сумма весов признаков */
         this.totals = new Map();
         /** тема → число документов */
         this.docs = new Map();
-        this.vocab = new Set();
+        this.vocab = new FeatureSpace();
         this.trainedOn = 0;
+    }
+
+    /** Веса темы (создаются при первом обращении). */
+    column(t) {
+        let m = this.counts.get(t);
+        if (!m) this.counts.set(t, (m = new TopicColumn(this.vocab)));
+        return m;
     }
 
     topicIds() {
@@ -67,8 +154,7 @@ export class TopicModel {
 
     addDoc(topicsOfDoc, feats, weight) {
         for (const t of topicsOfDoc) {
-            let m = this.counts.get(t);
-            if (!m) this.counts.set(t, (m = new Map()));
+            const m = this.column(t);
             for (const f of feats) {
                 const v = (m.get(f) || 0) + weight;
                 // Убранный текст (дообучение с минусом) не оставляет «пыли» от округления.
@@ -351,13 +437,12 @@ export class TopicModel {
         m.trainedOn = data.trainedOn || 0;
         if (data.absorbed) m.absorbed = data.absorbed;
         const vocab = data.vocab;
-        for (const [t, flat] of Object.entries(data.counts)) {
-            const map = new Map();
-            for (let i = 0; i < flat.length; i += 2) map.set(vocab[flat[i]], flat[i + 1]);
-            m.counts.set(t, map);
-        }
-        m.vocab = new Set(vocab);
+        for (const f of vocab) m.vocab.add(f);
         for (const f of data.extra || []) m.vocab.add(f);
+        for (const [t, flat] of Object.entries(data.counts)) {
+            const col = m.column(t);
+            for (let i = 0; i < flat.length; i += 2) col.set(vocab[flat[i]], flat[i + 1]);
+        }
         m.totals = new Map(Object.entries(data.totals || {}));
         m.docs = new Map(Object.entries(data.docs || {}));
         return m;
@@ -372,8 +457,7 @@ export class TopicModel {
         if (!snap?.counts) return this;
         const vocab = Array.isArray(snap.vocab) ? snap.vocab : null;
         for (const [t, o] of Object.entries(snap.counts)) {
-            let m = this.counts.get(t);
-            if (!m) this.counts.set(t, (m = new Map()));
+            const m = this.column(t);
             const add = (f, w) => {
                 if (!f || !(w > 0)) return;
                 m.set(f, (m.get(f) || 0) + w);
