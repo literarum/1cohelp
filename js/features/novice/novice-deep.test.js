@@ -210,6 +210,17 @@ describe('гибридные подсказки с глубокой модель
         const k = await buildKnowledge(deps({ deep: reviveDeep(await model()) }));
         expect(advise(k, { notes: 'принтер не печатает' }).materials[0].key).toBe('bm:2');
     });
+    it('поиск по группам векторов (IVF) на большой базе находит то же по смыслу', async () => {
+        // ivfMin: 1 — группы строятся и на трёх материалах (обычно с 20 000).
+        const k = await buildKnowledge(deps({ deep: reviveDeep(await model()), ivfMin: 1 }));
+        expect(k.dense.ivf?.t?.nl).toBeGreaterThan(0);
+        expect(k.dense.ivf.b.ids).toHaveLength(k.dense.keys.length);
+        const a = advise(k, { notes: 'кукумбер протух' });
+        expect(a.materials[0].key).toBe('bm:1');
+        expect(a.materials[0].why).toContain('по смыслу');
+        const plain = await buildKnowledge(deps({ deep: reviveDeep(await model()) }));
+        expect(plain.dense.ivf).toBeNull();
+    });
 });
 
 describe('единый фильтр ответов из переписок (и найденных по смыслу)', () => {

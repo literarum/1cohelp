@@ -86,6 +86,7 @@ import {
 } from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
 import { recurringProblemsAsync } from './novice-chat-meaning.js';
+import { IVF_MIN, buildIvf, ivfCandidates, topIndices } from './novice-ivf.js';
 
 /**
  * Кэш дорогих этапов сборки по отпечатку их входных данных. Знания пересобираются при любом
@@ -1532,21 +1533,25 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     // Глубокая модель (novice-deep.js, обучена на всех переписках и базе): смысловые векторы
     // материалов для поиска «по смыслу» и веса слов запроса.
     const deep = deps.deep || null;
+    // С какого числа векторов смысловой поиск идёт по группам (novice-ivf.js); deps.ivfMin —
+    // для проверок на небольших базах.
+    const ivfMin = deps.ivfMin ?? IVF_MIN;
     let dense = null;
     if (deep) {
         onProgress('Считаю смысл материалов…');
         dense = await stage(
             'dense',
-            `${materialsKey}|${deep.stats?.trainedAt || 0}|${deep.size}`,
-            () => {
+            `${materialsKey}|${deep.stats?.trainedAt || 0}|${deep.size}|${ivfMin}`,
+            (prev) => {
                 // Векторы материала зависят от его текста, модели и словаря сокращений.
                 const memo = itemMemo(cache, 'dense');
                 const deepId = `${deep.stats?.trainedAt || 0}|${deep.size}|${abbrKey}`;
                 const memoOf = (m, make) =>
                     memo.get(`${deepId}|${m.key}|${materialSigs.get(m.key)}`, make);
-                return buildDense(materials, src.materials, deep, expand, memoOf).finally(() =>
-                    memo.report('dense'),
-                );
+                return buildDense(materials, src.materials, deep, expand, memoOf, {
+                    prev: prev?.ivf,
+                    min: ivfMin,
+                }).finally(() => memo.report('dense'));
             },
         );
     }
@@ -1618,16 +1623,21 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         onProgress('Отбираю полезные ответы из переписок…');
         answers = await stage(
             'answers',
-            `${casesKey}|${fingerprint(src.cases.map((c) => c.answer || ''))}|${deep.stats?.trainedAt || 0}|${materialsKey}`,
-            () => {
+            `${casesKey}|${fingerprint(src.cases.map((c) => c.answer || ''))}|${deep.stats?.trainedAt || 0}|${materialsKey}|${ivfMin}`,
+            (prev) => {
                 // Векторы вопроса и ответа зависят только от текста и модели; пригодность ответа
                 // (сверка с материалами) считается заново.
                 const memo = itemMemo(cache, 'answers');
                 const deepId = `${deep.stats?.trainedAt || 0}|${deep.size}`;
                 const keyOf = (t) => `${deepId}|${t}`;
                 const embed = (t) => rawVector(memo.get(keyOf(t), () => deep.embed(t)));
-                return buildAnswers(src.cases, deep, materials, embed, (t, ref) =>
-                    memo.put(keyOf(t), ref),
+                return buildAnswers(
+                    src.cases,
+                    deep,
+                    materials,
+                    embed,
+                    (t, ref) => memo.put(keyOf(t), ref),
+                    { prev: prev?.ivf, min: ivfMin },
                 ).finally(() => memo.report('answers'));
             },
         );
@@ -2795,7 +2805,7 @@ export const neuralText = (notes) => focusText(notes, 1500);
  * Смысловые векторы материалов (глубокая модель): название отдельно и название с текстом,
  * основы слов названия — для «покрытия названия» запросом.
  */
-async function buildDense(index, list, deep, expand, memoOf = (m, make) => make()) {
+async function buildDense(index, list, deep, expand, memoOf = (m, make) => make(), ivfOpts = {}) {
     const byKey = new Map(list.map((m) => [m.key, m]));
     const keys = index.docs.map((d) => d.id);
     const K = deep.dim;
@@ -2823,7 +2833,17 @@ async function buildDense(index, list, deep, expand, memoOf = (m, make) => make(
         titleStems[i] = v.ts;
     }
     const weigher = termWeigher(deep, (st) => (index.df.get(st) || 0) / (index.N || 1));
-    return { keys, K, t, b, titleStems, weigher };
+    // Большая база — приближённый поиск по группам векторов (novice-ivf.js); центры прошлой
+    // сборки — начальные (дообучение вместо обучения с нуля).
+    const n = keys.length;
+    const ivf =
+        n >= (ivfOpts.min ?? IVF_MIN)
+            ? {
+                  t: await buildIvf(t, n, K, { tick, init: ivfOpts.prev?.t?.C }),
+                  b: await buildIvf(b, n, K, { tick, init: ivfOpts.prev?.b?.C }),
+              }
+            : null;
+    return { keys, K, t, b, titleStems, weigher, ivf, pos: new Map(keys.map((x, i) => [x, i])) };
 }
 
 /**
@@ -2917,33 +2937,37 @@ export function hybridRows(
     if (topicId && top)
         for (const [key, x] of lexical(`${top.label} ${evidence.join(' ')}`))
             if (tp.size < 20) tp.set(key, x.v * top.p);
-    // Смысловая близость ко всем материалам.
+    // Смысловая близость к материалам: на обычной базе — ко всем (точно), на большой — к
+    // материалам из ближайших групп векторов (IVF); у кандидатов других каналов она досчитывается
+    // точно.
     const n = dense.keys.length;
     const K = dense.K;
     const ct = new Float32Array(n);
     const cb = new Float32Array(n);
-    const pos = new Map();
-    if (qv) {
-        for (let i = 0; i < n; i++) {
-            let a = 0;
-            let c = 0;
-            const o = i * K;
-            for (let j = 0; j < K; j++) {
-                a += qv[j] * dense.t[o + j];
-                c += qv[j] * dense.b[o + j];
-            }
-            ct[i] = a;
-            cb[i] = c;
+    const pos = dense.pos || new Map(dense.keys.map((key, i) => [key, i]));
+    const done = dense.ivf && qv ? new Uint8Array(n) : null;
+    const sim = (i) => {
+        let a = 0;
+        let c = 0;
+        const o = i * K;
+        for (let j = 0; j < K; j++) {
+            a += qv[j] * dense.t[o + j];
+            c += qv[j] * dense.b[o + j];
         }
-    }
-    dense.keys.forEach((key, i) => pos.set(key, i));
-    const topBy = (arr) =>
-        qv
-            ? [...arr.keys()]
-                  .sort((x, y) => arr[y] - arr[x])
-                  .slice(0, 40)
-                  .map((i) => dense.keys[i])
-            : [];
+        ct[i] = a;
+        cb[i] = c;
+        if (done) done[i] = 1;
+    };
+    let probeT = null;
+    let probeB = null;
+    if (qv && dense.ivf) {
+        probeT = ivfCandidates(dense.ivf.t, qv);
+        probeB = ivfCandidates(dense.ivf.b, qv);
+        for (const i of probeT) if (!done[i]) sim(i);
+        for (const i of probeB) if (!done[i]) sim(i);
+    } else if (qv) for (let i = 0; i < n; i++) sim(i);
+    // Лучшие 40 без сортировки всех материалов (тот же порядок, что у полной сортировки).
+    const topBy = (arr, ids) => (qv ? topIndices(arr, 40, n, ids).map((i) => dense.keys[i]) : []);
     // Нейросетевая модель: близость заметок к каждому материалу (по своей шкале модели).
     const nn = nq ? neuralScores(k.neural.mat, nq) : null;
     const cand = new Set([
@@ -2951,8 +2975,8 @@ export function hybridRows(
         ...[...f2.keys()].slice(0, 40),
         ...ph.keys(),
         ...tp.keys(),
-        ...topBy(ct),
-        ...topBy(cb),
+        ...topBy(ct, probeT),
+        ...topBy(cb, probeB),
         ...(nn ? nn.top(30) : []),
         ...[...tm]
             .sort((a, b) => b[1] - a[1])
@@ -2971,6 +2995,7 @@ export function hybridRows(
         const m = k.byKey.get(key);
         const i = pos.get(key);
         if (!m || i === undefined || isRejected(learning, 'material', key, topicId)) continue;
+        if (done && !done[i]) sim(i);
         const dt = ct[i];
         const db = cb[i];
         const doc = docOf(m);
@@ -3216,7 +3241,14 @@ function rawVector(v) {
     return out;
 }
 
-async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t), remember = null) {
+async function buildAnswers(
+    list,
+    deep,
+    index,
+    embed = (t) => deep.embed(t),
+    remember = null,
+    ivfOpts = {},
+) {
     const K = deep.dim;
     const items = [];
     const tick = slicer();
@@ -3268,6 +3300,11 @@ async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t), rem
         muA: a.mu,
         nq: q.norms,
         na: a.norms,
+        // Большая база — приближённый поиск похожих вопросов (novice-ivf.js).
+        ivf:
+            items.length >= (ivfOpts.min ?? IVF_MIN)
+                ? await buildIvf(q.out, items.length, K, { tick, init: ivfOpts.prev?.C })
+                : null,
     };
     if (remember)
         items.forEach((x, i) => {
@@ -3344,7 +3381,10 @@ function smartAnswers(k, qv, lexical, notes = '', neural = new Set()) {
         const prev = out.get(c.key);
         if (!prev || prev.score < score) out.set(c.key, { ...c, score });
     };
-    for (let i = 0; i < keys.length; i++) consider(i, 0.6);
+    // Большая база — только вопросы из ближайших групп (IVF, по возрастанию номера, как полный
+    // проход); обычная — все.
+    if (k.answers.ivf) for (const i of ivfCandidates(k.answers.ivf, vq)) consider(i, 0.6);
+    else for (let i = 0; i < keys.length; i++) consider(i, 0.6);
     // Совпавшие по словам — с порогом чуть ниже: общие слова уже говорят в их пользу.
     for (const c of lexical) {
         const i = pos.get(c.key);

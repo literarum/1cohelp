@@ -5,6 +5,7 @@ import {
     getSemanticIndex,
     docsSignature,
     clearSemanticCache,
+    Posting,
 } from './semantic-engine.js';
 import { rankItems } from './smart-search.js';
 
@@ -111,5 +112,60 @@ describe('semantic-engine: строгий режим (подсказки пом�
         expect(score(strict, 5)).toBeCloseTo(score(loose, 5), 5);
         expect(score(strict, 6)).toBeLessThan(score(loose, 6));
         expect(strict[0].id).toBe(5);
+    });
+});
+
+describe('списки документов основы в типизированных массивах', () => {
+    it('Posting читается как Map: size, get, has, перебор по возрастанию номера', () => {
+        const store = { ids: Int32Array.from([2, 5, 9]), w: Float64Array.from([1, 3.5, 0.3]) };
+        const p = new Posting(store);
+        p.n = 3;
+        p.push(12, 2);
+        p.push(40, 0.7);
+        expect(p.size).toBe(5);
+        expect(p.get(5)).toBe(3.5);
+        expect(p.get(9)).toBe(0.3);
+        expect(p.get(40)).toBe(0.7);
+        expect(p.get(6)).toBeUndefined();
+        expect(p.has(12)).toBe(true);
+        expect(p.has(13)).toBe(false);
+        expect([...p]).toEqual([[2, 1], [5, 3.5], [9, 0.3], [12, 2], [40, 0.7]]);
+        expect([...p.keys()]).toEqual([2, 5, 9, 12, 40]);
+        expect(p.seek(10)).toBe(3);
+        expect(p.seek(10, 4)).toBe(4);
+    });
+
+    it('после сборки все списки лежат в общих массивах, веса — те же числа', () => {
+        const ix = new SemanticIndex(docs);
+        expect(ix._tail).toBe(0);
+        expect(ix._store.ids).toBeInstanceOf(Int32Array);
+        let total = 0;
+        for (const p of ix.post.values()) {
+            expect(p).toBeInstanceOf(Posting);
+            expect(p.ti).toBeNull();
+            total += p.size;
+        }
+        expect(ix._store.ids.length).toBe(total);
+        // «рутокен» в документе 5: заголовок (вес 3) и один раз в тексте.
+        const st = [...ix.post.keys()].find((k) => k.startsWith('руток'));
+        expect([...ix.post.get(st).keys()]).toEqual([0, 4]);
+        expect(ix.post.get(st).get(4)).toBe(4);
+    });
+
+    it('дописывание по одному документу даёт тот же индекс и те же результаты, что сборка сразу', () => {
+        const whole = new SemanticIndex(docs);
+        const parts = new SemanticIndex([]);
+        let compactions = 0;
+        for (const d of docs) {
+            const before = parts._store;
+            for (const _ of parts._indexDocs([d]));
+            if (parts._store !== before) compactions++;
+        }
+        // Уплотнение не на каждом документе: хвосты копятся до четверти общих массивов.
+        expect(compactions).toBeGreaterThan(0);
+        expect(compactions).toBeLessThan(docs.length);
+        for (const [st, p] of whole.post) expect([...parts.post.get(st)]).toEqual([...p]);
+        for (const q of ['рутокен драйвер', 'сброс пароля', 'ошибка 502', '"проверить сертификат"', 'лицензия -ключ'])
+            expect(parts.search(q).hits.map((h) => [h.id, h.score])).toEqual(whole.search(q).hits.map((h) => [h.id, h.score]));
     });
 });

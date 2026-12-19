@@ -90,6 +90,80 @@ function normField(f) {
 const isNumeric = (s) => /^\d+$/.test(s);
 
 // ---------------------------------------------------------------------------
+// Списки документов основы (posting lists)
+// ---------------------------------------------------------------------------
+/**
+ * Документы одной основы: номера по возрастанию и веса. Основная часть лежит в общих для
+ * всего индекса типизированных массивах (Int32Array номеров, Float64Array весов — веса те же
+ * числа, что были в Map), только что добавленные документы — в небольшом «хвосте» из обычных
+ * массивов до следующего уплотнения. Map(номер → вес) на каждое слово занимал в 3–4 раза больше
+ * памяти. Чтение — как у Map: size, get, has и перебор пар [номер, вес] по возрастанию номера.
+ */
+export class Posting {
+    constructor(store) {
+        /** Общие массивы индекса { ids: Int32Array, w: Float64Array }. */
+        this.s = store;
+        this.o = 0;
+        this.n = 0;
+        this.ti = null;
+        this.tw = null;
+    }
+
+    get size() {
+        return this.n + (this.ti ? this.ti.length : 0);
+    }
+
+    /** Номер документа по порядку k (0 ≤ k < size). */
+    idAt(k) {
+        return k < this.n ? this.s.ids[this.o + k] : this.ti[k - this.n];
+    }
+
+    /** Вес по порядку k. */
+    wAt(k) {
+        return k < this.n ? this.s.w[this.o + k] : this.tw[k - this.n];
+    }
+
+    /** Первый порядок k ≥ from, где номер документа ≥ di (номера возрастают). */
+    seek(di, from = 0) {
+        let lo = from;
+        let hi = this.size;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (this.idAt(mid) < di) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    get(di) {
+        const k = this.seek(di);
+        return k < this.size && this.idAt(k) === di ? this.wAt(k) : undefined;
+    }
+
+    has(di) {
+        return this.get(di) !== undefined;
+    }
+
+    /** Новый документ — с номером больше всех прежних (индекс только дописывается). */
+    push(di, v) {
+        if (!this.ti) {
+            this.ti = [];
+            this.tw = [];
+        }
+        this.ti.push(di);
+        this.tw.push(v);
+    }
+
+    *[Symbol.iterator]() {
+        for (let k = 0, n = this.size; k < n; k++) yield [this.idAt(k), this.wAt(k)];
+    }
+
+    *keys() {
+        for (let k = 0, n = this.size; k < n; k++) yield this.idAt(k);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Разбор запроса
 // ---------------------------------------------------------------------------
 /**
@@ -132,8 +206,11 @@ export class SemanticIndex {
         this.morph = new Map();
         this.docs = [];
         this.df = new Map();
-        /** stem → Map(docIdx → взвешенная частота) */
+        /** stem → Posting (номера документов → взвешенная частота) */
         this.post = new Map();
+        /** Общие массивы списков документов и число записей в «хвостах» до уплотнения. */
+        this._store = { ids: new Int32Array(0), w: new Float64Array(0) };
+        this._tail = 0;
         /** stem → слово для показа */
         this.display = new Map();
         this.totalLen = 0;
@@ -206,10 +283,11 @@ export class SemanticIndex {
             for (const [st, v] of tf) {
                 let m = this.post.get(st);
                 if (!m) {
-                    m = new Map();
+                    m = new Posting(this._store);
                     this.post.set(st, m);
                 }
-                m.set(di, v);
+                m.push(di, v);
+                this._tail++;
                 this.df.set(st, (this.df.get(st) || 0) + 1);
             }
             // Основы документа — массивом (частоты уже в post): Map на каждый документ занимал
@@ -220,6 +298,42 @@ export class SemanticIndex {
             this.avgLen = this.N ? this.totalLen / this.N : 1;
             yield;
         }
+        // Уплотнение: когда хвосты выросли на четверть общих массивов (первая сборка — сразу),
+        // всё переписывается в новые общие массивы. Дописывание пары документов не копирует
+        // весь индекс.
+        if (this._tail && this._tail >= this._store.ids.length * 0.25) yield* this._compactSteps();
+    }
+
+    /** Переписать все списки документов в общие типизированные массивы (по частям). */
+    *_compactSteps() {
+        const total = this._store.ids.length + this._tail;
+        const store = { ids: new Int32Array(total), w: new Float64Array(total) };
+        let at = 0;
+        let step = 0;
+        for (const p of this.post.values()) {
+            const n = p.size;
+            if (p.n) {
+                store.ids.set(p.s.ids.subarray(p.o, p.o + p.n), at);
+                store.w.set(p.s.w.subarray(p.o, p.o + p.n), at);
+            }
+            if (p.ti) {
+                store.ids.set(p.ti, at + p.n);
+                store.w.set(p.tw, at + p.n);
+            }
+            p.s = store;
+            p.o = at;
+            p.n = n;
+            p.ti = null;
+            p.tw = null;
+            at += n;
+            step += n;
+            if (step >= 20000) {
+                step = 0;
+                yield;
+            }
+        }
+        this._store = store;
+        this._tail = 0;
     }
 
     idf(stem) {
@@ -530,15 +644,27 @@ export class SemanticIndex {
             }
         }
         const idfAvg = Math.min(idfCap, stems.reduce((a, s) => a + this.idf(s), 0) / stems.length);
-        for (const [di] of anchor) {
-            let tfMin = Infinity;
+        // Пересечение списков: номера в каждом идут по возрастанию, поэтому у остальных слов
+        // курсор только движется вперёд (бинарным поиском от текущего места).
+        const others = [];
+        for (const st of stems) {
+            const p = this.post.get(st);
+            if (p !== anchor && !others.includes(p)) others.push(p);
+        }
+        const cur = new Array(others.length).fill(0);
+        for (let ka = 0, na = anchor.size; ka < na; ka++) {
+            const di = anchor.idAt(ka);
+            let tfMin = anchor.wAt(ka);
             let ok = true;
-            for (const st of stems) {
-                const v = this.post.get(st).get(di);
-                if (v === undefined) {
+            for (let j = 0; j < others.length; j++) {
+                const p = others[j];
+                const k = p.seek(di, cur[j]);
+                cur[j] = k;
+                if (k >= p.size || p.idAt(k) !== di) {
                     ok = false;
                     break;
                 }
+                const v = p.wAt(k);
                 if (v < tfMin) tfMin = v;
             }
             if (!ok) continue;
