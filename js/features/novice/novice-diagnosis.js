@@ -18,6 +18,7 @@
 import { activeTopics, classifyText, TOPIC_LABELS } from '../client-analytics-text.js';
 import { stems } from './novice-text.js';
 import { readCase, caseAnswers, caseAsks, refineChecklist, AGENCY_LABELS } from './novice-case.js';
+import { docOf } from './novice-solution.js';
 
 const NONE = '_none';
 /** Слова, которые ничего не говорят о теме (не показываются в объяснении). */
@@ -1179,7 +1180,7 @@ const EVIDENCE = [
     [
         'partner',
         'yes',
-        /(?<![\p{L}])(?:контрагент\p{L}*|эдо|упд|счет-фактур\p{L}*|счёт-фактур\p{L}*|роуминг\p{L}*)(?![\p{L}])/iu,
+        /(?<![\p{L}])(?:контрагент\p{L}*|эдо|упд|счет-фактур\p{L}*|счёт-фактур\p{L}*|роуминг\p{L}*|(?:транспортн\p{L}*\s+)?накладн\p{L}*|э?ттн)(?![\p{L}])/iu,
     ],
     [
         'goal',
@@ -1195,7 +1196,7 @@ const EVIDENCE = [
     [
         'goal',
         'pay',
-        /(?:продлить|продлени\p{L}*|оплатить|подключить\s+(?:тариф|направлени|сервис)|счет\s+на\s+оплату|счёт\s+на\s+оплату)/iu,
+        /(?:продлить|продлени\p{L}*|оплатить|лицензи\p{L}*|подключить\s+(?:тариф|направлени|сервис)|счет\s+на\s+оплату|счёт\s+на\s+оплату)/iu,
     ],
     ['goal', 'letter', /(?:ответить\s+на\s+(?:требование|письмо)|ответ\s+на\s+требование)/iu],
     ['goal', 'change', /(?:изменить\s+(?:реквизит|данные|адрес|кпп)|смена\s+реквизит\p{L}*)/iu],
@@ -1540,6 +1541,38 @@ const PAST_RENEW_RE =
  * похожие слова в другом контексте (ошибка СЭДО при добавлении сертификата).
  */
 export const CAUSE_STEP_MIN = 0.65;
+/** Порог для связи, найденной только в переписках (без статьи, регламента, алгоритма). */
+export const CHAT_CAUSE_MIN = 0.9;
+const CHAT_SOURCES = new Set(['chat', 'colleague', 'dialog']);
+const chatOnly = (c) => !!c.sources?.length && c.sources.every((x) => CHAT_SOURCES.has(x.kind));
+/** Слова, которые описывают сам сбой, а не то, с чем он случился («не удалось определить …»). */
+const SYMPTOM_WORDS_RE =
+    /^(?:(?:не|нет|при|для)$|удал|удает|удаёт|опред|найти|найде|ошибк|ошибо|возни|появл|выход|выдае|выдаё|пишет|прохо|отобр|видн|может|можно|прои|прич|после|перед|также|была|было|были|есть|этом|этот|этой|когда|котор|своей|свои)/u;
+/** Основы «объекта» симптома: организация, сертификат, отчёт… — всё, кроме слов о сбое. */
+const objectStems = (t) =>
+    new Set(
+        (
+            String(t)
+                .toLowerCase()
+                .replace(/ё/g, 'е')
+                .match(/[\p{L}\d]{3,}/gu) || []
+        )
+            .filter((w) => !SYMPTOM_WORDS_RE.test(w))
+            .map((w) => w.slice(0, 5)),
+    );
+/**
+ * Симптом из графа совпал по словам о сбое, но не о том, с чем он: «организацию клиента
+ * определить не удалось» и «не удалось определить сертификат получателя» — разные ошибки.
+ * Нужна хотя бы треть основ объекта в заметках (и не меньше одной).
+ */
+export function causeObjectFits(symptom, notes) {
+    const obj = objectStems(symptom);
+    if (!obj.size || !notes) return true;
+    const n = objectStems(notes);
+    let hit = 0;
+    for (const s of obj) if (n.has(s)) hit++;
+    return hit >= Math.max(1, Math.ceil(obj.size / 3));
+}
 /** «Симптом» в виде вопроса («какой … во фреше?») — не описание ошибки, а реплика из чата. */
 const QUESTION_SYMPTOM_RE =
     /\?|^(?:а\s+)?(?:как|какой|какая|какие|каким|почему|зачем|где|можно\s+ли|подскаж)(?![\p{L}])/iu;
@@ -1598,7 +1631,7 @@ function overlaps(text, items) {
  *   max?: number }} [opts]
  * @returns {Array<{text:string, src?:string, kind:'case'|'cause'|'topic', cause?:string}>}
  */
-export function caseChecklist(top, kase, { causes = [], max = 6 } = {}) {
+export function caseChecklist(top, kase, { causes = [], solution = null, max = 6 } = {}) {
     const out = [];
     const seen = new Set();
     const key = (t) =>
@@ -1613,17 +1646,40 @@ export function caseChecklist(top, kase, { causes = [], max = 6 } = {}) {
         out.push(item);
     };
     for (const s of caseSteps(kase)) push(s);
+    // Решение из статьи, которая точно про это обращение (novice-solution.js): её шаги — по
+    // порядку, с источником; остальные шаги статьи — по ссылке на неё.
+    const solDoc = solution?.key ? docOf(solution.key) : '';
+    if (solution?.steps?.length) {
+        const src = `из статьи «${clipStep(solution.title, 70)}»${solution.old ? ' (статья помечена устаревшей)' : ''}`;
+        solution.steps.forEach((text, i) =>
+            push({
+                text,
+                src: i === 0 ? src : '',
+                kind: 'article',
+                key: solution.key,
+                ...(i === solution.steps.length - 1 && solution.more
+                    ? { more: solution.more }
+                    : {}),
+            }),
+        );
+    }
     const strong = (causes || [])
         .filter(
             (c) =>
                 c &&
                 c.actions?.length &&
-                ((c.score || 0) >= CAUSE_STEP_MIN ||
-                    c.why?.includes('код ошибки') ||
-                    c.why?.includes('текст ошибки')) &&
-                !QUESTION_SYMPTOM_RE.test(String(c.symptom || '').trim()),
+                (c.why?.includes('код ошибки') ||
+                    c.why?.includes('текст ошибки') ||
+                    // Связь только из переписок короче и шумнее статьи: по одним словам
+                    // симптома — лишь при почти полном совпадении («не удалось определить …»
+                    // совпадает и с ошибкой сертификата, и с внутренней процедурой CRM).
+                    ((c.score || 0) >= (chatOnly(c) ? CHAT_CAUSE_MIN : CAUSE_STEP_MIN) &&
+                        causeObjectFits(c.symptom, kase?.text))) &&
+                !QUESTION_SYMPTOM_RE.test(String(c.symptom || '').trim()) &&
+                // Та же статья, что уже дала шаги плана, — не повторяется.
+                !(solDoc && (c.sources || []).some((x) => docOf(x.key) === solDoc)),
         )
-        .slice(0, 2);
+        .slice(0, solution?.steps?.length ? 1 : 2);
     strong.forEach((c, i) => {
         const tried = new Set((c.tried || []).map(key));
         const src = `решение из базы: ${clipStep(String(c.symptom).replace(/\s+/g, ' '), 70)}`;

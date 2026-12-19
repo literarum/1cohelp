@@ -18,8 +18,12 @@ export const NEURAL_MAX_LEN = 128;
  *   maxPos:number, pooling:string, bytes:number, simd:boolean}} NeuralInfo
  */
 
-/** Сколько текстов отдавать фоновому потоку за раз (ход работы виден, потоки загружены ровно). */
-const CHUNK = 48;
+/**
+ * Сколько текстов отдавать фоновому потоку за раз (ход работы виден, потоки загружены ровно).
+ * Вектор заметок ждёт в очереди основного потока, пока тот дочитает свою пачку базы: при 48
+ * текстах это было до нескольких секунд, при 16 — меньше секунды-двух.
+ */
+const CHUNK = 16;
 
 /**
  * Движок модели: основной фоновый поток (загрузка модели, вектор заметок) и до трёх
@@ -203,12 +207,24 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
             const out = new Array(texts.length);
             const c = cache ? await cacheFor() : null;
             const todo = [];
+            // Одинаковые тексты (повторы в базе и переписках) считаются один раз.
+            const twins = new Map();
+            const first = new Map();
             texts.forEach((t, i) => {
                 const v = c?.get(t);
                 if (v) out[i] = v;
-                else todo.push(i);
+                else if (first.has(t)) {
+                    const j = first.get(t);
+                    if (!twins.has(j)) twins.set(j, []);
+                    twins.get(j).push(i);
+                } else {
+                    first.set(t, i);
+                    todo.push(i);
+                }
             });
-            let done = texts.length - todo.length;
+            let twinCount = 0;
+            for (const list of twins.values()) twinCount += list.length;
+            let done = texts.length - todo.length - twinCount;
             onProgress?.({ done, total: texts.length });
             if (todo.length) {
                 // Потоки для векторов базы: сколько нужно, но не больше poolSize.
@@ -225,12 +241,18 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
                         const part = todo.slice(next, next + CHUNK);
                         next += CHUNK;
                         const r = await call(w, 'embed', { texts: part.map((i) => texts[i]), maxLen });
+                        let n = 0;
                         part.forEach((i, j) => {
                             const v = r.data.slice(j * r.dim, (j + 1) * r.dim);
                             out[i] = v;
+                            n += 1;
+                            for (const t of twins.get(i) || []) {
+                                out[t] = v;
+                                n += 1;
+                            }
                             if (c && String(texts[i]).trim()) c.set(texts[i], v);
                         });
-                        done += part.length;
+                        done += n;
                         onProgress?.({ done, total: texts.length });
                     }
                 };

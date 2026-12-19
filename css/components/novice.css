@@ -878,6 +878,14 @@ html.dark .nv-item-note--warn b {
 .nv-check input:checked + span .nv-check-src {
     text-decoration: none;
 }
+/* Шаг из статьи базы: источник — ссылка на статью, под текстом шага (после отметки). */
+.nv-check-open {
+    display: flex;
+    margin: 0.125rem 0 0 1.5rem;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
 .nv-answers li {
     display: flex;
     align-items: center;

@@ -1081,6 +1081,13 @@ function startNeural(k) {
     state.neuralProgress = null;
     attachNeural(k, neural(), {
         isStale: stale,
+        // Часть базы прочитана (сначала симптомы ошибок): подсказки по смыслу — сразу с ней.
+        onPart: () => {
+            if (stale() || !isNovicePanelOpen()) return;
+            requestNeuralQuery();
+            if (state.tab === 'hints') renderHints();
+            else if (state.tab === 'diag') renderDiag();
+        },
         onProgress: (p) => {
             if (stale()) return;
             state.neuralProgress = p;
@@ -1938,6 +1945,11 @@ function checklist(topicId, items) {
         items.map((item, i) => {
             const text = typeof item === 'string' ? item : item.text;
             const src = typeof item === 'string' ? '' : item.src || '';
+            // Шаг из статьи базы: источник — кнопка, открывающая статью.
+            const doc =
+                typeof item === 'object' && item.kind === 'article' && item.key
+                    ? state.knowledge?.byKey?.get(item.key)
+                    : null;
             // Ключ — по тексту: при смене плана отметка остаётся у своего пункта.
             const key = `${topicId}:${text.slice(0, 80) || i}`;
             const box = h('input', {
@@ -1959,9 +1971,22 @@ function checklist(topicId, items) {
                         'span',
                         null,
                         text,
-                        src ? h('span', { class: 'nv-check-src' }, capital(src)) : null,
+                        src && !doc ? h('span', { class: 'nv-check-src' }, capital(src)) : null,
                     ),
                 ),
+                doc && (src || item.more)
+                    ? h(
+                          'button',
+                          {
+                              type: 'button',
+                              class: 'nv-fact-src nv-check-open',
+                              title: 'Открыть статью',
+                              onClick: () => openMaterial(doc),
+                          },
+                          icon('fas fa-book-open'),
+                          ` ${item.more ? `Ещё ${item.more} ${pluralRu(item.more, 'шаг', 'шага', 'шагов')} — в статье` : capital(src)}`,
+                      )
+                    : null,
             );
         }),
     );
@@ -2110,7 +2135,9 @@ function renderDiag() {
     // Итог (вопросов больше нет): план по этому обращению — шаги из заметок, уверенные решения
     // из базы, применимые пункты темы. Решения, вошедшие в план, второй раз не показываются.
     const top = post[0];
-    const plan = nq ? [] : caseChecklist(top, dx.case, { causes });
+    const plan = nq
+        ? []
+        : caseChecklist(top, dx.case, { causes, solution: state.advice?.solution || null });
     const inPlan = new Set(plan.map((x) => x.cause).filter(Boolean));
     const restCauses = causes.filter((c) => !inPlan.has(c.id));
     if (restCauses.length) parts.push(causesSection(restCauses, 4));
@@ -3443,7 +3470,7 @@ function versionsView(k, learning) {
             );
     } else rows.push(['Модель смысла слов', 'ещё не обучена']);
     const info = neural().info;
-    const read = k.neural?.mat.keys.length || 0;
+    const read = k.neural?.mat?.keys.length || 0;
     const total = k.dense?.keys.length || 0;
     rows.push([
         'Нейросеть смысла фраз',

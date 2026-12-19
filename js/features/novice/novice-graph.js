@@ -145,6 +145,18 @@ export function errorCodes(text) {
 }
 
 /** Фразы в кавычках длиной от 12 знаков — обычно текст ошибки. */
+/**
+ * Цитата годится как «текст ошибки», если в ней не меньше трёх слов и это не статус документа
+ * («отправлено в СФР», «принят оператором») — такие фразы есть в половине обращений.
+ */
+const STATUS_QUOTE_RE =
+    /^(?:отправлен|принят|доставлен|получен|ожида|на\s+рассмотр|в\s+обработк|в\s+работе|сдан|загружен|подписан|исполнен|выполнен)/iu;
+export function quoteSpecific(q) {
+    const t = String(q || '').trim();
+    if (t.length < 12 || STATUS_QUOTE_RE.test(t)) return false;
+    return (t.match(/[\p{L}\d]{3,}/gu) || []).length >= 3;
+}
+
 export function quotedPhrases(text) {
     const out = [];
     const re = /[«"“„]([^«»"“”„]{12,300})[»"”]/gu;
@@ -572,7 +584,7 @@ export function queryGraph(g, notes, opts = {}) {
         let raw = 0;
         for (const s of n.rstems) if (qstems.has(s) || qraw.has(s)) raw++;
         const code = n.codes.some((c) => qcodes.includes(c));
-        const quote = n.quotes.some((q) => q.length >= 12 && qnorm.includes(q));
+        const quote = n.quotes.some((q) => quoteSpecific(q) && qnorm.includes(q));
         const sem = opts.semantic ? opts.semantic(id) : 0;
         const why = [];
         let score = 0;

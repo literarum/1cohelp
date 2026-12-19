@@ -85,6 +85,7 @@ import {
     queryGraph,
 } from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
+import { docText, pickSolution, titleParts } from './novice-solution.js';
 import { recurringProblemsAsync } from './novice-chat-meaning.js';
 import { IVF_MIN, buildIvf, ivfCandidates, topIndices } from './novice-ivf.js';
 
@@ -2622,8 +2623,53 @@ export function advise(k, ctx) {
     // «Что проверить» — по этому обращению: шаги из фактов в заметках и применимые пункты темы
     // (решения из графа знаний показаны рядом, в «Причины и решения»; в итоге диагностики они
     // входят в план — см. caseChecklist с causes).
-    result.checklist = caseChecklist(topicId ? top : null, dx.case);
+    // Решение из найденной статьи (novice-solution.js): статья точно про это обращение — её
+    // шаги идут в план. Смысловая близость названия — нейросетевая модель, если загружена,
+    // иначе глубокая модель приложения.
+    result.solution = articleSolution(k, notes, dx.case, result.materials, { nv, qv });
+    result.checklist = caseChecklist(topicId ? top : null, dx.case, {
+        solution: result.solution,
+    });
     return result;
+}
+
+/** Близость названия статьи к заметкам по смыслу: пороги шкал двух моделей. */
+const SOLUTION_SIM = Object.freeze({ neural: 0.75, deep: 0.85 });
+
+/**
+ * Решение из найденной статьи для плана: см. pickSolution. nv — вектор заметок нейросетевой
+ * модели (её близость к материалу — доля шкалы выше 90-го процентиля случайных пар), qv —
+ * глубокой (косинус с названием раздела).
+ */
+function articleSolution(k, notes, kase, materials, { nv, qv }) {
+    if (!materials?.length || !notes.trim()) return null;
+    let similar = null;
+    let simCut = Infinity;
+    if (nv && k.neural?.mat) {
+        const nn = neuralScores(k.neural.mat, nv);
+        similar = (m) => nn.of(m.key);
+        simCut = SOLUTION_SIM.neural;
+    } else if (qv && k.deep) {
+        const cache = new Map();
+        similar = (m) => {
+            const t = titleParts(m.title).core;
+            if (!cache.has(t)) cache.set(t, k.deep.embed(t));
+            const v = cache.get(t);
+            return v ? k.deep.cos(qv, v) : 0;
+        };
+        simCut = SOLUTION_SIM.deep;
+    }
+    return pickSolution({
+        notes,
+        materials,
+        fullText: (m) => docText(k.byKey, m.key),
+        expand: k.expand,
+        idf: (st) => k.materials.idf(st),
+        similar,
+        simCut,
+        top: 8,
+        problem: !!(kase?.failure || kase?.refusal || kase?.errorMentioned),
+    });
 }
 
 /**
@@ -2692,18 +2738,20 @@ export async function attachNeural(k, engine, opts = {}) {
         if (String(c.text || '').length < 20) continue;
         caseKeys.push(key);
     }
+    // Сначала симптомы графа (короткие, читаются за секунды и нужны плану диагностики), затем
+    // материалы, затем переписки; каждая часть работает сразу, как готова.
     const parts = [
-        {
-            name: 'mat',
-            step: 'материалы базы',
-            keys: matKeys,
-            text: (key) => neuralMaterialText(k.byKey.get(key)),
-        },
         {
             name: 'graph',
             step: 'симптомы ошибок',
             keys: (k.graph?.nodes || []).map((n) => n.id),
             text: (id) => k.graph.nodes[id].symptom,
+        },
+        {
+            name: 'mat',
+            step: 'материалы базы',
+            keys: matKeys,
+            text: (key) => neuralMaterialText(k.byKey.get(key)),
         },
         {
             name: 'cases',
@@ -2723,22 +2771,25 @@ export async function attachNeural(k, engine, opts = {}) {
         });
         done += p.keys.length;
         opts.onProgress?.({ step: p.step, done, total });
+        if (stale()) return false;
         out[p.name] = {
             keys: p.keys,
             vecs,
             pos: new Map(p.keys.map((key, i) => [key, i])),
             cut: calibrate(vecs),
         };
+        // Готовая часть подключается сразу: подсказки по смыслу не ждут всей базы.
+        k.neural = {
+            info,
+            mat: out.mat || null,
+            graph: out.graph || null,
+            cases: out.cases || null,
+            cut: { graph: out.graph?.cut },
+            partial: p !== parts[parts.length - 1],
+        };
+        opts.onPart?.(p.name);
     }
-    if (stale()) return false;
-    k.neural = {
-        info,
-        mat: out.mat,
-        graph: out.graph,
-        cases: out.cases,
-        cut: { graph: out.graph.cut },
-    };
-    return true;
+    return !stale();
 }
 
 /**
@@ -2768,6 +2819,7 @@ function neuralScores(set, nq) {
 
 /** Материалы по смыслу (без глубокой модели): ближайшие сильнее 99-го процентиля. */
 function neuralMaterialHits(k, nq, learning, topicId, hits) {
+    if (!k.neural?.mat) return;
     const nn = neuralScores(k.neural.mat, nq);
     for (const key of nn.top(8)) {
         const m = k.byKey.get(key);
@@ -2974,7 +3026,7 @@ export function hybridRows(
     // Лучшие 40 без сортировки всех материалов (тот же порядок, что у полной сортировки).
     const topBy = (arr, ids) => (qv ? topIndices(arr, 40, n, ids).map((i) => dense.keys[i]) : []);
     // Нейросетевая модель: близость заметок к каждому материалу (по своей шкале модели).
-    const nn = nq ? neuralScores(k.neural.mat, nq) : null;
+    const nn = nq && k.neural.mat ? neuralScores(k.neural.mat, nq) : null;
     const cand = new Set([
         ...[...f1.keys()].slice(0, 40),
         ...[...f2.keys()].slice(0, 40),
