@@ -791,12 +791,99 @@ export async function loadKb() {
  * Добавить статьи (повторный импорт того же файла заменяет его статьи).
  * @param {object} [extra] — дополнительные сведения об источнике (например, conflicts).
  */
+/** Сколько прежних версий статьи хранить (только короткие выдержки изменившегося). */
+export const KB_HISTORY = 5;
+const EXCERPT = 240;
+
+const versionId = (a) => (a?.id ? `id:${a.id}` : `t:${String(a?.title || '').toLowerCase()}`);
+const sentencesOf = (text) =>
+    String(text || '')
+        .split(/(?<=[.!?…])\s+|\n+/)
+        .map((x) => x.replace(/\s+/g, ' ').trim())
+        .filter((x) => x.length > 3);
+const clipText = (t) => (t.length > EXCERPT ? `${t.slice(0, EXCERPT - 1)}…` : t);
+
+/**
+ * Что изменилось в статье: первое предложение прежней версии, которого нет в новой, и первое
+ * новое предложение. Хранится только эта выдержка, а не прежний текст целиком.
+ */
+export function changeExcerpt(before, after) {
+    const a = sentencesOf(before);
+    const b = sentencesOf(after);
+    const inA = new Set(a.map((x) => x.toLowerCase()));
+    const inB = new Set(b.map((x) => x.toLowerCase()));
+    const was = a.find((x) => !inB.has(x.toLowerCase())) || '';
+    const now = b.find((x) => !inA.has(x.toLowerCase())) || '';
+    return { was: clipText(was), now: clipText(now) };
+}
+
+/**
+ * История версий статей одного источника при повторной загрузке: статья с тем же id (или
+ * названием) и другим текстом — новая версия; прежняя запоминается (дата, отпечаток текста,
+ * что изменилось). Неизменённые статьи сохраняют свою историю.
+ * @param {Array<object>} before статьи этого источника до загрузки
+ * @param {Array<object>} after статьи из нового файла
+ * @param {string} at дата загрузки (ISO)
+ * @param {string} [prevAt] дата прошлой загрузки источника
+ */
+export function versionArticles(before, after, at, prevAt = '') {
+    const old = new Map();
+    for (const a of before || []) if (!old.has(versionId(a))) old.set(versionId(a), a);
+    const stats = { added: 0, changed: 0, unchanged: 0, removed: 0 };
+    const changedTitles = [];
+    const matched = new Set();
+    const articles = (after || []).map((a) => {
+        const id = versionId(a);
+        const prev = old.get(id);
+        if (!prev || matched.has(id)) {
+            stats.added++;
+            return a;
+        }
+        matched.add(id);
+        const history = Array.isArray(prev.history) ? prev.history : [];
+        const keep = {
+            ...(history.length ? { history } : {}),
+            ...(prev.changedAt ? { changedAt: prev.changedAt } : {}),
+        };
+        if (contentKey(prev.text) === contentKey(a.text)) {
+            stats.unchanged++;
+            return { ...a, ...keep };
+        }
+        stats.changed++;
+        if (changedTitles.length < 20) changedTitles.push(String(a.title || ''));
+        const entry = {
+            at: prev.changedAt || prevAt || '',
+            hash: contentKey(prev.text),
+            ...changeExcerpt(prev.text, a.text),
+        };
+        return { ...a, changedAt: at, history: [entry, ...history].slice(0, KB_HISTORY) };
+    });
+    const removedTitles = [];
+    for (const [id, a] of old)
+        if (!matched.has(id)) {
+            stats.removed++;
+            if (removedTitles.length < 20) removedTitles.push(String(a.title || ''));
+        }
+    return { articles, stats, changedTitles, removedTitles };
+}
+
 export async function appendKb(name, articles, extra = {}) {
     const cur = await loadKb();
     const kept = cur.articles.filter((a) => a.src !== name);
     const seen = new Set(kept.map(articleKey));
+    const importedAt = new Date().toISOString();
+    const prevSource = cur.sources.find((s) => s.name === name);
+    // Повторная загрузка того же источника: изменившиеся статьи — новые версии прежних.
+    const versioned = prevSource
+        ? versionArticles(
+              cur.articles.filter((a) => a.src === name),
+              articles,
+              importedAt,
+              prevSource.importedAt,
+          )
+        : null;
     let dup = 0;
-    const fresh = articles
+    const fresh = (versioned ? versioned.articles : articles)
         .map((a) => ({ ...a, src: name }))
         .filter((a) => {
             const k = articleKey(a);
@@ -818,7 +905,15 @@ export async function appendKb(name, articles, extra = {}) {
                 total: articles.length,
                 duplicates: dup,
                 dropped: Math.max(0, all.length - MAX_ARTICLES),
-                importedAt: new Date().toISOString(),
+                importedAt,
+                version: (prevSource?.version || 1) + (prevSource ? 1 : 0),
+                ...(versioned
+                    ? {
+                          ...versioned.stats,
+                          changedTitles: versioned.changedTitles,
+                          removedTitles: versioned.removedTitles,
+                      }
+                    : {}),
                 ...extra,
             },
             ...cur.sources.filter((s) => s.name !== name),

@@ -1166,6 +1166,20 @@ function materialNotes(m) {
         rows.push(['Когда применимо', clip(m.applies.conditions, 160), 'nv-item-note']);
     if (m.applies?.exceptions)
         rows.push(['Не применяется', clip(m.applies.exceptions, 160), 'nv-item-note']);
+    if (m.changedAt && m.previous) {
+        const when = new Date(m.changedAt).toLocaleDateString('ru-RU');
+        const what = [
+            m.previous.was ? `было «${clip(m.previous.was, 90)}»` : '',
+            m.previous.now ? `стало «${clip(m.previous.now, 90)}»` : '',
+        ]
+            .filter(Boolean)
+            .join(' → ');
+        rows.push([
+            `Статья обновлена ${when} (версия ${m.version})`,
+            what || 'текст изменился',
+            'nv-item-note',
+        ]);
+    }
     if (m.mismatch?.length)
         rows.push([
             'Проверьте применимость',
@@ -3815,6 +3829,7 @@ async function kbSection() {
                                   { class: 'nv-muted nv-small' },
                                   `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · статей: ${s.articles}`,
                               ),
+                              kbVersionView(s),
                               conflictsView(s.conflicts),
                           ),
                       ),
@@ -3847,12 +3862,38 @@ async function kbSection() {
     );
 }
 
+/**
+ * Что изменилось при повторной загрузке источника: новые, изменённые (их прежние версии
+ * сохранены) и пропавшие из выгрузки статьи.
+ */
+export function kbVersionView(s) {
+    if (!s || !(s.version > 1)) return null;
+    const n = (x) => (x || 0).toLocaleString('ru-RU');
+    const parts = [`версия ${s.version}`];
+    if (s.changed) parts.push(`изменилось ${n(s.changed)}`);
+    if (s.added) parts.push(`новых ${n(s.added)}`);
+    if (s.removed) parts.push(`пропало из выгрузки ${n(s.removed)}`);
+    if (!s.changed && !s.added && !s.removed) parts.push('без изменений');
+    const title = [
+        s.changedTitles?.length ? `Изменились: ${s.changedTitles.join('; ')}` : '',
+        s.removedTitles?.length ? `Пропали: ${s.removedTitles.join('; ')}` : '',
+    ]
+        .filter(Boolean)
+        .join('\n');
+    return h(
+        'span',
+        { class: 'nv-muted nv-small nv-kb-version', ...(title ? { title } : {}) },
+        parts.join(' · '),
+    );
+}
+
 async function importKbFiles(files) {
     if (!files.length) return;
     const { parseKbFile, parseKbArchive, appendKb } = await import('./novice-kb.js');
     // Противоречия считаются по знаниям до загрузки: новая статья против уже известного.
     const before = state.knowledge ? statementIndexOf(state.knowledge) : null;
     let conflicts = 0;
+    let changed = 0;
     const save = async (name, articles) => {
         let found = [];
         try {
@@ -3861,7 +3902,8 @@ async function importKbFiles(files) {
             console.warn('[novice] сверка противоречий не удалась', e);
         }
         conflicts += found.length;
-        await appendKb(name, articles, found.length ? { conflicts: found } : {});
+        const kb = await appendKb(name, articles, found.length ? { conflicts: found } : {});
+        changed += kb?.sources?.[0]?.changed || 0;
     };
     let total = 0;
     const chatFiles = [];
@@ -3912,7 +3954,7 @@ async function importKbFiles(files) {
         state.knowledge = null;
         await ensureKnowledge(true);
         notify.success(
-            `Выучено статей и разделов: ${total.toLocaleString('ru-RU')}.${skipped ? ` Картинки и другие файлы без текста пропущены: ${skipped}.` : ''}`,
+            `Выучено статей и разделов: ${total.toLocaleString('ru-RU')}.${changed ? ` Изменилось с прошлой загрузки: ${changed.toLocaleString('ru-RU')} (прежние версии сохранены).` : ''}${skipped ? ` Картинки и другие файлы без текста пропущены: ${skipped}.` : ''}`,
         );
     }
     if (conflicts)

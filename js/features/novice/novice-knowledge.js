@@ -1136,6 +1136,14 @@ export async function collectSources(deps) {
                 text: part.text,
                 source: a.path || a.src,
                 ...(url ? { url } : {}),
+                // Версия статьи (повторная загрузка выгрузки): когда изменилась и что было.
+                ...(a.changedAt && Array.isArray(a.history) && a.history.length
+                    ? {
+                          changedAt: a.changedAt,
+                          version: a.history.length + 1,
+                          previous: a.history[0],
+                      }
+                    : {}),
                 // Оглавление раздела — ниже настоящих инструкций.
                 ...(toc ? { boost: 0.55 } : {}),
             });
