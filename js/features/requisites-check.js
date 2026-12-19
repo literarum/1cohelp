@@ -126,7 +126,7 @@ export function openRequisitesCheck(initialText = '') {
         root.classList.add('is-leaving');
         const done = () => {
             root.remove();
-            if (!document.querySelector('.modal-open-anchor, .fixed.inset-0:not(.hidden):not(.rq-modal)')) {
+            if (!document.querySelector('.modal-open-anchor, .fixed.inset-0:not(.hidden):not(.rq-modal):not([data-mw-tool])')) {
                 document.body.classList.remove('modal-open');
             }
             try {

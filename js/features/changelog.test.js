@@ -266,7 +266,11 @@ describe('окна', () => {
         showWhatsNew(rel);
         const modal = document.getElementById(WHATS_NEW_MODAL_ID);
         expect(modal).toBeTruthy();
-        expect(modal.hasAttribute('data-mw-off')).toBe(true);
+        // Обычное окно оконного менеджера: не исключено из него, шапка — первый ребёнок карточки.
+        expect(modal.hasAttribute('data-mw-off')).toBe(false);
+        const card = modal.querySelector('.wn-panel');
+        expect(card?.firstElementChild?.classList.contains('wn-head')).toBe(true);
+        expect(card?.querySelector('.wn-head .cl-version')?.textContent).toContain(rel[0].version);
         expect(modal.textContent).toContain(rel[0].version);
         expect(modal.querySelector('[data-wn-action="ok"]')).toBeTruthy();
         expect(modal.querySelector('[data-wn-action="log"]')).toBeTruthy();

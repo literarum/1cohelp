@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { clampRect, resizeRect, clampDockWidth, reserveSpace } from './novice-panel-frame.js';
+import {
+    clampRect,
+    resizeRect,
+    clampDockWidth,
+    reserveSpace,
+    loadFrame,
+    attachPanelFrame,
+} from './novice-panel-frame.js';
 
 describe('окно помощника: геометрия', () => {
     it('clampRect держит окно в пределах экрана и не меньше минимума', () => {
@@ -62,5 +69,62 @@ describe('закреплённый помощник: место на стран�
         expect(root.style.getPropertyValue('--nv-dock-w')).toBe('');
         reserveSpace(null, 2560);
         expect(root.classList.contains('novice-docked')).toBe(false);
+    });
+});
+
+describe('свободное окно помощника в оконном движке', () => {
+    const setup = (mode) => {
+        localStorage.setItem(
+            'copilot.novicePanel.frame.v1',
+            JSON.stringify({ mode, dockW: null, rect: { x: 10, y: 10, w: 400, h: 500 } }),
+        );
+        const panel = document.createElement('aside');
+        const head = document.createElement('div');
+        const dockButton = document.createElement('button');
+        panel.append(head, dockButton);
+        document.body.append(panel);
+        const calls = [];
+        const frame = attachPanelFrame(panel, head, {
+            dockButton,
+            engine: {
+                mode: (m, rect) => calls.push(['mode', m, rect]),
+                move: (rect) => calls.push(['move', rect]),
+                end: () => calls.push(['end']),
+            },
+        });
+        return { panel, head, dockButton, frame, calls };
+    };
+
+    it('по умолчанию помощник — свободное окно', () => {
+        localStorage.removeItem('copilot.novicePanel.frame.v1');
+        expect(loadFrame().mode).toBe('float');
+    });
+
+    it('свободным окном управляет движок: своих координат и ручек нет', () => {
+        const { panel, head, frame, calls } = setup('float');
+        expect(panel.classList.contains('is-engine')).toBe(true);
+        expect(panel.style.left).toBe('');
+        expect(panel.style.width).toBe('');
+        // Двойной щелчок по заголовку свободного окна — «развернуть» движка, не закрепление.
+        head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        expect(frame.state().mode).toBe('float');
+        expect(calls).toEqual([]);
+        frame.destroy();
+        panel.remove();
+    });
+
+    it('«Закрепить справа» отпускает окно, двойной щелчок по закреплённому — снова окно', () => {
+        const { panel, head, dockButton, frame, calls } = setup('float');
+        expect(dockButton.hidden).toBe(false);
+        dockButton.click();
+        expect(frame.state().mode).toBe('dock');
+        expect(panel.classList.contains('is-engine')).toBe(false);
+        expect(dockButton.hidden).toBe(true);
+        expect(calls).toEqual([['mode', 'dock', null]]);
+        head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        expect(frame.state().mode).toBe('float');
+        expect(calls[1]).toEqual(['mode', 'float', null]);
+        frame.destroy();
+        panel.remove();
     });
 });

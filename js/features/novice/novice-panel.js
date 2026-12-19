@@ -38,12 +38,20 @@ import {
     ASK,
     QUESTION_SHORT,
     confidenceLabel,
-    checklistFor,
+    caseChecklist,
 } from './novice-diagnosis.js';
 import { caseSummary } from './novice-case.js';
 import { appealDislikes } from './novice-feedback.js';
 import { attachPanelFrame } from './novice-panel-frame.js';
-import { registerDockWindow } from '../../ui/modal-windows.js';
+import {
+    registerDockWindow,
+    adoptWindow,
+    releaseWindow,
+    placeWindow,
+    isFloating,
+    minimizeModal,
+    restoreModal,
+} from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
 import { checkStatements, findContradictions, statementIndexOf } from './novice-claims.js';
 import { memoryLayers } from './novice-memory.js';
@@ -78,12 +86,22 @@ import {
     addToCorpus,
     cacheRead,
     cacheRemove,
+    cacheWrite,
     corpusFromChats,
     reviveDeep,
     scrubText,
     trainFromStore,
 } from './novice-deep.js';
 import { createNeuralEngine } from './novice-neural.js';
+import {
+    blendTopics,
+    buildProfile,
+    chooseLanguage,
+    profileSummary,
+    properNameStems,
+    readProfile,
+    serializeProfile,
+} from './novice-profile.js';
 import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
@@ -117,6 +135,9 @@ const persist = {
 };
 
 /** Корпус и модель глубокого обучения (novice-deep.js) — там же, в Cache Storage. */
+/** Профиль обучения из другого приложения (novice-profile.js) — там же. */
+const PROFILE_URL = () => modelUrl('learning-profile');
+
 const deepStore = () => ({
     name: MODEL_CACHE,
     corpusUrl: modelUrl('deep-corpus'),
@@ -145,6 +166,7 @@ const deps = {
     save: (s, v) => saveToIndexedDB(s, v),
     onPdfProgress: (stage) => {
         state.stage = stage;
+        syncStatus();
         if (state.tab === 'hints' || state.tab === 'learn') renderStage();
     },
 };
@@ -188,6 +210,12 @@ const state = {
     importDraft: null,
     /** Глубокая модель: undefined — ещё не читали, null — нет. */
     deep: undefined,
+    /** Своя глубокая модель (state.deep — она или язык профиля обучения, см. chooseLanguage). */
+    deepOwn: null,
+    /** Профиль обучения из другого приложения: undefined — ещё не читали, null — нет. */
+    profile: undefined,
+    profileDeep: null,
+    profileWarnings: [],
     /** Описание входных данных сохранённой модели и корпуса переписок. */
     deepMeta: null,
     corpusMeta: null,
@@ -261,12 +289,15 @@ async function ensureKnowledge(force = false) {
     state.building = (async () => {
         try {
             state.learning = await loadLearning();
+            if (state.profile === undefined) await loadProfile();
             if (state.deep === undefined) await loadDeep();
             deps.deep = state.deep || null;
+            deps.profile = state.profile || null;
             if (builtInEnabled()) delete deps.starter;
             else deps.starter = false;
             const k = await buildKnowledge(deps, (stage) => {
                 state.stage = stage;
+                syncStatus();
                 if (state.tab === 'hints' || state.tab === 'learn') renderStage();
             });
             state.knowledge = k;
@@ -277,8 +308,10 @@ async function ensureKnowledge(force = false) {
         } finally {
             state.building = null;
             state.stage = '';
+            syncStatus();
         }
     })();
+    syncStatus();
     return state.building;
 }
 
@@ -295,11 +328,29 @@ async function loadDeep() {
             cacheRead(store.name, store.metaUrl),
         ]);
         state.corpusMeta = corpus?.data || null;
-        state.deep = saved?.data ? reviveDeep(saved.data) : null;
-        state.deepMeta = state.deep ? saved.key || saved.data.meta || null : null;
+        state.deepOwn = saved?.data ? reviveDeep(saved.data) : null;
+        state.deepMeta = state.deepOwn ? saved.key || saved.data.meta || null : null;
     } catch {
-        state.deep = null;
+        state.deepOwn = null;
     }
+    state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
+}
+
+/** Прочитать загруженный профиль обучения (если есть). */
+async function loadProfile() {
+    try {
+        const saved = await cacheRead(MODEL_CACHE, PROFILE_URL());
+        setProfile(saved?.data || null);
+    } catch {
+        setProfile(null);
+    }
+}
+
+function setProfile(raw) {
+    const r = raw ? readProfile(raw) : null;
+    state.profile = r?.ok ? r.profile : null;
+    state.profileWarnings = r?.ok ? r.warnings : [];
+    state.profileDeep = state.profile?.language ? reviveDeep(state.profile.language.model) : null;
 }
 
 /**
@@ -337,7 +388,7 @@ function deepInput(k) {
 /** Модель устарела: новые переписки, заметно изменилась база или обращения. */
 function deepStale(input) {
     const m = state.deepMeta;
-    if (!state.deep || !m) return true;
+    if (!state.deepOwn || !m) return true;
     if ((state.corpusMeta?.updatedAt || 0) !== (m.corpusAt || 0)) return true;
     const moved = (a, b, share) => Math.abs(a - b) > Math.max(20, b * share);
     return (
@@ -429,6 +480,7 @@ async function trainDeepModel(input, manual = false) {
             },
             (p) => {
                 state.deepJob = { ...state.deepJob, ...p };
+                syncStatus();
                 const now = Date.now();
                 if (state.tab === 'learn' && !job && now - last > 400) {
                     last = now;
@@ -436,9 +488,11 @@ async function trainDeepModel(input, manual = false) {
                 }
             },
         );
-        state.deep = reviveDeep(model);
+        state.deepOwn = reviveDeep(model);
+        state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
         state.deepMeta = model.meta || null;
         state.deepJob = null;
+        syncStatus();
         // Знания пересобираются с новой моделью (тяжёлые этапы берутся из кэша). Прежние знания
         // остаются в работе до конца сборки: подсказки не сменяются экраном ожидания посреди
         // разговора, новые появляются, когда готовы.
@@ -449,6 +503,7 @@ async function trainDeepModel(input, manual = false) {
             );
     } catch (e) {
         state.deepJob = null;
+        syncStatus();
         state.deepError = String(e?.message || e);
         if (manual) notify.error(`Глубокое обучение не удалось: ${state.deepError}`);
     }
@@ -516,6 +571,14 @@ function deepView(dialogs) {
             'Помощник прочитывает все тексты целиком — каждое сообщение переписок, каждое обращение, каждую статью и материал базы — и учит, какие слова встречаются в одних и тех же ситуациях («серт» — «сертификат», «рукль» — «директор»), какие слова в вопросе важны, а какие — просто вежливость. Так подсказки находятся по смыслу, даже когда слова не совпадают.',
         ),
     ];
+    if (d?.fromProfile === 'language')
+        children.push(
+            h(
+                'p',
+                { class: 'nv-small nv-muted' },
+                'Сейчас работает язык из загруженного профиля обучения: своя модель пока меньше его словаря (или ещё не обучена). Она обучается как обычно и заменит язык профиля, когда станет больше.',
+            ),
+        );
     if (state.deepJob) children.push(deepProgressView());
     else if (d) {
         children.push(
@@ -593,11 +656,241 @@ function deepView(dialogs) {
     return section('Глубокое обучение', ...children);
 }
 
+// ---------------------------------------------------------------------------
+// Профиль обучения: выученное без данных — в файл и из файла (novice-profile.js)
+// ---------------------------------------------------------------------------
+
+/** Собрать профиль из своего обучения и скачать файлом. */
+async function exportProfile() {
+    const k = state.knowledge || (await ensureKnowledge());
+    const store = deepStore();
+    const saved = await cacheRead(store.name, store.modelUrl).catch(() => null);
+    // Имена собственные из общего словаря (фамилии, имена, редкие названия) — не в файл.
+    const sp = await getSpeller().catch(() => null);
+    const properNames = sp?.stems ? properNameStems(sp.stems) : null;
+    const tune = k?.neural?.tune;
+    const profile = buildProfile({
+        deepModel: saved?.data || null,
+        languageOptions: properNames ? { properNames } : {},
+        ranker: k?.ranker || null,
+        topics: state.learning?.topics || {},
+        neural:
+            tune?.source === 'own' && k.neural.mat?.adapter
+                ? { info: neural().info, adapter: k.neural.mat.adapter, tune }
+                : null,
+        counts: {
+            materials: k?.materials?.docs?.length || 0,
+            texts: saved?.data?.stats?.texts || 0,
+        },
+        appVersion: APP_VERSION,
+    });
+    if (
+        !profile.language &&
+        !profile.ranking &&
+        !Object.keys(profile.topics).length &&
+        !profile.neuralTune
+    ) {
+        notify.error(
+            'Пока нечего выгружать: помощник ещё не обучился на вашей базе (нет глубокой модели, обученного порядка, подтверждённых тем и слоя нейросети).',
+        );
+        return;
+    }
+    const blob = new Blob([JSON.stringify(profile)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: `profil-obucheniya-${profile.meta.createdAt}.json` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const parts = [
+        profile.language && `язык (${profile.language.kept.toLocaleString('ru-RU')} основ слов)`,
+        profile.ranking && 'порядок выдачи',
+        Object.keys(profile.topics).length && 'частоты тем',
+        profile.neuralTune && 'слой нейросети',
+    ].filter(Boolean);
+    notify.success(
+        `Профиль обучения выгружен: ${parts.join(', ')}. Текстов базы и переписок в нём нет.`,
+    );
+}
+
+/** Загрузить профиль из файла, сохранить и пересобрать знания с ним. */
+async function importProfile(file) {
+    if (!file) return;
+    let text = '';
+    try {
+        text = await file.text();
+    } catch {
+        notify.error('Не удалось прочитать файл.');
+        return;
+    }
+    const r = readProfile(text);
+    if (!r.ok) {
+        notify.error(`Профиль не загружен: ${r.error}.`);
+        return;
+    }
+    const data = serializeProfile(r.profile);
+    try {
+        await cacheWrite(MODEL_CACHE, PROFILE_URL(), r.profile.id, data);
+    } catch {
+        /* хранилище недоступно — профиль действует до перезагрузки */
+    }
+    setProfile(data);
+    state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
+    state.knowledge = null;
+    await ensureKnowledge(true);
+    if (r.warnings.length) notify.warning(`Профиль загружен частично: ${r.warnings.join('; ')}.`);
+    else
+        notify.success(
+            'Профиль обучения загружен: помощник учитывает его и проверяет на ваших данных.',
+        );
+    if (state.tab === 'learn') renderLearn();
+}
+
+async function removeProfile() {
+    await cacheRemove(MODEL_CACHE, [PROFILE_URL()]).catch(() => {});
+    setProfile(null);
+    state.deep = chooseLanguage(state.deepOwn, null);
+    state.knowledge = null;
+    await ensureKnowledge(true);
+    if (state.tab === 'learn') renderLearn();
+}
+
+/** Что из профиля работает сейчас (по каждой части). */
+function profileUse(p) {
+    const k = state.knowledge;
+    const rows = [];
+    if (p.language)
+        rows.push([
+            'Язык',
+            state.deep?.fromProfile === 'language'
+                ? 'работает: своя модель пока меньше'
+                : 'своя модель больше — из профиля дополняются сленг и обращения на «Вы»',
+        ]);
+    if (p.ranking) {
+        const r = k?.ranker;
+        rows.push([
+            'Порядок выдачи',
+            k?.rankerJob && !k.rankerDone
+                ? 'обучается с учётом профиля…'
+                : r?.fromProfile
+                  ? r.report?.learned
+                      ? 'дообучен от профиля на ваших вопросах и лучше ручного'
+                      : 'веса профиля (своих вопросов для проверки пока мало)'
+                  : r?.used
+                    ? 'свой обученный оказался лучше профиля на ваших вопросах'
+                    : r
+                      ? 'ручной: на ваших вопросах профиль не лучше'
+                      : 'включится после глубокого обучения на вашей базе',
+        ]);
+    }
+    if (Object.keys(p.topics || {}).length)
+        rows.push(['Темы', 'учитываются с весом 1/4 к вашим подтверждениям']);
+    if (p.neuralTune) {
+        const t = k?.neural?.tune;
+        const pct = (x) => `${Math.round((x || 0) * 100)} %`;
+        rows.push([
+            'Слой нейросети',
+            t?.source === 'profile'
+                ? `включён: на ваших парах статья среди первых 5 — ${pct(t.before)} → ${pct(t.after)}`
+                : t?.source === 'own'
+                  ? 'работает свой дообученный слой'
+                  : t?.profile
+                    ? t.profile.pairs < 10
+                        ? 'ждёт проверки: мало пар «симптом → статья» в вашей базе'
+                        : `не включён: на ваших парах не лучше (${pct(t.profile.before)} → ${pct(t.profile.after)})`
+                    : neural().info && p.neuralTune.model?.name !== neural().info.name
+                      ? 'для другой нейросетевой модели — не используется'
+                      : 'ждёт нейросетевой модели и проверки на ваших данных',
+        ]);
+    }
+    return rows;
+}
+
+/** Раздел «Профиль обучения» во вкладке «Обучение». */
+function profileView() {
+    const file = h('input', {
+        type: 'file',
+        accept: '.json',
+        class: 'nv-file',
+        id: 'noviceProfileFile',
+    });
+    file.addEventListener('change', () =>
+        importProfile(file.files?.[0]).finally(() => (file.value = '')),
+    );
+    const p = state.profile;
+    const dl = (rows) =>
+        h(
+            'dl',
+            { class: 'nv-stats' },
+            rows.map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
+        );
+    return section(
+        'Профиль обучения',
+        h(
+            'p',
+            { class: 'nv-small' },
+            'Один файл с тем, чему помощник научился на вашей базе, — без самой базы: язык предметной области (связи слов, сленг → термины, обращение на «Вы»), веса порядка выдачи, частоты тем, дообученный слой нейросети и описание, как всё это обучалось и с каким качеством. Другое приложение загружает файл и с первого дня работает как обученное, а дальше проверяет каждую часть на своих данных и учится само.',
+        ),
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'В файл не попадают тексты статей, обращений и переписок, названия и адреса материалов, отметки «помогло» и «не подходит», имена, фамилии, номера и ссылки. В словарь идут только основы слов, которые встречаются хотя бы в 10 текстах; слова только из переписок — лишь как выученный сленг.',
+        ),
+        h(
+            'div',
+            { class: 'nv-actions' },
+            textButton(
+                'Выгрузить профиль обучения',
+                'fa-file-export',
+                () =>
+                    exportProfile().catch((e) =>
+                        notify.error(`Профиль не выгружен: ${String(e?.message || e)}`),
+                    ),
+                true,
+            ),
+            h(
+                'label',
+                { class: 'nv-btn nv-file-label', for: 'noviceProfileFile' },
+                icon('fas fa-file-import'),
+                h('span', null, 'Загрузить профиль'),
+            ),
+            file,
+        ),
+        p ? h('p', { class: 'nv-small' }, h('strong', null, 'Загруженный профиль')) : null,
+        p ? dl(profileSummary(p)) : null,
+        p ? h('p', { class: 'nv-small' }, h('strong', null, 'Что из него работает')) : null,
+        p ? dl(profileUse(p)) : null,
+        p && state.profileWarnings.length
+            ? h(
+                  'p',
+                  { class: 'nv-muted nv-small' },
+                  `Не загружено: ${state.profileWarnings.join('; ')}.`,
+              )
+            : null,
+        p
+            ? h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Убрать профиль', 'fa-trash-can', async () => {
+                      if (
+                          !window.confirm(
+                              'Убрать загруженный профиль обучения? Своё обучение останется.',
+                          )
+                      )
+                          return;
+                      await removeProfile();
+                  }),
+              )
+            : null,
+    );
+}
+
 /** Забыть корпус и модель (вместе с перепиской). */
 async function forgetDeep() {
     const store = deepStore();
     await cacheRemove(store.name, [store.corpusUrl, store.metaUrl, store.modelUrl]).catch(() => {});
-    state.deep = null;
+    state.deepOwn = null;
+    state.deep = chooseLanguage(null, state.profileDeep);
     state.deepMeta = null;
     state.corpusMeta = null;
     state.deepError = '';
@@ -616,8 +909,42 @@ const TABS = [
 
 /** Перемещение и размер окна (novice-panel-frame.js). */
 let frame = null;
-/** Помощник в общем доке окон (свернуть/развернуть, «свернуть все», «закрыть все»). */
+/** Помощник в общем доке окон, пока закреплён справа (своё положение, не окно движка). */
 let dockWin = null;
+/**
+ * Окно помощника в оконном движке (modal-windows.js): обёртка role=dialog вокруг панели.
+ * Свободное окно — обычное окно приложения: скругление, панель управления (развернуть,
+ * свернуть в док), прилипание к краям и половинам экрана, слои. data-mw-tool — немодальное:
+ * без затемнения, ловушки фокуса и блокировки прокрутки страницы.
+ */
+let win = null;
+/** Полоса состояния под шапкой: что помощник делает сейчас (на любой вкладке). */
+let statusEl = null;
+
+/** Окном сейчас управляет движок: свободное окно на широком экране (не телефон, не справа). */
+function engineManaged() {
+    return !!win && isFloating(win);
+}
+
+/** Положение окна сменилось (рамка): отдать окно движку или забрать у него. */
+function onFrameMode(mode, rect) {
+    if (!win) return;
+    if (mode === 'float') {
+        dockWin?.forget();
+        adoptWindow(win, rect || null);
+    } else {
+        releaseWindow(win);
+    }
+    dockWin?.sync();
+}
+
+/** Где открыть помощника впервые: справа, на высоту рабочей области. */
+function defaultWindowRect(area) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const w = Math.round(Math.min(26 * rem, Math.max(320, area.w * 0.4)));
+    const h = Math.round(Math.min(area.h, Math.max(480, area.h * 0.9)));
+    return { x: area.x + area.w - w, y: area.y, w, h };
+}
 
 function buildShell() {
     document.addEventListener('copilot1co:remote-store-write', onRemoteWrite);
@@ -654,7 +981,10 @@ function buildShell() {
         },
         icon('fas fa-window-minimize'),
     );
-    minBtn.addEventListener('click', () => dockWin?.minimize());
+    minBtn.addEventListener('click', () => {
+        if (engineManaged()) minimizeModal(win);
+        else dockWin?.minimize();
+    });
     // div, а не header: правила верхней панели приложения (html.dark header { background … },
     // header button:hover) иначе перекрашивали шапку помощника.
     const head = h(
@@ -667,7 +997,7 @@ function buildShell() {
         h(
             'div',
             { class: 'nv-head-text' },
-            h('h2', null, 'Помощник'),
+            h('h2', { id: 'nvTitle' }, 'Помощник'),
             h('p', { class: 'nv-sub', id: 'nvSub' }, 'Режим новичка'),
         ),
         dockBtn,
@@ -692,6 +1022,18 @@ function buildShell() {
         return b;
     });
     body = h('div', { class: 'nv-body', id: 'nvBody', role: 'tabpanel', tabindex: '-1' });
+    statusEl = h(
+        'div',
+        { class: 'nv-status', role: 'status', 'aria-live': 'polite', hidden: true },
+        h('span', { class: 'nv-status-spin', 'aria-hidden': 'true' }),
+        h('span', { class: 'nv-status-text' }),
+        h('span', { class: 'nv-status-pct' }),
+        h(
+            'span',
+            { class: 'nv-status-bar', 'aria-hidden': 'true' },
+            h('span', { class: 'nv-status-fill' }),
+        ),
+    );
     // Тонкая линия под вкладками — только когда содержимое уходит под них.
     body.addEventListener(
         'scroll',
@@ -707,6 +1049,7 @@ function buildShell() {
             'aria-label': 'Помощник новичка',
         },
         head,
+        statusEl,
         h(
             'nav',
             { class: 'nv-tabs', role: 'tablist', 'aria-label': 'Разделы помощника' },
@@ -720,17 +1063,106 @@ function buildShell() {
             closeNovicePanel();
         }
     });
-    document.body.append(root);
-    frame = attachPanelFrame(root, head, { dockButton: dockBtn });
+    win = h(
+        'div',
+        {
+            class: 'fixed inset-0 hidden nv-window',
+            id: 'noviceAssistantWindow',
+            role: 'dialog',
+            'aria-modal': 'false',
+            'aria-labelledby': 'nvTitle',
+            dataset: { mwTool: '', mwFloat: '', mwIcon: 'fa-hands-helping', noAutofocus: '' },
+        },
+        root,
+    );
+    win.mwDefaultRect = defaultWindowRect;
+    document.body.append(win);
+    frame = attachPanelFrame(root, head, {
+        dockButton: dockBtn,
+        engine: {
+            mode: onFrameMode,
+            move: (rect) => placeWindow(win, rect),
+            end: () => win && placeWindow(win, frameRect(), { remember: true }),
+        },
+    });
+    if (frame.state().mode === 'dock') win.setAttribute('data-mw-off', '');
     dockWin = registerDockWindow('novice', {
         title: 'Помощник',
         kicker: 'Панель',
         icon: 'fa-hands-helping',
         element: () => root,
-        isOpen: () => isNovicePanelOpen(),
+        // Свободным окном док управляет как обычным окном (ярлык движка), здесь — закреплённым.
+        isOpen: () => isNovicePanelOpen() && !engineManaged(),
         show: () => openNovicePanel(),
         hide: () => closeNovicePanel(),
         close: () => closeNovicePanel(),
+    });
+}
+
+/** Текущее место карточки помощника (для запоминания после перетаскивания). */
+function frameRect() {
+    const b = root.getBoundingClientRect();
+    return { x: b.left, y: b.top, w: b.width, h: b.height };
+}
+
+/**
+ * Что помощник делает сейчас — одной строкой под шапкой, на любой вкладке: сборка знаний,
+ * загрузка файлов модели, чтение базы нейросетью (N из M, %), глубокое обучение, долгая
+ * операция. Обновляется не чаще раза в кадр, без перерисовки вкладки.
+ */
+let statusFrame = 0;
+function syncStatus() {
+    if (!statusEl || statusFrame) return;
+    statusFrame = requestAnimationFrame(() => {
+        statusFrame = 0;
+        const st = statusNow();
+        statusEl.hidden = !st;
+        if (!st) return;
+        statusEl.querySelector('.nv-status-text').textContent = st.text;
+        statusEl.querySelector('.nv-status-pct').textContent = st.pct == null ? '' : `${st.pct}%`;
+        statusEl.classList.toggle('is-indeterminate', st.pct == null);
+        statusEl.querySelector('.nv-status-fill').style.width =
+            st.pct == null ? '' : `${Math.max(2, st.pct)}%`;
+        statusEl.title = st.title || st.text;
+    });
+}
+
+/** @returns {{ text: string, pct: number|null, title?: string } | null} */
+export function statusOf(s) {
+    const pct = (done, total) =>
+        total > 0 ? Math.min(100, Math.max(0, Math.floor((done / total) * 100))) : null;
+    const n = (x) => (x || 0).toLocaleString('ru-RU');
+    if (s.job) return { text: s.job.detail || s.job.title, pct: s.job.pct ?? null };
+    if (s.neuralImport) return { text: `Модель: ${s.neuralImport}`, pct: null };
+    if (s.building)
+        return {
+            text: s.stage ? `Изучаю базу: ${s.stage}` : 'Изучаю базу…',
+            pct: null,
+        };
+    if (s.neuralProgress) {
+        const p = s.neuralProgress;
+        return {
+            text: `Нейросеть читает ${p.step}: ${n(p.done)} из ${n(p.total)}`,
+            pct: pct(p.done, p.total),
+            title: 'Подсказки работают и сейчас; по смыслу станут точнее, когда чтение закончится.',
+        };
+    }
+    if (s.deepJob) {
+        const j = s.deepJob;
+        const step = DEEP_STEPS.find(([id]) => id === j.step)?.[1] || 'Глубокое обучение';
+        return { text: `Глубокое обучение: ${step.toLowerCase()}`, pct: pct(j.done, j.total) };
+    }
+    return null;
+}
+
+function statusNow() {
+    return statusOf({
+        job: job && { title: job.title, detail: job.detail, pct: job.pct },
+        neuralImport: state.neuralImport,
+        building: !!state.building,
+        stage: state.stage,
+        neuralProgress: state.neuralProgress,
+        deepJob: state.deepJob,
     });
 }
 
@@ -909,30 +1341,54 @@ function refreshAdvice() {
 // Нейросетевая модель смысла предложений
 // ---------------------------------------------------------------------------
 
+/**
+ * Поколение чтения базы нейросетью. Новая модель или новые знания начинают чтение заново, а
+ * прежнее, ещё идущее, становится устаревшим: его прогресс и итог больше ничего не меняют.
+ * Раньше прежнее чтение после загрузки новой модели дописывало свой прогресс и, закончившись,
+ * стирало прогресс нового — помощник выглядел пустым, без всякой индикации.
+ */
+let neuralGen = 0;
+
 /** Подключить модель к собранным знаниям: векторы базы в фоне (с кэшем). */
 function startNeural(k) {
     if (typeof Worker === 'undefined' || state.neuralFor === k) return;
+    const gen = ++neuralGen;
+    const stale = () => gen !== neuralGen || state.knowledge !== k;
     state.neuralFor = k;
     state.neuralQuery = null;
+    state.neuralProgress = null;
     attachNeural(k, neural(), {
-        isStale: () => state.knowledge !== k,
+        isStale: stale,
+        // Часть базы прочитана (сначала симптомы ошибок): подсказки по смыслу — сразу с ней.
+        onPart: () => {
+            if (stale() || !isNovicePanelOpen()) return;
+            requestNeuralQuery();
+            if (state.tab === 'hints') renderHints();
+            else if (state.tab === 'diag') renderDiag();
+        },
         onProgress: (p) => {
+            if (stale()) return;
             state.neuralProgress = p;
+            syncStatus();
             if (state.tab === 'learn' && !job) updateNeuralProgress();
         },
     })
         .then((ok) => {
+            if (gen !== neuralGen) return;
             state.neuralProgress = null;
             state.neuralError = '';
+            syncStatus();
             if (!ok || state.knowledge !== k) return;
             if (state.tab === 'hints') renderHints();
             else if (state.tab === 'diag') renderDiag();
             else if (state.tab === 'learn' && !job) renderLearn();
         })
         .catch((e) => {
+            if (gen !== neuralGen) return;
             console.warn('[novice] нейросетевая модель:', e);
             state.neuralProgress = null;
             state.neuralError = String(e?.message || e);
+            syncStatus();
             if (state.tab === 'learn' && !job) renderLearn();
         });
 }
@@ -953,7 +1409,7 @@ function requestNeuralQuery() {
             if (state.neuralPending === text) state.neuralPending = '';
             if (state.knowledge !== k || neuralText(currentNotes()) !== text) return;
             state.neuralQuery = { text, vec };
-            if (!root || root.hidden) return;
+            if (!isNovicePanelOpen()) return;
             if (state.tab === 'hints') renderHints();
             else if (state.tab === 'diag') renderDiag();
         })
@@ -1012,9 +1468,20 @@ function neuralView() {
                     ['Словарь частей слов', n(info.vocab)],
                     ['Занимает', mb(info.bytes)],
                     ['Ускорение', info.simd ? 'WebAssembly SIMD' : 'нет (медленнее)'],
-                    ['Материалов прочитано', n(k?.neural?.mat.keys.length)],
-                    ['Симптомов ошибок', n(k?.neural?.graph.keys.length)],
-                    ['Вопросов из переписок', n(k?.neural?.cases.keys.length)],
+                    // Части базы подключаются по готовности: непрочитанной ещё нет.
+                    ['Материалов прочитано', n(k?.neural?.mat?.keys.length)],
+                    ['Симптомов ошибок', n(k?.neural?.graph?.keys.length)],
+                    ['Вопросов из переписок', n(k?.neural?.cases?.keys.length)],
+                    ...(k?.neural?.tune?.pairs
+                        ? [
+                              [
+                                  'Дообучение на базе',
+                                  k.neural.tune.on
+                                      ? `включено (${Math.round(k.neural.tune.before * 100)} → ${Math.round(k.neural.tune.after * 100)} % на проверке)`
+                                      : 'не включено — лучше не стало',
+                              ],
+                          ]
+                        : []),
                 ].map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
             ),
             state.neuralProgress
@@ -1061,27 +1528,39 @@ function neuralView() {
 }
 
 async function importNeural(files) {
-    if (!files.length) return;
+    if (!files.length || state.neuralImport) return;
     state.neuralError = '';
     state.neuralImport = 'Читаю файлы…';
-    renderLearn();
+    // Прежнее чтение базы (старой моделью) больше не нужно: его итог устарел бы.
+    neuralGen += 1;
+    state.neuralProgress = null;
+    state.neuralFor = null;
+    if (state.knowledge) state.knowledge.neural = null;
+    state.neuralQuery = null;
+    syncStatus();
+    if (state.tab === 'learn' && !job) renderLearn();
     try {
         await neural().importFiles(files, (step) => {
             state.neuralImport = step;
+            syncStatus();
             const el = root?.querySelector('.nv-neural-progress');
             if (el) el.textContent = step;
         });
         state.neuralImport = '';
         notify.success(
-            'Модель загружена. Помощник читает базу — это займёт несколько минут один раз.',
+            'Модель загружена. Помощник читает базу — ход чтения виден в шапке помощника.',
         );
-        state.neuralFor = null;
         if (state.knowledge) startNeural(state.knowledge);
+        else ensureKnowledge().catch(() => {});
     } catch (e) {
         state.neuralImport = '';
         state.neuralError = String(e?.message || e);
     }
+    syncStatus();
     if (state.tab === 'learn' && !job) renderLearn();
+    // Подсказки и диагностика — сразу с новой моделью (по мере чтения базы).
+    else if (state.tab === 'hints' && state.knowledge) renderHints();
+    else if (state.tab === 'diag' && state.knowledge) renderDiag();
 }
 
 /** Неявный сигнал (вставил, скопировал, открыл) — слабее, чем 👍. */
@@ -1744,12 +2223,24 @@ function renderHints() {
     body.replaceChildren(...parts);
 }
 
+/**
+ * Пункты «что проверить» с отметками. Пункт — строка или { text, src }: src — откуда пункт
+ * (факт из заметок, решение из базы), чтобы было видно, почему он здесь.
+ */
 function checklist(topicId, items) {
     return h(
         'ul',
         { class: 'nv-check' },
-        items.map((text, i) => {
-            const key = `${topicId}:${i}`;
+        items.map((item, i) => {
+            const text = typeof item === 'string' ? item : item.text;
+            const src = typeof item === 'string' ? '' : item.src || '';
+            // Шаг из статьи базы: источник — кнопка, открывающая статью.
+            const doc =
+                typeof item === 'object' && item.kind === 'article' && item.key
+                    ? state.knowledge?.byKey?.get(item.key)
+                    : null;
+            // Ключ — по тексту: при смене плана отметка остаётся у своего пункта.
+            const key = `${topicId}:${text.slice(0, 80) || i}`;
             const box = h('input', {
                 type: 'checkbox',
                 class: ui('check'),
@@ -1758,7 +2249,34 @@ function checklist(topicId, items) {
             box.addEventListener('change', () =>
                 box.checked ? state.checked.add(key) : state.checked.delete(key),
             );
-            return h('li', null, h('label', null, box, h('span', null, text)));
+            return h(
+                'li',
+                null,
+                h(
+                    'label',
+                    null,
+                    box,
+                    h(
+                        'span',
+                        null,
+                        text,
+                        src && !doc ? h('span', { class: 'nv-check-src' }, capital(src)) : null,
+                    ),
+                ),
+                doc && (src || item.more)
+                    ? h(
+                          'button',
+                          {
+                              type: 'button',
+                              class: 'nv-fact-src nv-check-open',
+                              title: 'Открыть статью',
+                              onClick: () => openMaterial(doc),
+                          },
+                          icon('fas fa-book-open'),
+                          ` ${item.more ? `Ещё ${item.more} ${pluralRu(item.more, 'шаг', 'шага', 'шагов')} — в статье` : capital(src)}`,
+                      )
+                    : null,
+            );
         }),
     );
 }
@@ -1872,7 +2390,10 @@ function textButton(label, ic, onClick, primary = false) {
 function renderDiag() {
     const k = state.knowledge;
     const notes = currentNotes();
-    const prior = k.topicModel.posterior(notes, state.learning?.topics);
+    const prior = k.topicModel.posterior(
+        notes,
+        blendTopics(state.learning?.topics, state.profile?.topics),
+    );
     const dx = diagnose(prior, notes, state.answers);
     const post = dx.posterior.filter((t) => t.id !== '_none');
     const nq = nextQuestion(dx.posterior, dx.answers, dx.case);
@@ -1903,7 +2424,15 @@ function renderDiag() {
     );
     // Известные причины и решения по симптомам из заметок (граф знаний).
     const causes = (state.advice?.causes || []).filter(notHidden('cause'));
-    if (causes.length) parts.push(causesSection(causes, 4));
+    // Итог (вопросов больше нет): план по этому обращению — шаги из заметок, уверенные решения
+    // из базы, применимые пункты темы. Решения, вошедшие в план, второй раз не показываются.
+    const top = post[0];
+    const plan = nq
+        ? []
+        : caseChecklist(top, dx.case, { causes, solution: state.advice?.solution || null });
+    const inPlan = new Set(plan.map((x) => x.cause).filter(Boolean));
+    const restCauses = causes.filter((c) => !inPlan.has(c.id));
+    if (restCauses.length) parts.push(causesSection(restCauses, 4));
     if (nq) {
         const q = nq.question;
         parts.push(
@@ -1943,7 +2472,6 @@ function renderDiag() {
             ),
         );
     } else {
-        const top = post[0];
         parts.push(
             section(
                 'Итог',
@@ -1952,7 +2480,13 @@ function renderDiag() {
                     { class: 'nv-topic-title' },
                     `${capital(confidenceLabel(top.p))}: ${top.label}`,
                 ),
-                checklist(top.channel || top.id, checklistFor(top, dx.case)),
+                plan.length
+                    ? checklist(top.channel || top.id, plan)
+                    : h(
+                          'p',
+                          { class: 'nv-muted nv-small' },
+                          'Уверенного плана по этому обращению нет: запишите в заметки, что клиент делает и что видит на экране (текст ошибки дословно), — помощник подберёт шаги.',
+                      ),
                 h(
                     'div',
                     { class: 'nv-actions' },
@@ -1966,7 +2500,7 @@ function renderDiag() {
                         true,
                     ),
                     textButton('Итог в заметки', 'fa-file-pen', () =>
-                        appendToNotes(diagSummary(top)),
+                        appendToNotes(diagSummary(top, plan)),
                     ),
                 ),
             ),
@@ -2011,14 +2545,18 @@ function renderDiag() {
     body.replaceChildren(...parts);
 }
 
-function diagSummary(top) {
+function diagSummary(top, plan = []) {
     const lines = Object.entries(state.answers)
         .filter(([, v]) => v !== '_skip' && v !== ASK)
         .map(([qid, oid]) => {
             const q = QUESTIONS.find((x) => x.id === qid);
             return `— ${q?.ask || qid}: ${q?.options.find((o) => o.id === oid)?.label || oid}`;
         });
-    return [`Диагностика: ${top.label} (${confidenceLabel(top.p)}).`, ...lines].join('\n');
+    // Что из плана сделано — по отметкам специалиста.
+    const done = plan
+        .filter((x) => state.checked.has(`${top.channel || top.id}:${x.text.slice(0, 80)}`))
+        .map((x) => `— сделано: ${x.text}`);
+    return [`Диагностика: ${top.label} (${confidenceLabel(top.p)}).`, ...lines, ...done].join('\n');
 }
 
 function appendToNotes(text) {
@@ -3224,7 +3762,7 @@ function versionsView(k, learning) {
             );
     } else rows.push(['Модель смысла слов', 'ещё не обучена']);
     const info = neural().info;
-    const read = k.neural?.mat.keys.length || 0;
+    const read = k.neural?.mat?.keys.length || 0;
     const total = k.dense?.keys.length || 0;
     rows.push([
         'Нейросеть смысла фраз',
@@ -3233,6 +3771,16 @@ function versionsView(k, learning) {
             : 'не загружена',
     ]);
     if (info && total && read < total) stale.push('нейросеть ещё дочитывает материалы');
+    const tune = k.neural?.tune;
+    if (info && tune?.pairs) {
+        const pct = (x) => `${Math.round(x * 100)} %`;
+        rows.push([
+            'Дообучение на вашей базе',
+            tune.on
+                ? `включено: по ${tune.pairs.toLocaleString('ru-RU')} парам «симптом → статья»; на отложенных парах статья находится среди первых пяти в ${pct(tune.after)} случаев (без дообучения — ${pct(tune.before)})`
+                : `не включено: на отложенных парах лучше не стало (${pct(tune.before)} → ${pct(tune.after)}), нейросеть работает как есть`,
+        ]);
+    }
     const r = k.ranker;
     rows.push([
         'Порядок выдачи',
@@ -3718,6 +4266,7 @@ async function renderLearn() {
     await neural().status();
     parts.push(neuralView());
     parts.push(feedbackView(learning));
+    parts.push(profileView());
     const file = h('input', {
         type: 'file',
         accept: '.json,.html,.htm,.txt',
@@ -4027,6 +4576,7 @@ let jobTimer = null;
 
 function setJob(next) {
     job = next ? { ...(job || {}), ...next } : null;
+    syncStatus();
     clearInterval(jobTimer);
     if (job) {
         job.startedAt ||= Date.now();
@@ -4445,7 +4995,7 @@ export function prewarmNoviceKnowledge() {
 }
 
 export function isNovicePanelOpen() {
-    return !!root && !root.hidden;
+    return !!root && !root.hidden && !!win && !win.classList.contains('hidden');
 }
 
 export function openNovicePanel(tab) {
@@ -4453,8 +5003,13 @@ export function openNovicePanel(tab) {
     // Открыли кнопкой, пока помощник свёрнут в док, — ярлык больше не нужен.
     dockWin?.forget();
     root.hidden = false;
+    win.classList.remove('hidden');
     document.documentElement.classList.add('novice-panel-open');
     frame?.apply();
+    // Свободное окно — в оконном движке (место запоминается им же); ярлык движка в доке
+    // снимается сам, когда окно показано.
+    if (frame?.state().mode !== 'dock') adoptWindow(win);
+    syncStatus();
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
     document.addEventListener('keyup', onNotesCaret, true);
@@ -4467,6 +5022,9 @@ export function openNovicePanel(tab) {
 export function closeNovicePanel() {
     if (!root || root.hidden) return;
     root.hidden = true;
+    win?.classList.add('hidden');
+    // Свёрнутое в док движка окно закрыли — его ярлык тоже не нужен.
+    if (win?.dataset.mwDocked === '1') restoreModal(win) && win.classList.add('hidden');
     document.documentElement.classList.remove('novice-panel-open');
     frame?.apply();
     const btn = document.getElementById('noviceAssistantBtn');
@@ -4480,13 +5038,14 @@ export function closeNovicePanel() {
 
 export function toggleNovicePanel() {
     if (isNovicePanelOpen()) closeNovicePanel();
+    else if (win?.dataset.mwDocked === '1') restoreModal(win);
     else if (dockWin?.isDocked()) dockWin.restore();
     else openNovicePanel();
 }
 
 /** Свёрнут ли помощник в док. */
 export function isNovicePanelDocked() {
-    return !!dockWin?.isDocked();
+    return !!dockWin?.isDocked() || win?.dataset.mwDocked === '1';
 }
 
 /** Знания для «Обработать» в любом поле (база формулировок). */
@@ -4540,7 +5099,12 @@ export function destroyNovicePanel() {
     dockWin?.forget();
     dockWin = null;
     document.removeEventListener('copilot1co:remote-store-write', onRemoteWrite);
+    frame?.destroy();
+    frame = null;
     root?.remove();
+    win?.remove();
+    win = null;
     root = null;
     body = null;
+    statusEl = null;
 }

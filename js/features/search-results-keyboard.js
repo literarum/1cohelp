@@ -12,7 +12,7 @@ const ACTIVE_CLASS = 'is-kb-active';
 function isAnyDialogOpen() {
     return Boolean(
         document.querySelector(
-            '[role="dialog"]:not(.hidden):not([hidden]), .modal:not(.hidden), #bookmarkDetailModal:not(.hidden)',
+            '[role="dialog"]:not(.hidden):not([hidden]):not([data-mw-tool]), .modal:not(.hidden), #bookmarkDetailModal:not(.hidden)',
         ),
     );
 }

@@ -98,7 +98,7 @@ export function confirmCriticalDeletion(o = {}) {
                 /* ignore */
             }
             modal.remove();
-            if (!document.querySelector('[role="dialog"].fixed:not(.hidden)')) {
+            if (!document.querySelector('[role="dialog"].fixed:not(.hidden):not([data-mw-tool])')) {
                 document.body.classList.remove('overflow-hidden', 'modal-open');
             }
             resolve(result);

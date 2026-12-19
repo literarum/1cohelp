@@ -240,6 +240,9 @@ function popBackEntry(modal) {
 
 function onShown(modal) {
     announceVisibility(modal, true);
+    // Немодальная панель-инструмент (помощник): без ловушки фокуса, записи «Назад» и ручки
+    // шторки — работа в приложении рядом с ней продолжается, шапка у неё своя.
+    if (modal.hasAttribute('data-mw-tool')) return;
     ensureSheetHandle(modal);
     scheduleHeaderIcons(modal);
     pushBackEntry(modal);

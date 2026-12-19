@@ -110,6 +110,38 @@ describe('нейросетевая модель в подсказках', () => 
         expect(k.neural).toBeUndefined();
     });
 
+    it('части базы подключаются по готовности: сначала симптомы ошибок', async () => {
+        const k = await buildKnowledge(deps());
+        const seen = [];
+        await attachNeural(k, fakeEngine(), {
+            onPart: (name) =>
+                seen.push([name, !!k.neural?.graph, !!k.neural?.mat, k.neural?.partial]),
+        });
+        expect(seen[0]).toEqual(['graph', true, false, true]);
+        expect(seen[1].slice(0, 3)).toEqual(['mat', true, true]);
+        expect(seen.at(-1)[3]).toBe(false);
+        // Пока материалы не прочитаны, подсказки работают без них.
+        const k2 = await buildKnowledge(deps());
+        const eng = fakeEngine();
+        await attachNeural(k2, eng, { onPart: () => {}, isStale: () => !!k2.neural?.graph });
+        expect(k2.neural.mat).toBeNull();
+        const vec = await eng.embedQuery(neuralText(NOTES));
+        const a = advise(k2, { notes: NOTES, neuralQuery: { text: neuralText(NOTES), vec } });
+        expect(a.materials).toBeTruthy();
+    });
+
+    it('дообучение: пар мало — слой не включается, итог виден', async () => {
+        const k = await buildKnowledge(deps());
+        await attachNeural(k, fakeEngine());
+        expect(k.neural.tune).toBeTruthy();
+        expect(k.neural.tune.on).toBe(false);
+        expect(k.neural.mat.adapter).toBeUndefined();
+        // Без дообучения — как раньше.
+        const k2 = await buildKnowledge(deps());
+        await attachNeural(k2, fakeEngine(), { adapter: false });
+        expect(k2.neural.tune).toBeNull();
+    });
+
     it('модели нет — ничего не меняется', async () => {
         const k = await buildKnowledge(deps());
         const none = { status: async () => null };
@@ -229,6 +261,21 @@ describe('движок: протокол с фоновым потоком', () =
         expect(workers.length).toBe(3);
         expect(workers.every((w) => w.texts > 0)).toBe(true);
         expect(Array.from(vecs[137])).toEqual(Array.from(model.embed(texts[137])));
+    });
+
+    it('одинаковые тексты считаются один раз', async () => {
+        workers.length = 0;
+        const eng = createNeuralEngine({ name: 'x', modelUrl: 'm', vecUrl: 'v' }, fakeWorker, {
+            workers: 1,
+            cacheIO: memoryIO(),
+        });
+        await eng.status();
+        const seen = [];
+        const texts = ['ключ не найден', 'ошибка', 'ключ не найден', 'ключ не найден'];
+        const vecs = await eng.embed(texts, { onProgress: (p) => seen.push(p.done) });
+        expect(workers[0].texts).toBe(2);
+        expect(Array.from(vecs[3])).toEqual(Array.from(vecs[0]));
+        expect(seen).toEqual([0, 4]);
     });
 
     it('ошибка потока — отказ промиса', async () => {

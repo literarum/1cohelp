@@ -252,6 +252,7 @@ function titleOf(overlay) {
 }
 
 function iconOf(overlay) {
+    if (overlay.dataset.mwIcon) return overlay.dataset.mwIcon;
     const i = overlay.querySelector('h1 i.fas, h2 i.fas, h3 i.fas, h2 i.fa-solid, h3 i.fa-solid');
     const cls = i ? Array.from(i.classList).find((c) => c.startsWith('fa-') && c !== 'fa-solid') : null;
     return cls || 'fa-window-maximize';
@@ -1107,6 +1108,9 @@ function syncBarState(overlay) {
         detach.setAttribute('aria-label', label);
         detach.querySelector('i').className = `fas ${s.floating ? 'fa-arrows-to-dot' : 'fa-up-right-from-square'}`;
     }
+    // Окно-инструмент (data-mw-float, например помощник) всегда плавающее: модального режима
+    // «по центру» у него нет — кнопка не нужна.
+    if (detach) detach.hidden = overlay.hasAttribute('data-mw-float');
     const copy = s.bar.querySelector('.mw-copy');
     if (copy) copy.hidden = !INFO_IDS.has(overlay.id);
     const on = !!(s.floating && s.snap === 'max');
@@ -1544,6 +1548,62 @@ function windowsOnScreen() {
     return Array.from(state.keys()).filter(
         (o) => isVisible(o) && !isDocked(o) && !state.get(o).minimizing && canWindow(o),
     );
+}
+
+/**
+ * Взять под управление окно-инструмент, которое модуль показывает сам (помощник): снять
+ * data-mw-off и настроить как только что показанное — плавающее окно с панелью управления,
+ * прилипанием, слоями и сворачиванием в док. rect — где встать (иначе запомненное место).
+ */
+export function adoptWindow(overlay, rect) {
+    if (!isDialogOverlay(overlay)) return false;
+    overlay.removeAttribute('data-mw-off');
+    const s = st(overlay);
+    if (rect) rememberRect(overlay, rect);
+    s.shownHandled = false;
+    if (!isVisible(overlay)) return false;
+    afterShown(overlay);
+    return isFloating(overlay);
+}
+
+/**
+ * Отпустить окно-инструмент (помощник закрепили справа): место запоминается, рамка с панелью
+ * управления и ярлык в доке убираются, дальше окном управляет сам модуль (data-mw-off).
+ */
+export function releaseWindow(overlay) {
+    if (!overlay) return;
+    const s = state.get(overlay);
+    if (s) {
+        if (s.chip) removeChip(overlay, false);
+        delete overlay.dataset.mwDocked;
+        if (s.floating) {
+            rememberRect(overlay, s.snap && s.preSnapRect ? s.preSnapRect : s.rect);
+            s.snap = null;
+            s.preSnapRect = null;
+            exitFloating(overlay);
+        }
+        s.frame?.remove();
+        s.frame = null;
+        s.bar = null;
+        s.shownHandled = false;
+    }
+    overlay.querySelectorAll('.mw-drag-header').forEach((el) => el.classList.remove('mw-drag-header'));
+    overlay.setAttribute('data-mw-off', '');
+    syncDockUi();
+    syncFreeScroll();
+    scheduleScrollGuard();
+}
+
+/** Поставить плавающее окно в прямоугольник (перетаскивание, начатое вне движка). */
+export function placeWindow(overlay, rect, { remember = false } = {}) {
+    const s = state.get(overlay);
+    if (!s?.floating) return false;
+    s.snap = null;
+    s.preSnapRect = null;
+    applyRect(overlay, clampRect(rect));
+    if (remember) rememberRect(overlay, s.rect);
+    syncBarState(overlay);
+    return true;
 }
 
 /** Свернуть все окна в док. */
@@ -2350,6 +2410,12 @@ function afterShown(overlay, opts = {}) {
         // Новое окно заметно закрыло бы уже открытые — окна раскладываются рядом (два — по
         // половинам экрана, больше — сеткой), чтобы каждое читалось целиком.
         crowded = placeCrowded && !overlay.hasAttribute('data-mw-clone');
+    } else if (overlay.hasAttribute('data-mw-float')) {
+        // Окно-инструмент (помощник) сразу открывается плавающим: место предлагает его модуль.
+        const natural = layoutRect(s.panel);
+        rect =
+            overlay.mwDefaultRect?.(workArea()) ||
+            placeNewWindow({ w: natural.w || 400, h: natural.h || 560 }, overlay);
     } else if (INFO_IDS.has(overlay.id)) {
         // Окно для чтения сразу открывается окном, а не модалкой с затемнением: страница под ним
         // доступна, и щелчок по другой закладке/регламенту откроет её рядом (см. openBeside).
@@ -2461,6 +2527,8 @@ function syncFreeScroll() {
     const open = Array.from(document.querySelectorAll('div[role="dialog"].fixed.inset-0')).filter(
         (o) =>
             o.id !== 'commandPaletteModal' &&
+            // Немодальная панель-инструмент (помощник, закреплённый справа) страницу не замораживает.
+            !(o.hasAttribute('data-mw-tool') && !isFloating(o)) &&
             (isShownOverlay(o) || (isFloating(o) && !o.classList.contains('hidden'))),
     );
     // Свёрнутое в док окно не держит страницу «замороженной».

@@ -27,7 +27,7 @@ import {
     diagnose,
     articleQuestions,
     confidenceLabel,
-    checklistFor,
+    caseChecklist,
     askKnown,
     answerSearchText,
 } from './novice-diagnosis.js';
@@ -85,6 +85,9 @@ import {
     queryGraph,
 } from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
+import { adapt, adaptAllAsync, checkAdapter, trainAdapter } from './novice-adapter.js';
+import { adapterFor, blendTopics } from './novice-profile.js';
+import { docText, pickSolution, titleParts } from './novice-solution.js';
 import { recurringProblemsAsync } from './novice-chat-meaning.js';
 import { IVF_MIN, buildIvf, ivfCandidates, topIndices } from './novice-ivf.js';
 
@@ -275,6 +278,8 @@ async function persistedAny(deps, name) {
  */
 export function closeBasis(was, now, share = 0.05) {
     if (!was || !now || was.assoc !== now.assoc) return false;
+    // Загружен или убран профиль обучения — порядок обучается заново.
+    if ((was.profile || '') !== (now.profile || '')) return false;
     const near = (a, b) => Math.abs(a - b) <= Math.max(2, a * share);
     return near(was.materials, now.materials) && near(was.cases, now.cases);
 }
@@ -1898,6 +1903,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     for (const c of src.cases) byKey.set(c.key, c);
     onProgress('');
     const k = {
+        profile: deps.profile || null,
         materials,
         titlePhrases,
         deep,
@@ -1979,6 +1985,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             materialsKey,
             casesKey,
             deep.stats?.trainedAt || 0,
+            deps.profile?.ranking ? `profile:${deps.profile.id}` : '',
             ...(src.assoc || []).map((a) => `${a.q}|${a.item}`),
         ]);
         // На чём обучался порядок: малая доля новых материалов и обращений его не портит
@@ -1987,6 +1994,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             materials: src.materials.length,
             cases: src.cases.length,
             assoc: fingerprint((src.assoc || []).map((a) => `${a.q}|${a.item}`)),
+            profile: deps.profile?.ranking ? deps.profile.id : '',
         };
         const ready = stageCache.get('ranker');
         let reuse = false;
@@ -2022,6 +2030,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                     rankerJobs.set(rankKey, shared);
                 }
                 const job = shared.then((value) => {
+                    k.rankerDone = true;
                     k.ranker = value;
                     k.counts.rankerQueries = value.report?.queries || 0;
                     return value;
@@ -2053,6 +2062,8 @@ const EMPTY_LEARNING = Object.freeze({ topics: {}, helpful: {} });
  * подряд). Без воркеров (тесты, старый браузер) или при ошибке потока — здесь же.
  */
 export async function fitRankerOffThread(groups, base, deps = {}) {
+    const prior = deps.profile?.ranking?.w || null;
+    const opts = prior ? { prior: { ...prior } } : {};
     if (typeof Worker !== 'undefined' && deps.rankerWorker !== false) {
         try {
             return await new Promise((resolve, reject) => {
@@ -2071,13 +2082,13 @@ export async function fitRankerOffThread(groups, base, deps = {}) {
                     stop();
                     reject(new Error(err.message || 'ошибка воркера'));
                 };
-                w.postMessage({ op: 'fit', groups, base: { ...base } });
+                w.postMessage({ op: 'fit', groups, base: { ...base }, opts });
             });
         } catch (e) {
             console.warn('[novice] порядок выдачи обучается без фонового потока:', e?.message);
         }
     }
-    return fitRanker(groups, base);
+    return fitRanker(groups, base, opts);
 }
 
 /**
@@ -2165,7 +2176,7 @@ export function advise(k, ctx) {
     const caseSig = contextSignature(kf);
     const dislikes = appealDislikes(learning, adviceQuery, Date.now(), caseSig);
     const cls = classifyText(expanded);
-    const prior = k.topicModel.posterior(notes, learning.topics);
+    const prior = k.topicModel.posterior(notes, blendTopics(learning.topics, k.profile?.topics));
     // Что уже известно из заметок («ФНС», «ошибка при отправке») — не спрашиваем повторно.
     const dx = diagnose(prior, notes, ctx.answers || {});
     const posterior = dx.posterior;
@@ -2550,7 +2561,7 @@ export function advise(k, ctx) {
             'Записывайте в заметки то, что говорит клиент: подсказки появятся по ходу разговора.',
         );
 
-    return {
+    const result = {
         empty: !notes.trim(),
         // Ключевые слова обращения — для ассоциаций, когда специалист выберет материал.
         query: adviceQuery,
@@ -2560,7 +2571,7 @@ export function advise(k, ctx) {
         topicId,
         topicConfidence: top ? confidenceLabel(top.p) : '',
         evidence,
-        checklist: topicId ? checklistFor(top, dx.case) : [],
+        checklist: [],
         // Слабое совпадение (только с глубокой моделью, где шкала баллов известна): на 80
         // размеченных реальных запросах ниже порога у 8 из 9 правильного ответа в базе не было.
         weak: hybrid && materials.length > 0 && materials[0].score < WEAK_SCORE,
@@ -2619,6 +2630,62 @@ export function advise(k, ctx) {
             dislikes,
         }),
     };
+    // «Что проверить» — по этому обращению: шаги из фактов в заметках и применимые пункты темы
+    // (решения из графа знаний показаны рядом, в «Причины и решения»; в итоге диагностики они
+    // входят в план — см. caseChecklist с causes).
+    // Решение из найденной статьи (novice-solution.js): статья точно про это обращение — её
+    // шаги идут в план. Смысловая близость названия — нейросетевая модель, если загружена,
+    // иначе глубокая модель приложения.
+    result.solution = articleSolution(k, notes, dx.case, result.materials, { nv, qv });
+    result.checklist = caseChecklist(topicId ? top : null, dx.case, {
+        solution: result.solution,
+    });
+    return result;
+}
+
+/**
+ * Близость статьи к заметкам по смыслу. Глубокая модель — косинус с названием раздела (0,85).
+ * Нейросеть — по её же шкале на этой базе: ближе, чем 99,8 % случайных пар материалов (та же
+ * доля шкалы выше 90-го процентиля, что и nn.of), но не ниже половины шкалы.
+ */
+const SOLUTION_SIM = Object.freeze({ deep: 0.85 });
+const neuralSolutionCut = (cut) =>
+    Math.max(0.5, (cut.q998 - cut.q90) / Math.max(0.05, 1 - cut.q90));
+
+/**
+ * Решение из найденной статьи для плана: см. pickSolution. nv — вектор заметок нейросетевой
+ * модели (её близость к материалу — доля шкалы выше 90-го процентиля случайных пар), qv —
+ * глубокой (косинус с названием раздела).
+ */
+function articleSolution(k, notes, kase, materials, { nv, qv }) {
+    if (!materials?.length || !notes.trim()) return null;
+    let similar = null;
+    let simCut = Infinity;
+    if (nv && k.neural?.mat) {
+        const nn = neuralScores(k.neural.mat, nv);
+        similar = (m) => nn.of(m.key);
+        simCut = neuralSolutionCut(k.neural.mat.cut);
+    } else if (qv && k.deep) {
+        const cache = new Map();
+        similar = (m) => {
+            const t = titleParts(m.title).core;
+            if (!cache.has(t)) cache.set(t, k.deep.embed(t));
+            const v = cache.get(t);
+            return v ? k.deep.cos(qv, v) : 0;
+        };
+        simCut = SOLUTION_SIM.deep;
+    }
+    return pickSolution({
+        notes,
+        materials,
+        fullText: (m) => docText(k.byKey, m.key),
+        expand: k.expand,
+        idf: (st) => k.materials.idf(st),
+        similar,
+        simCut,
+        top: 8,
+        problem: !!(kase?.failure || kase?.refusal || kase?.errorMentioned),
+    });
 }
 
 /**
@@ -2631,8 +2698,9 @@ function graphSemantic(k, notes, ctx, qv) {
     if (nq && k.neural.graph) {
         const vecs = k.neural.graph.vecs;
         const c = k.neural.cut.graph;
+        const q = queryFor(k.neural.graph, nq);
         return {
-            semantic: (i) => dotVec(nq, vecs[i]),
+            semantic: (i) => dotVec(q, vecs[i]),
             semCut: { alone: Math.max(c.q998, 0.5), support: Math.max(c.q99, 0.4) },
         };
     }
@@ -2687,18 +2755,20 @@ export async function attachNeural(k, engine, opts = {}) {
         if (String(c.text || '').length < 20) continue;
         caseKeys.push(key);
     }
+    // Сначала симптомы графа (короткие, читаются за секунды и нужны плану диагностики), затем
+    // материалы, затем переписки; каждая часть работает сразу, как готова.
     const parts = [
-        {
-            name: 'mat',
-            step: 'материалы базы',
-            keys: matKeys,
-            text: (key) => neuralMaterialText(k.byKey.get(key)),
-        },
         {
             name: 'graph',
             step: 'симптомы ошибок',
             keys: (k.graph?.nodes || []).map((n) => n.id),
             text: (id) => k.graph.nodes[id].symptom,
+        },
+        {
+            name: 'mat',
+            step: 'материалы базы',
+            keys: matKeys,
+            text: (key) => neuralMaterialText(k.byKey.get(key)),
         },
         {
             name: 'cases',
@@ -2718,22 +2788,84 @@ export async function attachNeural(k, engine, opts = {}) {
         });
         done += p.keys.length;
         opts.onProgress?.({ step: p.step, done, total });
+        if (stale()) return false;
         out[p.name] = {
             keys: p.keys,
             vecs,
             pos: new Map(p.keys.map((key, i) => [key, i])),
             cut: calibrate(vecs),
         };
+        if (p.name === 'mat' && out.graph && opts.adapter !== false) {
+            const tuned = await tuneNeural(k, out, { isStale: stale, info });
+            if (stale()) return false;
+            if (tuned) {
+                out.mat = tuned.mat;
+                out.graph = tuned.graph;
+            }
+        }
+        // Готовая часть подключается сразу: подсказки по смыслу не ждут всей базы.
+        k.neural = {
+            info,
+            mat: out.mat || null,
+            graph: out.graph || null,
+            cases: out.cases || null,
+            cut: { graph: out.graph?.cut },
+            partial: p !== parts[parts.length - 1],
+            tune: out.tune || null,
+        };
+        opts.onPart?.(p.name);
     }
-    if (stale()) return false;
-    k.neural = {
-        info,
-        mat: out.mat,
-        graph: out.graph,
-        cases: out.cases,
-        cut: { graph: out.graph.cut },
+    return !stale();
+}
+
+/** Источники симптомов, у которых есть своя статья в базе (не переписки). */
+const TUNE_KINDS = new Set(['kb', 'bookmark', 'tip', 'notice', 'reglament', 'algorithm', 'pdf']);
+
+/**
+ * Дообучить слой поверх нейросети на парах «симптом ошибки → статья, где он описан» (оба
+ * вектора уже посчитаны). Слой включается, только если на отложенной пятой части пар статья
+ * находится лучше (novice-adapter.js). На реальной базе с векторами модели приложения: своя
+ * статья среди первых 10 из 3 208 материалов — 44–51 % → 57–59 % на симптомах вне обучения;
+ * на обращениях — небольшой плюс (из 120: 10 выдач лучше, 7 хуже). Пары «вопрос → ответ» из
+ * переписок точность снижали — они не используются.
+ * @returns {Promise<null|{mat:object, graph:object}>}
+ */
+async function tuneNeural(k, out, { isStale, info } = {}) {
+    const pairs = [];
+    const nodes = k.graph?.nodes || [];
+    for (let i = 0; i < out.graph.keys.length; i++) {
+        const n = nodes[out.graph.keys[i]];
+        if (!n || !TUNE_KINDS.has(n.src?.kind)) continue;
+        const j = out.mat.pos.get(n.src.key);
+        if (j === undefined || !out.graph.vecs[i] || !out.mat.vecs[j]) continue;
+        pairs.push([out.graph.vecs[i], out.mat.vecs[j]]);
+    }
+    // Половина выученной поправки: на реальных обращениях полный слой переставлял первые
+    // материалы в 86 из 120 (часто без пользы), половинный — в 51, и на отложенных парах
+    // «симптом → статья» он не хуже полного (77 % → 87 % против 85 %).
+    const res = await trainAdapter(pairs, { isStale, strength: 0.5, ...(k.tuneOptions || {}) });
+    out.tune = { pairs: pairs.length, before: res.before, after: res.after, on: !!res.adapter };
+    let adapter = res.adapter;
+    // Свой слой не включился (мало пар или не помог) — слой из профиля обучения для той же
+    // модели, если на своих парах он находит статью чаще, чем без него.
+    const imported = !adapter && !isStale?.() ? adapterFor(k.profile, info) : null;
+    if (imported) {
+        const chk = checkAdapter(imported, pairs);
+        out.tune.profile = chk;
+        if (chk.on) {
+            adapter = imported;
+            out.tune = { ...out.tune, before: chk.before, after: chk.after, on: true };
+        }
+    }
+    out.tune.source = adapter ? (adapter === imported ? 'profile' : 'own') : '';
+    if (!adapter || isStale?.()) return null;
+    const set = async (x) => {
+        const vecs = await adaptAllAsync(adapter, x.vecs, { isStale });
+        return vecs && { ...x, vecs, cut: calibrate(vecs), adapter };
     };
-    return true;
+    const mat = await set(out.mat);
+    const graph = mat && (await set(out.graph));
+    return graph ? { mat, graph } : null;
 }
 
 /**
@@ -2741,6 +2873,7 @@ export async function attachNeural(k, engine, opts = {}) {
  * 90-го процентиля случайных пар (0 — не ближе обычного), top(n) — ближайшие ключи.
  */
 function neuralScores(set, nq) {
+    nq = queryFor(set, nq);
     const raw = new Float32Array(set.keys.length);
     for (let i = 0; i < raw.length; i++) raw[i] = dotVec(nq, set.vecs[i]);
     const lo = set.cut.q90;
@@ -2761,8 +2894,21 @@ function neuralScores(set, nq) {
     };
 }
 
+/** Вектор заметок для набора: через дообученный слой, если векторы набора прошли через него. */
+const adaptedQueries = new WeakMap();
+function queryFor(set, nq) {
+    if (!set?.adapter || !nq) return nq;
+    let v = adaptedQueries.get(nq);
+    if (!v || v.ad !== set.adapter) {
+        v = { ad: set.adapter, vec: adapt(set.adapter, nq) };
+        adaptedQueries.set(nq, v);
+    }
+    return v.vec;
+}
+
 /** Материалы по смыслу (без глубокой модели): ближайшие сильнее 99-го процентиля. */
 function neuralMaterialHits(k, nq, learning, topicId, hits) {
+    if (!k.neural?.mat) return;
     const nn = neuralScores(k.neural.mat, nq);
     for (const key of nn.top(8)) {
         const m = k.byKey.get(key);
@@ -2969,7 +3115,7 @@ export function hybridRows(
     // Лучшие 40 без сортировки всех материалов (тот же порядок, что у полной сортировки).
     const topBy = (arr, ids) => (qv ? topIndices(arr, 40, n, ids).map((i) => dense.keys[i]) : []);
     // Нейросетевая модель: близость заметок к каждому материалу (по своей шкале модели).
-    const nn = nq ? neuralScores(k.neural.mat, nq) : null;
+    const nn = nq && k.neural.mat ? neuralScores(k.neural.mat, nq) : null;
     const cand = new Set([
         ...[...f1.keys()].slice(0, 40),
         ...[...f2.keys()].slice(0, 40),

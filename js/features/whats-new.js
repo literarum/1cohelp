@@ -148,7 +148,7 @@ function heroHtml(main, count) {
         <div class="wn-hero__body">
             <p class="wn-hero__eyebrow">${escapeHtml(eyebrow)}</p>
             <p class="wn-hero__title">${escapeHtml(main.title)}</p>
-            <div class="wn-hero__meta">${versionBadgeHtml(main)}<span class="wn-kind">${escapeHtml(main.kind.label)}</span>${dateHtml(main)}</div>
+            <div class="wn-hero__meta"><span class="wn-kind">${escapeHtml(main.kind.label)}</span>${dateHtml(main)}</div>
         </div>
     </div>`;
 }
@@ -202,18 +202,28 @@ export function showWhatsNew(releases) {
         <button type="button" class="${ui('btn', 'wn-ok')}" data-wn-action="ok">Понятно</button>
     </div>`;
 
+    // Обычное окно оконного менеджера: шапка (перетаскивание, «Развернуть», «Свернуть в док»),
+    // прокручиваемое тело и закреплённый подвал — как у остальных окон приложения.
     const modal = Dialog.create({
         id: WHATS_NEW_MODAL_ID,
         title: 'Что нового',
         size: 'lg',
-        layer: 'system',
+        layer: 'viewer',
+        layout: 'window',
         panelClass: 'wn-panel',
+        headerClass: 'wn-head',
         contentClass: 'wn-content',
+        footerClass: 'wn-foot',
         body,
         footer,
     });
-    modal.classList.add('wn-overlay');
-    modal.setAttribute('data-mw-off', '');
+    // Рядом с заголовком — номер версии, до которой обновилось приложение.
+    modal
+        .querySelector(`#${WHATS_NEW_MODAL_ID}Title`)
+        ?.insertAdjacentHTML(
+            'afterend',
+            `<span class="wn-head__ver" title="Текущая версия">${versionBadgeHtml(main)}</span>`,
+        );
     modal.setAttribute('aria-describedby', `${WHATS_NEW_MODAL_ID}Summary`);
     modal.querySelector('.wn-summary')?.setAttribute('id', `${WHATS_NEW_MODAL_ID}Summary`);
     document.body.append(modal);
