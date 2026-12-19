@@ -3119,6 +3119,53 @@ const KEPT_LABELS = [
  * обучен на старых данных (модель смысла слов переобучается в фоне, порядок выдачи — при
  * пересборке знаний).
  */
+const STAGE_LABELS = {
+    abbr: 'сокращения',
+    senses: 'значения сокращений',
+    materials: 'индекс материалов',
+    dense: 'смысл материалов',
+    answers: 'ответы из переписок',
+    cases: 'индекс обращений',
+    graph: 'граф ошибок',
+    problems: 'частые проблемы',
+    topics: 'темы обращений',
+    language: 'формулировки',
+    terms: 'устойчивые выражения',
+    facets: 'измерения материалов',
+    related: 'связанные материалы',
+    ranker: 'порядок выдачи',
+};
+
+/**
+ * Что пересчитала последняя сборка знаний: этапы без изменений берутся из прошлой сборки,
+ * изменившиеся — дообучаются или пересчитываются только по новым элементам.
+ * @param {{ ms:number, stages: Map<string, object> }} [build]
+ */
+export function buildLine(build) {
+    if (!build?.stages?.size) return '';
+    const sec = (ms) => `${(ms / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} с`;
+    const done = [];
+    let kept = 0;
+    for (const [name, v] of build.stages) {
+        const label = STAGE_LABELS[name] || name;
+        if (v.cached) {
+            kept++;
+            continue;
+        }
+        let how = '';
+        if (v.reusedWeights) how = 'прежние веса';
+        else if (v.background) how = 'в фоне';
+        else if (v.incremental != null)
+            how = `${name === 'materials' ? 'дописано' : 'дообучение'}: ${v.incremental}`;
+        else if (v.made != null) how = `новых ${v.made}, из прошлой сборки ${v.reused}`;
+        done.push(`${label}${how ? ` (${how})` : ''}${v.ms >= 50 ? ` ${sec(v.ms)}` : ''}`);
+    }
+    const parts = [`${sec(build.ms)}`];
+    if (done.length) parts.push(`пересчитано: ${done.join(', ')}`);
+    if (kept) parts.push(`без изменений: ${kept}`);
+    return parts.join(' · ');
+}
+
 function versionsView(k, learning) {
     const date = (t) => (t ? new Date(t).toLocaleString('ru-RU') : '—');
     const v = k.versions || {};
@@ -3152,12 +3199,14 @@ function versionsView(k, learning) {
         'Порядок выдачи',
         r
             ? r.used
-                ? `обучен по вашим данным ${date(r.trainedAt)} (${r.report.reason})`
+                ? `обучен по вашим данным ${date(r.trainedAt)} (${r.report.reason})${r.stale ? (k.rankerJob ? ' — переобучается в фоне' : ' — с тех пор данные изменились меньше чем на 5 %, веса подходят') : ''}`
                 : `ручной: ${r.report?.reason || 'обученный не принят'}`
             : k.rankerJob
               ? 'обучается в фоне'
               : 'ручной (нужна модель смысла слов)',
     ]);
+    const build = buildLine(k.build);
+    if (build) rows.push(['Последняя сборка', build]);
     const fb = Object.keys(learning?.feedback || {}).length;
     const dis = Array.isArray(learning?.dislikes) ? learning.dislikes.length : 0;
     rows.push([

@@ -104,13 +104,98 @@ function starterId(starter) {
     if (!starterIds.has(starter)) starterIds.set(starter, `s${++starterSeq}`);
     return starterIds.get(starter);
 }
-async function cachedStage(name, key, make, cache = stageCache) {
+/**
+ * Время этапов последней сборки: этап → { ms, cached }. cached — взят из кэша (данные этапа
+ * не менялись). Показывает, что пересобиралось и сколько это стоило.
+ */
+export const stageTimings = new Map();
+
+/** Идущие фоновые обучения порядка выдачи: ключ данных → обещание результата. */
+const rankerJobs = new Map();
+
+/** Как этап обошёлся без полного пересчёта: этап → { reused, made } или { incremental }. */
+const stageReuse = new Map();
+
+async function cachedStage(name, key, make, cache = stageCache, timings = stageTimings) {
     const hit = cache.get(name);
-    if (hit && hit.key === key) return hit.value;
-    const value = await make();
+    if (hit && hit.key === key) {
+        timings.set(name, { ms: 0, cached: true });
+        return hit.value;
+    }
+    stageReuse.delete(name);
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const value = await make(hit?.value);
+    const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    timings.set(name, {
+        ms: Math.round(t1 - t0),
+        cached: false,
+        ...(stageReuse.get(name) || {}),
+    });
     cache.set(name, { key, value });
     return value;
 }
+
+/**
+ * Память по элементам между сборками (инкрементальная пересборка): этап → (отпечаток элемента →
+ * результат). Изменилась одна закладка — пересчитывается только она, остальное берётся из
+ * прошлой сборки. Хранится только то, что понадобилось в последней сборке этапа (удалённое
+ * забывается). У отдельной сборки (эталонный набор) — своя память.
+ */
+const memoStores = new WeakMap();
+function itemMemo(cache, name) {
+    let all = memoStores.get(cache);
+    if (!all) memoStores.set(cache, (all = new Map()));
+    const prev = all.get(name) || new Map();
+    const next = new Map();
+    all.set(name, next);
+    let reused = 0;
+    let made = 0;
+    return {
+        get(key, make) {
+            if (next.has(key)) return next.get(key);
+            let v;
+            if (prev.has(key)) {
+                v = prev.get(key);
+                reused++;
+            } else {
+                v = make();
+                made++;
+            }
+            next.set(key, v);
+            return v;
+        },
+        /** Записать итог в замеры этапа stage. */
+        report(stage = name) {
+            const r = stageReuse.get(stage) || { reused: 0, made: 0 };
+            stageReuse.set(stage, { ...r, reused: r.reused + reused, made: r.made + made });
+        },
+    };
+}
+
+/** Отпечаток каждого элемента списка (для сравнения наборов между сборками). */
+function itemPrints(list, partsOf) {
+    const out = new Map();
+    for (const x of list) {
+        const p = fingerprint(partsOf(x));
+        out.set(p, (out.get(p) || 0) + 1);
+    }
+    return out;
+}
+
+/**
+ * Разница наборов: что добавилось и что ушло (с кратностью). Списки элементов — по отпечаткам.
+ * @returns {{ added: string[], removed: string[] }}
+ */
+function printsDiff(before, after) {
+    const added = [];
+    const removed = [];
+    for (const [p, n] of after) for (let i = before.get(p) || 0; i < n; i++) added.push(p);
+    for (const [p, n] of before) for (let i = after.get(p) || 0; i < n; i++) removed.push(p);
+    return { added, removed };
+}
+
+/** Доля изменённого, при которой дообучение уступает полному обучению (калибровка и т. п.). */
+const INCREMENTAL_SHARE = 0.1;
 
 /**
  * Отдать управление браузеру между частями сборки. scheduler.yield и MessageChannel не
@@ -158,6 +243,25 @@ async function persistedGet(deps, name, key) {
         return null;
     }
 }
+/** Последнее сохранённое значение, на каких бы данных оно ни было получено. */
+async function persistedAny(deps, name) {
+    try {
+        return (await deps.persist?.get(name))?.data || null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Порядок выдачи обучен на почти тех же данных: те же ссылки наставника, материалов и
+ * обращений больше или меньше не более чем на 5 %.
+ */
+export function closeBasis(was, now, share = 0.05) {
+    if (!was || !now || was.assoc !== now.assoc) return false;
+    const near = (a, b) => Math.abs(a - b) <= Math.max(2, a * share);
+    return near(was.materials, now.materials) && near(was.cases, now.cases);
+}
+
 function persistLater(deps, name, key, makeData) {
     if (!deps.persist?.set) return;
     // После сборки, в свободное время: сериализация не задерживает первые подсказки.
@@ -1218,7 +1322,10 @@ export function workLexicon(texts, builtin = []) {
 export async function buildKnowledge(deps, onProgress = () => {}) {
     // Отдельная сборка (эталонный набор «Проверить движок») не трогает кэш рабочих знаний.
     const cache = deps.isolated ? new Map() : stageCache;
-    const stage = (name, key, make) => cachedStage(name, key, make, cache);
+    // Замеры этапов этой сборки (раздел «Версии и свежесть»).
+    const timings = new Map();
+    const buildStart = nowMs();
+    const stage = (name, key, make) => cachedStage(name, key, make, cache, timings);
     onProgress('Читаю базу…');
     const src = await collectSources(deps);
     // Встроенные знания (эталон наставника и модель тем по эталонной базе): помощник умеет
@@ -1270,14 +1377,71 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         abbrKey,
         ...src.materials.flatMap((m) => [m.key, m.kind, m.title, m.text]),
     ]);
+    // Отпечаток каждого материала: по нему видно, что добавилось или изменилось.
+    const materialSig = (m) => fingerprint([m.kind, m.title, m.text]);
+    const materialSigs = new Map(src.materials.map((m) => [m.key, materialSig(m)]));
     const { quiz, memos, materials, titlePhrases } = await stage(
         'materials',
         materialsKey,
-        async () => {
+        async (prev) => {
             const docOf = (m) => ({
                 id: m.key,
                 fields: [{ text: expand(m.title), weight: 3 }, expand(m.text)],
             });
+            const addTitle = (value, m) => {
+                if (m.kind === 'quiz' || isMemoKind(m) || !m.title) return;
+                for (const s of prepareText(expand(m.title)).stems)
+                    value.materials.titleStems.add(s);
+                const base = String(m.title)
+                    .replace(/\s+\((?:\d+\/\d+|ч\. \d+)\)/g, '')
+                    .trim();
+                for (const t of new Set([base, ...base.split(' — ').slice(1)])) {
+                    const ph = phraseOf(t);
+                    if (
+                        ph.trim().split(' ').length >= 3 &&
+                        ph.length >= 18 &&
+                        !value.titlePhrases.has(ph)
+                    )
+                        value.titlePhrases.set(ph, m.key);
+                }
+            };
+            // Только добавления (новая закладка, новый регламент) при том же словаре сокращений:
+            // новые документы дописываются в прошлые индексы, остальные не переиндексируются.
+            // Правка или удаление — полная сборка (индексы только дописываются).
+            const added = [];
+            let appendable =
+                prev?.abbrKey === abbrKey && prev.sigs && prev.sigs.size <= materialSigs.size;
+            if (appendable) {
+                for (const [key, sig] of prev.sigs)
+                    if (materialSigs.get(key) !== sig) {
+                        appendable = false;
+                        break;
+                    }
+            }
+            if (appendable) {
+                for (const m of src.materials) if (!prev.sigs.has(m.key)) added.push(m);
+                appendable = added.length <= Math.max(20, prev.sigs.size * INCREMENTAL_SHARE);
+            }
+            if (appendable) {
+                const by = (pred) => added.filter(pred).map(docOf);
+                for (const [index, docs] of [
+                    [prev.quiz, by((m) => m.kind === 'quiz')],
+                    [prev.memos, by(isMemoKind)],
+                    [prev.materials, by((m) => m.kind !== 'quiz' && !isMemoKind(m))],
+                ]) {
+                    if (!docs.length) continue;
+                    for (const _ of index._indexDocs(docs));
+                    // Производные словари индекса пересчитаются по запросу.
+                    index._vocab = null;
+                    index._byLen = null;
+                    index.assocBuilt = false;
+                    index.assoc = new Map();
+                }
+                for (const m of added) addTitle(prev, m);
+                prev.sigs = materialSigs;
+                stageReuse.set('materials', { incremental: added.length });
+                return prev;
+            }
             // Кейсы из тестов — отдельный индекс: их много и они короткие, в общем индексе они
             // искажали бы редкость слов и вытесняли инструкции.
             const quiz = new SemanticIndex(
@@ -1302,24 +1466,16 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             // Слова названий материалов — термины базы: в запросе они весомее (keyQuery).
             // Названия из 3+ слов — для точного совпадения, когда в заметку вставлен текст ошибки.
             materials.titleStems = new Set();
-            const titlePhrases = new Map();
-            for (const m of src.materials) {
-                if (m.kind === 'quiz' || isMemoKind(m) || !m.title) continue;
-                for (const s of prepareText(expand(m.title)).stems) materials.titleStems.add(s);
-                const base = String(m.title)
-                    .replace(/\s+\((?:\d+\/\d+|ч\. \d+)\)/g, '')
-                    .trim();
-                for (const t of new Set([base, ...base.split(' — ').slice(1)])) {
-                    const ph = phraseOf(t);
-                    if (
-                        ph.trim().split(' ').length >= 3 &&
-                        ph.length >= 18 &&
-                        !titlePhrases.has(ph)
-                    )
-                        titlePhrases.set(ph, m.key);
-                }
-            }
-            return { quiz, memos, materials, titlePhrases };
+            const value = {
+                quiz,
+                memos,
+                materials,
+                titlePhrases: new Map(),
+                abbrKey,
+                sigs: materialSigs,
+            };
+            for (const m of src.materials) addTitle(value, m);
+            return value;
         },
     );
     // Глубокая модель (novice-deep.js, обучена на всех переписках и базе): смысловые векторы
@@ -1331,7 +1487,16 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         dense = await stage(
             'dense',
             `${materialsKey}|${deep.stats?.trainedAt || 0}|${deep.size}`,
-            () => buildDense(materials, src.materials, deep, expand),
+            () => {
+                // Векторы материала зависят от его текста, модели и словаря сокращений.
+                const memo = itemMemo(cache, 'dense');
+                const deepId = `${deep.stats?.trainedAt || 0}|${deep.size}|${abbrKey}`;
+                const memoOf = (m, make) =>
+                    memo.get(`${deepId}|${m.key}|${materialSigs.get(m.key)}`, make);
+                return buildDense(materials, src.materials, deep, expand, memoOf).finally(() =>
+                    memo.report('dense'),
+                );
+            },
         );
     }
     // Вес слова в ассоциациях — его редкость в материалах (неизвестное базе слово — редкое).
@@ -1403,7 +1568,16 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         answers = await stage(
             'answers',
             `${casesKey}|${fingerprint(src.cases.map((c) => c.answer || ''))}|${deep.stats?.trainedAt || 0}|${materialsKey}`,
-            () => buildAnswers(src.cases, deep, materials),
+            () => {
+                // Векторы вопроса и ответа зависят только от текста и модели; пригодность ответа
+                // (сверка с материалами) считается заново.
+                const memo = itemMemo(cache, 'answers');
+                const deepId = `${deep.stats?.trainedAt || 0}|${deep.size}`;
+                const embed = (t) => memo.get(`${deepId}|${t}`, () => deep.embed(t));
+                return buildAnswers(src.cases, deep, materials, embed).finally(() =>
+                    memo.report('answers'),
+                );
+            },
         );
     }
     // Граф «ошибка → причина → что делать»: статьи, алгоритмы, регламенты, разборы и ответы из
@@ -1425,7 +1599,14 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     // Смысловые векторы симптомов графа (глубокая модель): подтверждают частичное совпадение
     // слов. Одной близости векторов слов мало — по реальным обращениям она путает соседние
     // темы («сведения по доверенности» и «место представления сведений»).
-    const graphVecs = deep && graph?.N ? graph.nodes.map((n) => deep.embed(n.symptom)) : null;
+    let graphVecs = null;
+    if (deep && graph?.N) {
+        const memo = itemMemo(cache, 'graphVecs');
+        const deepId = `${deep.stats?.trainedAt || 0}|${deep.size}`;
+        graphVecs = graph.nodes.map((n) =>
+            memo.get(`${deepId}|${n.symptom}`, () => deep.embed(n.symptom)),
+        );
+    }
     // Частые проблемы из переписок: одинаковые по сути вопросы — одна тема, с лучшим ответом и
     // исходами «помогло / не помогло» (вкладка «Обучение»).
     const problems = await stage(
@@ -1462,45 +1643,135 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     ]);
     // Между запусками: та же версия приложения (а с ней встроенные знания и словарь тем).
     const topicSavedKey = `${ASSET_QUERY_VERSION}|${starter ? 'starter' : 'none'}|${topicInputKey}`;
-    const topicModel = await stage('topics', `${starterId(starter)}|${topicInputKey}`, async () => {
-        const saved = TopicModel.revive(await persistedGet(deps, 'topics', topicSavedKey), {
-            expand,
-        });
-        if (saved) return saved;
-        // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
-        const model = await new TopicModel({ expand }).trainAsync(
-            topicInput,
-            { base: starter?.topicModel || null },
-            yieldToBrowser,
-        );
-        persistLater(deps, 'topics', topicSavedKey, () => model.serialize());
-        return model;
-    });
+    const topicItemText = (x) => (typeof x === 'string' ? x : `${x.weight}|${x.text}`);
+    const topicModel = await stage(
+        'topics',
+        `${starterId(starter)}|${topicInputKey}`,
+        async (prev) => {
+            const prints = () => {
+                const out = new Map();
+                for (const x of topicInput) {
+                    const p = fingerprint([topicItemText(x)]);
+                    if (!out.has(p)) out.set(p, []);
+                    out.get(p).push(x);
+                }
+                return out;
+            };
+            // Изменилась малая часть текстов при тех же встроенных знаниях и сокращениях — модель
+            // дообучается: новые тексты добавляются, убранные вычитаются из счётчиков.
+            if (
+                prev?.incr &&
+                prev.incr.starter === starterId(starter) &&
+                prev.incr.abbrKey === abbrKey
+            ) {
+                const now = prints();
+                const counts = (m) => new Map([...m].map(([p, list]) => [p, list.length]));
+                const { added, removed } = printsDiff(prev.incr.counts, counts(now));
+                // Накопленные изменения считаются от последнего полного обучения.
+                const changed = (prev.incr.changed || 0) + added.length + removed.length;
+                if (changed <= prev.incr.trained * INCREMENTAL_SHARE) {
+                    const take = (pool, list) => {
+                        const used = new Map();
+                        return list.map((p) => {
+                            const i = used.get(p) || 0;
+                            used.set(p, i + 1);
+                            return pool.get(p)[i];
+                        });
+                    };
+                    prev.expand = expand;
+                    prev.learnMore(take(now, added));
+                    prev.learnMore(take(prev.incr.items, removed), -1);
+                    prev.incr = { ...prev.incr, counts: counts(now), items: now, changed };
+                    stageReuse.set('topics', { incremental: added.length + removed.length });
+                    persistLater(deps, 'topics', topicSavedKey, () => prev.serialize());
+                    return prev;
+                }
+            }
+            const remember = (model) => {
+                const items = prints();
+                model.incr = {
+                    starter: starterId(starter),
+                    abbrKey,
+                    trained: topicInput.length,
+                    items,
+                    counts: new Map([...items].map(([p, list]) => [p, list.length])),
+                };
+                return model;
+            };
+            const saved = TopicModel.revive(await persistedGet(deps, 'topics', topicSavedKey), {
+                expand,
+            });
+            if (saved) return remember(saved);
+            // Модель тем, обученная на эталонной базе, дополняется базой пользователя.
+            const model = await new TopicModel({ expand }).trainAsync(
+                topicInput,
+                { base: starter?.topicModel || null },
+                yieldToBrowser,
+            );
+            persistLater(deps, 'topics', topicSavedKey, () => model.serialize());
+            return remember(model);
+        },
+    );
     await pause();
     onProgress('Учу формулировки ответов…');
-    const lm = new PhraseModel();
-    const bankItems = [];
-    for (const raw of src.language) {
-        // Ругательства не подсказываются никогда (в том числе из загруженных ранее переписок).
-        const item = isProfane(raw.text)
-            ? {
-                  ...raw,
-                  text: sentences(raw.text)
-                      .filter((x) => !isProfane(x))
-                      .join('\n'),
-              }
-            : raw;
-        if (!item.text) continue;
-        lm.learn(item.text, item.weight);
-        if (item.weight >= 1)
-            for (const s of sentences(item.text))
-                bankItems.push({
-                    text: s,
-                    source: item.source,
-                    weight: item.weight >= 2 ? 1.1 : 1,
-                });
-    }
-    const bank = new PhraseBank(bankItems);
+    // Модель формулировок и база фраз аддитивны: новые тексты дописываются к прошлым, полное
+    // обучение — только если что-то убрали (или изменили).
+    const languageKey = fingerprint(src.language.map((x) => `${x.weight}|${x.source}|${x.text}`));
+    const { lm, bank } = await stage('language', languageKey, async (prev) => {
+        const printOf = (x) => [x.weight, x.source, x.text];
+        const counts = itemPrints(src.language, printOf);
+        const learnItems = (lm, items) => {
+            const bankItems = [];
+            const tick = slicer();
+            return (async () => {
+                for (const raw of items) {
+                    await tick();
+                    // Ругательства не подсказываются никогда (в том числе из загруженных ранее
+                    // переписок).
+                    const item = isProfane(raw.text)
+                        ? {
+                              ...raw,
+                              text: sentences(raw.text)
+                                  .filter((x) => !isProfane(x))
+                                  .join('\n'),
+                          }
+                        : raw;
+                    if (!item.text) continue;
+                    lm.learn(item.text, item.weight);
+                    if (item.weight >= 1)
+                        for (const s of sentences(item.text))
+                            bankItems.push({
+                                text: s,
+                                source: item.source,
+                                weight: item.weight >= 2 ? 1.1 : 1,
+                            });
+                }
+                return bankItems;
+            })();
+        };
+        if (prev?.counts) {
+            const { added, removed } = printsDiff(prev.counts, counts);
+            if (!removed.length) {
+                const want = new Map();
+                for (const p of added) want.set(p, (want.get(p) || 0) + 1);
+                const fresh = [];
+                for (const x of src.language) {
+                    const p = fingerprint(printOf(x));
+                    const n = want.get(p);
+                    if (!n) continue;
+                    want.set(p, n - 1);
+                    fresh.push(x);
+                }
+                prev.bank.add(await learnItems(prev.lm, fresh));
+                prev.counts = counts;
+                stageReuse.set('language', { incremental: fresh.length });
+                return prev;
+            }
+        }
+        const lm = new PhraseModel();
+        const bank = new PhraseBank(await learnItems(lm, src.language));
+        return { lm, bank, counts };
+    });
     // Отметки наставника («Угу ❌») — советы в «Обработать».
     bank.banned = src.speech?.banned || [];
     // Ответы из переписок по темам — запасной путь для «Как отвечали раньше».
@@ -1532,8 +1803,16 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         return { terms: t, index: termIndex(list, t) };
     });
     const facets = await stage('facets', materialsKey, () => {
+        // Измерения материала зависят только от его названия и текста.
+        const memo = itemMemo(cache, 'facets');
         const out = new Map();
-        for (const m of src.materials) if (m.kind !== 'quiz') out.set(m.key, materialFacets(m));
+        for (const m of src.materials)
+            if (m.kind !== 'quiz')
+                out.set(
+                    m.key,
+                    memo.get(materialSigs.get(m.key), () => materialFacets(m)),
+                );
+        memo.report('facets');
         return out;
     });
     for (const c of src.cases) byKey.set(c.key, c);
@@ -1618,31 +1897,61 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             deep.stats?.trainedAt || 0,
             ...(src.assoc || []).map((a) => `${a.q}|${a.item}`),
         ]);
+        // На чём обучался порядок: малая доля новых материалов и обращений его не портит
+        // (веса — у признаков, а не у документов), поэтому он не переобучается на каждую правку.
+        const basis = {
+            materials: src.materials.length,
+            cases: src.cases.length,
+            assoc: fingerprint((src.assoc || []).map((a) => `${a.q}|${a.item}`)),
+        };
         const ready = stageCache.get('ranker');
+        let reuse = false;
         if (ready?.key === rankKey) k.ranker = ready.value;
         else {
             const saved = await persistedGet(deps, 'ranker', rankKey);
+            const last = ready?.value || (await persistedAny(deps, 'ranker'));
             if (saved?.w) k.ranker = saved;
-            else {
-                // Обучение — в фоне: подсказки доступны сразу с ручным порядком, обученный
-                // включается, когда готов (и только если прошёл проверку).
-                const job = (async () => {
-                    const made = fitRanker(await rankerGroups(k, src), HYBRID);
-                    stageCache.set('ranker', {
-                        key: rankKey,
-                        value: { ...made, trainedAt: Date.now() },
-                    });
-                    k.ranker = { ...made, trainedAt: Date.now() };
-                    k.counts.rankerQueries = made.report?.queries || 0;
-                    persistLater(deps, 'ranker', rankKey, () => k.ranker);
-                    return made;
-                })();
+            else if (last?.w && closeBasis(last.basis, basis)) {
+                k.ranker = { ...last, stale: true };
+                reuse = true;
+                timings.set('ranker', { ms: 0, cached: false, reusedWeights: true });
+            } else {
+                // Обучение — в фоне: подсказки доступны сразу (с прошлыми весами, если они есть,
+                // иначе с ручным порядком), обученный включается, когда готов (и только если
+                // прошёл проверку).
+                if (last?.w) k.ranker = { ...last, stale: true };
+                // Пересборка до конца обучения (правка закладки и т. п.) не запускает второе
+                // такое же: ждёт уже идущее и берёт его результат.
+                let shared = rankerJobs.get(rankKey);
+                if (!shared) {
+                    shared = (async () => {
+                        const made = fitRanker(await rankerGroups(k, src), HYBRID);
+                        const value = { ...made, trainedAt: Date.now(), basis };
+                        stageCache.set('ranker', { key: rankKey, value });
+                        persistLater(deps, 'ranker', rankKey, () => value);
+                        return value;
+                    })().finally(() => rankerJobs.delete(rankKey));
+                    rankerJobs.set(rankKey, shared);
+                }
+                const job = shared.then((value) => {
+                    k.ranker = value;
+                    k.counts.rankerQueries = value.report?.queries || 0;
+                    return value;
+                });
                 k.rankerJob = job;
                 if (deps.waitRanker) await job;
             }
         }
-        if (k.ranker) stageCache.set('ranker', { key: rankKey, value: k.ranker });
+        if (k.ranker && !k.ranker.stale && !reuse)
+            stageCache.set('ranker', { key: rankKey, value: k.ranker });
+        if (k.rankerJob && !timings.has('ranker'))
+            timings.set('ranker', { ms: 0, cached: false, background: true });
         k.counts.rankerQueries = k.ranker?.report?.queries || 0;
+    }
+    k.build = { ms: Math.round(nowMs() - buildStart), stages: timings };
+    if (!deps.isolated) {
+        stageTimings.clear();
+        for (const [n, v] of timings) stageTimings.set(n, v);
     }
     onProgress('');
     return k;
@@ -2371,7 +2680,7 @@ export const neuralText = (notes) => focusText(notes, 1500);
  * Смысловые векторы материалов (глубокая модель): название отдельно и название с текстом,
  * основы слов названия — для «покрытия названия» запросом.
  */
-async function buildDense(index, list, deep, expand) {
+async function buildDense(index, list, deep, expand, memoOf = (m, make) => make()) {
     const byKey = new Map(list.map((m) => [m.key, m]));
     const keys = index.docs.map((d) => d.id);
     const K = deep.dim;
@@ -2386,13 +2695,14 @@ async function buildDense(index, list, deep, expand) {
             titleStems[i] = [];
             continue;
         }
-        const vt = deep.embed(m.title || '');
-        const vb = deep.embed(`${m.title || ''}\n${m.text || ''}`);
-        if (vt) t.set(vt, i * K);
-        if (vb) b.set(vb, i * K);
-        titleStems[i] = [
-            ...new Set(prepareText(expand(m.title || '')).stems.filter((x) => x.length > 2)),
-        ];
+        const v = memoOf(m, () => ({
+            vt: deep.embed(m.title || ''),
+            vb: deep.embed(`${m.title || ''}\n${m.text || ''}`),
+            ts: [...new Set(prepareText(expand(m.title || '')).stems.filter((x) => x.length > 2))],
+        }));
+        if (v.vt) t.set(v.vt, i * K);
+        if (v.vb) b.set(v.vb, i * K);
+        titleStems[i] = v.ts;
     }
     const weigher = termWeigher(deep, (st) => (index.df.get(st) || 0) / (index.N || 1));
     return { keys, K, t, b, titleStems, weigher };
@@ -2771,7 +3081,7 @@ export function answerProfile(c, index, repeats = 1) {
 }
 
 /** Векторы вопросов и ответов из переписок (только годные ответы). */
-async function buildAnswers(list, deep, index) {
+async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t)) {
     const K = deep.dim;
     const items = [];
     const tick = slicer();
@@ -2790,8 +3100,8 @@ async function buildAnswers(list, deep, index) {
         if (quality < 0.35) continue;
         // Короткий вопрос без контекста («а 1С его видит?») не сравнить с обращением.
         if (!c.mentor && String(c.text || '').length < 30) continue;
-        const q = deep.embed(c.text || c.title || '');
-        const a = deep.embed(c.answer);
+        const q = embed(c.text || c.title || '');
+        const a = embed(c.answer);
         if (!q || !a) continue;
         items.push({ key: c.key, q, a, quality });
     }

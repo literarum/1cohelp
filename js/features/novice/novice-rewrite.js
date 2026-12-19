@@ -1203,7 +1203,10 @@ export function rewriteText(text, opts = {}) {
         if (lost.length) {
             const bad = r.changes.filter((c) => lost.some((x) => touches(c.from, x)));
             if (bad.length) {
-                skipRules = new Set([...(skipRules || []), ...bad.map((c) => ruleKey(c.from, c.to))]);
+                skipRules = new Set([
+                    ...(skipRules || []),
+                    ...bad.map((c) => ruleKey(c.from, c.to)),
+                ]);
                 r = rewriteCore(text, opts);
                 lost = lostInvariants(text, r.text).filter((x) => !intended(r, x));
             }
@@ -1222,13 +1225,15 @@ export function rewriteText(text, opts = {}) {
 /** Отрицания: «не», «нет», «ни», «нельзя», «никогда». */
 const NEG_WORD_RE = /(?<![\p{L}])(?:не|нет|ни|нельзя|никогда|ничего|никак)(?![\p{L}])/giu;
 /** Вежливая просьба без отрицания по смыслу: «не могли бы вы» — то же, что «пожалуйста». */
-const POLITE_NEG_RE = /(?<![\p{L}])не\s+(?:могли|могла|мог|сможете|подскажете|подскажите|затруднит)(?![\p{L}])/giu;
+const POLITE_NEG_RE =
+    /(?<![\p{L}])не\s+(?:могли|могла|мог|сможете|подскажете|подскажите|затруднит)(?![\p{L}])/giu;
 const DOUBLE_NEG_RE = /(?<![\p{L}])не\s+не(?![\p{L}])/giu;
 const NUMBER_RE = /\d+(?:[.,]\d+)?/g;
 const CODE_RE = /0x[0-9a-f]{6,8}|\[\d{1,2}\.\d{2}\.\d{2}\]/gi;
 /** Имя собственное или название: с прописной не в начале предложения, или латиница. */
 // Аббревиатуры прописными («ЗП», «ЭЦП») не входят: их расшифровка — задуманная правка.
-const NAME_RE = /(?<=[\p{Ll},;:][ \t]+)\p{Lu}\p{Ll}[\p{L}-]+(?![\p{L}\d])|(?<![\p{L}\d])(?![Oo][Kk](?![\p{L}]))[A-Za-z][A-Za-z0-9-]{2,}(?![\p{L}])/gu;
+const NAME_RE =
+    /(?<=[\p{Ll},;:][ \t]+)\p{Lu}\p{Ll}[\p{L}-]+(?![\p{L}\d])|(?<![\p{L}\d])(?![Oo][Kk](?![\p{L}]))[A-Za-z][A-Za-z0-9-]{2,}(?![\p{L}])/gu;
 
 function counts(list) {
     const m = new Map();
@@ -1254,7 +1259,10 @@ export function lostInvariants(before, after) {
     // Имена — по наличию в результате, а не по позиции: «Ну Лена сказала» → «Лена сказала».
     const names = counts(a.match(NAME_RE) || []);
     for (const [x, n] of names) {
-        const re = new RegExp(`(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`, 'gu');
+        const re = new RegExp(
+            `(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+            'gu',
+        );
         if ((b.match(re) || []).length < n) lost.push(x);
     }
     // Отрицаний не меньше, чем было, за вычетом вежливых просьб («не могли бы вы» →
@@ -1514,7 +1522,13 @@ export class PhraseBank {
         this.items = [];
         /** stem → индексы */
         this.inv = new Map();
-        const seen = new Set();
+        this.add(items);
+    }
+
+    /** Дописать формулировки (дообучение без пересборки базы). */
+    add(items = []) {
+        // Уже известные формулировки (без отдельного хранилища: память дороже прохода).
+        const seen = new Set(this.items.map((x) => x.text.toLowerCase()));
         for (const it of items) {
             const text = String(typeof it === 'string' ? it : it?.text || '').trim();
             if (text.length < 8 || text.length > 320) continue;

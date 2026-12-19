@@ -70,7 +70,10 @@ export class TopicModel {
             let m = this.counts.get(t);
             if (!m) this.counts.set(t, (m = new Map()));
             for (const f of feats) {
-                m.set(f, (m.get(f) || 0) + weight);
+                const v = (m.get(f) || 0) + weight;
+                // Убранный текст (дообучение с минусом) не оставляет «пыли» от округления.
+                if (weight < 0 && v <= 1e-9) m.delete(f);
+                else m.set(f, v);
                 this.vocab.add(f);
             }
             this.totals.set(t, (this.totals.get(t) || 0) + feats.size * weight);
@@ -112,6 +115,29 @@ export class TopicModel {
                 await yieldFn();
                 t = performance.now();
             }
+        }
+        return this;
+    }
+
+    /**
+     * Дообучение без полного обучения: тексты добавляются (sign = 1) или убираются (sign = −1)
+     * из счётчиков. Наивный Байес аддитивен, поэтому итог почти тот же, что у обучения
+     * заново; не пересчитываются только калибровка и самообучение (их обновит полное
+     * обучение, когда изменений станет много).
+     * @param {Array<string|{text:string, weight?:number}>} items
+     */
+    learnMore(items, sign = 1) {
+        for (const item of items) {
+            const s = String((typeof item === 'string' ? item : item?.text) || '');
+            const weight = typeof item === 'object' && item?.weight > 0 ? item.weight : 1;
+            if (s.length < 6) continue;
+            const expanded = this.expand(s);
+            const feats = features(expanded);
+            if (!feats.size) continue;
+            const topics = classifyText(expanded).topics;
+            this.trainedOn += sign;
+            if (topics.length) this.addDoc(topics, feats, (sign * weight) / topics.length);
+            else this.addDoc([NONE], feats, sign * 0.3);
         }
         return this;
     }
