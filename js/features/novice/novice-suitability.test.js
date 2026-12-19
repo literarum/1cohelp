@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { queryStemsOf, selectSuitable, suitability } from './novice-suitability.js';
+import { stems } from './novice-text.js';
+import { queryStemsOf, selectSuitable, suitability, titleCoverage } from './novice-suitability.js';
 
 // Вымышленная мини-база: df слов и число материалов.
 const index = {
@@ -75,5 +76,45 @@ describe('абсолютная пригодность подсказки', () =>
         const strong = selectSuitable([mk(0.6), mk(0.3), mk(0.05)]);
         expect(strong.kept).toHaveLength(2);
         expect(strong.withheld).toHaveLength(1);
+    });
+});
+
+describe('слабое обращение без опоры в названиях', () => {
+    const [lic] = stems('лицензии');
+    const [ext] = stems('продление');
+    const qs = [
+        { st: lic, w: 3 },
+        { st: ext, w: 2 },
+    ];
+    const mat = (title, score) => ({
+        title,
+        suitability: { score, hasSemantic: true, code: false },
+    });
+
+    it('titleCoverage — доля значимых слов заметок в названии с весом редкости', () => {
+        expect(titleCoverage({ title: 'Продление лицензии' }, qs)).toBeCloseTo(1);
+        expect(titleCoverage({ title: 'Лицензии на сервис' }, qs)).toBeCloseTo(0.6);
+        expect(titleCoverage({ title: 'Настройка прокси' }, qs)).toBe(0);
+        expect(titleCoverage({ title: 'Что угодно' }, [])).toBe(0);
+    });
+
+    it('лучший материал слабый и названия не о том — молчание', () => {
+        const list = [mat('Настройка прокси', 0.37), mat('Обновление программы', 0.3)];
+        const cov = (m) => titleCoverage(m, qs);
+        const r = selectSuitable(list, { coverage: cov });
+        expect(r.kept).toEqual([]);
+        expect(r.weak).toBe(true);
+        // Без проверки покрытия — как раньше (проходит общий порог).
+        expect(selectSuitable(list).kept.length).toBe(2);
+    });
+
+    it('название о том же или материал достаточно сильный — показывается', () => {
+        const cov = (m) => titleCoverage(m, qs);
+        expect(
+            selectSuitable([mat('Продление лицензии', 0.37)], { coverage: cov }).kept.length,
+        ).toBe(1);
+        expect(selectSuitable([mat('Настройка прокси', 0.6)], { coverage: cov }).kept.length).toBe(
+            1,
+        );
     });
 });

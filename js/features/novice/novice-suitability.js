@@ -31,7 +31,32 @@ export const SUITABILITY = {
     min: 0.15,
     lexicalQuery: 0.1,
     lexicalMin: 0.05,
+    // Слабое обращение: лучший материал ниже weakQuery, и ни у одного из трёх лучших в
+    // названии нет значимых слов заметок (покрытие с весом редкости ниже titleCoverage) —
+    // помощник молчит. Разметка: молчание без ответа в базе 2/20 → 3/20, P@1 и nDCG@5 те же
+    // на всём плато weakQuery 0,37–0,39 и titleCoverage 0,05–0,15; с 0,40 замолкает верный
+    // ответ (P@1 56,3 → 55,0).
+    weakQuery: 0.38,
+    titleCoverage: 0.1,
 };
+
+/**
+ * Доля значимых слов заметок (с весом редкости), которые есть в названии материала.
+ * @param {{title?:string}} m
+ * @param {Array<{st:string, w:number}>} queryStems queryStemsOf
+ * @param {(t:string)=>string} [expand] раскрытие сокращений (как у заметок)
+ */
+export function titleCoverage(m, queryStems, expand = (t) => t) {
+    if (!queryStems?.length) return 0;
+    const title = new Set(stems(expand(plain(m?.title))));
+    let all = 0;
+    let hit = 0;
+    for (const { st, w } of queryStems) {
+        all += w;
+        if (title.has(st)) hit += w;
+    }
+    return all ? hit / all : 0;
+}
 /** Косинус смысловой модели: ниже SEM_FLOOR — случайное сходство, от SEM_FULL — полное. */
 export const SEM_FLOOR = 0.3;
 /** Нижняя граница релевантности материала, который помогал в похожих обращениях. */
@@ -156,14 +181,20 @@ export function suitability(m, ctx) {
  * @param {T[]} list
  * @returns {{kept:T[], withheld:T[]}}
  */
-export function selectSuitable(list) {
+export function selectSuitable(list, opts = {}) {
     if (!list.length) return { kept: [], withheld: [] };
     const sem = list.some((m) => m.suitability.hasSemantic);
     const q = sem ? SUITABILITY.query : SUITABILITY.lexicalQuery;
     const min = sem ? SUITABILITY.min : SUITABILITY.lexicalMin;
     const best = Math.max(...list.map((m) => m.suitability.score));
-    if (best < q && !list.some((m) => m.suitability.code))
-        return { kept: [], withheld: list.slice() };
+    const code = list.some((m) => m.suitability.code);
+    if (best < q && !code) return { kept: [], withheld: list.slice() };
+    // Слабое обращение без опоры в названиях материалов (см. SUITABILITY.weakQuery).
+    if (sem && !code && opts.coverage && best < SUITABILITY.weakQuery) {
+        const top = [...list].sort((a, b) => b.suitability.score - a.suitability.score).slice(0, 3);
+        if (top.every((m) => opts.coverage(m) < SUITABILITY.titleCoverage))
+            return { kept: [], withheld: list.slice(), weak: true };
+    }
     const kept = list.filter((m) => m.suitability.code || m.suitability.score >= min);
     return { kept, withheld: list.filter((m) => !kept.includes(m)) };
 }

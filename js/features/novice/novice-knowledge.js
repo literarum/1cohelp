@@ -41,7 +41,7 @@ import { solutionOf } from './novice-chunking.js';
 import { buildRelated } from './novice-related.js';
 import { applicability, contextSignature } from './novice-applicability.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
-import { queryStemsOf, selectSuitable, suitability } from './novice-suitability.js';
+import { queryStemsOf, selectSuitable, suitability, titleCoverage } from './novice-suitability.js';
 import { PhraseModel } from './novice-lm.js';
 import {
     clip,
@@ -2279,7 +2279,9 @@ export function advise(k, ctx) {
             learned: !!m.learned,
         });
     }
-    const { kept: suitable, withheld: unsuitable } = selectSuitable(materials);
+    const { kept: suitable, withheld: unsuitable } = selectSuitable(materials, {
+        coverage: (m) => titleCoverage(m, suitCtx.queryStems, k.expand),
+    });
     materials.length = 0;
     materials.push(...suitable);
     for (const m of materials) {
