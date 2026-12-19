@@ -130,6 +130,18 @@ describe('нейросетевая модель в подсказках', () => 
         expect(a.materials).toBeTruthy();
     });
 
+    it('дообучение: пар мало — слой не включается, итог виден', async () => {
+        const k = await buildKnowledge(deps());
+        await attachNeural(k, fakeEngine());
+        expect(k.neural.tune).toBeTruthy();
+        expect(k.neural.tune.on).toBe(false);
+        expect(k.neural.mat.adapter).toBeUndefined();
+        // Без дообучения — как раньше.
+        const k2 = await buildKnowledge(deps());
+        await attachNeural(k2, fakeEngine(), { adapter: false });
+        expect(k2.neural.tune).toBeNull();
+    });
+
     it('модели нет — ничего не меняется', async () => {
         const k = await buildKnowledge(deps());
         const none = { status: async () => null };

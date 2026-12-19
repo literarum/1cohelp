@@ -1190,9 +1190,20 @@ function neuralView() {
                     ['Словарь частей слов', n(info.vocab)],
                     ['Занимает', mb(info.bytes)],
                     ['Ускорение', info.simd ? 'WebAssembly SIMD' : 'нет (медленнее)'],
-                    ['Материалов прочитано', n(k?.neural?.mat.keys.length)],
-                    ['Симптомов ошибок', n(k?.neural?.graph.keys.length)],
-                    ['Вопросов из переписок', n(k?.neural?.cases.keys.length)],
+                    // Части базы подключаются по готовности: непрочитанной ещё нет.
+                    ['Материалов прочитано', n(k?.neural?.mat?.keys.length)],
+                    ['Симптомов ошибок', n(k?.neural?.graph?.keys.length)],
+                    ['Вопросов из переписок', n(k?.neural?.cases?.keys.length)],
+                    ...(k?.neural?.tune?.pairs
+                        ? [
+                              [
+                                  'Дообучение на базе',
+                                  k.neural.tune.on
+                                      ? `включено (${Math.round(k.neural.tune.before * 100)} → ${Math.round(k.neural.tune.after * 100)} % на проверке)`
+                                      : 'не включено — лучше не стало',
+                              ],
+                          ]
+                        : []),
                 ].map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
             ),
             state.neuralProgress
@@ -3479,6 +3490,16 @@ function versionsView(k, learning) {
             : 'не загружена',
     ]);
     if (info && total && read < total) stale.push('нейросеть ещё дочитывает материалы');
+    const tune = k.neural?.tune;
+    if (info && tune?.pairs) {
+        const pct = (x) => `${Math.round(x * 100)} %`;
+        rows.push([
+            'Дообучение на вашей базе',
+            tune.on
+                ? `включено: по ${tune.pairs.toLocaleString('ru-RU')} парам «симптом → статья»; на отложенных парах статья находится среди первых пяти в ${pct(tune.after)} случаев (без дообучения — ${pct(tune.before)})`
+                : `не включено: на отложенных парах лучше не стало (${pct(tune.before)} → ${pct(tune.after)}), нейросеть работает как есть`,
+        ]);
+    }
     const r = k.ranker;
     rows.push([
         'Порядок выдачи',

@@ -85,6 +85,7 @@ import {
     queryGraph,
 } from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
+import { adapt, adaptAllAsync, trainAdapter } from './novice-adapter.js';
 import { docText, pickSolution, titleParts } from './novice-solution.js';
 import { recurringProblemsAsync } from './novice-chat-meaning.js';
 import { IVF_MIN, buildIvf, ivfCandidates, topIndices } from './novice-ivf.js';
@@ -2633,8 +2634,14 @@ export function advise(k, ctx) {
     return result;
 }
 
-/** Близость названия статьи к заметкам по смыслу: пороги шкал двух моделей. */
-const SOLUTION_SIM = Object.freeze({ neural: 0.75, deep: 0.85 });
+/**
+ * Близость статьи к заметкам по смыслу. Глубокая модель — косинус с названием раздела (0,85).
+ * Нейросеть — по её же шкале на этой базе: ближе, чем 99,8 % случайных пар материалов (та же
+ * доля шкалы выше 90-го процентиля, что и nn.of), но не ниже половины шкалы.
+ */
+const SOLUTION_SIM = Object.freeze({ deep: 0.85 });
+const neuralSolutionCut = (cut) =>
+    Math.max(0.5, (cut.q998 - cut.q90) / Math.max(0.05, 1 - cut.q90));
 
 /**
  * Решение из найденной статьи для плана: см. pickSolution. nv — вектор заметок нейросетевой
@@ -2648,7 +2655,7 @@ function articleSolution(k, notes, kase, materials, { nv, qv }) {
     if (nv && k.neural?.mat) {
         const nn = neuralScores(k.neural.mat, nv);
         similar = (m) => nn.of(m.key);
-        simCut = SOLUTION_SIM.neural;
+        simCut = neuralSolutionCut(k.neural.mat.cut);
     } else if (qv && k.deep) {
         const cache = new Map();
         similar = (m) => {
@@ -2682,8 +2689,9 @@ function graphSemantic(k, notes, ctx, qv) {
     if (nq && k.neural.graph) {
         const vecs = k.neural.graph.vecs;
         const c = k.neural.cut.graph;
+        const q = queryFor(k.neural.graph, nq);
         return {
-            semantic: (i) => dotVec(nq, vecs[i]),
+            semantic: (i) => dotVec(q, vecs[i]),
             semCut: { alone: Math.max(c.q998, 0.5), support: Math.max(c.q99, 0.4) },
         };
     }
@@ -2778,6 +2786,14 @@ export async function attachNeural(k, engine, opts = {}) {
             pos: new Map(p.keys.map((key, i) => [key, i])),
             cut: calibrate(vecs),
         };
+        if (p.name === 'mat' && out.graph && opts.adapter !== false) {
+            const tuned = await tuneNeural(k, out, { isStale: stale });
+            if (stale()) return false;
+            if (tuned) {
+                out.mat = tuned.mat;
+                out.graph = tuned.graph;
+            }
+        }
         // Готовая часть подключается сразу: подсказки по смыслу не ждут всей базы.
         k.neural = {
             info,
@@ -2786,10 +2802,48 @@ export async function attachNeural(k, engine, opts = {}) {
             cases: out.cases || null,
             cut: { graph: out.graph?.cut },
             partial: p !== parts[parts.length - 1],
+            tune: out.tune || null,
         };
         opts.onPart?.(p.name);
     }
     return !stale();
+}
+
+/** Источники симптомов, у которых есть своя статья в базе (не переписки). */
+const TUNE_KINDS = new Set(['kb', 'bookmark', 'tip', 'notice', 'reglament', 'algorithm', 'pdf']);
+
+/**
+ * Дообучить слой поверх нейросети на парах «симптом ошибки → статья, где он описан» (оба
+ * вектора уже посчитаны). Слой включается, только если на отложенной пятой части пар статья
+ * находится лучше (novice-adapter.js). На реальной базе с векторами модели приложения: своя
+ * статья среди первых 10 из 3 208 материалов — 44–51 % → 57–59 % на симптомах вне обучения;
+ * на обращениях — небольшой плюс (из 120: 10 выдач лучше, 7 хуже). Пары «вопрос → ответ» из
+ * переписок точность снижали — они не используются.
+ * @returns {Promise<null|{mat:object, graph:object}>}
+ */
+async function tuneNeural(k, out, { isStale } = {}) {
+    const pairs = [];
+    const nodes = k.graph?.nodes || [];
+    for (let i = 0; i < out.graph.keys.length; i++) {
+        const n = nodes[out.graph.keys[i]];
+        if (!n || !TUNE_KINDS.has(n.src?.kind)) continue;
+        const j = out.mat.pos.get(n.src.key);
+        if (j === undefined || !out.graph.vecs[i] || !out.mat.vecs[j]) continue;
+        pairs.push([out.graph.vecs[i], out.mat.vecs[j]]);
+    }
+    // Половина выученной поправки: на реальных обращениях полный слой переставлял первые
+    // материалы в 86 из 120 (часто без пользы), половинный — в 51, и на отложенных парах
+    // «симптом → статья» он не хуже полного (77 % → 87 % против 85 %).
+    const res = await trainAdapter(pairs, { isStale, strength: 0.5, ...(k.tuneOptions || {}) });
+    out.tune = { pairs: pairs.length, before: res.before, after: res.after, on: !!res.adapter };
+    if (!res.adapter || isStale?.()) return null;
+    const set = async (x) => {
+        const vecs = await adaptAllAsync(res.adapter, x.vecs, { isStale });
+        return vecs && { ...x, vecs, cut: calibrate(vecs), adapter: res.adapter };
+    };
+    const mat = await set(out.mat);
+    const graph = mat && (await set(out.graph));
+    return graph ? { mat, graph } : null;
 }
 
 /**
@@ -2797,6 +2851,7 @@ export async function attachNeural(k, engine, opts = {}) {
  * 90-го процентиля случайных пар (0 — не ближе обычного), top(n) — ближайшие ключи.
  */
 function neuralScores(set, nq) {
+    nq = queryFor(set, nq);
     const raw = new Float32Array(set.keys.length);
     for (let i = 0; i < raw.length; i++) raw[i] = dotVec(nq, set.vecs[i]);
     const lo = set.cut.q90;
@@ -2815,6 +2870,18 @@ function neuralScores(set, nq) {
                 .map((i) => set.keys[i]);
         },
     };
+}
+
+/** Вектор заметок для набора: через дообученный слой, если векторы набора прошли через него. */
+const adaptedQueries = new WeakMap();
+function queryFor(set, nq) {
+    if (!set?.adapter || !nq) return nq;
+    let v = adaptedQueries.get(nq);
+    if (!v || v.ad !== set.adapter) {
+        v = { ad: set.adapter, vec: adapt(set.adapter, nq) };
+        adaptedQueries.set(nq, v);
+    }
+    return v.vec;
 }
 
 /** Материалы по смыслу (без глубокой модели): ближайшие сильнее 99-го процентиля. */
