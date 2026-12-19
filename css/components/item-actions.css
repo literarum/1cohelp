@@ -192,3 +192,13 @@ html.dark
         0 2px 8px rgba(0, 0, 0, 0.35),
         0 0 0 0.5px rgba(255, 255, 255, 0.08);
 }
+
+/* Плитки закладок: пока панель действий видна (наведение или фокус), длинный заголовок
+   обрезается многоточием перед ней, а не уходит под кнопки. Ширина панели — по числу кнопок
+   (--bm-actions-n задаёт bookmarks.js): 2rem на кнопку, 2px зазоры и подложка. На сенсорных
+   экранах содержимое и так стоит ниже панели (mobile.css). */
+@media (hover: hover) and (pointer: fine) {
+    [data-view='cards'] > .bookmark-item:is(:hover, :focus-within) > .pt-10 > h3:first-child {
+        padding-right: calc(var(--bm-actions-n, 4) * (2rem + 2px) + 0.5rem);
+    }
+}

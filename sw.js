@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261219-1004';
+const ASSET_QUERY_VERSION = '20261219-1136';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261219-1004';
-const VERSION = `20261219-1004`;
+const MAIN_CSS_QUERY_VERSION = '20261219-1136';
+const VERSION = `20261219-1136`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -53,7 +53,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/global-context-menu.css", '387f2f52a3ad5e72'],
     ["css/components/header-layout-hotfix.css", '6547da49a6af8156'],
     ["css/components/health-modal.css", '60fb71ff68d7f667'],
-    ["css/components/item-actions.css", '82deb1ce80bfb677'],
+    ["css/components/item-actions.css", '6a42394d22150646'],
     ["css/components/layout-repair.css", 'dac4f507ea3c099c'],
     ["css/components/lightbox.css", 'a285d025b0db260d'],
     ["css/components/mobile-reading.css", '887158063a8c52c6'],
@@ -118,7 +118,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '97ef1f00531cf9c8'],
+    ["index.html", '00fc0e036563b7f8'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", '919ac39d95e6425e'],
@@ -136,7 +136,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/algorithms-renderer.js", '3536387c49a57f12'],
     ["js/components/algorithms-save.js", 'e6d9febf842befbb'],
     ["js/components/algorithms.js", '8f09ad98673936ac'],
-    ["js/components/bookmarks.js", '7f7a9b96a3135797'],
+    ["js/components/bookmarks.js", 'd7fe57090a23eeff'],
     ["js/components/client-data.js", '4e35c1e7dbf68247'],
     ["js/components/ext-links.js", 'b667724297ade54e'],
     ["js/components/main-algo-collapse-persist.js", '396b80f79727eb94'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '9e835889d8f173b6'],
+    ["js/constants-pwa.js", 'fc63c2697d7d9686'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '381bd75098d312b4'],
+    ["js/data/changelog.js", '3f3e5888fe1c6bfe'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],

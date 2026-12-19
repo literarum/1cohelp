@@ -451,6 +451,17 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
                 </div>
             </div>`;
         bookmarkElement.innerHTML = mainContentHTML + actionsHTML;
+        // Число кнопок панели действий: при наведении заголовок уступает ей место (item-actions.css).
+        bookmarkElement.style.setProperty(
+            '--bm-actions-n',
+            String(
+                [favButtonHTML, viewTextButtonHTML, externalLinkIconHTML].filter(
+                    (h) => h && h.trim(),
+                ).length +
+                    3 +
+                    (screenshotButtonHTML ? 2 : 0), // кнопка изображений шире: значок и число
+            ),
+        );
     } else {
         bookmarkElement.className =
             'bookmark-item view-item group relative cursor-pointer flex items-center p-content-sm rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors';
