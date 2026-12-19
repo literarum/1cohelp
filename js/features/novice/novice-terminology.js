@@ -20,6 +20,7 @@
 
 import { prepareText } from '../search-text-utils.js';
 import { words } from './novice-text.js';
+import { runSync, runSliced } from './novice-slice.js';
 
 const STOP = new Set(
     'и в во на не с со по для что как это к ко о об от из у за при или а но же ли бы то так уже если его ее её их все всё вы мы он она они я мне вам нас до после через без над под между который которые которых этот эта эти этого там тут здесь ещё еще очень можно нужно надо есть был была было были будет быть вот да нет также там чтобы может могут вас ваш вашей ваша наш будут сам сама'.split(
@@ -41,6 +42,15 @@ const stemOf = (w) => prepareText(w).stems[0] || w;
  *   слов через пробел
  */
 export function learnTerms(texts, opts = {}) {
+    return runSync(termSteps(texts, opts));
+}
+
+/** То же частями: между частями управление отдаётся браузеру (yieldFn). */
+export function learnTermsAsync(texts, opts = {}, yieldFn = null) {
+    return yieldFn ? runSliced(termSteps(texts, opts), yieldFn) : Promise.resolve(learnTerms(texts, opts));
+}
+
+function* termSteps(texts, opts) {
     const minCount = opts.minCount ?? 3;
     const maxTerms = opts.maxTerms ?? 4000;
     const maxTexts = opts.maxTexts ?? 40000;
@@ -59,6 +69,7 @@ export function learnTerms(texts, opts = {}) {
     let t = 0;
     for (const text of texts) {
         if (t++ >= maxTexts) break;
+        yield;
         for (const chunk of String(text || '').split(CHUNK_RE)) {
             const w = words(chunk);
             if (w.length < 2) continue;
@@ -100,13 +111,16 @@ export function learnTerms(texts, opts = {}) {
         return Math.log(c / N / denom);
     };
     const out = [];
+    let step = 0;
     for (const [k, c] of bi) {
+        if (++step % 2000 === 0) yield;
         if (c < minCount) continue;
         const [a, b] = k.split(' ');
         const p = pmi(c, [a, b]);
         if (p >= minPmi) out.push({ k, c, score: c * p, n: 2 });
     }
     for (const [k, c] of tri) {
+        if (++step % 2000 === 0) yield;
         if (c < minCount) continue;
         const parts = k.split(' ');
         const content = parts.filter((x) => x !== 'не' && !PREP_MID.has(x));
@@ -165,8 +179,18 @@ export function termsIn(text, terms) {
  * @param {Map<string, object>} terms
  */
 export function termIndex(materials, terms) {
+    return runSync(termIndexSteps(materials, terms));
+}
+
+/** То же частями (yieldFn — отдать управление браузеру). */
+export function termIndexAsync(materials, terms, yieldFn = null) {
+    return yieldFn ? runSliced(termIndexSteps(materials, terms), yieldFn) : Promise.resolve(termIndex(materials, terms));
+}
+
+function* termIndexSteps(materials, terms) {
     const byTerm = new Map();
     for (const m of materials) {
+        yield;
         for (const t of termsIn(`${m.title || ''}\n${m.text || ''}`, terms)) {
             let set = byTerm.get(t);
             if (!set) byTerm.set(t, (set = new Set()));

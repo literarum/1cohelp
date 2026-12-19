@@ -233,8 +233,29 @@ function currentNotes() {
     return call.text;
 }
 
+/**
+ * Встроенные знания (js/data/novice-starter.js) можно исключить из подсказок: тогда помощник
+ * опирается только на вашу базу и загруженные файлы. Выбор хранится в этом браузере.
+ */
+const BUILTIN_KEY = 'novice.builtInKnowledge';
+export function builtInEnabled() {
+    try {
+        return localStorage.getItem(BUILTIN_KEY) !== 'off';
+    } catch {
+        return true;
+    }
+}
+function setBuiltInEnabled(on) {
+    try {
+        if (on) localStorage.removeItem(BUILTIN_KEY);
+        else localStorage.setItem(BUILTIN_KEY, 'off');
+    } catch {
+        /* хранилище недоступно — выбор действует до перезагрузки */
+    }
+}
+
 async function ensureKnowledge(force = false) {
-    const sig = signature();
+    const sig = `${signature()}${builtInEnabled() ? '' : '|no-builtin'}`;
     if (!force && state.knowledge && state.signature === sig) return state.knowledge;
     if (state.building) return state.building;
     state.building = (async () => {
@@ -242,6 +263,8 @@ async function ensureKnowledge(force = false) {
             state.learning = await loadLearning();
             if (state.deep === undefined) await loadDeep();
             deps.deep = state.deep || null;
+            if (builtInEnabled()) delete deps.starter;
+            else deps.starter = false;
             const k = await buildKnowledge(deps, (stage) => {
                 state.stage = stage;
                 if (state.tab === 'hints' || state.tab === 'learn') renderStage();
@@ -416,8 +439,9 @@ async function trainDeepModel(input, manual = false) {
         state.deep = reviveDeep(model);
         state.deepMeta = model.meta || null;
         state.deepJob = null;
-        // Знания пересобираются с новой моделью (тяжёлые этапы берутся из кэша).
-        state.knowledge = null;
+        // Знания пересобираются с новой моделью (тяжёлые этапы берутся из кэша). Прежние знания
+        // остаются в работе до конца сборки: подсказки не сменяются экраном ожидания посреди
+        // разговора, новые появляются, когда готовы.
         await ensureKnowledge(true);
         if (manual)
             notify.success(
@@ -1220,6 +1244,7 @@ function relatedLine(m) {
 
 export function materialDisplay(m) {
     let kind = KIND_LABELS[m.kind] || m.kind;
+    if (m.builtIn) kind += ' · встроено';
     let title = String(m.title || '');
     const step = m.kind === 'step' ? /^(.*) — шаг (\d+)(?::\s*(.*))?$/.exec(title) : null;
     if (step) {
@@ -1615,7 +1640,7 @@ function renderHints() {
                         h(
                             'p',
                             { class: 'nv-muted nv-small' },
-                            `${c.mentor ? 'Вопрос наставнику' : 'Вопрос в рабочем чате'}${c.date ? ` · ${c.date}` : ''}: ${clip(c.text, 160)}`,
+                            `${c.mentor ? 'Вопрос наставнику' : 'Вопрос в рабочем чате'}${c.builtIn ? ' · встроено' : ''}${c.date ? ` · ${c.date}` : ''}: ${clip(c.text, 160)}`,
                         ),
                         h('p', null, c.answer),
                         c.ok
@@ -3501,8 +3526,17 @@ function benchBlock() {
 function builtInView(k) {
     const c = k.counts || {};
     const absorbed = k.topicModel?.absorbed || 0;
-    if (!absorbed && !c.builtInPhrases && !c.builtInMemos) return null;
+    const on = builtInEnabled();
+    if (on && !absorbed && !c.builtInPhrases && !c.builtInMemos) return null;
     const n = (x) => (x || 0).toLocaleString('ru-RU');
+    const box = h('input', { type: 'checkbox', class: ui('check'), checked: on });
+    box.addEventListener('change', () => {
+        setBuiltInEnabled(box.checked);
+        // Словарь орфографии соберётся заново, с встроенными рабочими словами или без них.
+        spellerPromise = null;
+        spellerReady = null;
+        retrainWithJob();
+    });
     return h(
         'div',
         { class: 'nv-qcard' },
@@ -3510,7 +3544,15 @@ function builtInView(k) {
         h(
             'p',
             { class: 'nv-small' },
-            `Помощник умеет это сразу, даже на новой пустой базе: модель тем обучена на ${n(c.builtInAppeals || absorbed)} обращениях эталонной базы, эталонных формулировок наставника — ${n(c.builtInPhrases)}, ответов наставника на вопросы — ${n(c.builtInAdvice)}, памяток из рабочих чатов — ${n(c.builtInMemos)}. Ваша база и загруженные чаты дополняют эти знания.`,
+            on
+                ? `Помощник умеет это сразу, даже на новой пустой базе: модель тем обучена на ${n(c.builtInAppeals || absorbed)} обращениях эталонной базы, эталонных формулировок наставника — ${n(c.builtInPhrases)}, ответов наставника на вопросы — ${n(c.builtInAdvice)}, памяток из рабочих чатов — ${n(c.builtInMemos)}. Ваша база и загруженные чаты дополняют эти знания. Подсказки из встроенных памяток и ответов помечены «встроено».`
+                : 'Встроенные знания отключены: подсказки, модель тем, автодополнение и «Обработать» опираются только на вашу базу и загруженные файлы.',
+        ),
+        h(
+            'label',
+            { class: 'nv-opt' },
+            box,
+            h('span', null, 'Использовать встроенные знания в подсказках'),
         ),
     );
 }
@@ -4462,7 +4504,8 @@ export function getSpeller() {
             const { NOVICE_STARTER } = await import('../../data/novice-starter.js').catch(() => ({
                 NOVICE_STARTER: null,
             }));
-            const sp = await loadSpeller(NOVICE_STARTER?.lexicon || []);
+            // Встроенные знания отключены — без встроенного словаря рабочих слов.
+            const sp = await loadSpeller(builtInEnabled() ? NOVICE_STARTER?.lexicon || [] : []);
             if (!sp) spellerPromise = null;
             spellerReady = sp;
             return sp;

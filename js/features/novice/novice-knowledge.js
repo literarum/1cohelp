@@ -33,9 +33,10 @@ import {
 } from './novice-diagnosis.js';
 import { caseSummary } from './novice-case.js';
 import { applyAttempts, focusText, readAttempts } from './novice-negation.js';
-import { caseFacets, codesOf, materialFacets } from './novice-facets.js';
+import { caseFacets, codesOf, materialFacets, warmFacets } from './novice-facets.js';
 import { readContext } from './novice-context.js';
-import { learnTerms, termIndex, termMatches } from './novice-terminology.js';
+import { learnTermsAsync, termIndexAsync, termMatches } from './novice-terminology.js';
+import { runSync, runSliced } from './novice-slice.js';
 import { RANK_FEATURES, fitRanker } from './novice-reranker.js';
 import { solutionOf } from './novice-chunking.js';
 import { buildRelated } from './novice-related.js';
@@ -990,7 +991,10 @@ export async function collectSources(deps) {
         usedKeys.add(key);
         return key;
     };
-    pairs.forEach((p) => {
+    // Десятки тысяч пар: ключи от текста считаются частями (иначе — четверть секунды без
+    // ответа интерфейса).
+    for (const p of pairs) {
+        await tick();
         // Вопрос коллеги в рабочем чате — «Совет коллеги», а не ответ клиенту.
         const staff = p.src === 'staff' || p.src === 'mentor';
         if (staff) colleague++;
@@ -1011,7 +1015,7 @@ export async function collectSources(deps) {
             ...(typeof p.ok === 'boolean' ? { ok: p.ok } : {}),
             date: isoDay(p.date),
         });
-    });
+    }
     bump('dialogPairs', pairs.length - colleague);
     bump('confirmedAdvice', pairs.filter((p) => p.ok === true).length);
     bump('failedAdvice', pairs.filter((p) => p.ok === false).length);
@@ -1021,9 +1025,10 @@ export async function collectSources(deps) {
     bump('replies', replies.length);
     // Памятки и объявления из рабочих чатов — материалы (с датой: могут устареть).
     const tips = Array.isArray(dialogs?.tips) ? dialogs.tips : [];
-    tips.forEach((t) => {
+    for (const t of tips) {
+        await tick();
         const text = String(t?.text || '');
-        if (!text) return;
+        if (!text) continue;
         materials.push({
             key: stableKey('tip', text),
             kind: t.notice ? 'notice' : 'tip',
@@ -1032,7 +1037,7 @@ export async function collectSources(deps) {
             date: isoDay(t.date),
             boost: t.mentor ? 1.1 : 1,
         });
-    });
+    }
     bump('tips', tips.length);
     const speech = {
         // Сначала отметки наставника (❌), затем короткие правила: их проще запомнить.
@@ -1321,9 +1326,14 @@ const phraseOf = (t) =>
  * @returns {Array<[string, number]>}
  */
 export function workLexicon(texts, builtin = []) {
+    return runSync(lexiconSteps(texts, builtin));
+}
+
+function* lexiconSteps(texts, builtin) {
     const freq = new Map();
     const docs = new Map();
     for (const t of texts) {
+        yield;
         const seen = new Set();
         for (const m of String(t || '').matchAll(/(?<![\p{L}\d-])[а-яё]{3,30}(?![\p{L}\d])/gu)) {
             const w = m[0];
@@ -1464,6 +1474,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                     index._vocab = null;
                     index._byLen = null;
                     index.assocBuilt = false;
+                    index._assocGen = null;
                     index.assoc = new Map();
                 }
                 for (const m of added) addTitle(prev, m);
@@ -1809,14 +1820,15 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                     want.set(p, n - 1);
                     fresh.push(x);
                 }
-                prev.bank.add(await learnItems(prev.lm, fresh));
+                await prev.bank.addAsync(await learnItems(prev.lm, fresh), yieldToBrowser);
                 prev.counts = counts;
                 stageReuse.set('language', { incremental: fresh.length });
                 return prev;
             }
         }
         const lm = new PhraseModel();
-        const bank = new PhraseBank(await learnItems(lm, src.language));
+        const bank = new PhraseBank();
+        await bank.addAsync(await learnItems(lm, src.language), yieldToBrowser);
         return { lm, bank, counts };
     });
     // Отметки наставника («Угу ❌») — советы в «Обработать».
@@ -1835,30 +1847,41 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     // Справочник номеров для маршрутизации — из ваших же материалов и переписок.
     const phones = buildPhoneBook(src.materials, src.phones);
     // Орфография: рабочие слова базы («автонастройка», «переотправить») — не опечатки.
-    const lexicon = workLexicon(
-        [...src.materials, ...src.cases].map((x) => x.text),
-        starter?.lexicon,
+    const lexicon = await runSliced(
+        lexiconSteps(
+            [...src.materials, ...src.cases].map((x) => x.text),
+            starter?.lexicon || [],
+        ),
+        yieldToBrowser,
     );
     const byKey = new Map();
     for (const m of src.materials) byKey.set(m.key, m);
     // Измерения материалов (ведомство, документ, операция, компонент, код ошибки): по ним
     // проверяется применимость к обращению (novice-applicability.js).
     // Устойчивые выражения базы («контейнер закрытого ключа»): отдельный сигнал поиска.
-    const terms = await stage('terms', materialsKey, () => {
+    const terms = await stage('terms', materialsKey, async () => {
         const list = src.materials.filter((m) => m.kind !== 'quiz' && !isMemoKind(m));
-        const t = learnTerms(list.map((m) => `${m.title}\n${m.text}`));
-        return { terms: t, index: termIndex(list, t) };
+        const t = await learnTermsAsync(
+            list.map((m) => `${m.title}\n${m.text}`),
+            {},
+            yieldToBrowser,
+        );
+        return { terms: t, index: await termIndexAsync(list, t, yieldToBrowser) };
     });
-    const facets = await stage('facets', materialsKey, () => {
+    const facets = await stage('facets', materialsKey, async () => {
         // Измерения материала зависят только от его названия и текста.
         const memo = itemMemo(cache, 'facets');
         const out = new Map();
+        await warmFacets(yieldToBrowser);
+        const tick = slicer();
         for (const m of src.materials)
-            if (m.kind !== 'quiz')
+            if (m.kind !== 'quiz') {
+                await tick();
                 out.set(
                     m.key,
                     memo.get(materialSigs.get(m.key), () => materialFacets(m)),
                 );
+            }
         memo.report('facets');
         return out;
     });
@@ -1932,6 +1955,10 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 : null,
         },
     };
+    // Выученные связи слов в индексах считаются здесь частями, а не лениво при первом поиске:
+    // на большой базе это сотни миллисекунд, которые ложились на первую подсказку.
+    for (const index of [materials, memos, quiz, cases])
+        await index?.ensureAssocAsync?.(yieldToBrowser);
     // Порядок выдачи, обученный по своим данным (novice-reranker.js): только с глубокой моделью
     // (гибридный поиск). Считается один раз на набор данных и сохраняется между запусками.
     if (deep && dense) {
@@ -3196,6 +3223,7 @@ async function buildAnswers(list, deep, index, embed = (t) => deep.embed(t), rem
     const repeats = new Map();
     for (const c of list)
         if (c.answer) {
+            await tick();
             const key = answerKey(c.answer);
             if (key.length >= 8) repeats.set(key, (repeats.get(key) || 0) + 1);
         }

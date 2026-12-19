@@ -94,3 +94,87 @@ describe('порядок выдачи — обучение вне основно
         expect(await fitRankerOffThread(groups, base)).toEqual(fitRanker(groups, base));
     });
 });
+
+describe('остальные долгие шаги частями — тот же результат', () => {
+    const TEXTS = [
+        'Контейнер закрытого ключа не найден, переустановите контейнер закрытого ключа.',
+        'Ошибка: контейнер закрытого ключа повреждён, контейнер закрытого ключа восстановить.',
+        'Не найден плательщик в отчёте, проверьте ИНН — не найден плательщик.',
+        'Отчёт не принят: не найден плательщик, исправьте реквизиты, контейнер закрытого ключа ок.',
+        'Требование из налоговой приходит в раздел документооборота, ответ на требование.',
+        'Ответ на требование отправляется из карточки требования, ответ на требование подписать.',
+        'Сертификат истёк — продлите сертификат подписи и перевыпустите сертификат подписи.',
+        'Сертификат подписи не виден в списке, установите сертификат подписи заново.',
+    ];
+    const pause = async () => {};
+
+    it('устойчивые выражения и их индекс', async () => {
+        const { learnTerms, learnTermsAsync, termIndex, termIndexAsync } =
+            await import('./novice-terminology.js');
+        const terms = learnTerms(TEXTS, { minCount: 2 });
+        expect(terms.size).toBeGreaterThan(0);
+        expect([...(await learnTermsAsync(TEXTS, { minCount: 2 }, pause))]).toEqual([...terms]);
+        const docs = TEXTS.map((text, i) => ({ key: `m${i}`, title: '', text }));
+        const a = termIndex(docs, terms);
+        const b = await termIndexAsync(docs, terms, pause);
+        expect([...b.byTerm].map(([t, s]) => [t, [...s]])).toEqual(
+            [...a.byTerm].map(([t, s]) => [t, [...s]]),
+        );
+    });
+
+    it('выученные связи слов индекса: частями — те же, что лениво при поиске', async () => {
+        const { SemanticIndex } = await import('../semantic-engine.js');
+        const docs = TEXTS.map((text, i) => ({ id: i, fields: [{ text, weight: 1 }] }));
+        const lazy = new SemanticIndex(docs);
+        lazy.ensureAssoc();
+        const sliced = new SemanticIndex(docs);
+        let pauses = 0;
+        await sliced.ensureAssocAsync(async () => {
+            pauses++;
+        }, -1);
+        expect(pauses).toBeGreaterThan(0);
+        expect(sliced.assocBuilt).toBe(true);
+        expect([...sliced.assoc]).toEqual([...lazy.assoc]);
+        expect(lazy.assoc.size).toBeGreaterThan(0);
+    });
+
+    it('база формулировок частями — та же', async () => {
+        const { PhraseBank } = await import('./novice-rewrite.js');
+        const whole = new PhraseBank(TEXTS);
+        const parts = new PhraseBank();
+        await parts.addAsync(TEXTS, pause, -1);
+        expect(parts.items).toEqual(whole.items);
+        expect([...parts.inv]).toEqual([...whole.inv]);
+    });
+
+    it('калибровка модели тем частями — те же температура и точность', async () => {
+        const { TopicModel } = await import('./novice-diagnosis.js');
+        const items = [];
+        for (let i = 0; i < 160; i++)
+            items.push(
+                i % 2
+                    ? `Сертификат электронной подписи истёк, продление сертификата номер ${i}`
+                    : `Отчёт в налоговую не отправляется, ошибка отправки декларации номер ${i}`,
+            );
+        const a = new TopicModel().train(items);
+        const b = await new TopicModel().trainAsync(items, {}, pause, -1);
+        expect(a.calibration?.n).toBeGreaterThan(0);
+        expect(b.calibration).toEqual(a.calibration);
+        expect(JSON.stringify(b.serialize())).toBe(JSON.stringify(a.serialize()));
+    });
+
+    it('словари измерений готовятся частями, измерения не меняются', async () => {
+        const { warmFacets, materialFacets } = await import('./novice-facets.js');
+        const m = {
+            title: 'Требование ФНС',
+            text: 'Ответ на требование не отправляется, ошибка 401',
+        };
+        const before = materialFacets(m);
+        let pauses = 0;
+        await warmFacets(async () => {
+            pauses++;
+        }, -1);
+        expect(pauses).toBeGreaterThan(0);
+        expect(materialFacets(m)).toEqual(before);
+    });
+});

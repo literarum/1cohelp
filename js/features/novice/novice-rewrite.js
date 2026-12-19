@@ -1527,9 +1527,28 @@ export class PhraseBank {
 
     /** Дописать формулировки (дообучение без пересборки базы). */
     add(items = []) {
+        const g = this._addSteps(items);
+        while (!g.next().done);
+    }
+
+    /** То же частями по ~sliceMs, между частями — await yieldFn() (интерфейс не ждёт). */
+    async addAsync(items = [], yieldFn = null, sliceMs = 10) {
+        if (!yieldFn) return this.add(items);
+        const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        const g = this._addSteps(items);
+        let t = now();
+        while (!g.next().done)
+            if (now() - t > sliceMs) {
+                await yieldFn();
+                t = now();
+            }
+    }
+
+    *_addSteps(items) {
         // Уже известные формулировки (без отдельного хранилища: память дороже прохода).
         const seen = new Set(this.items.map((x) => x.text.toLowerCase()));
         for (const it of items) {
+            yield;
             const text = String(typeof it === 'string' ? it : it?.text || '').trim();
             if (text.length < 8 || text.length > 320) continue;
             const key = text.toLowerCase();

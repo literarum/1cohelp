@@ -187,6 +187,35 @@ export function facetsOf(text) {
 }
 
 /**
+ * Подготовка словарей измерений частями. Первое применение каждого из сотни регулярных выражений
+ * — их компиляция (на реальной базе ~0,2 с подряд на первом материале); здесь они компилируются
+ * по одному с отдачей управления (yieldFn) между частями, и интерфейс не замирает.
+ */
+export async function warmFacets(yieldFn, sliceMs = 8) {
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const sample = 'ошибка 123 при отправке';
+    const regexes = [];
+    for (const list of [AGENCY_RE, DOCS, STAGES, COMPONENTS, PRODUCTS, SYMPTOMS])
+        for (const row of list)
+            for (const x of Array.isArray(row) ? row : [row])
+                if (x instanceof RegExp) regexes.push(x);
+    regexes.push(EXPIRED_RE, VALID_RE);
+    let t = now();
+    for (const re of regexes) {
+        re.lastIndex = 0;
+        re.test(sample);
+        re.lastIndex = 0;
+        if (yieldFn && now() - t > sliceMs) {
+            await yieldFn();
+            t = now();
+        }
+    }
+    codesOf(sample);
+    if (yieldFn) await yieldFn();
+    readCase(sample);
+}
+
+/**
  * Измерения материала: название весомее текста. Длинная статья упоминает «всё сразу», поэтому
  * для применимости берутся название и начало текста (там, где описано, о чём статья).
  * @param {{title?:string, text?:string}} m

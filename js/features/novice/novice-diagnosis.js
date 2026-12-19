@@ -260,7 +260,7 @@ export class TopicModel {
                 scored.push({ ...this.scores(d.feats), topics: d.topics });
                 yield;
             }
-            this.calibrate(heldOut, scored);
+            yield* this._calibrateSteps(heldOut, scored);
             for (const d of heldOut) this.addDoc(d.topics, d.feats, d.weight / d.topics.length);
         }
         // Немного «прочего», чтобы модель умела сказать «тема не ясна».
@@ -284,6 +284,14 @@ export class TopicModel {
      * из тем словаря. Заодно считаются точность и ошибка калибровки (ECE, 10 корзин).
      */
     calibrate(heldOut, precomputed = null) {
+        const g = this._calibrateSteps(heldOut, precomputed);
+        let r = g.next();
+        while (!r.done) r = g.next();
+        return r.value;
+    }
+
+    /** Калибровка по шагам (точка сетки — шаг): при обучении частями не держит интерфейс. */
+    *_calibrateSteps(heldOut, precomputed = null) {
         // Правдоподобия не зависят от температуры — считаются один раз, перебор дешёвый.
         const ids = this.topicIds();
         const scored =
@@ -300,6 +308,7 @@ export class TopicModel {
         for (const gamma of GAMMA_GRID)
             for (const tau of TAU_GRID) {
                 let nll = 0;
+                yield;
                 for (const sc of scored) {
                     const p = probs(sc, tau, gamma);
                     let pt = 0;

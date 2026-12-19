@@ -284,8 +284,35 @@ export class SemanticIndex {
     // ---------------------------------------------------------------------
     ensureAssoc() {
         if (this.assocBuilt) return;
-        this.assocBuilt = true;
-        if (!this.opts.learn || this.N < 6 || this.N > this.opts.maxLearnDocs) return;
+        const g = (this._assocGen ||= this._assocSteps());
+        while (!g.next().done);
+    }
+
+    /**
+     * То же частями по ~sliceMs с отдачей управления (yieldFn) между частями: на большой базе
+     * подсчёт занимает сотни миллисекунд, и при ленивом построении он ложился на первый поиск.
+     * Синхронный вызов во время построения доделывает его тем же генератором.
+     */
+    async ensureAssocAsync(yieldFn, sliceMs = 10) {
+        if (this.assocBuilt) return;
+        const g = (this._assocGen ||= this._assocSteps());
+        const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        let t = now();
+        while (!this.assocBuilt) {
+            if (g.next().done) break;
+            if (now() - t > sliceMs) {
+                await yieldFn();
+                t = now();
+            }
+        }
+    }
+
+    *_assocSteps() {
+        const done = () => {
+            this.assocBuilt = true;
+            this._assocGen = null;
+        };
+        if (!this.opts.learn || this.N < 6 || this.N > this.opts.maxLearnDocs) return done();
         const maxDf = Math.max(3, Math.floor(this.N * 0.35));
         const ids = new Map();
         const names = [];
@@ -300,6 +327,7 @@ export class SemanticIndex {
         };
         const pair = new Map();
         for (const d of this.docs) {
+            yield;
             const cand = [];
             for (const st of d.tfKeys) {
                 const df = this.df.get(st) || 0;
@@ -327,7 +355,9 @@ export class SemanticIndex {
             }
             l.push({ s: b, v });
         };
+        let step = 0;
         for (const [k, c] of pair) {
+            if (++step % 4000 === 0) yield;
             if (c < 2) continue;
             const ia = Math.floor(k / 1048576);
             const ib = k % 1048576;
@@ -339,10 +369,14 @@ export class SemanticIndex {
             add(sa, sb, v);
             add(sb, sa, v);
         }
+        const assoc = new Map();
         for (const [st, l] of nb) {
+            if (++step % 2000 === 0) yield;
             l.sort((x, y) => y.v - x.v);
-            this.assoc.set(st, l.slice(0, 6));
+            assoc.set(st, l.slice(0, 6));
         }
+        this.assoc = assoc;
+        done();
     }
 
     /** Выученные соседи слова: [{ s, v }] (v ≈ 1…6). */
