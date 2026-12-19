@@ -188,20 +188,38 @@ html.dark .cl-mark {
 
 /* ---------- Окно «Что нового» ---------- */
 
+/* Окно оконного менеджера (Dialog.create, layout: 'window'): шапка | тело | подвал.
+   Горизонтальной прокрутки нет: тело обрезает по ширине всё, что шире, а длинные строки
+   переносятся или сокращаются многоточием. */
 #whatsNewModal .wn-panel {
     max-width: 40rem;
-    max-height: calc(100dvh - 2rem);
-    display: flex;
-    flex-direction: column;
+    max-height: min(85vh, calc(100dvh - 2rem));
     overflow: hidden;
     border: 1px solid var(--cl-border);
     box-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.35);
 }
+#whatsNewModal .wn-head {
+    min-width: 0;
+}
+#whatsNewModal .wn-head > h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wn-head__ver {
+    display: inline-flex;
+    flex: none;
+    margin-right: auto;
+}
 #whatsNewModal .wn-content {
-    padding: 1.25rem 1.5rem 1.25rem;
-    min-height: 0;
-    overflow-y: auto;
+    padding: 0 1.5rem 1.25rem;
+    overflow-x: hidden;
     overscroll-behavior: contain;
+}
+#whatsNewModal .wn-foot {
+    border-color: var(--cl-border);
+    background: var(--cl-surface-2);
 }
 
 .wn-hero {
@@ -212,6 +230,7 @@ html.dark .cl-mark {
     margin: 0 -1.5rem 1rem;
     padding: 1.25rem 1.5rem;
     overflow: hidden;
+    /* Сразу под шапкой окна: без зазора и без второй линии сверху. */
     background:
         radial-gradient(
             120% 140% at 0% 0%,
@@ -224,7 +243,7 @@ html.dark .cl-mark {
             transparent 60%
         ),
         var(--cl-surface-2);
-    border-block: 1px solid var(--cl-border);
+    border-bottom: 1px solid var(--cl-border);
 }
 .wn-hero__glow {
     position: absolute;
@@ -327,7 +346,13 @@ html.dark .wn-hero__eyebrow {
     margin: 0;
     padding: 0;
     display: grid;
+    /* Колонка не шире окна: длинный заголовок сокращается многоточием, а не раздвигает
+       сетку (раньше из-за этого появлялась горизонтальная прокрутка). */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
+}
+.wn-earlier__list > li {
+    min-width: 0;
 }
 .wn-earlier__item {
     display: flex;
@@ -353,10 +378,12 @@ html.dark .wn-hero__eyebrow {
     font-size: 0.88rem;
 }
 .wn-earlier__date {
+    flex: none;
     font-size: 0.78rem;
     color: var(--cl-text-3);
 }
 .wn-earlier__chev {
+    flex: none;
     font-size: 0.7rem;
     color: var(--cl-text-3);
 }
@@ -366,14 +393,7 @@ html.dark .wn-hero__eyebrow {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.5rem;
-    margin: 1.25rem -1.5rem -1.25rem;
     padding: 0.9rem 1.5rem;
-    border-top: 1px solid var(--cl-border);
-    background: var(--cl-surface-2);
-    /* Кнопки всегда видны: на низком экране список прокручивается под подвалом. */
-    position: sticky;
-    bottom: -1.25rem;
-    z-index: 1;
 }
 @media (max-width: 560px) {
     .wn-footer > * {
@@ -383,9 +403,11 @@ html.dark .wn-hero__eyebrow {
     #whatsNewModal .wn-content {
         padding-inline: 1rem;
     }
-    .wn-hero,
-    .wn-footer {
+    .wn-hero {
         margin-inline: -1rem;
+        padding-inline: 1rem;
+    }
+    .wn-footer {
         padding-inline: 1rem;
     }
     .cl-changes {

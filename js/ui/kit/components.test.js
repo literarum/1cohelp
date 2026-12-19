@@ -202,6 +202,35 @@ describe('Dialog.create', () => {
         expect(close?.previousElementSibling?.id).toBe('undo');
         expect(el.querySelector('#f')?.nextElementSibling?.tagName).toBe('FOOTER');
     });
+
+    it("layout: 'window' — шапка, прокручиваемое тело и подвал — отдельные части карточки", () => {
+        const el = Dialog.create({
+            id: 'winModal',
+            title: 'Окно',
+            size: 'lg',
+            layout: 'window',
+            headerClass: 'my-head',
+            contentClass: 'my-body',
+            footerClass: 'my-foot',
+            body: '<p id="b">текст</p>',
+            footer: '<button id="ok" type="button">OK</button>',
+        });
+        const card = el.querySelector('.ui-panel--lg');
+        expect(card?.classList.contains('flex-col')).toBe(true);
+        const [head, body, foot] = Array.from(card?.children ?? []);
+        expect(card?.children.length).toBe(3);
+        // шапка — первый ребёнок карточки: за неё оконный менеджер перетаскивает окно
+        expect(head.classList.contains('my-head')).toBe(true);
+        expect(head.querySelector('#winModalTitle')?.textContent).toBe('Окно');
+        expect(head.querySelector('.close-modal')).not.toBeNull();
+        expect(body.classList.contains('my-body')).toBe(true);
+        expect(body.classList.contains('overflow-y-auto')).toBe(true);
+        expect(body.querySelector('#b')).not.toBeNull();
+        expect(foot.classList.contains('my-foot')).toBe(true);
+        expect(foot.querySelector('#ok')).not.toBeNull();
+        // окно не исключено из оконного менеджера
+        expect(el.hasAttribute('data-mw-off')).toBe(false);
+    });
 });
 
 describe('Collection владеет контейнером', () => {

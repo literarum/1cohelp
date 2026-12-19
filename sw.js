@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261219-1136';
+const ASSET_QUERY_VERSION = '20261219-1206';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261219-1136';
-const VERSION = `20261219-1136`;
+const MAIN_CSS_QUERY_VERSION = '20261219-1206';
+const VERSION = `20261219-1206`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -38,7 +38,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/bookmark-rich-editor.css", '75285cbce5dde904'],
     ["css/components/buttons.css", 'ea7c984243d05d12'],
     ["css/components/cards-timer.css", 'df6d8dedc2ba1940'],
-    ["css/components/changelog.css", '9f9fe248fad1f4a2'],
+    ["css/components/changelog.css", 'fa57ab1d6c6440d2'],
     ["css/components/client-analytics-insights.css", 'ecae516d9df07c51'],
     ["css/components/client-analytics.css", '1e299003caf316b4'],
     ["css/components/color-picker.css", 'a89fd730258d3b6a'],
@@ -118,10 +118,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '00fc0e036563b7f8'],
+    ["index.html", 'f1e2ff805fb58b3e'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", '919ac39d95e6425e'],
+    ["js/app/app-version.js", 'b84106ff5738314a'],
     ["js/app/boot-profile.js", 'cf23f6545d6ce22b'],
     ["js/app/data-clear.js", '98d8de55fe24fce4'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", 'fc63c2697d7d9686'],
+    ["js/constants-pwa.js", 'd849c5d4dd6e525e'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '3f3e5888fe1c6bfe'],
+    ["js/data/changelog.js", '5f5c8d18988ee328'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
@@ -394,7 +394,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/ui-health-index-ids.js", 'df3919ea5a913401'],
     ["js/features/ui-health-surface-registry.js", '51569493741eb351'],
     ["js/features/ui-surface-health-suite.js", '24702bc3e03a9ecb'],
-    ["js/features/whats-new.js", 'd535523284ddb626'],
+    ["js/features/whats-new.js", 'f7985da3fa4cb3eb'],
     ["js/features/xml-analyzer-adapter.js", '068949741b2827b4'],
     ["js/features/xml-analyzer-app.js", '127999d50e13855f'],
     ["js/features/xml-analyzer-crypto.js", '378658b4d4ca4119'],
@@ -443,7 +443,7 @@ const PRECACHE_MANIFEST = [
     ["js/ui/kit/checkbox.js", '6a2b758142ca5235'],
     ["js/ui/kit/collection.js", 'efca141482691d5e'],
     ["js/ui/kit/component.js", '43f67cc4a8244f27'],
-    ["js/ui/kit/dialog.js", '1058c368597feced'],
+    ["js/ui/kit/dialog.js", '1e19a1998bff5509'],
     ["js/ui/kit/dom.js", '352b4145c66714d4'],
     ["js/ui/kit/feedback.js", '9ec52b721e55e6d5'],
     ["js/ui/kit/field.js", '81116025a3e673df'],

@@ -35,6 +35,12 @@ const resolve = (target) =>
  *   const el = Dialog.create({ id: 'foldersModal', title: 'Управление папками', size: 'sm',
  *       headerActions: undoRedoHtml, body: formHtml });
  *   document.body.append(el);  Dialog.open(el);
+ *
+ * layout: 'window' — раскладка окон оконного менеджера (как у окон из index.html): карточка —
+ * колонка «шапка | прокручиваемое тело | подвал». Шапка — первый ребёнок карточки, поэтому
+ * за неё окно перетаскивается, а в ней встают кнопки «Развернуть»/«Свернуть»; тело
+ * прокручивается между закреплёнными шапкой и подвалом. По умолчанию ('flow') шапка, тело и
+ * подвал идут одним блоком, как раньше.
  */
 export class Dialog extends UIComponent {
     /** Классы подложки: dim (normal|strong|deep), layer (base…system), place (center|flow). */
@@ -50,7 +56,8 @@ export class Dialog extends UIComponent {
     /**
      * @param {{ id: string, title: string, size?: string, layer?: string, dim?: string,
      *           headerActions?: string | Node, body?: string | Node, footer?: string | Node,
-     *           panelClass?: string, contentClass?: string, titleClass?: string, closeLabel?: string }} options
+     *           panelClass?: string, contentClass?: string, titleClass?: string, closeLabel?: string,
+     *           layout?: 'flow' | 'window', headerClass?: string, footerClass?: string }} options
      * @returns {HTMLDivElement} подложка окна (скрыта; добавьте в документ и откройте через Dialog.open)
      */
     static create(options) {
@@ -67,7 +74,11 @@ export class Dialog extends UIComponent {
             contentClass = 'p-6',
             titleClass = '',
             closeLabel = 'Закрыть',
+            layout = 'flow',
+            headerClass = '',
+            footerClass = '',
         } = options;
+        const windowed = layout === 'window';
         const titleId = `${id}Title`;
         const root = document.createElement('div');
         root.id = id;
@@ -81,12 +92,23 @@ export class Dialog extends UIComponent {
         // Обёртка центрирования — часть затемнения (окна «для чтения» закрываются щелчком по ней).
         wrap.setAttribute('data-modal-backdrop', '');
         const card = document.createElement('div');
-        card.className = panelRecipe({ size, class: panelClass });
+        card.className = panelRecipe({
+            size,
+            class: cx(windowed && 'ui-panel--window flex flex-col max-h-[85vh]', panelClass),
+        });
         const content = document.createElement('div');
-        content.className = cx(contentClass);
+        content.className = cx(
+            windowed && 'ui-dialog-body flex-1 min-h-0 overflow-y-auto',
+            contentClass,
+        );
 
         const header = document.createElement('div');
-        header.className = 'flex justify-between items-center mb-4';
+        header.className = windowed
+            ? cx(
+                  'ui-dialog-header flex justify-between items-center gap-3 px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex-shrink-0',
+                  headerClass,
+              )
+            : 'flex justify-between items-center mb-4';
         const h2 = document.createElement('h2');
         h2.id = titleId;
         h2.className = cx('text-xl font-bold', titleClass);
@@ -103,10 +125,24 @@ export class Dialog extends UIComponent {
         tools.append(close);
         header.append(h2, tools);
 
-        content.append(header);
-        place(content, body);
-        place(content, footer);
-        card.append(content);
+        if (windowed) {
+            place(content, body);
+            card.append(header, content);
+            if (footer) {
+                const foot = document.createElement('div');
+                foot.className = cx(
+                    'ui-dialog-footer flex-shrink-0 border-t border-gray-200 dark:border-gray-700',
+                    footerClass,
+                );
+                place(foot, footer);
+                card.append(foot);
+            }
+        } else {
+            content.append(header);
+            place(content, body);
+            place(content, footer);
+            card.append(content);
+        }
         wrap.append(card);
         root.append(wrap);
         return root;
