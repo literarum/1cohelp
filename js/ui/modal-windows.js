@@ -103,7 +103,13 @@ function isMobileNow() {
    кадра перетаскивания заставляло браузер синхронно пересчитывать стили. */
 function vw() {
     if (gesture?.vp) return gesture.vp.w;
-    return document.documentElement.clientWidth || window.innerWidth || 1280;
+    return (document.documentElement.clientWidth || window.innerWidth || 1280) - reservedRight();
+}
+/** Ширина справа, занятая закреплённым помощником (novice-panel-frame.js): окна — до него. */
+function reservedRight() {
+    const root = document.documentElement;
+    if (!root.classList.contains('novice-docked') || !root.classList.contains('novice-panel-open')) return 0;
+    return parseFloat(root.style.getPropertyValue('--nv-dock-w')) || 0;
 }
 function vh() {
     if (gesture?.vp) return gesture.vp.h;

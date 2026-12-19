@@ -17,6 +17,7 @@
 
 import { activeTopics, classifyText, TOPIC_LABELS } from '../client-analytics-text.js';
 import { stems } from './novice-text.js';
+import { readCase, caseAnswers, caseAsks, refineChecklist, AGENCY_LABELS } from './novice-case.js';
 
 const NONE = '_none';
 /** Слова, которые ничего не говорят о теме (не показываются в объяснении). */
@@ -38,6 +39,86 @@ const TAU_GRID = [0.5, 0.65, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6];
 /** Сетка показателя: как быстро растёт осторожность с длиной текста (0 — не растёт). */
 const GAMMA_GRID = [0, 0.25, 0.5, 0.75, 1];
 
+/**
+ * Общий словарь признаков модели тем: признак → номер. Ведёт себя как Set (has, add, size,
+ * перебор), но номер признака общий для всех тем — веса тем хранятся в числовых массивах.
+ */
+class FeatureSpace {
+    constructor(list = []) {
+        this.ids = new Map();
+        this.names = [];
+        for (const f of list) this.add(f);
+    }
+
+    id(f) {
+        let i = this.ids.get(f);
+        if (i === undefined) {
+            i = this.names.length;
+            this.ids.set(f, i);
+            this.names.push(f);
+        }
+        return i;
+    }
+
+    add(f) {
+        this.id(f);
+        return this;
+    }
+
+    has(f) {
+        return this.ids.has(f);
+    }
+
+    get size() {
+        return this.names.length;
+    }
+
+    [Symbol.iterator]() {
+        return this.names[Symbol.iterator]();
+    }
+}
+
+/**
+ * Веса признаков одной темы: как Map(признак → вес), но в Float64Array по номерам общего
+ * словаря. На реальной базе (≈ 230 тыс. признаков, 900 тыс. весов) вдвое меньше памяти, чем
+ * 15 словарей Map, при тех же числах (точность double сохраняется).
+ */
+class TopicColumn {
+    constructor(space) {
+        this.space = space;
+        this.w = new Float64Array(Math.max(64, space.size));
+    }
+
+    get(f) {
+        const i = this.space.ids.get(f);
+        if (i === undefined || i >= this.w.length) return undefined;
+        return this.w[i] || undefined;
+    }
+
+    set(f, v) {
+        const i = this.space.id(f);
+        if (i >= this.w.length) {
+            const next = new Float64Array(Math.max(i + 1, this.w.length * 2));
+            next.set(this.w);
+            this.w = next;
+        }
+        this.w[i] = v;
+        return this;
+    }
+
+    delete(f) {
+        const i = this.space.ids.get(f);
+        if (i !== undefined && i < this.w.length) this.w[i] = 0;
+    }
+
+    /** Признаки с ненулевым весом, в порядке словаря. */
+    *[Symbol.iterator]() {
+        const names = this.space.names;
+        const n = Math.min(this.w.length, names.length);
+        for (let i = 0; i < n; i++) if (this.w[i]) yield [names[i], this.w[i]];
+    }
+}
+
 export class TopicModel {
     /**
      * @param {{ expand?: (text:string)=>string }} [opts] expand — дописывает полные формы
@@ -50,14 +131,21 @@ export class TopicModel {
         this.gamma = 0.5;
         /** Качество на отложенной части: точность, лог-потери, ошибка калибровки. */
         this.calibration = null;
-        /** тема → Map(признак → вес) */
+        /** тема → веса признаков (TopicColumn: как Map признак → вес) */
         this.counts = new Map();
         /** тема → сумма весов признаков */
         this.totals = new Map();
         /** тема → число документов */
         this.docs = new Map();
-        this.vocab = new Set();
+        this.vocab = new FeatureSpace();
         this.trainedOn = 0;
+    }
+
+    /** Веса темы (создаются при первом обращении). */
+    column(t) {
+        let m = this.counts.get(t);
+        if (!m) this.counts.set(t, (m = new TopicColumn(this.vocab)));
+        return m;
     }
 
     topicIds() {
@@ -66,10 +154,12 @@ export class TopicModel {
 
     addDoc(topicsOfDoc, feats, weight) {
         for (const t of topicsOfDoc) {
-            let m = this.counts.get(t);
-            if (!m) this.counts.set(t, (m = new Map()));
+            const m = this.column(t);
             for (const f of feats) {
-                m.set(f, (m.get(f) || 0) + weight);
+                const v = (m.get(f) || 0) + weight;
+                // Убранный текст (дообучение с минусом) не оставляет «пыли» от округления.
+                if (weight < 0 && v <= 1e-9) m.delete(f);
+                else m.set(f, v);
                 this.vocab.add(f);
             }
             this.totals.set(t, (this.totals.get(t) || 0) + feats.size * weight);
@@ -115,6 +205,29 @@ export class TopicModel {
         return this;
     }
 
+    /**
+     * Дообучение без полного обучения: тексты добавляются (sign = 1) или убираются (sign = −1)
+     * из счётчиков. Наивный Байес аддитивен, поэтому итог почти тот же, что у обучения
+     * заново; не пересчитываются только калибровка и самообучение (их обновит полное
+     * обучение, когда изменений станет много).
+     * @param {Array<string|{text:string, weight?:number}>} items
+     */
+    learnMore(items, sign = 1) {
+        for (const item of items) {
+            const s = String((typeof item === 'string' ? item : item?.text) || '');
+            const weight = typeof item === 'object' && item?.weight > 0 ? item.weight : 1;
+            if (s.length < 6) continue;
+            const expanded = this.expand(s);
+            const feats = features(expanded);
+            if (!feats.size) continue;
+            const topics = classifyText(expanded).topics;
+            this.trainedOn += sign;
+            if (topics.length) this.addDoc(topics, feats, (sign * weight) / topics.length);
+            else this.addDoc([NONE], feats, sign * 0.3);
+        }
+        return this;
+    }
+
     *_trainSteps(items, opts = {}) {
         // Встроенные знания — до калибровки: температура подбирается уже для общей модели.
         if (opts.base) this.absorb(opts.base);
@@ -147,7 +260,7 @@ export class TopicModel {
                 scored.push({ ...this.scores(d.feats), topics: d.topics });
                 yield;
             }
-            this.calibrate(heldOut, scored);
+            yield* this._calibrateSteps(heldOut, scored);
             for (const d of heldOut) this.addDoc(d.topics, d.feats, d.weight / d.topics.length);
         }
         // Немного «прочего», чтобы модель умела сказать «тема не ясна».
@@ -171,6 +284,14 @@ export class TopicModel {
      * из тем словаря. Заодно считаются точность и ошибка калибровки (ECE, 10 корзин).
      */
     calibrate(heldOut, precomputed = null) {
+        const g = this._calibrateSteps(heldOut, precomputed);
+        let r = g.next();
+        while (!r.done) r = g.next();
+        return r.value;
+    }
+
+    /** Калибровка по шагам (точка сетки — шаг): при обучении частями не держит интерфейс. */
+    *_calibrateSteps(heldOut, precomputed = null) {
         // Правдоподобия не зависят от температуры — считаются один раз, перебор дешёвый.
         const ids = this.topicIds();
         const scored =
@@ -187,6 +308,7 @@ export class TopicModel {
         for (const gamma of GAMMA_GRID)
             for (const tau of TAU_GRID) {
                 let nll = 0;
+                yield;
                 for (const sc of scored) {
                     const p = probs(sc, tau, gamma);
                     let pt = 0;
@@ -324,13 +446,12 @@ export class TopicModel {
         m.trainedOn = data.trainedOn || 0;
         if (data.absorbed) m.absorbed = data.absorbed;
         const vocab = data.vocab;
-        for (const [t, flat] of Object.entries(data.counts)) {
-            const map = new Map();
-            for (let i = 0; i < flat.length; i += 2) map.set(vocab[flat[i]], flat[i + 1]);
-            m.counts.set(t, map);
-        }
-        m.vocab = new Set(vocab);
+        for (const f of vocab) m.vocab.add(f);
         for (const f of data.extra || []) m.vocab.add(f);
+        for (const [t, flat] of Object.entries(data.counts)) {
+            const col = m.column(t);
+            for (let i = 0; i < flat.length; i += 2) col.set(vocab[flat[i]], flat[i + 1]);
+        }
         m.totals = new Map(Object.entries(data.totals || {}));
         m.docs = new Map(Object.entries(data.docs || {}));
         return m;
@@ -345,8 +466,7 @@ export class TopicModel {
         if (!snap?.counts) return this;
         const vocab = Array.isArray(snap.vocab) ? snap.vocab : null;
         for (const [t, o] of Object.entries(snap.counts)) {
-            let m = this.counts.get(t);
-            if (!m) this.counts.set(t, (m = new Map()));
+            const m = this.column(t);
             const add = (f, w) => {
                 if (!f || !(w > 0)) return;
                 m.set(f, (m.get(f) || 0) + w);
@@ -511,7 +631,7 @@ export const QUESTIONS = Object.freeze([
         options: [
             {
                 id: 'yes',
-                label: 'Да, есть текст ошибки',
+                label: 'Да, есть ошибка',
                 w: { errors: 3, sign: 1.2, send: 1.2 },
                 tip: 'Запишите текст ошибки в заметки дословно — по нему поиск найдёт решение.',
             },
@@ -520,11 +640,21 @@ export const QUESTIONS = Object.freeze([
     },
     {
         id: 'agency',
-        ask: 'Куда отправляется отчёт?',
-        hint: 'У каждого ведомства свои форматы, сроки и протоколы.',
+        ask: 'С каким ведомством связан вопрос: ФНС, СФР (ЕФС-1 или СЭДО), Росстат?',
+        hint: 'У каждого ведомства и направления свои отчёты, каналы, сроки и протоколы. СФР: ЕФС-1 и кадровые сведения — бывш. ПФР, больничные и запросы через СЭДО — бывш. ФСС.',
         options: [
             { id: 'fns', label: 'ФНС', w: { fns: 3, send: 1.2 } },
-            { id: 'sfr', label: 'СФР (ПФР, ФСС)', w: { sfr: 3, send: 1.2 } },
+            // СФР — одно ведомство, но два направления с разными отчётами и каналами.
+            {
+                id: 'pfr',
+                label: 'СФР: ЕФС-1, кадровые (бывш. ПФР)',
+                w: { sfr: 3, send: 1.2 },
+            },
+            {
+                id: 'fss',
+                label: 'СФР: СЭДО — больничные, запросы (бывш. ФСС)',
+                w: { sfr: 3, send: 1.1, claims: 1.2 },
+            },
             { id: 'stat', label: 'Росстат', w: { stat: 3, send: 1.2 } },
             { id: 'other', label: 'Другое ведомство', w: { other_gov: 3 } },
             {
@@ -666,10 +796,27 @@ export const CHECKLISTS = Object.freeze({
         'Проверьте код налогового органа получателя и КПП.',
         'При отказе посмотрите протокол форматно-логического контроля.',
     ],
+    // СФР, направление не ясно: сначала определить канал.
     sfr: [
-        'Уточните форму (ЕФС-1, РСВ, больничные) и период.',
-        'Проверьте регистрационный номер страхователя и получателя.',
-        'При отказе посмотрите протокол проверки СФР.',
+        'Определите направление: ЕФС-1 и кадровые сведения — канал бывш. ПФР; больничные (ЭЛН), входящие запросы и извещения — СЭДО (бывш. ФСС).',
+        'Проверьте регистрационный номер страхователя именно для этого направления.',
+        'При отказе посмотрите протокол или ответ СФР.',
+    ],
+    // СФР, бывш. ПФР: ЕФС-1, СЗВ-ТД, СТД-Р, ДСВ-3.
+    pfr: [
+        'Уточните форму (ЕФС-1 и подраздел, ДСВ-3) и период.',
+        'Проверьте регистрационный номер страхователя в СФР (вида 000-000-000000) и код органа СФР получателя.',
+        'Проверьте, подключено ли направление СФР (бывш. ПФР) в учётной записи.',
+        'При отказе откройте протокол проверки СФР и найдите код ошибки.',
+        'РСВ сдаётся в ФНС, а сведения о травматизме (бывш. 4-ФСС) с 2023 года — в ЕФС-1, раздел 2, по этому же каналу.',
+    ],
+    // СФР, бывш. ФСС: СЭДО — ЭЛН, входящие запросы и ответы, извещения, выплаты.
+    fss: [
+        'Уточните, что именно: больничный (ЭЛН), входящий запрос, ответ на запрос или извещение.',
+        'Проверьте регистрационный номер страхователя ФСС (10 цифр) и подписку страхователя на оператора в СЭДО.',
+        'Найдите сообщение в СЭДО по идентификатору или номеру ЭЛН и проверьте, расшифровано ли оно.',
+        'На входящий запрос нужно ответить в срок — сверьтесь с регламентом.',
+        'ЕФС-1 и сведения о травматизме идут по каналу бывш. ПФР, а не через СЭДО.',
     ],
     stat: [
         'Уточните форму статистики и период.',
@@ -766,13 +913,16 @@ export function applyAnswers(prior, answers, power = 1) {
  * Следующий вопрос — с наибольшим ожидаемым приростом информации.
  * @returns {null | {question:object, gain:number}}
  */
-export function nextQuestion(posterior, answers = {}) {
+export function nextQuestion(posterior, answers = {}, kase = null) {
     const ids = posterior.map((x) => x.id);
     const pr = posterior.map((x) => x.p);
     const h0 = entropy(pr);
     let best = null;
     for (const q of QUESTIONS) {
         if (answers[q.id] && answers[q.id] !== ASK) continue;
+        // Вопрос задаётся, только если он уместен для этого случая (а не просто различает темы).
+        if (kase && answers[q.id] !== ASK && !questionFits(q.id, kase, posterior, answers))
+            continue;
         const lik = answerLikelihoods(q, ids);
         let expected = 0;
         for (let oi = 0; oi < q.options.length; oi++) {
@@ -799,6 +949,94 @@ export function nextQuestion(posterior, answers = {}) {
     return best;
 }
 
+const pOf = (posterior, ...ids) =>
+    posterior.filter((x) => ids.includes(x.id)).reduce((a, x) => a + x.p, 0);
+
+/**
+ * Уместен ли вопрос при том, что уже известно из заметок. Информационный выигрыш считает
+ * только, насколько ответ сузит темы, — и потому предлагал «Что вы пытаетесь сделать?»,
+ * когда цель записана, и «Кто подписывает?» про извещения СЭДО.
+ */
+function questionFits(id, c, posterior, answers) {
+    if (c.empty) return true;
+    const stage = c.stage;
+    switch (id) {
+        case 'goal':
+            // Документ или текст ошибки названы — что делает клиент, понятно.
+            return !stage && !c.doc && !c.errorText && !answers.goal && posterior[0]?.p < 0.7;
+        case 'error':
+            // О тексте ошибки спрашивает «Спросите клиента»; здесь — только если о сбое ни слова.
+            return !c.errorText && !c.errorMentioned && !c.hardFailure && !c.failure;
+        case 'agency':
+            if (c.agency && c.agency !== 'sfr') return false;
+            if (['edo', 'connect', 'renew', 'install', 'login', 'sign'].includes(stage))
+                return false;
+            return (
+                c.agency === 'sfr' ||
+                c.report ||
+                ['send', 'sent', 'receive'].includes(stage) ||
+                pOf(posterior, 'send', 'fns', 'sfr', 'stat', 'claims') >= 0.4
+            );
+        case 'where':
+            return !c.where;
+        case 'cert':
+            return (
+                !c.cert &&
+                !['renew', 'install', 'connect', 'edo', 'receive'].includes(stage) &&
+                !/криптопро|csp|алгоритм/i.test(c.text) &&
+                // Текст ошибки известен и он не о подписи — спрашивать о сертификате невпопад.
+                !(
+                    c.errorText &&
+                    // «Не подписан на оператора» (СЭДО) — о подписке, не о подписи.
+                    !/серт|подпис(?!ан\p{L}*\s+на\s+оператор)|ключ|носител|токен|эп(?![\p{L}])/iu.test(
+                        c.errorText,
+                    )
+                ) &&
+                pOf(posterior, 'sign') >= 0.3
+            );
+        case 'signer':
+            return (
+                !/мчд|доверенн|руковод|директор|рукл|представител/i.test(c.text) &&
+                !['receive', 'edo', 'install', 'renew'].includes(stage) &&
+                c.agency !== 'fss' &&
+                pOf(posterior, 'mchd', 'sign') >= 0.35
+            );
+        case 'changed':
+        case 'before':
+            // Причина уже ясна (сертификат истёк) — «что менялось» не нужно.
+            return (
+                (c.failure || c.hardFailure) &&
+                c.cert !== 'expired' &&
+                !['connect', 'renew', 'edo'].includes(stage)
+            );
+        case 'letter':
+            return !c.docs.some((d) => d.id === 'claim') && !c.report && stage !== 'send';
+        case 'sent':
+            return (
+                !['send', 'sent', 'edo', 'connect', 'renew', 'install', 'login'].includes(stage) &&
+                c.direction !== 'in' &&
+                (c.report || pOf(posterior, 'send') >= 0.3)
+            );
+        case 'license':
+            return (
+                ['connect', 'renew', 'login', null].includes(stage) &&
+                pOf(posterior, 'billing', 'access') >= 0.3
+            );
+        case 'partner':
+            // «Документ от контрагента?» — только когда речь о документах, а не об учётной
+            // записи документооборота с ведомствами.
+            return (
+                stage !== 'edo' &&
+                !c.agency &&
+                /документ|упд|акт(?![\p{L}])|сч[её]т|накладн/iu.test(c.text) &&
+                !/документооборот/i.test(c.text) &&
+                pOf(posterior, 'edo') >= 0.2
+            );
+        default:
+            return true;
+    }
+}
+
 /** Темы, на которые влияет ответ на вопрос (вес варианта отличается от 1). */
 const topicsCache = new Map();
 function questionTopics(q) {
@@ -815,27 +1053,53 @@ function questionTopics(q) {
 export const ASK = '_ask';
 
 /**
+ * Слова поиска для ответов специалиста на вопросы диагностики: «Сертификат действующий?» —
+ * «Нет / истёк» → «сертификат истёк не виден». Ответы, которые ничего не говорят о проблеме
+ * («Да, всё в порядке», «Ничего не менялось», «Клиент не знает»), в поиск не идут.
+ */
+const ANSWER_TERMS = Object.freeze({
+    'goal:send': 'отправка отчёта',
+    'goal:sign': 'подпись сертификат',
+    'goal:login': 'вход в программу кабинет',
+    'goal:status': 'статус квитанция',
+    'goal:pay': 'подключение продление оплата тариф',
+    'goal:edo': 'обмен документами контрагент ЭДО',
+    'goal:change': 'изменение реквизитов организации',
+    'goal:letter': 'ответ на требование письмо',
+    'agency:fns': 'ФНС',
+    'agency:pfr': 'СФР ЕФС-1',
+    'agency:fss': 'СФР СЭДО больничный',
+    'agency:stat': 'Росстат',
+    'where:1c': '1С',
+    'where:web': 'веб-сервис личный кабинет',
+    'cert:no': 'сертификат истёк не виден',
+    'signer:proxy': 'МЧД доверенность представитель',
+    'changed:pc': 'новый компьютер переустановка',
+    'changed:director': 'смена руководителя',
+    'changed:requisites': 'смена реквизитов КПП адрес',
+    'changed:program': 'обновление программы',
+    'letter:yes': 'требование',
+    'license:no': 'лицензия тариф истёк',
+    'partner:yes': 'ЭДО контрагент',
+});
+
+/** Текст для поиска из ответов специалиста (без «Уточнить у клиента» и пропусков). */
+export function answerSearchText(answers = {}) {
+    const out = [];
+    for (const [qid, oid] of Object.entries(answers || {})) {
+        const t = ANSWER_TERMS[`${qid}:${oid}`];
+        if (t) out.push(t);
+    }
+    return out.join('. ');
+}
+
+/**
  * Что уже известно из заметок: ответы на вопросы диагностики без вопроса клиенту.
  * «Не уходит отчёт в ФНС, ошибка при отправке» → цель — отправка, ведомство — ФНС, ошибка есть.
  * Только однозначные признаки: при сомнении вопрос будет задан.
  */
 const EVIDENCE = [
-    [
-        'agency',
-        'fns',
-        /(?<![\p{L}])(?:фнс|ифнс|налогов\p{L}*|инспекци\p{L}*|декларац\p{L}*|ндс|усн|6-ндфл|рсв)(?![\p{L}])/iu,
-    ],
-    [
-        'agency',
-        'sfr',
-        /(?<![\p{L}])(?:сфр|пфр|фсс|соцфонд\p{L}*|ефс-?1|сзв\p{L}*|4-фсс|больничн\p{L}*|пенсионн\p{L}*)(?![\p{L}])/iu,
-    ],
-    ['agency', 'stat', /(?<![\p{L}])(?:росстат\p{L}*|статистик\p{L}*|п-\d|окпо)(?![\p{L}])/iu],
-    [
-        'agency',
-        'other',
-        /(?<![\p{L}])(?:фсрар|росалкогол\p{L}*|рпн|росприроднадзор\p{L}*|цб|центробанк\p{L}*|фтс)(?![\p{L}])/iu,
-    ],
+    // Ведомство и канал СФР определяет карточка случая (novice-case.js).
     [
         'error',
         'yes',
@@ -941,6 +1205,9 @@ export function inferAnswers(notes) {
     const t = String(notes || '');
     const out = {};
     if (!t.trim()) return out;
+    // Карточка случая точнее отдельных признаков: стадия («отправили, статус не меняется»),
+    // ведомство и канал, документ. Её выводы — поверх признаков ниже.
+    const fromCase = caseAnswers(readCase(t));
     for (const [qid, oid, re] of EVIDENCE) {
         if (out[qid]) {
             // Два разных признака на один вопрос (ФНС и СФР) — неоднозначно: спросим.
@@ -953,8 +1220,8 @@ export function inferAnswers(notes) {
     }
     // «Ошибок нет» сильнее общего «ошибка».
     if (EVIDENCE.find((e) => e[0] === 'error' && e[1] === 'no')[2].test(t)) out.error = 'no';
-    // «Не уходит» и «уже отправил» сразу — неясно; оставим «не отправлен».
     for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+    Object.assign(out, fromCase);
     return out;
 }
 
@@ -975,11 +1242,22 @@ export function mergeAnswers(inferred, answers) {
 const ASK_DIRECTIVE_RE =
     /^(?:\d+[.)]\s*)?(?:необходимо\s+|нужно\s+|следует\s+)?(?:уточни(?:те|ть)|спроси(?:те|ть)|узна(?:йте|ть)|запроси(?:те|ть)|выясни(?:те|ть)|попроси(?:те|ть)\s+(?:клиента\s+)?(?:назвать|продиктовать|прочитать|сообщить|проверить))(?![\p{L}])/iu;
 
+/**
+ * Фраза из шаблона письма в ведомство или ответа клиенту, а не вопрос клиенту:
+ * «Подскажите, было ли наше заявление от 7 апреля обработано вами?».
+ */
+const LETTER_RE =
+    /(?<![\p{L}])(?:вами|наш\p{L}*\s+(?:заявлени|обращени|запрос|письм)\p{L}*|просим|прошу|сообщаем|направляем)(?![\p{L}])|^(?:подскажите|добрый|здравствуйте|уважаем)|(?<![\p{L}])от\s+\d{1,2}[.\s](?:\d{1,2}|\p{L}+)/iu;
+
 export function articleQuestions(text, limit = 3) {
     const out = [];
     const seen = new Set();
     for (const raw of String(text || '').split(/(?<=[.!?])\s+|\n+/)) {
-        const s = raw.replace(/^[\s•*\-–—]+/, '').trim();
+        const s = raw
+            .replace(/^[\s•*\-–—]+/, '')
+            // Номер следующего пункта списка, прилипший к концу фразы: «…установлен? 2.»
+            .replace(/\s+\d{1,2}[.)]$/, '')
+            .trim();
         if (s.length < 15 || s.length > 200) continue;
         const isQ =
             /\?$/.test(s) &&
@@ -990,6 +1268,7 @@ export function articleQuestions(text, limit = 3) {
         // Вопросы о фото и скриншотах — не для телефонной линии.
         if (/скрин|снимок|фото|сфотограф|прислать|пришлите|отправьте\s+на\s+почту/i.test(s))
             continue;
+        if (LETTER_RE.test(s) || /[«"][^»"]{25,}/.test(s)) continue;
         const key = s
             .toLowerCase()
             .replace(/[^\p{L}\d]+/gu, ' ')
@@ -1015,32 +1294,7 @@ export function confidenceLabel(p) {
  * @param {string} topTopic
  */
 export function missingFacts(notes, topTopic) {
-    const t = String(notes || '');
-    const low = t.toLowerCase();
-    const out = [];
-    if (!/(?<!\d)(\d{10}|\d{12})(?!\d)/.test(t))
-        out.push({ id: 'inn', ask: 'Подскажите, пожалуйста, ИНН организации.' });
-    if (
-        /ошибк|не работа|не отправ|не подпис|сбой|отказ/.test(low) &&
-        !/["«“].{6,}["»”]|текст ошибки|ошибк[аи]\s*[:—-]\s*\S|ошибк[аи]\s+\d{2,}|код\s+(?:ошибки\s+)?\d|0x[0-9a-f]{4,}/i.test(
-            t,
-        )
-    )
-        out.push({
-            id: 'errtext',
-            ask: 'Прочитайте, пожалуйста, текст ошибки дословно — я запишу.',
-        });
-    if (
-        ['send', 'fns', 'sfr', 'stat', 'claims'].includes(topTopic) &&
-        !/(20\d\d|квартал|месяц|год|период|\d\s?кв)/.test(low)
-    )
-        out.push({ id: 'period', ask: 'Уточните, пожалуйста, какой отчёт и за какой период.' });
-    if (topTopic === 'sign' && !/сертификат|токен|носител|рутокен|джакарт/.test(low))
-        out.push({
-            id: 'cert',
-            ask: 'Подскажите, какой сертификат используется и подключён ли носитель?',
-        });
-    return out;
+    return caseAsks(readCase(notes), topTopic).map(({ id, ask, why }) => ({ id, ask, why }));
 }
 
 /**
@@ -1049,13 +1303,87 @@ export function missingFacts(notes, topTopic) {
  *   known: Record<string,string> }}
  */
 export function diagnose(prior, notes, userAnswers = {}) {
+    const kase = readCase(notes);
     const inferred = inferAnswers(notes);
     const known = {};
     for (const [qid, oid] of Object.entries(inferred)) if (!userAnswers[qid]) known[qid] = oid;
     const own = {};
     for (const [qid, oid] of Object.entries(userAnswers)) if (oid !== ASK) own[qid] = oid;
-    const posterior = applyAnswers(applyAnswers(prior, known, 0.5), own);
-    return { posterior, answers: mergeAnswers(inferred, userAnswers), known };
+    let posterior = applyAnswers(applyAnswers(prior, known, 0.5), own);
+    posterior = anchorAgency(posterior, kase);
+    const answers = mergeAnswers(inferred, userAnswers);
+    // СФР — с каналом: бывш. ПФР или бывш. ФСС (ответ специалиста важнее заметок).
+    const channel = ['pfr', 'fss'].includes(answers.agency) ? answers.agency : kase.channel;
+    posterior = posterior.map((x) =>
+        x.id === 'sfr'
+            ? { ...x, channel: channel || null, label: AGENCY_LABELS[channel || 'sfr'] }
+            : x,
+    );
+    return { posterior, answers, known, case: kase };
+}
+
+/**
+ * Что проверить по теме: для СФР — по каналу (бывш. ПФР или бывш. ФСС), без пунктов, ответ на
+ * которые уже есть в заметках (текст ошибки, форма и период, срок сертификата).
+ * @param {{id:string, channel?:string|null}|null|undefined} top
+ */
+const GENERIC_TOPICS = new Set(['send', 'errors']);
+const AGENCY_CHECKLIST = { fns: 'fns', pfr: 'pfr', fss: 'fss', stat: 'stat', other: 'other_gov' };
+
+export function checklistFor(top, kase = null) {
+    if (!top || top.id === '_none') return [];
+    let list = CHECKLISTS[top.channel || top.id] || CHECKLISTS[top.id] || [];
+    // Общая тема («Отправка», «Ошибки»), а ведомство и канал из заметок известны: сначала
+    // пункты этого ведомства (ЕФС-1 — бывш. ПФР, СЭДО — бывш. ФСС), затем общие.
+    const own =
+        kase && GENERIC_TOPICS.has(top.id) ? CHECKLISTS[AGENCY_CHECKLIST[kase.agency]] : null;
+    if (own) list = [...own, ...list.filter((x) => !own.includes(x))].slice(0, 7);
+    return refineChecklist(list, kase);
+}
+
+/**
+ * Вопрос из статьи, ответ на который уже есть в заметках, не задаётся: текст ошибки, ИНН,
+ * ведомство, период, номер больничного или запроса.
+ */
+export function askKnown(ask, kase) {
+    if (!kase || kase.empty) return false;
+    const a = String(ask || '');
+    if (kase.errorText && /ошибк|текст\s+(?:сообщ|уведом)|что\s+(?:пишет|выда)/i.test(a))
+        return true;
+    if (kase.inn && /(?<![\p{L}])инн(?![\p{L}])/iu.test(a)) return true;
+    if (kase.agency && kase.agency !== 'sfr' && /ведомств|куда\s+(?:отправ|сда|направ)/i.test(a))
+        return true;
+    if (kase.period && /период|за\s+какой\s+(?:квартал|месяц|год)/i.test(a)) return true;
+    if (kase.ids && /номер\s+(?:больничн|элн|запрос|требован)/i.test(a)) return true;
+    if (kase.doc && /как(?:ой|ую)\s+(?:отч[её]т|форм|документ)/i.test(a)) return true;
+    return false;
+}
+
+const AGENCY_TOPIC = {
+    fns: 'fns',
+    pfr: 'sfr',
+    fss: 'sfr',
+    sfr: 'sfr',
+    stat: 'stat',
+    other: 'other_gov',
+};
+
+/**
+ * Ведомство или канал названы прямо (СЭДО, ЕФС-1, ФНС), а модель тем увела вероятность в
+ * тему, о которой в заметках ни слова (например, «МЧД» по слову «УП»), — тема ведомства
+ * поднимается. Слово из словаря темы надёжнее выученных связей.
+ */
+function anchorAgency(posterior, c) {
+    const t = AGENCY_TOPIC[c.agency];
+    if (!t) return posterior;
+    const top = posterior[0];
+    const mine = posterior.find((x) => x.id === t);
+    if (!top || !mine || top.id === t || mine.p >= 0.35) return posterior;
+    const hit = new Set(classifyText(c.text).topics);
+    if (hit.has(top.id)) return posterior;
+    const boosted = posterior.map((x) => ({ ...x, p: x.id === t ? x.p * 6 : x.p }));
+    const sum = boosted.reduce((a, x) => a + x.p, 0);
+    return boosted.map((x) => ({ ...x, p: x.p / sum })).sort((a, b) => b.p - a.p);
 }
 
 /** Подпись ответа: «Куда отправляется отчёт? — ФНС» → «Ведомство: ФНС». */

@@ -13,9 +13,17 @@
 import { prepareText } from '../search-text-utils.js';
 import { sentences } from './novice-text.js';
 import { ruStem } from './novice-stem.js';
+import { isAction } from './novice-graph.js';
 
 const MORPH = 0.9;
 const PAIR = 0.5;
+/** Предложение-решение («Решение:», «Переустановите…») с теми же словами — ценнее описания. */
+const SOLUTION_GAIN = 1.25;
+/** Через сколько предложений после найденного искать решение, если его нет в нём самом. */
+const SOLUTION_AHEAD = 5;
+const SOLUTION_MARK_RE =
+    /^(?:решени\p{L}*|что\s+делать|как\s+исправить|для\s+(?:исправления|решения)|чтобы\s+исправить|необходимо|нужно|следует|рекомендуется)/iu;
+const isSolution = (s) => SOLUTION_MARK_RE.test(s.trim()) || isAction(s);
 
 /**
  * @param {string} text текст материала
@@ -75,14 +83,29 @@ export function bestPassage(text, query, idf, opts = {}) {
         // Одно совпавшее слово (часто общее: «выдает», «пытается») — не повод показывать
         // середину текста; нужно хотя бы два слова запроса. При равенстве — раньше в тексте.
         if (seen.size < Math.min(2, want.size)) continue;
+        if (isSolution(s)) score *= SOLUTION_GAIN;
         if (score > 0 && (!best || score > best.score + 1e-9))
             best = { i, score, at: at >= 0 ? at : pos };
     }
     // Лучшее место и так видно в начале подсказки (или совпадений нет) — фрагмент не нужен.
     if (!best || best.at < skip * 0.6) return null;
     let out = list[best.i];
-    for (let j = best.i + 1; j < list.length && out.length < maxLen * 0.55; j++)
-        out += ` ${list[j]}`;
+    let j = best.i + 1;
+    for (; j < list.length && out.length < maxLen * 0.55; j++) out += ` ${list[j]}`;
+    // Найдено описание проблемы, а решение — чуть дальше: показываем и его («… → Решение»),
+    // а не только симптом.
+    if (!isSolution(list[best.i]) && !list.slice(best.i + 1, j).some(isSolution)) {
+        const k = list.findIndex((x, n) => n >= j && n <= best.i + SOLUTION_AHEAD && isSolution(x));
+        if (k >= 0) {
+            // Длинное описание укорачивается, чтобы решение уместилось в подсказку.
+            let head = list[best.i].replace(/\s+/g, ' ').trim();
+            if (head.length > maxLen * 0.45) {
+                const cut = head.slice(0, Math.floor(maxLen * 0.45));
+                head = cut.slice(0, Math.max(cut.lastIndexOf(' '), cut.length * 0.6)).trim();
+            }
+            out = `${head} … ${list[k]}`;
+        }
+    }
     out = out.replace(/\s+/g, ' ').trim();
     if (out.length > maxLen) {
         const cut = out.slice(0, maxLen);

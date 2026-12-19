@@ -90,6 +90,34 @@ function saveFrame(state) {
 const isPhone = () => window.matchMedia?.('(max-width: 640px)').matches;
 
 /**
+ * Сколько ширины должно остаться странице, чтобы закреплённый помощник встал боковой панелью и
+ * сдвинул её, а не лёг поверх: вёрстка разделов переключается по ширине окна, и более узкая
+ * страница при «широком» окне ломалась бы (заголовок карточки под её кнопками).
+ */
+export const RESERVE_MIN_CONTENT = 1024;
+
+/** Ширина закреплённой панели: своя (после растяжения) или по умолчанию 24rem. */
+function dockWidth(state, vw) {
+    if (state.dockW) return clampDockWidth(state.dockW, vw);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return Math.round(Math.min(24 * rem, vw - 24));
+}
+
+/**
+ * Место под закреплённую панель: класс novice-docked и ширина в --nv-dock-w на <html>.
+ * Страница, закреплённая шапка, док окон и уведомления сдвигаются (novice.css), окна
+ * разворачиваются до панели (modal-windows.js). Действует, пока панель открыта
+ * (novice-panel-open).
+ */
+export function reserveSpace(width, vw = window.innerWidth) {
+    const root = document.documentElement;
+    const on = width != null && vw - width >= RESERVE_MIN_CONTENT;
+    root.classList.toggle('novice-docked', on);
+    if (on) root.style.setProperty('--nv-dock-w', `${width}px`);
+    else root.style.removeProperty('--nv-dock-w');
+}
+
+/**
  * Подключить перемещение и изменение размера к панели.
  * @param {HTMLElement} panel
  * @param {HTMLElement} handle заголовок (за него перетаскивается окно)
@@ -129,6 +157,7 @@ export function attachPanelFrame(panel, handle, opts = {}) {
             }
         }
         if (opts.dockButton) opts.dockButton.hidden = phone || state.mode === 'dock';
+        reserveSpace(phone ? null : state.mode === 'dock' ? dockWidth(state, vw) : null, vw);
     };
 
     const commit = () => {
@@ -309,6 +338,7 @@ export function attachPanelFrame(panel, handle, opts = {}) {
         dock,
         state: () => ({ ...state }),
         destroy() {
+            reserveSpace(null);
             window.removeEventListener('resize', onResize);
             handle.removeEventListener('pointerdown', onHandleDown);
             handle.removeEventListener('dblclick', onDbl);

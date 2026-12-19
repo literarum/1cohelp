@@ -11,6 +11,7 @@
 
 import { parseChatExport, guessOperator, detectChatKind, buildCorpus } from './novice-dialogs.js';
 import { minePhones } from './novice-routing.js';
+import { chatFacts } from './novice-chat-meaning.js';
 
 /**
  * Прочитать и разобрать файлы выгрузки.
@@ -57,6 +58,9 @@ export function learnChats(chats, kind, onProgress = () => {}) {
             delete x.date;
             delete x.mentor;
         }
+    // Смысл всех рабочих сообщений: «если …, то …», «ошибка из-за …», «помогло …».
+    onProgress({ step: 'meaning', done: 0, total: 1 });
+    corpus.facts = chatFacts(chats);
     onProgress({ step: 'phones', done: 0, total: 1 });
     // Номера поддержек рядом с названиями продуктов — для «Куда направить».
     // Мобильные (8-9xx) пропускаются — это личные номера.

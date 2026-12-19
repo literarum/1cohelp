@@ -17,6 +17,7 @@
 
 import { maskPersonal, clip } from './novice-text.js';
 import { isProfane, maskNames, mineStaffChats, detectChatKind } from './novice-chat-mining.js';
+import { outcomeOf } from './novice-outcome.js';
 
 export { detectChatKind };
 
@@ -258,7 +259,15 @@ export function buildDialogCorpus(chats, operatorIds) {
             if (prev.end && t.start && t.start - prev.end > PAIR_GAP_MS) continue;
             const question = clip(maskPersonal(prev.text), MAX_TURN_CHARS);
             if (question.length < 4 || answer.length < 6) continue;
-            pairs.push({ q: question, a: answer, date: t.start || 0 });
+            // Клиент следом пишет «заработало» / «всё равно не уходит» — исход ответа.
+            const next = turns[i + 1];
+            const outcome = next?.role === 'client' ? outcomeOf(next.text.split('\n')[0]) : 0;
+            pairs.push({
+                q: question,
+                a: answer,
+                ...(outcome ? { ok: outcome > 0 } : {}),
+                date: t.start || 0,
+            });
         }
     }
     return {

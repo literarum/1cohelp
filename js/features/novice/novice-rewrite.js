@@ -1183,11 +1183,100 @@ export function rewriteText(text, opts = {}) {
     skipRules = asSet(opts.skip);
     preferRules = asSet(opts.prefer);
     try {
-        return rewriteCore(text, opts);
+        let r = rewriteCore(text, opts);
+        // Инварианты смысла: числа, отрицания, коды ошибок и имена собственные не должны
+        // пропасть при правке стиля. Нарушившие их правки не делаются; если и после этого
+        // смысл не сохранён — текст остаётся как был (лучше без правок, чем с другим смыслом).
+        // Слово, заменённое целиком по словарю («Галочка» → «флажок»), — задуманная правка.
+        const intended = (res, x) =>
+            x !== 'не' &&
+            !/\d/.test(x) &&
+            res.changes.some(
+                (c) =>
+                    /\p{L}/u.test(String(c.to || '')) &&
+                    String(c.from || '')
+                        .toLowerCase()
+                        .split(/[^\p{L}\d-]+/u)
+                        .includes(x.toLowerCase()),
+            );
+        let lost = lostInvariants(text, r.text).filter((x) => !intended(r, x));
+        if (lost.length) {
+            const bad = r.changes.filter((c) => lost.some((x) => touches(c.from, x)));
+            if (bad.length) {
+                skipRules = new Set([
+                    ...(skipRules || []),
+                    ...bad.map((c) => ruleKey(c.from, c.to)),
+                ]);
+                r = rewriteCore(text, opts);
+                lost = lostInvariants(text, r.text).filter((x) => !intended(r, x));
+            }
+            if (lost.length) {
+                const source = String(text ?? '').replace(/\r/g, '');
+                r = { ...r, text: source, changes: [] };
+            }
+            r.invariants = { restored: bad.map((c) => c.from), kept: !lost.length };
+        }
+        return r;
     } finally {
         [skipRules, preferRules] = prev;
     }
 }
+
+/** Отрицания: «не», «нет», «ни», «нельзя», «никогда». */
+const NEG_WORD_RE = /(?<![\p{L}])(?:не|нет|ни|нельзя|никогда|ничего|никак)(?![\p{L}])/giu;
+/** Вежливая просьба без отрицания по смыслу: «не могли бы вы» — то же, что «пожалуйста». */
+const POLITE_NEG_RE =
+    /(?<![\p{L}])не\s+(?:могли|могла|мог|сможете|подскажете|подскажите|затруднит)(?![\p{L}])/giu;
+const DOUBLE_NEG_RE = /(?<![\p{L}])не\s+не(?![\p{L}])/giu;
+const NUMBER_RE = /\d+(?:[.,]\d+)?/g;
+const CODE_RE = /0x[0-9a-f]{6,8}|\[\d{1,2}\.\d{2}\.\d{2}\]/gi;
+/** Имя собственное или название: с прописной не в начале предложения, или латиница. */
+// Аббревиатуры прописными («ЗП», «ЭЦП») не входят: их расшифровка — задуманная правка.
+const NAME_RE =
+    /(?<=[\p{Ll},;:][ \t]+)\p{Lu}\p{Ll}[\p{L}-]+(?![\p{L}\d])|(?<![\p{L}\d])(?![Oo][Kk](?![\p{L}]))[A-Za-z][A-Za-z0-9-]{2,}(?![\p{L}])/gu;
+
+function counts(list) {
+    const m = new Map();
+    for (const x of list) m.set(x, (m.get(x) || 0) + 1);
+    return m;
+}
+
+/**
+ * Что из смысловых опор исходного текста пропало в результате.
+ * @returns {string[]}
+ */
+export function lostInvariants(before, after) {
+    const a = String(before ?? '');
+    const b = String(after ?? '');
+    const lost = [];
+    const check = (re, prep = (x) => x) => {
+        const was = counts((a.match(re) || []).map(prep));
+        const now = counts((b.match(re) || []).map(prep));
+        for (const [x, n] of was) if ((now.get(x) || 0) < n) lost.push(x);
+    };
+    check(NUMBER_RE, (x) => x.replace(',', '.'));
+    check(CODE_RE, (x) => x.toLowerCase());
+    // Имена — по наличию в результате, а не по позиции: «Ну Лена сказала» → «Лена сказала».
+    const names = counts(a.match(NAME_RE) || []);
+    for (const [x, n] of names) {
+        const re = new RegExp(
+            `(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+            'gu',
+        );
+        if ((b.match(re) || []).length < n) lost.push(x);
+    }
+    // Отрицаний не меньше, чем было, за вычетом вежливых просьб («не могли бы вы» →
+    // «пожалуйста») и повтора-опечатки «не не».
+    const n = (t, re) => (t.match(re) || []).length;
+    const allowed = n(a, POLITE_NEG_RE) + n(a, DOUBLE_NEG_RE);
+    if (n(b, NEG_WORD_RE) < n(a, NEG_WORD_RE) - allowed) lost.push('не');
+    return lost;
+}
+
+const HAS_NEG_RE = /(?<![\p{L}])(?:не|нет|ни|нельзя|никогда|ничего|никак)(?![\p{L}])/iu;
+/** Правка касается опоры: в заменённом фрагменте есть пропавшее число, код, имя или «не». */
+const touches = (from, x) =>
+    x === 'не' ? HAS_NEG_RE.test(String(from || '')) : String(from || '').includes(x);
 
 function rewriteCore(text, opts) {
     const tone = TONES[opts.tone] ? opts.tone : 'professional';
@@ -1433,8 +1522,33 @@ export class PhraseBank {
         this.items = [];
         /** stem → индексы */
         this.inv = new Map();
-        const seen = new Set();
+        this.add(items);
+    }
+
+    /** Дописать формулировки (дообучение без пересборки базы). */
+    add(items = []) {
+        const g = this._addSteps(items);
+        while (!g.next().done);
+    }
+
+    /** То же частями по ~sliceMs, между частями — await yieldFn() (интерфейс не ждёт). */
+    async addAsync(items = [], yieldFn = null, sliceMs = 10) {
+        if (!yieldFn) return this.add(items);
+        const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        const g = this._addSteps(items);
+        let t = now();
+        while (!g.next().done)
+            if (now() - t > sliceMs) {
+                await yieldFn();
+                t = now();
+            }
+    }
+
+    *_addSteps(items) {
+        // Уже известные формулировки (без отдельного хранилища: память дороже прохода).
+        const seen = new Set(this.items.map((x) => x.text.toLowerCase()));
         for (const it of items) {
+            yield;
             const text = String(typeof it === 'string' ? it : it?.text || '').trim();
             if (text.length < 8 || text.length > 320) continue;
             const key = text.toLowerCase();

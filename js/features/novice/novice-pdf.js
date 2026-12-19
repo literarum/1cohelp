@@ -15,10 +15,10 @@ const PDFJS_URL = new URL('../../../vendor/pdfjs/pdf.min.mjs', import.meta.url).
 const WORKER_URL = new URL('../../../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 /** Больше — не разбираем (сканы, книги): помощнику нужен текст инструкций. */
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
-const MAX_PAGES = 200;
-const MAX_CHARS = 250000;
+const MAX_PAGES = 500;
+const MAX_CHARS = 600000;
 const CHUNK_CHARS = 900;
-const MAX_CHUNKS = 150;
+const MAX_CHUNKS = 400;
 
 /** Подпись файла: меняется при замене PDF — текст извлекается заново. */
 export function pdfSignature(rec) {
@@ -106,6 +106,8 @@ export async function extractPdfPages(data, opts = {}) {
             total += text.length;
             page.cleanup?.();
         }
+        // Не всё прочитано (очень длинный документ) — помечается для паспорта полноты.
+        if (pages.length < doc.numPages) pages.truncated = doc.numPages - pages.length;
     } finally {
         await doc.destroy?.();
     }
@@ -186,7 +188,10 @@ export function chunkPdfPages(pages) {
         }
         flush();
     });
-    return out.slice(0, MAX_CHUNKS);
+    const kept = out.slice(0, MAX_CHUNKS);
+    // Сколько фрагментов не вошло — для паспорта полноты.
+    if (out.length > MAX_CHUNKS) kept.dropped = out.length - MAX_CHUNKS;
+    return kept;
 }
 
 const hashText = (s) => {
@@ -218,6 +223,10 @@ export async function ensurePdfTexts(deps, onProgress = () => {}) {
     let changed = false;
     const live = new Set();
     const out = [];
+    // Паспорт полноты: всего файлов, не прочитано (ошибка), без текста (скан), слишком
+    // большие, непрочитанные страницы длинных документов.
+    const stats = { total: records.length, failed: 0, empty: 0, tooBig: 0, cutPages: 0 };
+    out.stats = stats;
     for (const rec of records) {
         const sig = pdfSignature(rec);
         live.add(sig);
@@ -227,14 +236,20 @@ export async function ensurePdfTexts(deps, onProgress = () => {}) {
         if (!entry && isBlob(blob) && size <= MAX_PDF_BYTES) {
             onProgress(`Читаю PDF «${pdfTitle(rec)}»…`);
             try {
-                const pages = cleanPdfPages(await extractPdfPages(blob, { pdfjs: deps.pdfjs }));
+                const raw = await extractPdfPages(blob, { pdfjs: deps.pdfjs });
+                const pages = cleanPdfPages(raw);
                 entry = { pages, hash: hashText(pages.join('\n')) };
+                if (raw.truncated) entry.cutPages = raw.truncated;
             } catch (e) {
                 entry = { pages: [], error: String(e?.name || 'error') };
             }
             items[sig] = entry;
             changed = true;
         }
+        if (!entry) stats.tooBig++;
+        else if (entry.error) stats.failed++;
+        else if (!entry.pages?.length) stats.empty++;
+        if (entry?.cutPages) stats.cutPages += entry.cutPages;
         if (!entry?.pages?.length) continue;
         out.push({
             id: rec.id,

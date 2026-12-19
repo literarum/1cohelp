@@ -49,22 +49,47 @@ describe('проверка фактов: извлечение сроков', () 
         expect(extractQuantities('сдать до 25 числа')[0]).toMatchObject({ type: 'dom', lo: 25 });
     });
 
-    it('8 рабочих часов = 1 рабочий день; рабочие и календарные сравниваются с допуском', () => {
+    it('8 рабочих часов = 1 рабочий день; рабочие и календарные без пересчёта «на глаз»', () => {
         const [a] = extractQuantities('8 рабочих часов');
         const [b] = extractQuantities('1 рабочий день');
         expect(sameValue(a, b)).toBe(true);
+        // Зависит от календаря (выходные, праздники) — напрямую не сравнить.
         const [c] = extractQuantities('5 рабочих дней');
         const [d] = extractQuantities('7 дней');
-        expect(sameValue(c, d)).toBe(true);
+        expect(sameValue(c, d)).toBe(null);
+        expect(sameValue(d, c)).toBe(null);
+        // Вне любых возможных границ — расхождение в любом календаре.
+        const [x] = extractQuantities('1 рабочий день');
+        const [y] = extractQuantities('30 дней');
+        expect(sameValue(x, y)).toBe(false);
+        const [z] = extractQuantities('2 часа');
+        expect(sameValue(extractQuantities('5 рабочих дней')[0], z)).toBe(false);
         const [e] = extractQuantities('1 рабочий день');
         const [f] = extractQuantities('4 рабочих дня');
         expect(sameValue(e, f)).toBe(false);
+    });
+
+    it('год как дата («в 22 году», «с 23 года») — не срок', () => {
+        const raw = (t) => extractQuantities(t).map((x) => x.raw);
+        expect(raw('клиент отправил ответ в 22 году')).toEqual([]);
+        expect(raw('работает с 23 года')).toEqual([]);
+        expect(raw('договор от 17.10.23 года')).toEqual([]);
+        expect(raw('лицензия на 1 год')).toEqual(['1 год']);
     });
 
     it('предмет утверждения: тип документа и ведомство', () => {
         const [c] = extractClaims('Протокол из СФР придёт в течение одного рабочего дня.');
         expect(c.subject.anchors.size).toBeGreaterThan(0);
         expect([...c.subject.agencies]).toEqual(['sfr']);
+    });
+
+    it('СФР по направлениям: ЕФС-1 (бывш. ПФР) и СЭДО (бывш. ФСС) не смешиваются', () => {
+        const [p] = extractClaims('Протокол по ЕФС-1 придёт в течение одного рабочего дня.');
+        const [f] = extractClaims(
+            'Ответ на запрос СЭДО нужно направить в течение трёх рабочих дней.',
+        );
+        expect([...p.subject.agencies]).toEqual(['pfr']);
+        expect([...f.subject.agencies]).toEqual(['fss']);
     });
 });
 
@@ -112,6 +137,29 @@ describe('проверка фактов: сверка с базой', () => {
         ).toEqual([]);
         expect(checkFacts('Перезвоню вам через 5 минут.', index)).toEqual([]);
         expect(checkFacts('15 минут на ответ', index)).toEqual([]);
+    });
+
+    it('рабочие дни в базе, календарные в тексте — «сверьте», без замены', () => {
+        const r = checkFacts('Протокол из СФР придёт в течение 5 дней.', index);
+        expect(r).toHaveLength(1);
+        expect(r[0].verdict).toBe('units');
+        expect(r[0].strong).toBe(false);
+        expect(r[0].replace).toBeUndefined();
+    });
+
+    it('источники противоречат друг другу — не прячем за согласием одного', () => {
+        const both = new FactIndex([
+            ...BASE,
+            {
+                key: 'kb:9',
+                kind: 'kb',
+                title: 'Старая памятка по протоколам',
+                text: 'Протокол из СФР приходит в течение 10 рабочих дней после отправки отчёта.',
+            },
+        ]);
+        const r = checkFacts('Протокол из СФР придёт в течение 4 рабочих дней.', both);
+        expect(r[0].verdict).toBe('disputed');
+        expect(r[0].facts.map((f) => f.key).sort()).toEqual(['kb:1', 'kb:9']);
     });
 
     it('без базы — ничего не придумывает', () => {

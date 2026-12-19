@@ -7,6 +7,8 @@
     --nv-surface: #ffffff;
     --nv-surface-2: #f8fafc;
     --nv-border: rgb(15 23 42 / 0.1);
+    /* Подложка переключателя вкладок: заметнее surface-2, чтобы в светлой теме он читался. */
+    --nv-seg-bg: #f1f5f9;
     --nv-text: #0f172a;
     --nv-text-2: #475569;
     --nv-text-3: #64748b;
@@ -22,6 +24,7 @@ html.dark {
     --nv-surface: #1f2937;
     --nv-surface-2: #111827;
     --nv-border: rgb(255 255 255 / 0.09);
+    --nv-seg-bg: #111827;
     --nv-text: #f1f5f9;
     --nv-text-2: #cbd5e1;
     --nv-text-3: #94a3b8;
@@ -43,6 +46,30 @@ html.novice-panel-open #noviceAssistantBtn {
 }
 
 /* ---------- Панель ---------- */
+
+/* Закреплённый помощник на широком экране (novice-panel-frame.js, reserveSpace): боковая
+   панель от края до края по высоте, страница сдвигается влево и не уходит под неё. */
+html.novice-panel-open.novice-docked body {
+    padding-right: var(--nv-dock-w, 24rem);
+}
+html.novice-panel-open.novice-docked #staticHeaderWrapper.header-sticky {
+    left: calc((100% - var(--nv-dock-w, 24rem)) / 2);
+    width: calc(100% - var(--nv-dock-w, 24rem));
+}
+html.novice-panel-open.novice-docked #mwDock {
+    left: calc((100% - var(--nv-dock-w, 24rem)) / 2);
+}
+html.novice-panel-open.novice-docked #notification-container.app-toast-stack {
+    right: calc(var(--nv-dock-w, 24rem) + 8px) !important;
+}
+html.novice-docked .nv-panel.is-docked {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    box-shadow: none;
+}
 
 .nv-panel {
     position: fixed;
@@ -69,7 +96,9 @@ html.novice-panel-open #noviceAssistantBtn {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.875rem 0.75rem 0.5rem 1rem;
+    padding: 1rem 0.75rem 0.875rem 1rem;
+    /* Шапка — отдельная зона: тонкая линия отделяет её от переключателя вкладок. */
+    border-bottom: 1px solid var(--nv-border);
 }
 .nv-head-icon {
     display: grid;
@@ -101,10 +130,11 @@ html.novice-panel-open #noviceAssistantBtn {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 0.25rem;
-    margin: 0 0.75rem;
+    margin: 0.75rem 0.75rem 0.375rem;
     padding: 0.25rem;
     border-radius: 0.75rem;
-    background: var(--nv-surface-2);
+    background: var(--nv-seg-bg);
+    box-shadow: inset 0 0 0 1px var(--nv-border);
 }
 .nv-tab {
     display: flex;
@@ -138,11 +168,30 @@ html.novice-panel-open #noviceAssistantBtn {
     overflow-y: auto;
     padding: 0.75rem 1rem 1rem;
     overscroll-behavior: contain;
+    /* Линия под вкладками появляется, когда содержимое прокручено под них (is-scrolled). */
+    border-top: 1px solid transparent;
+    transition: border-color var(--motion-fast) var(--ease-standard);
     font-size: 0.875rem;
     line-height: 1.45;
 }
 .nv-body:focus {
     outline: none;
+}
+.nv-body.is-scrolled {
+    border-top-color: var(--nv-border);
+}
+
+/* Единый вертикальный ритм внутри раздела: заголовок, текст, кнопка, подпись к ней, список —
+   на одинаковом расстоянии, ничего не слипается. Отдельные отступы ниже — только крупнее. */
+.nv-body .nv-section > * + * {
+    margin-top: 0.5rem;
+}
+.nv-body .nv-section > .nv-h + * {
+    margin-top: 0;
+}
+.nv-body .nv-section > .nv-sources,
+.nv-body .nv-section > .nv-qcard {
+    margin-top: 0.75rem;
 }
 
 .nv-section + .nv-section,
@@ -381,6 +430,48 @@ html.novice-panel-open #noviceAssistantBtn {
     font-weight: 600;
     overflow-wrap: anywhere;
 }
+.nv-item-note {
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+    overflow-wrap: anywhere;
+}
+.nv-item-note b {
+    font-weight: 600;
+    color: var(--nv-text);
+}
+.nv-item-note--warn b {
+    color: #b45309;
+}
+html.dark .nv-item-note--warn b {
+    color: #fbbf24;
+}
+.nv-item:has(.nv-item-related) {
+    flex-wrap: wrap;
+}
+.nv-item-related {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+    padding: 0 0.75rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-related-link {
+    color: var(--nv-accent);
+    text-align: left;
+    overflow-wrap: anywhere;
+    border-radius: 0.25rem;
+    transition: color var(--motion-fast) var(--ease-standard);
+}
+.nv-related-link:hover {
+    text-decoration: underline;
+}
+.nv-related-link:focus-visible {
+    outline: 2px solid var(--nv-accent);
+    outline-offset: 1px;
+}
 .nv-item-snippet {
     font-size: 0.75rem;
     color: var(--nv-text-2);
@@ -448,6 +539,153 @@ html.novice-panel-open #noviceAssistantBtn {
 }
 .nv-route--explain {
     border-left-color: var(--nv-text-3);
+}
+/* «Что понял из переписок»: частые проблемы */
+.nv-problems {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.nv-problems li + li {
+    border-top: 1px solid var(--nv-border);
+}
+.nv-problems details {
+    padding: 0.375rem 0;
+}
+.nv-problems summary {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    cursor: pointer;
+    list-style: none;
+}
+.nv-problems summary::-webkit-details-marker {
+    display: none;
+}
+.nv-problem-label {
+    flex: 1;
+    min-width: 0;
+}
+.nv-problem-count {
+    flex-shrink: 0;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    background: var(--nv-accent-soft);
+    color: var(--nv-accent);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+.nv-problems details > p {
+    margin: 0.375rem 0 0;
+}
+
+/* Отметка «помогло на практике» (исход совета в переписке) */
+.nv-ok-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+    color: var(--nv-add);
+    font-size: 0.6875rem;
+    font-weight: 600;
+}
+
+/* Причины и решения (граф знаний «ошибка → причина → что делать») */
+.nv-cause {
+    border: 1px solid var(--nv-border);
+    border-left: 3px solid #d97706;
+    border-radius: 0.75rem;
+    background: var(--nv-surface-2);
+    padding: 0.625rem 0.75rem;
+}
+.nv-cause + .nv-cause {
+    margin-top: 0.5rem;
+}
+.nv-cause-sym {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0;
+    font-weight: 600;
+}
+.nv-cause-sym i {
+    padding-top: 0.2rem;
+    color: #d97706;
+    font-size: 0.75rem;
+}
+.nv-cause-why {
+    margin: 0.375rem 0 0;
+    color: var(--nv-text-2);
+}
+.nv-cause-steps {
+    margin: 0.375rem 0 0;
+    padding-left: 1.125rem;
+    list-style: decimal;
+    font-size: 0.8125rem;
+    color: var(--nv-text-2);
+}
+.nv-cause-steps li + li {
+    margin-top: 0.125rem;
+}
+.nv-weak {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0 0 0.5rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+}
+.nv-weak i {
+    padding-top: 0.15rem;
+    color: #d97706;
+}
+.nv-passport {
+    margin-top: 0.625rem;
+}
+.nv-passport-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--nv-text-2);
+}
+.nv-passport-head i {
+    padding-top: 0.2rem;
+    font-size: 0.75rem;
+    color: #16a34a;
+}
+.nv-passport-head--warn i {
+    color: #d97706;
+}
+.nv-passport-list {
+    margin-top: 0.375rem;
+}
+.nv-cause-tried {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+    margin: 0.375rem 0 0;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-cause-tried i {
+    padding-top: 0.15rem;
+    font-size: 0.6875rem;
+}
+.nv-cause-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    margin-top: 0.375rem;
+}
+.nv-cause-meta .nv-fact-src {
+    margin-top: 0;
+}
+.nv-cause .nv-actions {
+    margin-top: 0.5rem;
 }
 .nv-route-head {
     display: flex;
@@ -690,6 +928,15 @@ html.novice-panel-open #noviceAssistantBtn {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
 }
+/* Строки с текстом, а не числом (версии и свежесть знаний). */
+.nv-stats--text {
+    grid-template-columns: minmax(7rem, max-content) 1fr;
+}
+.nv-stats--text dd {
+    text-align: left;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
 .nv-file {
     position: absolute;
     width: 1px;
@@ -716,6 +963,30 @@ html.novice-panel-open #noviceAssistantBtn {
 .nv-sources li {
     display: flex;
     flex-direction: column;
+}
+.nv-conflicts {
+    margin-top: 0.25rem;
+}
+.nv-conflicts summary {
+    cursor: pointer;
+    color: #b45309;
+}
+html.dark .nv-conflicts summary {
+    color: #fbbf24;
+}
+.nv-conflicts ul {
+    margin: 0.375rem 0 0;
+    padding: 0 0 0 1rem;
+    display: grid;
+    gap: 0.5rem;
+}
+.nv-conflicts li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+.nv-conflicts q {
+    font-style: italic;
 }
 .nv-section > .nv-qcard {
     margin-top: 0.75rem;
@@ -1007,9 +1278,23 @@ html.novice-panel-open #noviceAssistantBtn {
 }
 .nv-live {
     display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+.nv-live-icon {
+    flex-shrink: 0;
+    /* по центру первой строки правок */
+    padding-top: 0.3rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-live-chips {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.375rem;
+    flex: 1;
+    min-width: 0;
 }
 .nv-live:empty {
     display: none;
@@ -1112,12 +1397,35 @@ html.novice-panel-open #noviceAssistantBtn {
 }
 
 /* «Из заметок»: что помощник понял сам и не спрашивает повторно. */
+/* «Понято из заметок»: ведомство и канал, документ, что делает клиент, текст ошибки */
+.nv-case {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.125rem 0.75rem;
+    margin: 0.5rem 0 0.25rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: 0.5rem;
+    background: var(--nv-surface-2);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+.nv-case dt {
+    color: var(--nv-text-2);
+}
+.nv-case dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
 .nv-known {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.375rem;
     margin: 0.25rem 0 0.5rem;
+}
+.nv-known-label {
+    flex-basis: 100%;
 }
 .nv-known-chip {
     display: inline-flex;
@@ -1276,6 +1584,9 @@ html.novice-panel-open #noviceAssistantBtn {
     color: #d97706;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+.nv-trend-tag {
+    grid-column: 1 / -1;
 }
 .nv-trend-example {
     grid-column: 1 / -1;

@@ -19,6 +19,8 @@
 import { maskPersonal, clip, words } from './novice-text.js';
 import { classifyText } from '../client-analytics-text.js';
 import { expandSlang } from './novice-slang.js';
+import { belongsTo, messageRole } from './novice-threads.js';
+import { outcomeAfter } from './novice-outcome.js';
 
 const B = '(?<![\\p{L}\\d])';
 const E = '(?![\\p{L}\\d])';
@@ -171,6 +173,13 @@ export function maskNames(text) {
                 '$1{имя}',
             )
             .replace(NAME_RE, '{имя}')
+            // Фамилия сразу после имени: «{имя} Петровой» → «{имя}».
+            .replace(/\{имя\}(\s+[А-ЯЁ][а-яё]{2,20}(?:-[А-ЯЁ][а-яё]{2,20})?)+/gu, '{имя}')
+            // Фамилия перед именем: «Петрова {имя}» → «{имя}».
+            .replace(
+                /(?<![\p{L}])[А-ЯЁ][а-яё]{2,20}(?:ов|ев|ёв|ин|ын|ск|цк)(?:а|ой|ым|ому|у|ий|ая|ой)?\s+\{имя\}/gu,
+                '{имя}',
+            )
     );
 }
 
@@ -367,6 +376,19 @@ export function mineStaffChats(chats, opts = {}) {
                         continue;
                     }
                     if (msgs[j].replyTo != null && String(msgs[j].replyTo) !== String(m.id)) break;
+                    // Разговоры переплетены: между вопросом и кандидатом свой вопрос задал
+                    // третий участник — ответ берётся, только если по сути он ближе к нашему.
+                    const others = [];
+                    for (let x = i + 1; x < j; x++) {
+                        const o = msgs[x];
+                        if (o.fromId === m.fromId || o.fromId === msgs[j].fromId) continue;
+                        if (kindOf[x] === 'work' && messageRole(o.text) === 'question')
+                            others.push(o.text);
+                    }
+                    if (!belongsTo(msgs[j].text, text, others)) {
+                        if (answerIdx.length) break;
+                        continue;
+                    }
                     answerIdx.push(j);
                     if (answerIdx.length >= 3) break;
                 }
@@ -399,10 +421,18 @@ export function mineStaffChats(chats, opts = {}) {
             if (words(answer).length < 3 || question.length < 8) return;
             if (!once(seen.pair, `${question}\u0001${answer}`.toLowerCase())) return;
             const refs = messageRefs(good.map((j) => msgs[j]));
+            // Исход: спросивший потом написал «помогло» или «не помогло».
+            const outcome = outcomeAfter(
+                msgs,
+                m.fromId,
+                Math.max(...good),
+                new Set(good.map((j) => String(msgs[j].id))),
+            );
             pairs.push({
                 q: question,
                 a: answer,
                 ...(refs.length ? { refs } : {}),
+                ...(outcome ? { ok: outcome > 0 } : {}),
                 date: msgs[good[0]].date || m.date || 0,
                 src: mentors.has(msgs[good[0]].fromId) ? 'mentor' : 'staff',
             });
@@ -521,11 +551,18 @@ export function mineThreads(chats, mentors) {
                 // Разбор о работе: в вопросе или ответе узнаётся тема обращений.
                 const onTopic = classifyText(`${q}\n${a}`).topics.length > 0;
                 const refs = messageRefs(answerMsgs);
+                const outcome = outcomeAfter(
+                    msgs,
+                    asker,
+                    j - 1,
+                    new Set(answerMsgs.map((x) => String(x.id))),
+                );
                 if (onTopic && words(a).length >= 8 && words(q).length >= 5)
                     out.push({
                         q,
                         a,
                         ...(refs.length ? { refs } : {}),
+                        ...(outcome ? { ok: outcome > 0 } : {}),
                         date: msgs[i].date || 0,
                         src: 'thread',
                         turns: ask.length + answer.length,

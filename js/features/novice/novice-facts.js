@@ -128,8 +128,13 @@ function toHours(n, unit, biz) {
     }
 }
 
-/** Рабочие часы → календарные (грубо: 5 рабочих дней по 8 часов = 7 суток). */
-const BIZ_TO_CAL = 168 / 40;
+/**
+ * Сколько календарных часов может занять срок в рабочих часах (8 рабочих часов = 1 рабочий
+ * день): не меньше самих часов и не больше рабочих дней × 7/5 плюс 10 дней на праздники
+ * (новогодние каникулы). Внутри этих границ ответ зависит от календаря — пересчёта «на глаз»
+ * нет.
+ */
+const bizCalendarRange = (lo, hi) => [lo, (Math.ceil((hi / 8) * 1.4) + 10) * 24];
 
 function claimOf(m, lo, hi, unit, bizWord, index) {
     const biz = !!bizWord && /^рабоч/i.test(bizWord);
@@ -179,6 +184,14 @@ export function extractQuantities(text) {
         // ищутся только у часов и дней (в базе сроки реакции — именно они).
         const unit = unitOf(m[3]);
         if ((unit === 'year' || unit === 'month') && /за\s*$/i.test(s.slice(0, m.index))) continue;
+        // «в 22 году», «с 23 года», «17.10.23 года» — год (дата), а не срок в годах.
+        if (
+            unit === 'year' &&
+            (/году$/iu.test(m[3]) ||
+                n >= 15 ||
+                /(?:\d[./]\s*|(?:^|[^\p{L}])(?:в|с|до|от|по)\s+)$/iu.test(s.slice(0, m.index)))
+        )
+            continue;
         push(claimOf(m[0], n, n, m[3], m[2], m.index), m[0].length);
     }
     for (const m of s.matchAll(IMPLICIT_RE)) {
@@ -209,16 +222,31 @@ const ANCHOR_WORDS =
 /** Ведомства: у утверждений о разных ведомствах сроки разные — их не сравниваем. */
 const AGENCIES = [
     ['fns', /(?<![\p{L}])(?:фнс|ифнс|налогов\p{L}*|инспекц\p{L}*|нало[гж]\p{L}*)(?![\p{L}])/iu],
-    [
-        'sfr',
-        /(?<![\p{L}])(?:сфр|пфр|фсс|соцфонд\p{L}*|пенсионн\p{L}*|социальн\p{L}* фонд\p{L}*|фонд\p{L}*)(?![\p{L}])/iu,
-    ],
+    // СФР по направлениям: бывш. ПФР (ЕФС-1, кадровые сведения) и бывш. ФСС (СЭДО, больничные)
+    // — разные отчёты, каналы и сроки. «СФР» без направления совместим с обоими.
+    ['pfr', /(?<![\p{L}])(?:пфр|пенсионн\p{L}*|ефс-?1|сзв\p{L}*|дсв-?3|стд-?р)(?![\p{L}])/iu],
+    ['fss', /(?<![\p{L}])(?:фсс|сэдо|элн|больничн\p{L}*|пособи\p{L}*|соцстрах\p{L}*)(?![\p{L}])/iu],
+    ['sfr', /(?<![\p{L}])(?:сфр|соцфонд\p{L}*|социальн\p{L}* фонд\p{L}*|фонд\p{L}*)(?![\p{L}])/iu],
     ['stat', /(?<![\p{L}])(?:росстат\p{L}*|статистик\p{L}*|госстат\p{L}*)(?![\p{L}])/iu],
     ['rar', /(?<![\p{L}])(?:фсрар|росалкогол\p{L}*|алкогол\p{L}*|егаис)(?![\p{L}])/iu],
     ['rpn', /(?<![\p{L}])(?:рпн|росприроднадзор\p{L}*)(?![\p{L}])/iu],
     ['cb', /(?<![\p{L}])(?:цб|центробанк\p{L}*|банк\p{L}* росси\p{L}*)(?![\p{L}])/iu],
     ['fts', /(?<![\p{L}])(?:фтс|таможн\p{L}*)(?![\p{L}])/iu],
 ];
+
+/** СФР без направления совместим с бывш. ПФР и бывш. ФСС; ПФР и ФСС между собой — нет. */
+const SFR_CHANNELS = new Set(['pfr', 'fss']);
+function sameAgencies(a, b) {
+    for (const x of a)
+        for (const y of b)
+            if (
+                x === y ||
+                (x === 'sfr' && SFR_CHANNELS.has(y)) ||
+                (y === 'sfr' && SFR_CHANNELS.has(x))
+            )
+                return true;
+    return false;
+}
 
 /** Слова, которые не говорят о предмете: служебные, единицы, «срок», «течение». */
 const NOISE_WORDS =
@@ -275,6 +303,8 @@ function subjectOf(sentence, q) {
     if (!core.some((s) => anchorStems.has(s))) core = wide;
     const agencies = new Set();
     for (const [id, re] of AGENCIES) if (re.test(sentence)) agencies.add(id);
+    // Направление СФР названо — общий «СФР» лишний (иначе ПФР и ФСС сравнивались бы).
+    if (agencies.has('pfr') || agencies.has('fss')) agencies.delete('sfr');
     return {
         // Своя часть предложения — по ней сравнивается утверждение из текста.
         stems: new Set(core),
@@ -372,8 +402,7 @@ export class FactIndex {
         const b = fact.subject;
         if (claim.type !== fact.type) return 0;
         // Разные ведомства — разные сроки.
-        if (a.agencies.size && b.agencies.size && ![...a.agencies].some((x) => b.agencies.has(x)))
-            return 0;
+        if (a.agencies.size && b.agencies.size && !sameAgencies(a.agencies, b.agencies)) return 0;
         // Тот же тип документа или события обязателен.
         const sharedAnchor = [...a.anchors].some((s) => b.wideAnchors.has(s));
         if (!sharedAnchor) return 0;
@@ -394,7 +423,7 @@ export class FactIndex {
         if (!total) return 0;
         // Одного общего слова («ответ», «заявка») мало: «15 минут на ответ» — не про срок
         // ответа на требование. Нужно второе общее слово или то же ведомство.
-        const sameAgency = [...a.agencies].some((x) => b.agencies.has(x));
+        const sameAgency = sameAgencies(a.agencies, b.agencies);
         if (common < 2 && !sameAgency) return 0;
         let sim = shared / total;
         // Ведомство названо в тексте, но не в факте — факт мог быть о другом.
@@ -431,27 +460,23 @@ export class FactIndex {
 // Сравнение
 // ---------------------------------------------------------------------------
 
-/** Диапазон утверждения в сопоставимых единицах (с учётом рабочих/календарных). */
-function rangeFor(q, other) {
-    if (q.type === 'dom') return [q.lo, q.hi];
-    // Оба в рабочих (или оба без рабочих) — как есть; иначе рабочие — в календарные.
-    if (q.biz && !other.biz) return [q.lo * BIZ_TO_CAL, q.hi * BIZ_TO_CAL];
-    return [q.lo, q.hi];
-}
-
 /**
- * Совпадают ли значения: диапазоны пересекаются или различие несущественное.
- * Для смешанных единиц (рабочие и календарные) допуск шире.
+ * Совпадают ли значения: true — диапазоны пересекаются или различие несущественное (±25 %),
+ * false — расходятся, null — напрямую не сравнить: другой тип, или один срок в рабочих днях,
+ * а другой в календарных и ответ зависит от календаря (выходные, праздники).
  */
 export function sameValue(a, b) {
     if (a.type !== b.type) return null;
-    const [a1, a2] = rangeFor(a, b);
-    const [b1, b2] = rangeFor(b, a);
-    if (a1 <= b2 && b1 <= a2) return true;
+    if (a.type !== 'dom' && a.biz !== b.biz) {
+        const [w, c] = a.biz ? [a, b] : [b, a];
+        const [r1, r2] = bizCalendarRange(w.lo, w.hi);
+        // Вне любых возможных границ — расхождение («1 рабочий день» и «30 дней»).
+        return c.lo <= r2 && r1 <= c.hi ? null : false;
+    }
+    if (a.lo <= b.hi && b.lo <= a.hi) return true;
     if (a.type === 'dom') return false;
-    const ratio = Math.max(a2, b2) / Math.max(1e-6, Math.min(a2, b2));
-    const mixed = a.biz !== b.biz;
-    return ratio < (mixed ? 1.9 : 1.25);
+    const ratio = Math.max(a.hi, b.hi) / Math.max(1e-6, Math.min(a.hi, b.hi));
+    return ratio < 1.25;
 }
 
 /** «4 рабочих дня» из факта — для замены в тексте. */
@@ -466,7 +491,7 @@ function valuePhrase(f) {
  * Проверка текста по базе.
  * @param {string} text
  * @param {FactIndex|null} index
- * @returns {Array<{claim:any, verdict:'conflict'|'agree', facts:Array<{text:string,
+ * @returns {Array<{claim:any, verdict:'conflict'|'agree'|'disputed'|'units', facts:Array<{text:string,
  *   value:string, title:string, key:string, kind:string, sim:number}>, replace?:string}>}
  */
 export function checkFacts(text, index) {
@@ -476,13 +501,13 @@ export function checkFacts(text, index) {
         if (!claim.subject.anchors.size) continue;
         const hits = index.match(claim);
         if (!hits.length) continue;
-        const agree = hits.filter((h) => sameValue(claim, h.fact));
+        const agree = hits.filter((h) => sameValue(claim, h.fact) === true);
         const conflict = hits.filter((h) => sameValue(claim, h.fact) === false);
-        // Решает самый похожий факт; согласие любого из близких — не спорим.
+        const units = hits.filter((h) => sameValue(claim, h.fact) === null);
         const best = hits[0];
-        const facts = (agree.length && agree[0].sim >= best.sim * 0.85 ? agree : conflict)
-            .slice(0, 2)
-            .map((h) => ({
+        const near = (list) => list.filter((h) => h.sim >= best.sim * 0.85);
+        const cite = (list) =>
+            list.slice(0, 2).map((h) => ({
                 text: clip(h.fact.sentence, 260),
                 value: valuePhrase(h.fact),
                 title: h.fact.title,
@@ -490,8 +515,26 @@ export function checkFacts(text, index) {
                 kind: h.fact.kind,
                 sim: Math.round(h.sim * 100) / 100,
             }));
-        if (agree.length && agree[0].sim >= best.sim * 0.85) {
-            out.push({ claim: publicClaim(claim), verdict: 'agree', facts });
+        const pub = publicClaim(claim);
+        if (near(agree).length) {
+            // Близкие источники говорят разное — не прячем противоречие за согласием одного.
+            const against = near(conflict);
+            if (against.length) {
+                out.push({
+                    claim: pub,
+                    verdict: 'disputed',
+                    facts: cite([agree[0], against[0]]),
+                    strong: false,
+                });
+                continue;
+            }
+            out.push({ claim: pub, verdict: 'agree', facts: cite(agree) });
+            continue;
+        }
+        // Ближайший источник — в других единицах (рабочие и календарные дни), и ответ зависит
+        // от календаря: не пересчитываем «на глаз», а просим сверить.
+        if (units[0] === best) {
+            out.push({ claim: pub, verdict: 'units', facts: cite(units), strong: false });
             continue;
         }
         if (!conflict.length) continue;
@@ -499,9 +542,9 @@ export function checkFacts(text, index) {
         const close = conflict.filter((h) => h.sim >= conflict[0].sim * 0.8);
         const values = new Set(close.map((h) => `${h.fact.lo}|${h.fact.hi}|${h.fact.biz}`));
         const result = {
-            claim: publicClaim(claim),
+            claim: pub,
             verdict: 'conflict',
-            facts,
+            facts: cite(conflict),
             confidence: Math.round(conflict[0].sim * 100) / 100,
             // Уверенно о том же — «расходится с базой»; похоже, но не наверняка — «сверьте».
             strong: conflict[0].sim >= 0.62,

@@ -14,9 +14,10 @@
  */
 
 import { getFromIndexedDB, saveToIndexedDB } from '../../db/indexeddb.js';
+import { contentKey } from './novice-text.js';
 
 export const KB_ID = 'noviceKnowledgeBase';
-const MAX_ARTICLES = 6000;
+const MAX_ARTICLES = 20000;
 const MAX_TEXT = 20000;
 const MAX_TITLE = 200;
 
@@ -58,12 +59,32 @@ export function htmlText(html) {
     ).replace(/\n\s*\n/g, '\n');
 }
 
-const article = (title, text, src) => {
-    const t = squash(htmlText(title)).replace(/\n+/g, ' ').slice(0, MAX_TITLE);
-    const body = htmlText(text).slice(0, MAX_TEXT);
+const cleanTitle = (title) => squash(htmlText(title)).replace(/\n+/g, ' ').slice(0, MAX_TITLE);
+
+const makeArticle = (t, body, src) => {
     if (!/\p{L}{3,}/u.test(`${t} ${body}`) || body.length < 15) return null;
     return { title: t || body.split('\n')[0].slice(0, 120), text: body, src };
 };
+
+const article = (title, text, src) =>
+    makeArticle(cleanTitle(title), htmlText(text).slice(0, MAX_TEXT), src);
+
+/**
+ * Статья без потери текста: длинное тело делится на части по абзацам («Название (ч. 2)»),
+ * а не обрезается — раньше всё после 20 000 знаков пропадало.
+ */
+const articleParts = (title, text, src) => {
+    const t = cleanTitle(title);
+    const body = htmlText(text);
+    const parts = paragraphPieces(body, MAX_TEXT);
+    const head = t || body.split('\n')[0].slice(0, 120);
+    return parts
+        .map((piece, j) => makeArticle(parts.length > 1 ? `${head} (ч. ${j + 1})` : t, piece, src))
+        .filter(Boolean);
+};
+
+/** Ключ дубликата: название + хеш всего текста (не первых 200 знаков). */
+export const articleKey = (a) => `${a.title}\u0001${contentKey(a.text)}`;
 
 /** Текст значения поля: строка, массив строк, шаги {title, description}. */
 function valueText(v, depth = 0) {
@@ -115,9 +136,8 @@ export function parseKbJson(data, src = 'JSON') {
                 const t = htmlText(valueText(node[k]));
                 if (t && !parts.some((p) => p.includes(t) || t.includes(p))) parts.push(t);
             }
-            const a = article(node[tk], parts.join('\n'), src);
-            if (a) {
-                const key = `${a.title}\u0001${a.text.slice(0, 200)}`;
+            for (const a of articleParts(node[tk], parts.join('\n'), src)) {
+                const key = articleKey(a);
                 if (!seen.has(key)) {
                     seen.add(key);
                     out.push(a);
@@ -143,8 +163,7 @@ export function parseKbText(text, src = 'Текст') {
     let title = '';
     let buf = [];
     const flush = () => {
-        const a = article(title, buf.join('\n'), src);
-        if (a) out.push(a);
+        out.push(...articleParts(title, buf.join('\n'), src));
         buf = [];
     };
     lines.forEach((line, i) => {
@@ -176,8 +195,7 @@ export function parseKbHtml(html, src = 'HTML') {
     const out = [];
     for (const part of parts) {
         const m = /^<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i.exec(part);
-        const a = article(m ? m[1] : '', m ? part.slice(m[0].length) : part, src);
-        if (a) out.push(a);
+        out.push(...articleParts(m ? m[1] : '', m ? part.slice(m[0].length) : part, src));
     }
     return out;
 }
@@ -237,8 +255,7 @@ export function rowsToArticles(rows, src = 'Таблица') {
             })
             .filter(Boolean)
             .join('\n');
-        const a = article(String(r[ti] ?? ''), text, src);
-        if (a) out.push(a);
+        out.push(...articleParts(String(r[ti] ?? ''), text, src));
         if (out.length >= MAX_ARTICLES) break;
     }
     return out;
@@ -432,7 +449,18 @@ function paragraphPieces(text, max) {
             out.push(cur.trim());
             cur = '';
         }
-        cur += `${line.slice(0, max)}\n`;
+        // Строка длиннее части (текст без переносов) — режется по пробелам, без потерь.
+        for (let rest = line; ; ) {
+            if (rest.length <= max) {
+                cur += `${rest}\n`;
+                break;
+            }
+            const cut = rest.lastIndexOf(' ', max);
+            const at = cut > max * 0.5 ? cut : max;
+            out.push(`${cur}${rest.slice(0, at)}`.trim());
+            cur = '';
+            rest = rest.slice(at).trimStart();
+        }
     }
     if (cur.trim()) out.push(cur.trim());
     return out;
@@ -759,24 +787,135 @@ export async function loadKb() {
     return emptyKb();
 }
 
-/** Добавить статьи (повторный импорт того же файла заменяет его статьи). */
-export async function appendKb(name, articles) {
+/**
+ * Добавить статьи (повторный импорт того же файла заменяет его статьи).
+ * @param {object} [extra] — дополнительные сведения об источнике (например, conflicts).
+ */
+/** Сколько прежних версий статьи хранить (только короткие выдержки изменившегося). */
+export const KB_HISTORY = 5;
+const EXCERPT = 240;
+
+const versionId = (a) => (a?.id ? `id:${a.id}` : `t:${String(a?.title || '').toLowerCase()}`);
+const sentencesOf = (text) =>
+    String(text || '')
+        .split(/(?<=[.!?…])\s+|\n+/)
+        .map((x) => x.replace(/\s+/g, ' ').trim())
+        .filter((x) => x.length > 3);
+const clipText = (t) => (t.length > EXCERPT ? `${t.slice(0, EXCERPT - 1)}…` : t);
+
+/**
+ * Что изменилось в статье: первое предложение прежней версии, которого нет в новой, и первое
+ * новое предложение. Хранится только эта выдержка, а не прежний текст целиком.
+ */
+export function changeExcerpt(before, after) {
+    const a = sentencesOf(before);
+    const b = sentencesOf(after);
+    const inA = new Set(a.map((x) => x.toLowerCase()));
+    const inB = new Set(b.map((x) => x.toLowerCase()));
+    const was = a.find((x) => !inB.has(x.toLowerCase())) || '';
+    const now = b.find((x) => !inA.has(x.toLowerCase())) || '';
+    return { was: clipText(was), now: clipText(now) };
+}
+
+/**
+ * История версий статей одного источника при повторной загрузке: статья с тем же id (или
+ * названием) и другим текстом — новая версия; прежняя запоминается (дата, отпечаток текста,
+ * что изменилось). Неизменённые статьи сохраняют свою историю.
+ * @param {Array<object>} before статьи этого источника до загрузки
+ * @param {Array<object>} after статьи из нового файла
+ * @param {string} at дата загрузки (ISO)
+ * @param {string} [prevAt] дата прошлой загрузки источника
+ */
+export function versionArticles(before, after, at, prevAt = '') {
+    const old = new Map();
+    for (const a of before || []) if (!old.has(versionId(a))) old.set(versionId(a), a);
+    const stats = { added: 0, changed: 0, unchanged: 0, removed: 0 };
+    const changedTitles = [];
+    const matched = new Set();
+    const articles = (after || []).map((a) => {
+        const id = versionId(a);
+        const prev = old.get(id);
+        if (!prev || matched.has(id)) {
+            stats.added++;
+            return a;
+        }
+        matched.add(id);
+        const history = Array.isArray(prev.history) ? prev.history : [];
+        const keep = {
+            ...(history.length ? { history } : {}),
+            ...(prev.changedAt ? { changedAt: prev.changedAt } : {}),
+        };
+        if (contentKey(prev.text) === contentKey(a.text)) {
+            stats.unchanged++;
+            return { ...a, ...keep };
+        }
+        stats.changed++;
+        if (changedTitles.length < 20) changedTitles.push(String(a.title || ''));
+        const entry = {
+            at: prev.changedAt || prevAt || '',
+            hash: contentKey(prev.text),
+            ...changeExcerpt(prev.text, a.text),
+        };
+        return { ...a, changedAt: at, history: [entry, ...history].slice(0, KB_HISTORY) };
+    });
+    const removedTitles = [];
+    for (const [id, a] of old)
+        if (!matched.has(id)) {
+            stats.removed++;
+            if (removedTitles.length < 20) removedTitles.push(String(a.title || ''));
+        }
+    return { articles, stats, changedTitles, removedTitles };
+}
+
+export async function appendKb(name, articles, extra = {}) {
     const cur = await loadKb();
     const kept = cur.articles.filter((a) => a.src !== name);
-    const seen = new Set(kept.map((a) => `${a.title}\u0001${a.text.slice(0, 200)}`));
-    const fresh = articles
+    const seen = new Set(kept.map(articleKey));
+    const importedAt = new Date().toISOString();
+    const prevSource = cur.sources.find((s) => s.name === name);
+    // Повторная загрузка того же источника: изменившиеся статьи — новые версии прежних.
+    const versioned = prevSource
+        ? versionArticles(
+              cur.articles.filter((a) => a.src === name),
+              articles,
+              importedAt,
+              prevSource.importedAt,
+          )
+        : null;
+    let dup = 0;
+    const fresh = (versioned ? versioned.articles : articles)
         .map((a) => ({ ...a, src: name }))
         .filter((a) => {
-            const k = `${a.title}\u0001${a.text.slice(0, 200)}`;
-            if (seen.has(k)) return false;
+            const k = articleKey(a);
+            if (seen.has(k)) {
+                dup++;
+                return false;
+            }
             seen.add(k);
             return true;
         });
+    const all = [...fresh, ...kept];
     const next = {
         ...cur,
-        articles: [...fresh, ...kept].slice(0, MAX_ARTICLES),
+        articles: all.slice(0, MAX_ARTICLES),
         sources: [
-            { name, articles: fresh.length, importedAt: new Date().toISOString() },
+            {
+                name,
+                articles: fresh.length,
+                total: articles.length,
+                duplicates: dup,
+                dropped: Math.max(0, all.length - MAX_ARTICLES),
+                importedAt,
+                version: (prevSource?.version || 1) + (prevSource ? 1 : 0),
+                ...(versioned
+                    ? {
+                          ...versioned.stats,
+                          changedTitles: versioned.changedTitles,
+                          removedTitles: versioned.removedTitles,
+                      }
+                    : {}),
+                ...extra,
+            },
             ...cur.sources.filter((s) => s.name !== name),
         ].slice(0, 100),
     };

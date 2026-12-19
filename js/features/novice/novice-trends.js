@@ -219,9 +219,240 @@ export function detectBursts(records, opts = {}) {
     return out.sort((a, b) => b.count - a.count).slice(0, limit);
 }
 
-/** Всплески, к которым относится текст заметок (все слова признака есть в тексте). */
-export function burstsFor(bursts, text) {
+/**
+ * Всплески, к которым относится текст заметок: все слова признака есть в тексте; для
+ * смыслового всплеска — тот же код ошибки или смысл заметок близок к его центру (vec —
+ * смысловой вектор заметок, если есть).
+ */
+export function burstsFor(bursts, text, vec = null, sim = 0.8) {
     if (!Array.isArray(bursts) || !bursts.length) return [];
     const have = new Set(termsOf(text).map(([s]) => s));
-    return bursts.filter((b) => b.terms.every((t) => have.has(t)));
+    const low = String(text ?? '').toLowerCase();
+    return bursts.filter((b) => {
+        if (b.code && low.includes(b.code)) return true;
+        if (b.semantic && vec && b.centroid && dot(vec, b.centroid) >= sim) return true;
+        return b.terms.length > 0 && b.terms.every((t) => have.has(t));
+    });
+}
+
+const dot = (a, b) => {
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+    return s;
+};
+
+const unit = (v) => {
+    let n = 0;
+    for (let i = 0; i < v.length; i++) n += v[i] * v[i];
+    n = Math.sqrt(n);
+    if (!n) return v;
+    const out = new Float32Array(v.length);
+    for (let i = 0; i < v.length; i++) out[i] = v[i] / n;
+    return out;
+};
+
+/** Обращения окна и фона без повторов одного текста за день. */
+function splitRecords(records, now, window, base) {
+    const winDays = new Set();
+    for (let i = 0; i < window; i++) winDays.add(isoDay(now - i * DAY));
+    const baseDays = new Set();
+    for (let i = window; i < window + base; i++) baseDays.add(isoDay(now - i * DAY));
+    const inWin = [];
+    const inBase = [];
+    const seen = new Set();
+    for (const r of Array.isArray(records) ? records : []) {
+        const w = winDays.has(r?.day);
+        if (!w && !baseDays.has(r?.day)) continue;
+        const norm = String(r.text || '')
+            .toLowerCase()
+            .replace(/[^\p{L}\d]+/gu, ' ')
+            .trim();
+        if (!norm || seen.has(`${r.day}|${norm}`)) continue;
+        seen.add(`${r.day}|${norm}`);
+        (w ? inWin : inBase).push({ day: r.day, text: String(r.text), who: r.client || norm });
+    }
+    return { inWin, inBase };
+}
+
+/**
+ * Смысловые всплески: обращения об одном и том же, написанные разными словами
+ * («не уходит отчёт в СФР», «ЕФС-1 висит без ответа», «сфр не принимает»), которые
+ * поиск по общим словам не собирает в одну группу.
+ *
+ * Обращения окна группируются «по лидеру»: обращение входит в группу, если его смысловой
+ * вектор (глубокая модель) близок к среднему вектору группы (косинус ≥ sim) или у них один
+ * и тот же код ошибки. Фон — сколько обращений прошлых 28 дней так же близки к группе
+ * (с поправкой на объём обращений, чтобы рост в отчётный период не принимался за сбой);
+ * дальше — тот же критерий Пуассона, что и для слов. Это гипотеза (hypothesis: true):
+ * смысловое сходство может ошибаться, поэтому группа подтверждается материалами базы
+ * (confirm) и показывается с примерами обращений, по которым специалист проверит её сам.
+ *
+ * @param {Array<{day:string, text:string, client?:string}>} records
+ * @param {{embed:(text:string)=>Float32Array|null, now?:number, window?:number, base?:number,
+ *   minClients?:number, minRatio?:number, maxP?:number, sim?:number, limit?:number,
+ *   sample?:number, codesOf?:(text:string)=>Iterable<string>,
+ *   confirm?:(centroid:Float32Array)=>string|null, skip?:(text:string)=>boolean}} opts
+ *   confirm — название материала базы об этой проблеме или null; skip — обращение уже
+ *   входит в найденный по словам всплеск.
+ */
+export function detectSemanticBursts(records, opts = {}) {
+    const {
+        embed,
+        now = Date.now(),
+        window = 2,
+        base = 28,
+        minClients = 4,
+        minRatio = 3,
+        maxP = 1e-4,
+        sim = 0.8,
+        limit = 3,
+        sample = 4000,
+        codesOf = null,
+        confirm = null,
+        skip = null,
+    } = opts;
+    if (typeof embed !== 'function') return [];
+    const { inWin, inBase } = splitRecords(records, now, window, base);
+    if (!inWin.length || inBase.length < 20) return [];
+    const codes = (text) => (codesOf ? new Set(codesOf(text)) : new Set());
+
+    /** Группы: сумма векторов, клиенты, коды, тексты. */
+    const groups = [];
+    for (const r of inWin) {
+        if (skip?.(r.text)) continue;
+        const v = embed(r.text);
+        const cs = codes(r.text);
+        if (!v && !cs.size) continue;
+        let best = -1;
+        let bestSim = sim;
+        for (let g = 0; g < groups.length; g++) {
+            const G = groups[g];
+            if ([...cs].some((c) => G.codes.has(c))) {
+                best = g;
+                break;
+            }
+            if (!v || !G.n) continue;
+            const s = dot(v, G.centroid);
+            if (s >= bestSim) {
+                bestSim = s;
+                best = g;
+            }
+        }
+        if (best < 0) {
+            groups.push({
+                sum: v ? Float32Array.from(v) : null,
+                centroid: v ? Float32Array.from(v) : null,
+                n: v ? 1 : 0,
+                codes: cs,
+                who: new Set([r.who]),
+                texts: [r.text],
+            });
+            continue;
+        }
+        const G = groups[best];
+        G.who.add(r.who);
+        G.texts.push(r.text);
+        for (const c of cs) G.codes.add(c);
+        if (v) {
+            if (!G.sum) G.sum = new Float32Array(v.length);
+            for (let i = 0; i < v.length; i++) G.sum[i] += v[i];
+            G.n++;
+            G.centroid = unit(G.sum);
+        }
+    }
+    const candidates = groups.filter((G) => G.who.size >= minClients);
+    if (!candidates.length) return [];
+
+    // Фон: равномерная выборка прошлых обращений (векторы считаются один раз).
+    const step = Math.max(1, Math.ceil(inBase.length / sample));
+    const bg = [];
+    for (let i = 0; i < inBase.length; i += step) {
+        const r = inBase[i];
+        bg.push({ v: embed(r.text), cs: codes(r.text), key: `${r.who}|${r.day}` });
+    }
+    const scale = inBase.length / bg.length;
+
+    const found = [];
+    for (const G of candidates) {
+        // Группа без общего смысла и без общего кода — случайное совпадение.
+        const coded = [...G.codes].find((c) => G.texts.every((t) => codes(t).has(c))) || null;
+        if (!coded && G.n < minClients) continue;
+        const near = new Set();
+        for (const b of bg) {
+            if (coded ? b.cs.has(coded) : b.v && G.centroid && dot(b.v, G.centroid) >= sim)
+                near.add(b.key);
+        }
+        const k = G.who.size;
+        const expected = ((near.size * scale + 0.5) / inBase.length) * inWin.length;
+        if (k / expected < minRatio) continue;
+        const p = poissonTail(k, expected);
+        if (p > maxP) continue;
+        found.push({ G, k, expected, p, coded });
+    }
+
+    return found
+        .sort((a, b) => a.p - b.p || b.k - a.k)
+        .slice(0, limit)
+        .map(({ G, k, expected, coded }) => {
+            const { label, terms } = groupLabel(G.texts);
+            const material = G.centroid && confirm ? confirm(G.centroid) : null;
+            return {
+                key: `sem:${coded || terms.join(' ') || label}`,
+                label: coded ? `ошибка ${coded}${label ? ` (${label})` : ''}` : label,
+                terms,
+                code: coded,
+                count: k,
+                expected: Math.round(expected * 10) / 10,
+                examples: G.texts.slice(0, 3).map((t) => t.slice(0, 160)),
+                semantic: true,
+                hypothesis: true,
+                confirmed: material || null,
+                centroid: G.centroid,
+            };
+        });
+}
+
+/** Подпись группы — самые общие слова её обращений; terms — основы, общие большинству. */
+function groupLabel(texts) {
+    const df = new Map();
+    const word = new Map();
+    for (const t of texts) {
+        const seen = new Set();
+        for (const [s, w] of termsOf(t)) {
+            if (seen.has(s)) continue;
+            seen.add(s);
+            df.set(s, (df.get(s) || 0) + 1);
+            if (!word.has(s)) word.set(s, w);
+        }
+    }
+    const top = [...df].sort((a, b) => b[1] - a[1]);
+    const terms = top
+        .filter(([, n]) => n / texts.length >= 0.6)
+        .slice(0, 2)
+        .map(([s]) => s);
+    const first = termsOf(texts[0]).map(([s]) => s);
+    const label = top
+        .slice(0, 3)
+        .filter(([, n]) => n >= 2)
+        .sort((a, b) => first.indexOf(a[0]) - first.indexOf(b[0]))
+        .map(([s]) => word.get(s))
+        .join(' ');
+    return { label: label || String(texts[0]).slice(0, 60), terms };
+}
+
+/**
+ * Свежесть журнала обращений: когда он пополнялся последний раз. Если журнал давно не
+ * загружали, отсутствие всплесков ничего не говорит о сегодняшнем дне — об этом надо сказать.
+ * @returns {{lastDay:string|null, days:number|null}}
+ */
+export function trendFreshness(records, now = Date.now()) {
+    let last = '';
+    for (const r of Array.isArray(records) ? records : [])
+        if (typeof r?.day === 'string' && r.day > last) last = r.day;
+    if (!last) return { lastDay: null, days: null };
+    const [y, m, d] = last.split('-').map(Number);
+    const t = new Date(y, m - 1, d).getTime();
+    const today = new Date(now);
+    const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    return { lastDay: last, days: Math.max(0, Math.round((t0 - t) / DAY)) };
 }

@@ -90,6 +90,80 @@ function normField(f) {
 const isNumeric = (s) => /^\d+$/.test(s);
 
 // ---------------------------------------------------------------------------
+// Списки документов основы (posting lists)
+// ---------------------------------------------------------------------------
+/**
+ * Документы одной основы: номера по возрастанию и веса. Основная часть лежит в общих для
+ * всего индекса типизированных массивах (Int32Array номеров, Float64Array весов — веса те же
+ * числа, что были в Map), только что добавленные документы — в небольшом «хвосте» из обычных
+ * массивов до следующего уплотнения. Map(номер → вес) на каждое слово занимал в 3–4 раза больше
+ * памяти. Чтение — как у Map: size, get, has и перебор пар [номер, вес] по возрастанию номера.
+ */
+export class Posting {
+    constructor(store) {
+        /** Общие массивы индекса { ids: Int32Array, w: Float64Array }. */
+        this.s = store;
+        this.o = 0;
+        this.n = 0;
+        this.ti = null;
+        this.tw = null;
+    }
+
+    get size() {
+        return this.n + (this.ti ? this.ti.length : 0);
+    }
+
+    /** Номер документа по порядку k (0 ≤ k < size). */
+    idAt(k) {
+        return k < this.n ? this.s.ids[this.o + k] : this.ti[k - this.n];
+    }
+
+    /** Вес по порядку k. */
+    wAt(k) {
+        return k < this.n ? this.s.w[this.o + k] : this.tw[k - this.n];
+    }
+
+    /** Первый порядок k ≥ from, где номер документа ≥ di (номера возрастают). */
+    seek(di, from = 0) {
+        let lo = from;
+        let hi = this.size;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (this.idAt(mid) < di) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    get(di) {
+        const k = this.seek(di);
+        return k < this.size && this.idAt(k) === di ? this.wAt(k) : undefined;
+    }
+
+    has(di) {
+        return this.get(di) !== undefined;
+    }
+
+    /** Новый документ — с номером больше всех прежних (индекс только дописывается). */
+    push(di, v) {
+        if (!this.ti) {
+            this.ti = [];
+            this.tw = [];
+        }
+        this.ti.push(di);
+        this.tw.push(v);
+    }
+
+    *[Symbol.iterator]() {
+        for (let k = 0, n = this.size; k < n; k++) yield [this.idAt(k), this.wAt(k)];
+    }
+
+    *keys() {
+        for (let k = 0, n = this.size; k < n; k++) yield this.idAt(k);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Разбор запроса
 // ---------------------------------------------------------------------------
 /**
@@ -132,8 +206,11 @@ export class SemanticIndex {
         this.morph = new Map();
         this.docs = [];
         this.df = new Map();
-        /** stem → Map(docIdx → взвешенная частота) */
+        /** stem → Posting (номера документов → взвешенная частота) */
         this.post = new Map();
+        /** Общие массивы списков документов и число записей в «хвостах» до уплотнения. */
+        this._store = { ids: new Int32Array(0), w: new Float64Array(0) };
+        this._tail = 0;
         /** stem → слово для показа */
         this.display = new Map();
         this.totalLen = 0;
@@ -184,7 +261,9 @@ export class SemanticIndex {
             for (const f of fields) {
                 const p = prepareText(f.text);
                 const stems = p.stems;
-                prepFields.push({ stems, w: f.weight, norm: p.norm });
+                // Нормализованный текст поля не хранится: поиск идёт по основам, а копия
+                // текста каждого документа удваивала память индекса.
+                prepFields.push({ stems, w: f.weight });
                 len += stems.length;
                 for (let i = 0; i < stems.length; i++) {
                     const st = stems[i];
@@ -204,18 +283,57 @@ export class SemanticIndex {
             for (const [st, v] of tf) {
                 let m = this.post.get(st);
                 if (!m) {
-                    m = new Map();
+                    m = new Posting(this._store);
                     this.post.set(st, m);
                 }
-                m.set(di, v);
+                m.push(di, v);
+                this._tail++;
                 this.df.set(st, (this.df.get(st) || 0) + 1);
             }
-            this.docs.push({ id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: tf });
+            // Основы документа — массивом (частоты уже в post): Map на каждый документ занимал
+            // втрое больше памяти, а читаются только сами основы.
+            this.docs.push({ id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: [...tf.keys()] });
             this.totalLen += Math.max(1, len);
             this.N = this.docs.length;
             this.avgLen = this.N ? this.totalLen / this.N : 1;
             yield;
         }
+        // Уплотнение: когда хвосты выросли на четверть общих массивов (первая сборка — сразу),
+        // всё переписывается в новые общие массивы. Дописывание пары документов не копирует
+        // весь индекс.
+        if (this._tail && this._tail >= this._store.ids.length * 0.25) yield* this._compactSteps();
+    }
+
+    /** Переписать все списки документов в общие типизированные массивы (по частям). */
+    *_compactSteps() {
+        const total = this._store.ids.length + this._tail;
+        const store = { ids: new Int32Array(total), w: new Float64Array(total) };
+        let at = 0;
+        let step = 0;
+        for (const p of this.post.values()) {
+            const n = p.size;
+            if (p.n) {
+                store.ids.set(p.s.ids.subarray(p.o, p.o + p.n), at);
+                store.w.set(p.s.w.subarray(p.o, p.o + p.n), at);
+            }
+            if (p.ti) {
+                store.ids.set(p.ti, at + p.n);
+                store.w.set(p.tw, at + p.n);
+            }
+            p.s = store;
+            p.o = at;
+            p.n = n;
+            p.ti = null;
+            p.tw = null;
+            at += n;
+            step += n;
+            if (step >= 20000) {
+                step = 0;
+                yield;
+            }
+        }
+        this._store = store;
+        this._tail = 0;
     }
 
     idf(stem) {
@@ -280,8 +398,35 @@ export class SemanticIndex {
     // ---------------------------------------------------------------------
     ensureAssoc() {
         if (this.assocBuilt) return;
-        this.assocBuilt = true;
-        if (!this.opts.learn || this.N < 6 || this.N > this.opts.maxLearnDocs) return;
+        const g = (this._assocGen ||= this._assocSteps());
+        while (!g.next().done);
+    }
+
+    /**
+     * То же частями по ~sliceMs с отдачей управления (yieldFn) между частями: на большой базе
+     * подсчёт занимает сотни миллисекунд, и при ленивом построении он ложился на первый поиск.
+     * Синхронный вызов во время построения доделывает его тем же генератором.
+     */
+    async ensureAssocAsync(yieldFn, sliceMs = 10) {
+        if (this.assocBuilt) return;
+        const g = (this._assocGen ||= this._assocSteps());
+        const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        let t = now();
+        while (!this.assocBuilt) {
+            if (g.next().done) break;
+            if (now() - t > sliceMs) {
+                await yieldFn();
+                t = now();
+            }
+        }
+    }
+
+    *_assocSteps() {
+        const done = () => {
+            this.assocBuilt = true;
+            this._assocGen = null;
+        };
+        if (!this.opts.learn || this.N < 6 || this.N > this.opts.maxLearnDocs) return done();
         const maxDf = Math.max(3, Math.floor(this.N * 0.35));
         const ids = new Map();
         const names = [];
@@ -296,8 +441,9 @@ export class SemanticIndex {
         };
         const pair = new Map();
         for (const d of this.docs) {
+            yield;
             const cand = [];
-            for (const st of d.tfKeys.keys()) {
+            for (const st of d.tfKeys) {
                 const df = this.df.get(st) || 0;
                 if (df < 2 || df > maxDf || st.length < 3 || isNumeric(st)) continue;
                 cand.push(st);
@@ -323,7 +469,9 @@ export class SemanticIndex {
             }
             l.push({ s: b, v });
         };
+        let step = 0;
         for (const [k, c] of pair) {
+            if (++step % 4000 === 0) yield;
             if (c < 2) continue;
             const ia = Math.floor(k / 1048576);
             const ib = k % 1048576;
@@ -335,10 +483,14 @@ export class SemanticIndex {
             add(sa, sb, v);
             add(sb, sa, v);
         }
+        const assoc = new Map();
         for (const [st, l] of nb) {
+            if (++step % 2000 === 0) yield;
             l.sort((x, y) => y.v - x.v);
-            this.assoc.set(st, l.slice(0, 6));
+            assoc.set(st, l.slice(0, 6));
         }
+        this.assoc = assoc;
+        done();
     }
 
     /** Выученные соседи слова: [{ s, v }] (v ≈ 1…6). */
@@ -492,15 +644,27 @@ export class SemanticIndex {
             }
         }
         const idfAvg = Math.min(idfCap, stems.reduce((a, s) => a + this.idf(s), 0) / stems.length);
-        for (const [di] of anchor) {
-            let tfMin = Infinity;
+        // Пересечение списков: номера в каждом идут по возрастанию, поэтому у остальных слов
+        // курсор только движется вперёд (бинарным поиском от текущего места).
+        const others = [];
+        for (const st of stems) {
+            const p = this.post.get(st);
+            if (p !== anchor && !others.includes(p)) others.push(p);
+        }
+        const cur = new Array(others.length).fill(0);
+        for (let ka = 0, na = anchor.size; ka < na; ka++) {
+            const di = anchor.idAt(ka);
+            let tfMin = anchor.wAt(ka);
             let ok = true;
-            for (const st of stems) {
-                const v = this.post.get(st).get(di);
-                if (v === undefined) {
+            for (let j = 0; j < others.length; j++) {
+                const p = others[j];
+                const k = p.seek(di, cur[j]);
+                cur[j] = k;
+                if (k >= p.size || p.idAt(k) !== di) {
                     ok = false;
                     break;
                 }
+                const v = p.wAt(k);
                 if (v < tfMin) tfMin = v;
             }
             if (!ok) continue;
@@ -653,7 +817,7 @@ export class SemanticIndex {
         if (parsed.excludes.length) {
             scored = scored.filter((x) => {
                 const d = this.docs[x.di];
-                return !parsed.excludes.some((e) => d.tfKeys.has(e));
+                return !parsed.excludes.some((e) => d.tfKeys.includes(e));
             });
         }
         // фразы в кавычках: слова подряд в одном поле

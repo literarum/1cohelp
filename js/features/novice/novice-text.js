@@ -56,6 +56,42 @@ export function stems(text) {
     return prepareText(String(text ?? '')).stems.filter((s) => s && s.length > 1);
 }
 
+/**
+ * Ключ факта «симптом → причина/действия» для склейки повторов: основы слов симптома и
+ * причины (или действий, если причины нет).
+ */
+export function factKey(f) {
+    const st = (t) =>
+        [...new Set(prepareText(String(t || '')).stems.filter((x) => x.length > 2))]
+            // Самые длинные основы (а не первые по алфавиту) — меньше ложных склеек.
+            .sort((a, b) => b.length - a.length || (a < b ? -1 : 1))
+            .slice(0, 10)
+            .sort()
+            .join(' ');
+    return `${st(f?.symptom)}|${st(f?.cause || (f?.actions || []).join(' '))}`;
+}
+
+/** Короткий хеш строки (FNV-1a, base36): устойчивые ключи и дедупликация по всему тексту. */
+export function hashText(t) {
+    const s = String(t ?? '');
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(36);
+}
+
+/** Ключ содержимого: хеш текста без различий в пробелах и регистре, плюс длина. */
+export function contentKey(text) {
+    const s = String(text ?? '')
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return `${hashText(s)}.${s.length.toString(36)}`;
+}
+
 /** Сжатие пробелов и обрезка по длине (по границе слова). */
 export function clip(text, max = 280) {
     const s = String(text ?? '')

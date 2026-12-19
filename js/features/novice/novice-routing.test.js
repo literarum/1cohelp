@@ -7,6 +7,8 @@ import {
     routeCall,
 } from './novice-routing.js';
 import {
+    appealDislikes,
+    dislikedHere,
     feedbackBoost,
     feedbackStats,
     feedbackSummary,
@@ -84,21 +86,62 @@ describe('маршрутизация обращения', () => {
 });
 
 describe('обучение с подкреплением (отзывы)', () => {
-    it('👍 поднимает, 👎 опускает, по теме сильнее, чем вообще', () => {
+    it('👍 поднимает выше, по теме сильнее, чем вообще', () => {
         const l = {};
         recordFeedback(l, { kind: 'reply', item: 'a', ctx: 'cert', signal: 'up' });
         recordFeedback(l, { kind: 'reply', item: 'a', ctx: 'cert', signal: 'up' });
-        recordFeedback(l, { kind: 'reply', item: 'b', ctx: 'cert', signal: 'down' });
         expect(feedbackBoost(l, 'reply', 'a', 'cert')).toBeGreaterThan(0);
-        expect(feedbackBoost(l, 'reply', 'b', 'cert')).toBeLessThan(0);
         expect(feedbackBoost(l, 'reply', 'c', 'cert')).toBe(0);
         expect(feedbackStats(l, 'reply', 'a', 'cert').p).toBeGreaterThan(
             feedbackStats(l, 'reply', 'a', 'other').p - 1e-9,
         );
     });
-    it('rerank: отмеченное 👍 выше, уверенно отвергнутое скрыто', () => {
+    it('👎 правки текста — общий отказ (правило не зависит от обращения)', () => {
         const l = {};
-        for (let i = 0; i < 3; i++) recordFeedback(l, { kind: 'case', item: 'x', signal: 'down' });
+        recordFeedback(l, { kind: 'rule', item: 'r1', signal: 'down' });
+        recordFeedback(l, { kind: 'rule', item: 'r1', signal: 'reject' });
+        expect(feedbackBoost(l, 'rule', 'r1')).toBeLessThan(0);
+        expect(isRejected(l, 'rule', 'r1')).toBe(true);
+    });
+    it('👎 подсказки по обращению не штрафует её по теме и вообще', () => {
+        const l = {};
+        const query = 'больничный СЭДО не приходит запрос';
+        for (let i = 0; i < 4; i++)
+            recordFeedback(l, { kind: 'case', item: 'x', ctx: 'sfr', signal: 'down', query });
+        expect(feedbackBoost(l, 'case', 'x', 'sfr')).toBe(0);
+        expect(isRejected(l, 'case', 'x', 'sfr')).toBe(false);
+        // В другом обращении той же темы подсказка на месте.
+        const list = [{ key: 'x' }, { key: 'y' }];
+        const other = appealDislikes(l, 'отчёт ЕФС-1 отклонён ошибка СНИЛС');
+        const out = rerank(list, {
+            learning: l,
+            kind: 'case',
+            ctx: 'sfr',
+            id: (x) => x.key,
+            score: (x, i) => -0.35 * i,
+            dislikes: other,
+        });
+        expect(out.map((x) => x.key)).toEqual(['x', 'y']);
+        // В том же обращении — скрыта.
+        const same = appealDislikes(l, 'не приходит запрос СЭДО больничный');
+        expect(dislikedHere(same.get('case|x'))).toBe(true);
+        const here = rerank(list, {
+            learning: l,
+            kind: 'case',
+            id: (x) => x.key,
+            dislikes: same,
+        });
+        expect(here.map((x) => x.key)).toEqual(['y']);
+    });
+    it('старые общие 👎 (до 4.14) по подсказкам обращения больше не прячут их', () => {
+        const l = {
+            feedback: { 'case|_|x': [0, 5, Date.now()], 'case|sfr|x': [0, 5, Date.now()] },
+        };
+        expect(isRejected(l, 'case', 'x', 'sfr')).toBe(false);
+        expect(feedbackBoost(l, 'case', 'x', 'sfr')).toBe(0);
+    });
+    it('rerank: отмеченное 👍 выше, отвергнутое в звонке скрыто', () => {
+        const l = {};
         recordFeedback(l, { kind: 'case', item: 'z', signal: 'up' });
         recordFeedback(l, { kind: 'case', item: 'z', signal: 'up' });
         const list = [{ key: 'x' }, { key: 'y' }, { key: 'z' }];
@@ -107,9 +150,31 @@ describe('обучение с подкреплением (отзывы)', () => 
             kind: 'case',
             id: (x) => x.key,
             score: (x, i) => -0.35 * i,
+            exclude: new Set(['case|x']),
         });
         expect(out.map((x) => x.key)).toEqual(['z', 'y']);
-        expect(isRejected(l, 'case', 'x')).toBe(true);
+    });
+    it('похожее обращение: отказ опускает, но не скрывает', () => {
+        const l = {};
+        recordFeedback(l, {
+            kind: 'tip',
+            item: 'm',
+            signal: 'down',
+            query: 'сертификат продление подпись носитель токен',
+        });
+        const d = appealDislikes(l, 'сертификат продление подпись срок');
+        const v = d.get('tip|m');
+        expect(v).toBeGreaterThan(0);
+        expect(dislikedHere(v)).toBe(false);
+        const out = rerank([{ key: 'm' }, { key: 'n' }], {
+            learning: l,
+            kind: 'tip',
+            id: (x) => x.key,
+            score: (x, i) => -0.35 * i,
+            dislikes: d,
+        });
+        expect(out.map((x) => x.key)).toEqual(['n', 'm']);
+        expect(appealDislikes(l, 'оплата счёт тариф').size).toBe(0);
     });
     it('одна 👎 не прячет подсказку насовсем', () => {
         const l = {};
