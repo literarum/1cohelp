@@ -97,6 +97,7 @@ export function initOverlayScrollbar() {
         Array.from(document.querySelectorAll('div[role="dialog"].fixed.inset-0')).some(
             (o) =>
                 o.id !== 'commandPaletteModal' &&
+                !o.hasAttribute('data-mw-tool') &&
                 !o.classList.contains('hidden') &&
                 o.dataset.mwDocked !== '1' &&
                 getComputedStyle(o).display !== 'none' &&

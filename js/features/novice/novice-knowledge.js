@@ -27,7 +27,7 @@ import {
     diagnose,
     articleQuestions,
     confidenceLabel,
-    checklistFor,
+    caseChecklist,
     askKnown,
     answerSearchText,
 } from './novice-diagnosis.js';
@@ -2550,7 +2550,7 @@ export function advise(k, ctx) {
             'Записывайте в заметки то, что говорит клиент: подсказки появятся по ходу разговора.',
         );
 
-    return {
+    const result = {
         empty: !notes.trim(),
         // Ключевые слова обращения — для ассоциаций, когда специалист выберет материал.
         query: adviceQuery,
@@ -2560,7 +2560,7 @@ export function advise(k, ctx) {
         topicId,
         topicConfidence: top ? confidenceLabel(top.p) : '',
         evidence,
-        checklist: topicId ? checklistFor(top, dx.case) : [],
+        checklist: [],
         // Слабое совпадение (только с глубокой моделью, где шкала баллов известна): на 80
         // размеченных реальных запросах ниже порога у 8 из 9 правильного ответа в базе не было.
         weak: hybrid && materials.length > 0 && materials[0].score < WEAK_SCORE,
@@ -2619,6 +2619,11 @@ export function advise(k, ctx) {
             dislikes,
         }),
     };
+    // «Что проверить» — по этому обращению: шаги из фактов в заметках и применимые пункты темы
+    // (решения из графа знаний показаны рядом, в «Причины и решения»; в итоге диагностики они
+    // входят в план — см. caseChecklist с causes).
+    result.checklist = caseChecklist(topicId ? top : null, dx.case);
+    return result;
 }
 
 /**

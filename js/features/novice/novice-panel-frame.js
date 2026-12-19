@@ -4,12 +4,13 @@
  * Окно помощника: перемещение за заголовок и изменение размера за любой край или угол.
  *
  * Два положения:
- *  • «закреплено справа» (по умолчанию): на всю высоту у правого края, ширина меняется
- *    левым краем; окно всегда поверх содержимого и не сжимает его;
- *  • «свободное»: окно в любом месте экрана любого размера (в пределах окна браузера).
- * Перетаскивание заголовка открепляет окно; двойной щелчок по заголовку или кнопка
- * «Закрепить справа» возвращает его к краю. Положение и размер запоминаются (localStorage).
- * На телефоне окно — шторка снизу, перемещения нет.
+ *  • «свободное» (по умолчанию): обычное окно приложения. Если передан opts.engine, им
+ *    управляет общий оконный движок (modal-windows.js): скругление, панель управления,
+ *    прилипание к краям, слои, сворачивание в док; иначе — сама рамка (в любом месте экрана);
+ *  • «закреплено справа»: на всю высоту у правого края, ширина меняется левым краем;
+ *    окно поверх содержимого либо сдвигает его (reserveSpace).
+ * Перетаскивание заголовка закреплённого окна открепляет его; кнопка «Закрепить справа»
+ * возвращает к краю. Положение запоминается (localStorage). На телефоне — шторка снизу.
  */
 
 const STORE_KEY = 'copilot.novicePanel.frame.v1';
@@ -76,7 +77,7 @@ export function loadFrame() {
     } catch {
         /* нет сохранённого положения */
     }
-    return { mode: 'dock', dockW: null, rect: null };
+    return { mode: 'float', dockW: null, rect: null };
 }
 
 function saveFrame(state) {
@@ -121,11 +122,19 @@ export function reserveSpace(width, vw = window.innerWidth) {
  * Подключить перемещение и изменение размера к панели.
  * @param {HTMLElement} panel
  * @param {HTMLElement} handle заголовок (за него перетаскивается окно)
- * @param {{ dockButton?: HTMLButtonElement }} [opts]
- * @returns {{ apply: () => void, dock: () => void, state: () => FrameState, destroy: () => void }}
+ * @param {{ dockButton?: HTMLButtonElement, engine?: {
+ *   mode: (mode: 'dock'|'float', rect?: Rect|null) => void,
+ *   move: (rect: Rect) => void, end: () => void } }} [opts]
+ *   engine — свободным окном управляет оконный движок: mode() — положение сменилось
+ *   (rect — куда встать при откреплении), move()/end() — окно тащат из закреплённого.
+ * @returns {{ apply: () => void, dock: () => void, float: () => void, state: () => FrameState,
+ *   destroy: () => void }}
  */
 export function attachPanelFrame(panel, handle, opts = {}) {
     let state = loadFrame();
+    const engine = opts.engine || null;
+    /** Свободным окном управляет движок — рамка его не двигает и не тянет. */
+    const engineFloat = () => !!engine && state.mode === 'float' && !isPhone();
 
     const apply = () => {
         const vw = window.innerWidth;
@@ -133,7 +142,8 @@ export function attachPanelFrame(panel, handle, opts = {}) {
         const phone = isPhone();
         panel.classList.toggle('is-floating', !phone && state.mode === 'float');
         panel.classList.toggle('is-docked', phone || state.mode === 'dock');
-        if (phone) {
+        panel.classList.toggle('is-engine', engineFloat());
+        if (phone || engineFloat()) {
             panel.style.removeProperty('left');
             panel.style.removeProperty('top');
             panel.style.removeProperty('width');
@@ -165,10 +175,14 @@ export function attachPanelFrame(panel, handle, opts = {}) {
         apply();
     };
 
-    const dock = () => {
-        state = { ...state, mode: 'dock' };
+    const setMode = (mode, rect = null) => {
+        if (state.mode === mode) return;
+        state = { ...state, mode };
         commit();
+        engine?.mode(mode, rect);
     };
+    const dock = () => setMode('dock');
+    const float = () => setMode('float');
 
     /** Общий захват указателя: move(dx, dy) на каждое движение, end() по отпусканию. */
     const track = (e, move, end) => {
@@ -211,33 +225,56 @@ export function attachPanelFrame(panel, handle, opts = {}) {
     // Перетаскивание за заголовок (не за кнопки в нём).
     const onHandleDown = (e) => {
         if (e.target.closest('button, a, input, select, textarea')) return;
+        // Свободное окно перетаскивает движок (его обработчик срабатывает раньше).
+        if (engineFloat()) return;
         const start = currentRect();
         let moved = false;
         track(
             e,
             (dx, dy) => {
                 if (!moved && Math.hypot(dx, dy) < 4) return;
+                const wasDock = state.mode === 'dock';
                 if (!moved) {
                     moved = true;
                     // Открепление: окно остаётся под курсором, высота — не больше 80% экрана.
-                    if (state.mode === 'dock') {
+                    if (wasDock) {
                         start.h = Math.min(start.h, Math.round(window.innerHeight * 0.8));
                         state = { ...state, mode: 'float' };
                     }
                 }
-                state.rect = clampRect(
+                const rect = clampRect(
                     { ...start, x: start.x + dx, y: start.y + dy },
                     window.innerWidth,
                     window.innerHeight,
                 );
+                if (engine) {
+                    // Дальше окном управляет движок: сначала передаём ему окно, потом двигаем.
+                    if (wasDock) {
+                        saveFrame(state);
+                        apply();
+                        engine.mode('float', rect);
+                    } else engine.move(rect);
+                    return;
+                }
+                state.rect = rect;
                 apply();
             },
-            () => moved && saveFrame(state),
+            () => {
+                if (!moved) return;
+                saveFrame(state);
+                engine?.end();
+            },
         );
     };
     handle.addEventListener('pointerdown', onHandleDown);
     const onDbl = (e) => {
         if (e.target.closest('button, a, input')) return;
+        // У свободного окна двойной щелчок — «развернуть» движка.
+        if (engineFloat()) return;
+        if (engine) {
+            if (state.mode === 'dock') float();
+            return;
+        }
         if (state.mode === 'dock') {
             const r = currentRect();
             state = {
@@ -292,7 +329,7 @@ export function attachPanelFrame(panel, handle, opts = {}) {
 
     // Клавиатура: Alt+стрелки двигают свободное окно, Alt+Shift+стрелки меняют размер.
     const onKey = (e) => {
-        if (!e.altKey || !/^Arrow/.test(e.key) || isPhone()) return;
+        if (!e.altKey || !/^Arrow/.test(e.key) || isPhone() || engineFloat()) return;
         e.preventDefault();
         const step = 24;
         const d = {
@@ -336,6 +373,7 @@ export function attachPanelFrame(panel, handle, opts = {}) {
     return {
         apply,
         dock,
+        float,
         state: () => ({ ...state }),
         destroy() {
             reserveSpace(null);

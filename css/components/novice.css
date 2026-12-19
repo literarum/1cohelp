@@ -92,6 +92,95 @@ html.novice-docked .nv-panel.is-docked {
     display: none;
 }
 
+/* ---------- Окно помощника в оконном движке (modal-windows.js) ----------
+   Обёртка role=dialog на весь экран прозрачна и пропускает щелчки: работать с приложением
+   рядом с помощником можно всегда. Свободным окном управляет движок (.mw-floating/.mw-panel:
+   скругление, тень, панель управления, прилипание, слои); закреплённое справа — своя рамка. */
+.nv-window {
+    z-index: 80;
+    background: transparent;
+    pointer-events: none;
+}
+.nv-window > .nv-panel {
+    pointer-events: auto;
+}
+/* Свободное окно в движке: место и размер задаёт движок, свои ручки размера не нужны. */
+.nv-window.mw-floating .nv-grip,
+.nv-panel.is-engine .nv-grip {
+    display: none;
+}
+.nv-window.mw-floating .nv-panel {
+    animation: none;
+}
+
+/* ---------- Полоса состояния: что помощник делает сейчас (на любой вкладке) ---------- */
+.nv-status {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0.3125rem;
+    padding: 0.5rem 1rem 0.5625rem;
+    border-bottom: 1px solid var(--nv-border);
+    background: var(--nv-accent-soft);
+    color: var(--nv-text);
+    font-size: 0.75rem;
+    line-height: 1.3;
+    flex-shrink: 0;
+}
+.nv-status[hidden] {
+    display: none;
+}
+.nv-status-spin {
+    width: 0.8125rem;
+    height: 0.8125rem;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--nv-accent) 25%, transparent);
+    border-top-color: var(--nv-accent);
+    animation: nv-spin 0.9s linear infinite;
+}
+.nv-status-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nv-status-pct {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--nv-accent);
+}
+.nv-status-bar {
+    grid-column: 1 / -1;
+    position: relative;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--nv-accent) 18%, transparent);
+    overflow: hidden;
+}
+.nv-status-fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--nv-accent);
+    transition: width var(--motion-base) var(--ease-standard);
+}
+.nv-status.is-indeterminate .nv-status-fill {
+    width: 35%;
+    animation: nv-job-slide 1.3s var(--ease-standard) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .nv-status-spin,
+    .nv-status.is-indeterminate .nv-status-fill {
+        animation: none;
+    }
+    .nv-status.is-indeterminate .nv-status-fill {
+        width: 100%;
+        opacity: 0.5;
+    }
+}
+
 .nv-head {
     display: flex;
     align-items: center;
@@ -777,6 +866,17 @@ html.dark .nv-item-note--warn b {
 .nv-check input:checked + span {
     color: var(--nv-text-3);
     text-decoration: line-through;
+}
+/* Откуда пункт плана: факт из заметок или решение из базы. */
+.nv-check-src {
+    display: block;
+    margin-top: 0.125rem;
+    font-size: 0.6875rem;
+    color: var(--nv-text-3);
+    text-decoration: none;
+}
+.nv-check input:checked + span .nv-check-src {
+    text-decoration: none;
 }
 .nv-answers li {
     display: flex;

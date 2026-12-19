@@ -102,14 +102,20 @@ td.num {
     }
 }
 
-/* --- Глобальный поиск: список результатов шире поля ввода на десктопе ---
-   Поле в шапке ~14rem: заголовки переносились в 4 строки, метка раздела обрезалась. */
+/* --- Глобальный поиск: выдача ровно под строкой поиска ---
+   Узкое поле в шапке (~14rem) расширяется, пока выдача открыта (js/ui/search-expand.js):
+   строка и выдача всегда одной ширины, выдача не выпирает за строку. */
 @media (min-width: 768px) {
     #searchResults {
-        width: max(100%, min(34rem, calc(100vw - 2rem))) !important;
-        max-width: calc(100vw - 2rem) !important;
-        right: auto !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: auto !important;
+        max-width: none !important;
         max-height: min(32rem, calc(100vh - 120px - var(--safe-area-top, 0px) - var(--safe-area-bottom, 0px)));
+    }
+    /* Расширенная строка — поверх кнопок шапки (место в раскладке прежнее, кнопки не прыгают). */
+    .header-search-wrap.is-search-expanded {
+        z-index: 30;
     }
 }
 

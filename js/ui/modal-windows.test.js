@@ -494,3 +494,64 @@ describe('внешнее окно в общем доке (панель помо�
         expect(document.querySelectorAll('#mwDock .mw-chip[data-ext="extC"]').length).toBe(1);
     });
 });
+
+describe('окно-инструмент (помощник): всегда плавающее, немодальное', () => {
+    function toolWindow(id) {
+        const o = document.createElement('div');
+        o.id = id;
+        o.className = 'fixed inset-0 hidden';
+        o.setAttribute('role', 'dialog');
+        o.setAttribute('aria-modal', 'false');
+        o.dataset.mwTool = '';
+        o.dataset.mwFloat = '';
+        o.dataset.mwIcon = 'fa-hands-helping';
+        o.innerHTML = `<aside class="bg-white"><div class="head"><h2>Помощник</h2>
+            <button aria-label="Закрыть помощника">x</button></div><div class="overflow-y-auto">Текст</div></aside>`;
+        o.querySelector('button').addEventListener('click', () => o.classList.add('hidden'));
+        o.mwDefaultRect = (area) => ({ x: area.x + area.w - 360, y: area.y, w: 360, h: 500 });
+        document.body.append(o);
+        return o;
+    }
+
+    it('сразу открывается плавающим на месте, которое предложил модуль; «по центру» нет', () => {
+        const o = toolWindow('toolA');
+        show(o);
+        expect(o.classList.contains('mw-floating')).toBe(true);
+        const p = mw.findPanel(o);
+        expect(p.style.getPropertyValue('--mw-w')).toBe('360px');
+        expect(o.querySelector('mw-frame .mw-detach').hidden).toBe(true);
+        expect(o.querySelector('mw-frame .mw-max')).not.toBeNull();
+        expect(o.getAttribute('aria-modal')).toBe('false');
+    });
+
+    it('releaseWindow отдаёт окно модулю, adoptWindow — забирает на прежнее место', () => {
+        const o = toolWindow('toolB');
+        show(o);
+        expect(mw.placeWindow(o, { x: 120, y: 90, w: 360, h: 480 }, { remember: true })).toBe(true);
+        mw.releaseWindow(o);
+        expect(o.hasAttribute('data-mw-off')).toBe(true);
+        expect(o.classList.contains('mw-floating')).toBe(false);
+        expect(o.querySelector('mw-frame')).toBeNull();
+        expect(mw.findPanel(o).style.getPropertyValue('--mw-w')).toBe('');
+        expect(mw.adoptWindow(o)).toBe(true);
+        expect(o.hasAttribute('data-mw-off')).toBe(false);
+        expect(mw.findPanel(o).style.getPropertyValue('--mw-x')).toBe('120px');
+        expect(o.querySelector('mw-frame .mw-bar')).not.toBeNull();
+    });
+
+    it('сворачивается в док ярлыком со своим значком и закрывается «Закрыть все»', async () => {
+        const o = toolWindow('toolC');
+        show(o);
+        expect(mw.minimizeModal(o)).toBe(true);
+        await new Promise((r) => setTimeout(r, 20));
+        const chip = [...document.querySelectorAll('#mwDock .mw-chip')].find((c) =>
+            /Помощник/.test(c.textContent),
+        );
+        expect(chip).toBeTruthy();
+        expect(chip.querySelector('.fa-hands-helping')).not.toBeNull();
+        mw.closeAllWindows();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(o.classList.contains('hidden')).toBe(true);
+        expect(o.dataset.mwDocked).toBeUndefined();
+    });
+});

@@ -479,7 +479,7 @@ export function initTrainingSystem() {
         ) {
             return;
         }
-        if (document.querySelector('.fixed.inset-0:not(.hidden)[role="dialog"]')) return;
+        if (document.querySelector('.fixed.inset-0:not(.hidden)[role="dialog"]:not([data-mw-tool])')) return;
         const map = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' };
         if (map[e.key]) {
             const btn = mount.querySelector(`[data-srs-grade="${map[e.key]}"]`);

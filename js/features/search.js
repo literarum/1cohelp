@@ -47,6 +47,7 @@ import {
 import { formatExampleForTextarea, getSectionName } from '../utils/helpers.js';
 import { findBestMatchingStep, formatStepLabel } from './search-step-match.js';
 import { attachSearchResultsKeyboard } from './search-results-keyboard.js';
+import { attachSearchExpand } from '../ui/search-expand.js';
 import { attachSearchHistory, recordSearchQuery } from './search-history.js';
 import {
     applySearchScope,
@@ -5588,6 +5589,8 @@ export function initSearchSystem() {
 
     searchInput.addEventListener('input', handleInput);
     attachSearchResultsKeyboard(searchInput, searchResultsContainer);
+    // Строка поиска и выдача — одной ширины: строка расширяется, пока выдача открыта.
+    attachSearchExpand(searchInput.closest('.header-search-wrap'), searchResultsContainer);
     attachSearchHistory(searchInput, searchResultsContainer);
 
     searchInput.addEventListener('keydown', async (event) => {
