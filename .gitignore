@@ -5,3 +5,6 @@ Thumbs.db
 *.log
 .idea/
 .vscode/
+
+# Скриншоты локальных браузерных проверок
+/verify/
