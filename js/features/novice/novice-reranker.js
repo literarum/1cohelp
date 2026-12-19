@@ -133,7 +133,7 @@ const partOf = (q) => {
  * @param {Record<string, number>} base ручные веса
  * @returns {{w:Record<string,number>, used:boolean, report:object}}
  */
-export function fitRanker(groups, base, { minGroups = 60, minTest = 12 } = {}) {
+export function fitRanker(groups, base, { minGroups = 60, minTest = 12, prior = null } = {}) {
     const usable = groups.filter((g) => g.rows.some((r) => r.rel > 0) && g.rows.some((r) => r.rel <= 0));
     const split = { train: [], val: [], test: [] };
     for (const g of usable) split[partOf(g.q)].push(g);
@@ -148,25 +148,54 @@ export function fitRanker(groups, base, { minGroups = 60, minTest = 12 } = {}) {
     };
     if (usable.length < minGroups || split.val.length < minTest || split.test.length < minTest) {
         report.reason = `мало примеров для надёжной проверки (${usable.length} вопросов, на проверку ${split.test.length}; нужно от ${minGroups} и ${minTest})`;
+        // Своих примеров мало — веса из профиля обучения (они прошли проверку там, где учились).
+        if (prior) {
+            report.reason += ' — порядок из профиля обучения';
+            return { w: { ...prior }, used: true, fromProfile: true, report };
+        }
         return { w: { ...base }, used: false, report };
     }
     const obj = (r) => r.ndcg5 + 0.5 * r.p1;
     let best = null;
-    for (const lr of [0.02, 0.05, 0.12]) {
-        for (const l2 of [0.002, 0.02, 0.2]) {
-            const t = trainRanker(split.train, base, { lr, l2 });
-            const v = evaluateRanker(split.val, t.w);
-            if (!best || obj(v) > obj(best.val)) best = { ...t, lr, l2, val: v };
+    // Начальные точки: ручные веса и, если загружен профиль, веса профиля (дообучение от них
+    // со штрафом за уход от них) и сами веса профиля без изменений.
+    const starts = prior ? [base, prior] : [base];
+    for (const init of starts) {
+        for (const lr of [0.02, 0.05, 0.12]) {
+            for (const l2 of [0.002, 0.02, 0.2]) {
+                const t = trainRanker(split.train, init, { lr, l2 });
+                const v = evaluateRanker(split.val, t.w);
+                if (!best || obj(v) > obj(best.val))
+                    best = { ...t, lr, l2, val: v, fromProfile: init === prior };
+            }
         }
+    }
+    if (prior) {
+        const v = evaluateRanker(split.val, prior);
+        if (obj(v) > obj(best.val))
+            best = { w: { ...prior }, pairs: 0, lr: 0, l2: 0, val: v, fromProfile: true };
     }
     const baseVal = evaluateRanker(split.val, base);
     const baseTest = evaluateRanker(split.test, base);
     const test = evaluateRanker(split.test, best.w);
     report.base = { val: baseVal, test: baseTest };
     report.learned = { val: best.val, test, pairs: best.pairs, lr: best.lr, l2: best.l2 };
+    if (prior)
+        report.prior = {
+            val: evaluateRanker(split.val, prior),
+            test: evaluateRanker(split.test, prior),
+        };
     const used = obj(best.val) > obj(baseVal) && obj(test) >= obj(baseTest);
     report.reason = used
-        ? 'обученный порядок лучше ручного на отложенных вопросах'
+        ? best.fromProfile
+            ? 'порядок от профиля обучения, дообученный на своих вопросах, лучше ручного на отложенных'
+            : 'обученный порядок лучше ручного на отложенных вопросах'
         : 'обучение не дало прироста на отложенных вопросах — оставлен ручной порядок';
-    return { w: used ? best.w : { ...base }, used, report, learnedW: best.w };
+    return {
+        w: used ? best.w : { ...base },
+        used,
+        fromProfile: used && best.fromProfile,
+        report,
+        learnedW: best.w,
+    };
 }

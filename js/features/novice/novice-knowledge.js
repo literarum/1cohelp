@@ -85,7 +85,8 @@ import {
     queryGraph,
 } from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
-import { adapt, adaptAllAsync, trainAdapter } from './novice-adapter.js';
+import { adapt, adaptAllAsync, checkAdapter, trainAdapter } from './novice-adapter.js';
+import { adapterFor, blendTopics } from './novice-profile.js';
 import { docText, pickSolution, titleParts } from './novice-solution.js';
 import { recurringProblemsAsync } from './novice-chat-meaning.js';
 import { IVF_MIN, buildIvf, ivfCandidates, topIndices } from './novice-ivf.js';
@@ -277,6 +278,8 @@ async function persistedAny(deps, name) {
  */
 export function closeBasis(was, now, share = 0.05) {
     if (!was || !now || was.assoc !== now.assoc) return false;
+    // Загружен или убран профиль обучения — порядок обучается заново.
+    if ((was.profile || '') !== (now.profile || '')) return false;
     const near = (a, b) => Math.abs(a - b) <= Math.max(2, a * share);
     return near(was.materials, now.materials) && near(was.cases, now.cases);
 }
@@ -1900,6 +1903,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     for (const c of src.cases) byKey.set(c.key, c);
     onProgress('');
     const k = {
+        profile: deps.profile || null,
         materials,
         titlePhrases,
         deep,
@@ -1981,6 +1985,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             materialsKey,
             casesKey,
             deep.stats?.trainedAt || 0,
+            deps.profile?.ranking ? `profile:${deps.profile.id}` : '',
             ...(src.assoc || []).map((a) => `${a.q}|${a.item}`),
         ]);
         // На чём обучался порядок: малая доля новых материалов и обращений его не портит
@@ -1989,6 +1994,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             materials: src.materials.length,
             cases: src.cases.length,
             assoc: fingerprint((src.assoc || []).map((a) => `${a.q}|${a.item}`)),
+            profile: deps.profile?.ranking ? deps.profile.id : '',
         };
         const ready = stageCache.get('ranker');
         let reuse = false;
@@ -2024,6 +2030,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                     rankerJobs.set(rankKey, shared);
                 }
                 const job = shared.then((value) => {
+                    k.rankerDone = true;
                     k.ranker = value;
                     k.counts.rankerQueries = value.report?.queries || 0;
                     return value;
@@ -2055,6 +2062,8 @@ const EMPTY_LEARNING = Object.freeze({ topics: {}, helpful: {} });
  * подряд). Без воркеров (тесты, старый браузер) или при ошибке потока — здесь же.
  */
 export async function fitRankerOffThread(groups, base, deps = {}) {
+    const prior = deps.profile?.ranking?.w || null;
+    const opts = prior ? { prior: { ...prior } } : {};
     if (typeof Worker !== 'undefined' && deps.rankerWorker !== false) {
         try {
             return await new Promise((resolve, reject) => {
@@ -2073,13 +2082,13 @@ export async function fitRankerOffThread(groups, base, deps = {}) {
                     stop();
                     reject(new Error(err.message || 'ошибка воркера'));
                 };
-                w.postMessage({ op: 'fit', groups, base: { ...base } });
+                w.postMessage({ op: 'fit', groups, base: { ...base }, opts });
             });
         } catch (e) {
             console.warn('[novice] порядок выдачи обучается без фонового потока:', e?.message);
         }
     }
-    return fitRanker(groups, base);
+    return fitRanker(groups, base, opts);
 }
 
 /**
@@ -2167,7 +2176,7 @@ export function advise(k, ctx) {
     const caseSig = contextSignature(kf);
     const dislikes = appealDislikes(learning, adviceQuery, Date.now(), caseSig);
     const cls = classifyText(expanded);
-    const prior = k.topicModel.posterior(notes, learning.topics);
+    const prior = k.topicModel.posterior(notes, blendTopics(learning.topics, k.profile?.topics));
     // Что уже известно из заметок («ФНС», «ошибка при отправке») — не спрашиваем повторно.
     const dx = diagnose(prior, notes, ctx.answers || {});
     const posterior = dx.posterior;
@@ -2787,7 +2796,7 @@ export async function attachNeural(k, engine, opts = {}) {
             cut: calibrate(vecs),
         };
         if (p.name === 'mat' && out.graph && opts.adapter !== false) {
-            const tuned = await tuneNeural(k, out, { isStale: stale });
+            const tuned = await tuneNeural(k, out, { isStale: stale, info });
             if (stale()) return false;
             if (tuned) {
                 out.mat = tuned.mat;
@@ -2821,7 +2830,7 @@ const TUNE_KINDS = new Set(['kb', 'bookmark', 'tip', 'notice', 'reglament', 'alg
  * переписок точность снижали — они не используются.
  * @returns {Promise<null|{mat:object, graph:object}>}
  */
-async function tuneNeural(k, out, { isStale } = {}) {
+async function tuneNeural(k, out, { isStale, info } = {}) {
     const pairs = [];
     const nodes = k.graph?.nodes || [];
     for (let i = 0; i < out.graph.keys.length; i++) {
@@ -2836,10 +2845,23 @@ async function tuneNeural(k, out, { isStale } = {}) {
     // «симптом → статья» он не хуже полного (77 % → 87 % против 85 %).
     const res = await trainAdapter(pairs, { isStale, strength: 0.5, ...(k.tuneOptions || {}) });
     out.tune = { pairs: pairs.length, before: res.before, after: res.after, on: !!res.adapter };
-    if (!res.adapter || isStale?.()) return null;
+    let adapter = res.adapter;
+    // Свой слой не включился (мало пар или не помог) — слой из профиля обучения для той же
+    // модели, если на своих парах он находит статью чаще, чем без него.
+    const imported = !adapter && !isStale?.() ? adapterFor(k.profile, info) : null;
+    if (imported) {
+        const chk = checkAdapter(imported, pairs);
+        out.tune.profile = chk;
+        if (chk.on) {
+            adapter = imported;
+            out.tune = { ...out.tune, before: chk.before, after: chk.after, on: true };
+        }
+    }
+    out.tune.source = adapter ? (adapter === imported ? 'profile' : 'own') : '';
+    if (!adapter || isStale?.()) return null;
     const set = async (x) => {
-        const vecs = await adaptAllAsync(res.adapter, x.vecs, { isStale });
-        return vecs && { ...x, vecs, cut: calibrate(vecs), adapter: res.adapter };
+        const vecs = await adaptAllAsync(adapter, x.vecs, { isStale });
+        return vecs && { ...x, vecs, cut: calibrate(vecs), adapter };
     };
     const mat = await set(out.mat);
     const graph = mat && (await set(out.graph));

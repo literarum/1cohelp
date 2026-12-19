@@ -86,12 +86,22 @@ import {
     addToCorpus,
     cacheRead,
     cacheRemove,
+    cacheWrite,
     corpusFromChats,
     reviveDeep,
     scrubText,
     trainFromStore,
 } from './novice-deep.js';
 import { createNeuralEngine } from './novice-neural.js';
+import {
+    blendTopics,
+    buildProfile,
+    chooseLanguage,
+    profileSummary,
+    properNameStems,
+    readProfile,
+    serializeProfile,
+} from './novice-profile.js';
 import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
@@ -125,6 +135,9 @@ const persist = {
 };
 
 /** Корпус и модель глубокого обучения (novice-deep.js) — там же, в Cache Storage. */
+/** Профиль обучения из другого приложения (novice-profile.js) — там же. */
+const PROFILE_URL = () => modelUrl('learning-profile');
+
 const deepStore = () => ({
     name: MODEL_CACHE,
     corpusUrl: modelUrl('deep-corpus'),
@@ -197,6 +210,12 @@ const state = {
     importDraft: null,
     /** Глубокая модель: undefined — ещё не читали, null — нет. */
     deep: undefined,
+    /** Своя глубокая модель (state.deep — она или язык профиля обучения, см. chooseLanguage). */
+    deepOwn: null,
+    /** Профиль обучения из другого приложения: undefined — ещё не читали, null — нет. */
+    profile: undefined,
+    profileDeep: null,
+    profileWarnings: [],
     /** Описание входных данных сохранённой модели и корпуса переписок. */
     deepMeta: null,
     corpusMeta: null,
@@ -270,8 +289,10 @@ async function ensureKnowledge(force = false) {
     state.building = (async () => {
         try {
             state.learning = await loadLearning();
+            if (state.profile === undefined) await loadProfile();
             if (state.deep === undefined) await loadDeep();
             deps.deep = state.deep || null;
+            deps.profile = state.profile || null;
             if (builtInEnabled()) delete deps.starter;
             else deps.starter = false;
             const k = await buildKnowledge(deps, (stage) => {
@@ -307,11 +328,29 @@ async function loadDeep() {
             cacheRead(store.name, store.metaUrl),
         ]);
         state.corpusMeta = corpus?.data || null;
-        state.deep = saved?.data ? reviveDeep(saved.data) : null;
-        state.deepMeta = state.deep ? saved.key || saved.data.meta || null : null;
+        state.deepOwn = saved?.data ? reviveDeep(saved.data) : null;
+        state.deepMeta = state.deepOwn ? saved.key || saved.data.meta || null : null;
     } catch {
-        state.deep = null;
+        state.deepOwn = null;
     }
+    state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
+}
+
+/** Прочитать загруженный профиль обучения (если есть). */
+async function loadProfile() {
+    try {
+        const saved = await cacheRead(MODEL_CACHE, PROFILE_URL());
+        setProfile(saved?.data || null);
+    } catch {
+        setProfile(null);
+    }
+}
+
+function setProfile(raw) {
+    const r = raw ? readProfile(raw) : null;
+    state.profile = r?.ok ? r.profile : null;
+    state.profileWarnings = r?.ok ? r.warnings : [];
+    state.profileDeep = state.profile?.language ? reviveDeep(state.profile.language.model) : null;
 }
 
 /**
@@ -349,7 +388,7 @@ function deepInput(k) {
 /** Модель устарела: новые переписки, заметно изменилась база или обращения. */
 function deepStale(input) {
     const m = state.deepMeta;
-    if (!state.deep || !m) return true;
+    if (!state.deepOwn || !m) return true;
     if ((state.corpusMeta?.updatedAt || 0) !== (m.corpusAt || 0)) return true;
     const moved = (a, b, share) => Math.abs(a - b) > Math.max(20, b * share);
     return (
@@ -449,7 +488,8 @@ async function trainDeepModel(input, manual = false) {
                 }
             },
         );
-        state.deep = reviveDeep(model);
+        state.deepOwn = reviveDeep(model);
+        state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
         state.deepMeta = model.meta || null;
         state.deepJob = null;
         syncStatus();
@@ -531,6 +571,14 @@ function deepView(dialogs) {
             'Помощник прочитывает все тексты целиком — каждое сообщение переписок, каждое обращение, каждую статью и материал базы — и учит, какие слова встречаются в одних и тех же ситуациях («серт» — «сертификат», «рукль» — «директор»), какие слова в вопросе важны, а какие — просто вежливость. Так подсказки находятся по смыслу, даже когда слова не совпадают.',
         ),
     ];
+    if (d?.fromProfile === 'language')
+        children.push(
+            h(
+                'p',
+                { class: 'nv-small nv-muted' },
+                'Сейчас работает язык из загруженного профиля обучения: своя модель пока меньше его словаря (или ещё не обучена). Она обучается как обычно и заменит язык профиля, когда станет больше.',
+            ),
+        );
     if (state.deepJob) children.push(deepProgressView());
     else if (d) {
         children.push(
@@ -608,11 +656,241 @@ function deepView(dialogs) {
     return section('Глубокое обучение', ...children);
 }
 
+// ---------------------------------------------------------------------------
+// Профиль обучения: выученное без данных — в файл и из файла (novice-profile.js)
+// ---------------------------------------------------------------------------
+
+/** Собрать профиль из своего обучения и скачать файлом. */
+async function exportProfile() {
+    const k = state.knowledge || (await ensureKnowledge());
+    const store = deepStore();
+    const saved = await cacheRead(store.name, store.modelUrl).catch(() => null);
+    // Имена собственные из общего словаря (фамилии, имена, редкие названия) — не в файл.
+    const sp = await getSpeller().catch(() => null);
+    const properNames = sp?.stems ? properNameStems(sp.stems) : null;
+    const tune = k?.neural?.tune;
+    const profile = buildProfile({
+        deepModel: saved?.data || null,
+        languageOptions: properNames ? { properNames } : {},
+        ranker: k?.ranker || null,
+        topics: state.learning?.topics || {},
+        neural:
+            tune?.source === 'own' && k.neural.mat?.adapter
+                ? { info: neural().info, adapter: k.neural.mat.adapter, tune }
+                : null,
+        counts: {
+            materials: k?.materials?.docs?.length || 0,
+            texts: saved?.data?.stats?.texts || 0,
+        },
+        appVersion: APP_VERSION,
+    });
+    if (
+        !profile.language &&
+        !profile.ranking &&
+        !Object.keys(profile.topics).length &&
+        !profile.neuralTune
+    ) {
+        notify.error(
+            'Пока нечего выгружать: помощник ещё не обучился на вашей базе (нет глубокой модели, обученного порядка, подтверждённых тем и слоя нейросети).',
+        );
+        return;
+    }
+    const blob = new Blob([JSON.stringify(profile)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: `profil-obucheniya-${profile.meta.createdAt}.json` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const parts = [
+        profile.language && `язык (${profile.language.kept.toLocaleString('ru-RU')} основ слов)`,
+        profile.ranking && 'порядок выдачи',
+        Object.keys(profile.topics).length && 'частоты тем',
+        profile.neuralTune && 'слой нейросети',
+    ].filter(Boolean);
+    notify.success(
+        `Профиль обучения выгружен: ${parts.join(', ')}. Текстов базы и переписок в нём нет.`,
+    );
+}
+
+/** Загрузить профиль из файла, сохранить и пересобрать знания с ним. */
+async function importProfile(file) {
+    if (!file) return;
+    let text = '';
+    try {
+        text = await file.text();
+    } catch {
+        notify.error('Не удалось прочитать файл.');
+        return;
+    }
+    const r = readProfile(text);
+    if (!r.ok) {
+        notify.error(`Профиль не загружен: ${r.error}.`);
+        return;
+    }
+    const data = serializeProfile(r.profile);
+    try {
+        await cacheWrite(MODEL_CACHE, PROFILE_URL(), r.profile.id, data);
+    } catch {
+        /* хранилище недоступно — профиль действует до перезагрузки */
+    }
+    setProfile(data);
+    state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
+    state.knowledge = null;
+    await ensureKnowledge(true);
+    if (r.warnings.length) notify.warning(`Профиль загружен частично: ${r.warnings.join('; ')}.`);
+    else
+        notify.success(
+            'Профиль обучения загружен: помощник учитывает его и проверяет на ваших данных.',
+        );
+    if (state.tab === 'learn') renderLearn();
+}
+
+async function removeProfile() {
+    await cacheRemove(MODEL_CACHE, [PROFILE_URL()]).catch(() => {});
+    setProfile(null);
+    state.deep = chooseLanguage(state.deepOwn, null);
+    state.knowledge = null;
+    await ensureKnowledge(true);
+    if (state.tab === 'learn') renderLearn();
+}
+
+/** Что из профиля работает сейчас (по каждой части). */
+function profileUse(p) {
+    const k = state.knowledge;
+    const rows = [];
+    if (p.language)
+        rows.push([
+            'Язык',
+            state.deep?.fromProfile === 'language'
+                ? 'работает: своя модель пока меньше'
+                : 'своя модель больше — из профиля дополняются сленг и обращения на «Вы»',
+        ]);
+    if (p.ranking) {
+        const r = k?.ranker;
+        rows.push([
+            'Порядок выдачи',
+            k?.rankerJob && !k.rankerDone
+                ? 'обучается с учётом профиля…'
+                : r?.fromProfile
+                  ? r.report?.learned
+                      ? 'дообучен от профиля на ваших вопросах и лучше ручного'
+                      : 'веса профиля (своих вопросов для проверки пока мало)'
+                  : r?.used
+                    ? 'свой обученный оказался лучше профиля на ваших вопросах'
+                    : r
+                      ? 'ручной: на ваших вопросах профиль не лучше'
+                      : 'включится после глубокого обучения на вашей базе',
+        ]);
+    }
+    if (Object.keys(p.topics || {}).length)
+        rows.push(['Темы', 'учитываются с весом 1/4 к вашим подтверждениям']);
+    if (p.neuralTune) {
+        const t = k?.neural?.tune;
+        const pct = (x) => `${Math.round((x || 0) * 100)} %`;
+        rows.push([
+            'Слой нейросети',
+            t?.source === 'profile'
+                ? `включён: на ваших парах статья среди первых 5 — ${pct(t.before)} → ${pct(t.after)}`
+                : t?.source === 'own'
+                  ? 'работает свой дообученный слой'
+                  : t?.profile
+                    ? t.profile.pairs < 10
+                        ? 'ждёт проверки: мало пар «симптом → статья» в вашей базе'
+                        : `не включён: на ваших парах не лучше (${pct(t.profile.before)} → ${pct(t.profile.after)})`
+                    : neural().info && p.neuralTune.model?.name !== neural().info.name
+                      ? 'для другой нейросетевой модели — не используется'
+                      : 'ждёт нейросетевой модели и проверки на ваших данных',
+        ]);
+    }
+    return rows;
+}
+
+/** Раздел «Профиль обучения» во вкладке «Обучение». */
+function profileView() {
+    const file = h('input', {
+        type: 'file',
+        accept: '.json',
+        class: 'nv-file',
+        id: 'noviceProfileFile',
+    });
+    file.addEventListener('change', () =>
+        importProfile(file.files?.[0]).finally(() => (file.value = '')),
+    );
+    const p = state.profile;
+    const dl = (rows) =>
+        h(
+            'dl',
+            { class: 'nv-stats' },
+            rows.map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
+        );
+    return section(
+        'Профиль обучения',
+        h(
+            'p',
+            { class: 'nv-small' },
+            'Один файл с тем, чему помощник научился на вашей базе, — без самой базы: язык предметной области (связи слов, сленг → термины, обращение на «Вы»), веса порядка выдачи, частоты тем, дообученный слой нейросети и описание, как всё это обучалось и с каким качеством. Другое приложение загружает файл и с первого дня работает как обученное, а дальше проверяет каждую часть на своих данных и учится само.',
+        ),
+        h(
+            'p',
+            { class: 'nv-muted nv-small' },
+            'В файл не попадают тексты статей, обращений и переписок, названия и адреса материалов, отметки «помогло» и «не подходит», имена, фамилии, номера и ссылки. В словарь идут только основы слов, которые встречаются хотя бы в 10 текстах; слова только из переписок — лишь как выученный сленг.',
+        ),
+        h(
+            'div',
+            { class: 'nv-actions' },
+            textButton(
+                'Выгрузить профиль обучения',
+                'fa-file-export',
+                () =>
+                    exportProfile().catch((e) =>
+                        notify.error(`Профиль не выгружен: ${String(e?.message || e)}`),
+                    ),
+                true,
+            ),
+            h(
+                'label',
+                { class: 'nv-btn nv-file-label', for: 'noviceProfileFile' },
+                icon('fas fa-file-import'),
+                h('span', null, 'Загрузить профиль'),
+            ),
+            file,
+        ),
+        p ? h('p', { class: 'nv-small' }, h('strong', null, 'Загруженный профиль')) : null,
+        p ? dl(profileSummary(p)) : null,
+        p ? h('p', { class: 'nv-small' }, h('strong', null, 'Что из него работает')) : null,
+        p ? dl(profileUse(p)) : null,
+        p && state.profileWarnings.length
+            ? h(
+                  'p',
+                  { class: 'nv-muted nv-small' },
+                  `Не загружено: ${state.profileWarnings.join('; ')}.`,
+              )
+            : null,
+        p
+            ? h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Убрать профиль', 'fa-trash-can', async () => {
+                      if (
+                          !window.confirm(
+                              'Убрать загруженный профиль обучения? Своё обучение останется.',
+                          )
+                      )
+                          return;
+                      await removeProfile();
+                  }),
+              )
+            : null,
+    );
+}
+
 /** Забыть корпус и модель (вместе с перепиской). */
 async function forgetDeep() {
     const store = deepStore();
     await cacheRemove(store.name, [store.corpusUrl, store.metaUrl, store.modelUrl]).catch(() => {});
-    state.deep = null;
+    state.deepOwn = null;
+    state.deep = chooseLanguage(null, state.profileDeep);
     state.deepMeta = null;
     state.corpusMeta = null;
     state.deepError = '';
@@ -2112,7 +2390,10 @@ function textButton(label, ic, onClick, primary = false) {
 function renderDiag() {
     const k = state.knowledge;
     const notes = currentNotes();
-    const prior = k.topicModel.posterior(notes, state.learning?.topics);
+    const prior = k.topicModel.posterior(
+        notes,
+        blendTopics(state.learning?.topics, state.profile?.topics),
+    );
     const dx = diagnose(prior, notes, state.answers);
     const post = dx.posterior.filter((t) => t.id !== '_none');
     const nq = nextQuestion(dx.posterior, dx.answers, dx.case);
@@ -3985,6 +4266,7 @@ async function renderLearn() {
     await neural().status();
     parts.push(neuralView());
     parts.push(feedbackView(learning));
+    parts.push(profileView());
     const file = h('input', {
         type: 'file',
         accept: '.json,.html,.htm,.txt',

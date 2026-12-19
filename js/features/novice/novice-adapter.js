@@ -111,6 +111,27 @@ function pairHits(pairs, f = (v) => v, k = 5) {
 }
 
 /**
+ * Проверить готовый слой (например, из профиля обучения другого приложения) на своих парах:
+ * включать, только если свой ответ среди первых k находится чаще, чем без слоя, и это не
+ * случайность. Пар меньше minPairs — не проверить, слой не включается.
+ * @returns {{on:boolean, before:number, after:number, pairs:number}}
+ */
+export function checkAdapter(ad, pairs, { k = 5, minPairs = 10, minGain = 0.02 } = {}) {
+    const n = pairs.length;
+    if (!ad || n < minPairs || pairs[0][0].length !== ad.d)
+        return { on: false, before: 0, after: 0, pairs: n };
+    const hb = pairHits(pairs, (v) => v, k);
+    const ha = pairHits(pairs, (v) => adapt(ad, v), k);
+    const rate = (h) => h.filter(Boolean).length / n;
+    return {
+        on: significantGain(hb, ha, { minGain }),
+        before: rate(hb),
+        after: rate(ha),
+        pairs: n,
+    };
+}
+
+/**
  * Стало ли лучше не случайно: знаковый критерий по отложенным парам. w — пары, где статья
  * нашлась только со слоем, l — только без него; нужно w − l ≥ z·√(w + l) (z = 2 — примерно
  * 95 %) и не меньше minGain от числа пар. Иначе на 40 парах шум в ±5 пунктов включал бы слой

@@ -160,6 +160,9 @@ function nameForms() {
     return [...out].filter((x) => x.length >= 3).sort((a, b) => b.length - a.length);
 }
 
+/** Формы имён (для фильтра словаря при выгрузке профиля обучения: имена не уходят в файл). */
+export const nameFormList = () => nameForms();
+
 const NAME_RE = new RegExp(`${B}(?:${nameForms().join('|')})${E}`, 'giu');
 
 /** Имена сотрудников (в приветствии, подписи и в разговоре) заменяются на {имя}. */
