@@ -53,7 +53,12 @@ import {
     maskPersonal,
 } from './novice-text.js';
 import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
-import { expandSlang, learnAbbreviations, learnAbbreviationSenses } from './novice-slang.js';
+import {
+    abbreviationStats,
+    expandSlang,
+    learnAbbreviations,
+    learnAbbreviationSenses,
+} from './novice-slang.js';
 import { isProfane } from './novice-chat-mining.js';
 import {
     appealDislikes,
@@ -71,9 +76,15 @@ import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
 import { burstsFor, detectBursts, detectSemanticBursts, trendFreshness } from './novice-trends.js';
 import { bestPassage } from './novice-passage.js';
 import { termWeigher } from './novice-deep.js';
-import { buildGraph, collectFacts, errorCodes, isAction, queryGraph } from './novice-graph.js';
+import {
+    buildGraphAsync,
+    collectFactsAsync,
+    errorCodes,
+    isAction,
+    queryGraph,
+} from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
-import { recurringProblems } from './novice-chat-meaning.js';
+import { recurringProblemsAsync } from './novice-chat-meaning.js';
 
 /**
  * Кэш дорогих этапов сборки по отпечатку их входных данных. Знания пересобираются при любом
@@ -1351,15 +1362,21 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
     ];
     const abbrInputKey = fingerprint([ASSET_QUERY_VERSION, ...abbrInput]);
+    // Статистика слов — одна на сокращения и их значения, считается частями.
+    let abbrStatsJob = null;
+    const abbrStatsOf = () => (abbrStatsJob ||= abbreviationStats(abbrInput, {}, yieldToBrowser));
     const learned = await stage('abbr', abbrInputKey, async () => {
         const saved = await persistedGet(deps, 'abbr', abbrInputKey);
         if (Array.isArray(saved)) return new Map(saved);
-        const made = learnAbbreviations(abbrInput);
+        const made = learnAbbreviations(abbrInput, { stats: await abbrStatsOf() });
         persistLater(deps, 'abbr', abbrInputKey, () => [...made]);
         return made;
     });
     // Многозначные сокращения: значение выбирается по словам текста (novice-slang.js).
-    const senses = await stage('senses', abbrInputKey, () => learnAbbreviationSenses(abbrInput));
+    const senses = await stage('senses', abbrInputKey, async () =>
+        learnAbbreviationSenses(abbrInput, { stats: await abbrStatsOf() }),
+    );
+    abbrStatsJob = null;
     // Свои сокращения важнее встроенных.
     const abbreviations = new Map([
         ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
@@ -1454,24 +1471,35 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 stageReuse.set('materials', { incremental: added.length });
                 return prev;
             }
+            // Все три индекса собираются частями, тексты для них раскрываются тоже частями
+            // (раскрытие сленга тысяч статей и памяток — секунда работы).
+            const tick = slicer();
+            const docsOf = async (pred) => {
+                const out = [];
+                for (const m of src.materials) {
+                    if (!pred(m)) continue;
+                    await tick();
+                    out.push(docOf(m));
+                }
+                return out;
+            };
             // Кейсы из тестов — отдельный индекс: их много и они короткие, в общем индексе они
             // искажали бы редкость слов и вытесняли инструкции.
-            const quiz = new SemanticIndex(
-                src.materials.filter((m) => m.kind === 'quiz').map(docOf),
-                {
-                    ...INDEX_OPTS,
-                    learn: false,
-                },
+            const quiz = await SemanticIndex.build(
+                await docsOf((m) => m.kind === 'quiz'),
+                { ...INDEX_OPTS, learn: false },
+                yieldToBrowser,
             );
             // Памятки из рабочих чатов — тоже отдельно: их сотни, и в общем списке они вытесняли бы
             // закладки и регламенты (проверено на реальной базе: hit@1 материалов падал с 7 до 1 из 21).
-            const memos = new SemanticIndex(src.materials.filter(isMemoKind).map(docOf), {
-                ...INDEX_OPTS,
-                learn: false,
-            });
-            // Самый большой индекс (с базой знаний — тысячи статей) собирается частями.
+            const memos = await SemanticIndex.build(
+                await docsOf(isMemoKind),
+                { ...INDEX_OPTS, learn: false },
+                yieldToBrowser,
+            );
+            // Самый большой индекс (с базой знаний — тысячи статей).
             const materials = await SemanticIndex.build(
-                src.materials.filter((m) => m.kind !== 'quiz' && !isMemoKind(m)).map(docOf),
+                await docsOf((m) => m.kind !== 'quiz' && !isMemoKind(m)),
                 INDEX_OPTS,
                 yieldToBrowser,
             );
@@ -1562,16 +1590,16 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     await pause();
     onProgress('Индексирую обращения и переписки…');
     const casesKey = fingerprint([abbrKey, ...src.cases.flatMap((c) => [c.key, c.text])]);
-    const cases = await stage('cases', casesKey, () =>
-        SemanticIndex.build(
-            src.cases.map((c) => ({
-                id: c.key,
-                fields: [{ text: expand(c.text), weight: 1 }],
-            })),
-            { ...INDEX_OPTS, learn: false },
-            yieldToBrowser,
-        ),
-    );
+    const cases = await stage('cases', casesKey, async () => {
+        // Десятки тысяч обращений и реплик раскрываются частями (иначе — секунда без ответа).
+        const tick = slicer();
+        const docs = [];
+        for (const c of src.cases) {
+            await tick();
+            docs.push({ id: c.key, fields: [{ text: expand(c.text), weight: 1 }] });
+        }
+        return SemanticIndex.build(docs, { ...INDEX_OPTS, learn: false }, yieldToBrowser);
+    });
     // Ответы из переписок со смысловыми векторами вопроса и ответа: подсказывается только
     // ответ по сути (без ругани, болтовни и ответов «не о том»).
     let answers = null;
@@ -1607,7 +1635,12 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 (f) => `${f.symptom}|${f.cause}|${(f.actions || []).join('|')}`,
             ),
         ]),
-        () => buildGraph(collectFacts(src), { expand }),
+        async () =>
+            buildGraphAsync(
+                await collectFactsAsync(src, yieldToBrowser),
+                { expand },
+                yieldToBrowser,
+            ),
     );
     // Смысловые векторы симптомов графа (глубокая модель): подтверждают частичное совпадение
     // слов. Одной близости векторов слов мало — по реальным обращениям она путает соседние
@@ -1630,13 +1663,14 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
             ...src.cases.map((c) => `${c.answer || ''}|${c.ok ?? ''}`),
         ]),
         () =>
-            recurringProblems(
+            recurringProblemsAsync(
                 src.cases.filter((c) => !c.builtIn),
                 {
                     expand,
                     limit: 15,
                     ...(deep ? { similar: deepSimilar(deep) } : {}),
                 },
+                yieldToBrowser,
             ),
     );
     await pause();
@@ -1938,7 +1972,11 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 let shared = rankerJobs.get(rankKey);
                 if (!shared) {
                     shared = (async () => {
-                        const made = fitRanker(await rankerGroups(k, src), HYBRID);
+                        const made = await fitRankerOffThread(
+                            await rankerGroups(k, src),
+                            HYBRID,
+                            deps,
+                        );
                         const value = { ...made, trainedAt: Date.now(), basis };
                         stageCache.set('ranker', { key: rankKey, value });
                         persistLater(deps, 'ranker', rankKey, () => value);
@@ -1973,6 +2011,39 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
 const EMPTY_LEARNING = Object.freeze({ topics: {}, helpful: {} });
 
 /**
+ * Обучение порядка выдачи в фоновом потоке (novice-ranker-worker.js): подбор весов — секунды
+ * чистых вычислений, на основном потоке они останавливали интерфейс (на реальной базе — до 4 с
+ * подряд). Без воркеров (тесты, старый браузер) или при ошибке потока — здесь же.
+ */
+export async function fitRankerOffThread(groups, base, deps = {}) {
+    if (typeof Worker !== 'undefined' && deps.rankerWorker !== false) {
+        try {
+            return await new Promise((resolve, reject) => {
+                const w = new Worker(new URL('./novice-ranker-worker.js', import.meta.url), {
+                    type: 'module',
+                });
+                const stop = () => w.terminate();
+                w.onmessage = (e) => {
+                    stop();
+                    const d = e.data || {};
+                    if (d.type === 'fitted') resolve(d.result);
+                    else reject(new Error(d.message || 'воркер не ответил'));
+                };
+                w.onerror = (err) => {
+                    err.preventDefault?.();
+                    stop();
+                    reject(new Error(err.message || 'ошибка воркера'));
+                };
+                w.postMessage({ op: 'fit', groups, base: { ...base } });
+            });
+        } catch (e) {
+            console.warn('[novice] порядок выдачи обучается без фонового потока:', e?.message);
+        }
+    }
+    return fitRanker(groups, base);
+}
+
+/**
  * Вопросы для обучения порядка выдачи: ссылки наставника (вопрос → статья) и вопросы из
  * переписок, ответ на которые почти дословно пересказывает один материал (ответ покрыт текстом
  * материала на 70 %+, и этот материал заметно впереди второго по поиску).
@@ -1987,9 +2058,11 @@ async function rankerGroups(k, src) {
         (c) => (c.kind === 'dialog' || c.kind === 'colleague') && c.answer?.length > 60 && c.text,
     );
     let checked = 0;
+    // Части по ~10 мс: подбор примеров — сотни поисков, и пачкой они останавливали интерфейс.
+    const tick = slicer();
     for (const c of answered) {
         if (checked++ >= 8000 || targets.length >= 400) break;
-        if (checked % 200 === 0) await pause();
+        await tick();
         const a = new Set(stems(c.answer).filter((x) => x.length > 3));
         if (a.size < 8) continue;
         const q = keyQuery(k.materials, c.answer, 10);
@@ -2004,7 +2077,7 @@ async function rankerGroups(k, src) {
     }
     const groups = [];
     for (const t of targets) {
-        if (groups.length % 25 === 0) await pause();
+        await tick();
         const expanded = k.expand(t.q);
         const kf = caseFacets(t.q);
         const rows = hybridRows(k, t.q, expanded, {

@@ -28,6 +28,7 @@ import {
 } from './novice-graph.js';
 import { isProfane, lineKind, maskNames } from './novice-chat-mining.js';
 import { prepareText } from '../search-text-utils.js';
+import { runSliced, runSync } from './novice-slice.js';
 
 export { outcomeOf, outcomeAfter, OUTCOME_WINDOW_MS } from './novice-outcome.js';
 export { factKey };
@@ -52,7 +53,10 @@ export function messageFacts(text) {
         .join('\n');
     const out = extractFromArticle('', lines);
     const helped = HELPED_RE.exec(s);
-    if (helped && !/не\s+помогл/iu.test(s.slice(Math.max(0, helped.index - 4), helped.index + 12))) {
+    if (
+        helped &&
+        !/не\s+помогл/iu.test(s.slice(Math.max(0, helped.index - 4), helped.index + 12))
+    ) {
         const action = helped[1].trim();
         const symptom = sentences(s).find(
             (x) => SYMPTOM_RE.test(x) && !x.includes(action) && !/помогл/iu.test(x),
@@ -120,7 +124,8 @@ export function chatFacts(chats) {
                     cause: clip(cleanText(f.cause), 400),
                     actions: f.actions.map((a) => clip(cleanText(a), 400)),
                 };
-                if (/\{имя\}/.test(fact.symptom)) fact.symptom = fact.symptom.replace(/\{имя\},?\s*/g, '');
+                if (/\{имя\}/.test(fact.symptom))
+                    fact.symptom = fact.symptom.replace(/\{имя\},?\s*/g, '');
                 const key = factKey(fact);
                 const prev = byKey.get(key);
                 if (prev) prev.n++;
@@ -151,7 +156,8 @@ const problemStems = (text, expand) =>
     );
 
 /** Начало реплики, а не совета: «Привет», «Ну…», «Да, …». */
-const CHATTY_START_RE = /^\s*(?:привет|здравствуй\p{L}*|добрый|ну|да|нет|а|хм|кстати)(?![\p{L}\d])/iu;
+const CHATTY_START_RE =
+    /^\s*(?:привет|здравствуй\p{L}*|добрый|ну|да|нет|а|хм|кстати)(?![\p{L}\d])/iu;
 
 function dice(a, b) {
     if (!a.length || !b.length) return 0;
@@ -171,10 +177,20 @@ function dice(a, b) {
  *   limit?: number, min?: number }} [opts] similar — смысловая близость (0…1), если есть
  */
 export function recurringProblems(cases, opts = {}) {
+    return runSync(problemSteps(cases, opts));
+}
+
+/** То же частями, с отдачей управления браузеру (сборка знаний в приложении). */
+export function recurringProblemsAsync(cases, opts = {}, yieldFn) {
+    return runSliced(problemSteps(cases, opts), yieldFn);
+}
+
+function* problemSteps(cases, opts = {}) {
     const expand = opts.expand || ((t) => t);
     const items = [];
     for (const c of cases || []) {
         if (c.kind !== 'colleague' && c.kind !== 'dialog') continue;
+        yield;
         // Объявления (#Горячее) — не вопрос коллеги; ссылки в подпись темы не попадают.
         if (/^\s*#\p{L}/u.test(c.text)) continue;
         const sym = sentences(String(c.text).replace(/(?:https?:\/\/|www\.)\S+/gi, ' ')).filter(
@@ -212,6 +228,7 @@ export function recurringProblems(cases, opts = {}) {
         }
     };
     for (const it of items) {
+        yield;
         let best = null;
         let bestSim = 0;
         const cand = new Set();
@@ -240,7 +257,8 @@ export function recurringProblems(cases, opts = {}) {
         .map((cl) => {
             // Ответ-объявление (#Горячее) или встречный вопрос — не решение темы.
             const withAnswer = cl.items.filter(
-                (x) => x.c.answer && !/#\p{L}/u.test(x.c.answer) && !/\?\s*$/.test(x.c.answer.trim()),
+                (x) =>
+                    x.c.answer && !/#\p{L}/u.test(x.c.answer) && !/\?\s*$/.test(x.c.answer.trim()),
             );
             const ok = withAnswer.filter((x) => x.c.ok === true).length;
             const failed = withAnswer.filter((x) => x.c.ok === false).length;
@@ -248,7 +266,10 @@ export function recurringProblems(cases, opts = {}) {
             // можем предоставить акт…» на вопрос об ЭЛН — не ответ темы).
             const topic = new Set(cl.items.flatMap((x) => x.stems));
             const relevance = (x) =>
-                Math.min(1, problemStems(x.c.answer, expand).filter((y) => topic.has(y)).length / 2);
+                Math.min(
+                    1,
+                    problemStems(x.c.answer, expand).filter((y) => topic.has(y)).length / 2,
+                );
             const rank = (x) =>
                 2 * relevance(x) -
                 (CHATTY_START_RE.test(x.c.answer) ? 1 : 0) +
@@ -258,9 +279,10 @@ export function recurringProblems(cases, opts = {}) {
                 Math.min(1, String(x.c.answer).length / 300);
             const best = [...withAnswer].sort((a, b) => rank(b) - rank(a))[0];
             // Подпись темы — самый короткий из типичных симптомов.
-            const label = [...cl.items]
-                .sort((a, b) => a.sym.length - b.sym.length)
-                .find((x) => x.sym.length >= 20)?.sym || cl.items[0].sym;
+            const label =
+                [...cl.items]
+                    .sort((a, b) => a.sym.length - b.sym.length)
+                    .find((x) => x.sym.length >= 20)?.sym || cl.items[0].sym;
             return {
                 label: clip(label, 140),
                 count: cl.items.length,

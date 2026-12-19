@@ -17,6 +17,7 @@
 
 import { normalizeTextForIndex } from '../search-normalize.js';
 import { prepareText } from '../search-text-utils.js';
+import { runSliced, runSync } from './novice-slice.js';
 
 /** Сокращение (целым словом) → полная форма. */
 export const SLANG = Object.freeze({
@@ -164,6 +165,21 @@ export function expandSlang(text, learned = null, senses = null) {
 
 /** Частоты слов, соседи и длинные слова по префиксам — общая часть обучения сокращений. */
 function abbrStats(texts, max) {
+    return runSync(abbrStatSteps(texts, max));
+}
+
+/**
+ * Статистика слов для поиска сокращений — частями, с отдачей управления браузеру. Одна на обе
+ * функции (сокращения и их значения): раньше каждая считала её заново.
+ * @param {string[]} texts
+ * @param {{ maxTexts?: number }} [opts]
+ * @param {() => Promise<void>} yieldFn
+ */
+export function abbreviationStats(texts, opts = {}, yieldFn) {
+    return runSliced(abbrStatSteps(texts, opts.maxTexts ?? 20000), yieldFn);
+}
+
+function* abbrStatSteps(texts, max) {
     const freq = new Map();
     const ctx = new Map();
     const bump = (w, n) => {
@@ -174,6 +190,7 @@ function abbrStats(texts, max) {
     let i = 0;
     for (const t of texts) {
         if (i++ >= max) break;
+        yield;
         const words = normalizeTextForIndex(String(t || '')).match(/\p{L}+/gu) || [];
         for (let j = 0; j < words.length; j++) {
             const w = words[j];
@@ -223,7 +240,7 @@ function abbrCandidates(short, c, st) {
  * @returns {Map<string,string>} сокращение → полное слово
  */
 export function learnAbbreviations(texts, opts = {}) {
-    const st = abbrStats(texts, opts.maxTexts ?? 20000);
+    const st = opts.stats || abbrStats(texts, opts.maxTexts ?? 20000);
     const out = new Map();
     for (const [short, c] of st.freq) {
         const best = abbrCandidates(short, c, st)[0];
@@ -240,7 +257,7 @@ export function learnAbbreviations(texts, opts = {}) {
  * @returns {Map<string, Array<{expansion:string, contextTerms:string[], evidenceCount:number}>>}
  */
 export function learnAbbreviationSenses(texts, opts = {}) {
-    const st = abbrStats(texts, opts.maxTexts ?? 20000);
+    const st = opts.stats || abbrStats(texts, opts.maxTexts ?? 20000);
     const out = new Map();
     for (const [short, c] of st.freq) {
         const cands = abbrCandidates(short, c, st);

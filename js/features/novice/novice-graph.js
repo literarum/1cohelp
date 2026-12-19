@@ -21,6 +21,7 @@
 
 import { prepareText } from '../search-text-utils.js';
 import { clip, maskPersonal, sentences } from './novice-text.js';
+import { runSliced, runSync } from './novice-slice.js';
 
 export const GRAPH_VERSION = 3;
 
@@ -435,6 +436,15 @@ function dice(a, b) {
  * @param {{ expand?: (t:string)=>string }} [opts]
  */
 export function buildGraph(facts, opts = {}) {
+    return runSync(graphSteps(facts, opts));
+}
+
+/** То же частями, с отдачей управления браузеру (сборка знаний в приложении). */
+export function buildGraphAsync(facts, opts = {}, yieldFn) {
+    return runSliced(graphSteps(facts, opts), yieldFn);
+}
+
+function* graphSteps(facts, opts = {}) {
     const expand = opts.expand || ((t) => t);
     const nodes = [];
     const byStem = new Map();
@@ -442,6 +452,7 @@ export function buildGraph(facts, opts = {}) {
     const df = new Map();
     const seen = new Map();
     for (const f of facts || []) {
+        yield;
         if (!f?.symptom || !(f.cause || f.actions?.length)) continue;
         const symptom = maskPersonal(f.symptom, { inn: true });
         const cause = maskPersonal(f.cause || '', { inn: true });
@@ -675,6 +686,15 @@ export function queryGraph(g, notes, opts = {}) {
  * @param {{materials:Array, cases:Array}} src
  */
 export function collectFacts(src) {
+    return runSync(factSteps(src));
+}
+
+/** То же частями, с отдачей управления браузеру (сборка знаний в приложении). */
+export function collectFactsAsync(src, yieldFn) {
+    return runSliced(factSteps(src), yieldFn);
+}
+
+function* factSteps(src) {
     const facts = [];
     const articles = new Map();
     for (const m of src.materials || []) {
@@ -685,6 +705,7 @@ export function collectFacts(src) {
         articles.get(doc).parts.push(m.text);
     }
     for (const { m, parts } of articles.values()) {
+        yield;
         const src0 = {
             kind: m.kind,
             key: m.key,
@@ -699,6 +720,7 @@ export function collectFacts(src) {
     for (const c of src.cases || []) {
         // Совет, после которого написали «не помогло», решением не считается.
         if (!c?.answer || !c.text || c.ok === false) continue;
+        yield;
         const kind = c.mentor ? 'mentor' : c.kind === 'colleague' ? 'colleague' : 'dialog';
         for (const f of extractFromPair(c.text, c.answer))
             facts.push({
