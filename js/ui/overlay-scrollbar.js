@@ -50,6 +50,17 @@ export function scrollTopForThumbOffset({
     return Math.round(Math.min(1, Math.max(0, thumbOffset / room)) * maxScroll);
 }
 
+/** Поверхности окон со своей прокруткой: над ними бегунок страницы не показывается. */
+const WINDOW_SURFACE_SELECTOR =
+    '.mw-panel, mw-frame, .nv-panel, .mw-scroll, .modal-content-area, .modal-scroll-cue, [data-overlay-scroll]';
+
+/** Под точкой (без учёта самих бегунков) — окно со своей прокруткой. */
+function overWindowAt(x, y) {
+    const under = document.elementsFromPoint?.(x, y) || [];
+    const el = under.find((n) => !n.closest('.app-overlay-scrollbar'));
+    return !!el?.closest(WINDOW_SURFACE_SELECTOR);
+}
+
 let installed = null;
 
 export function initOverlayScrollbar() {
@@ -135,7 +146,10 @@ export function initOverlayScrollbar() {
         'pointermove',
         (e) => {
             if (e.pointerType === 'touch') return;
-            const near = window.innerWidth - e.clientX <= EDGE_PX;
+            // Над окном у правого края (помощник, плавающее окно) — его собственный бегунок:
+            // бегунок страницы рядом с ним давал две параллельные полосы.
+            const near =
+                window.innerWidth - e.clientX <= EDGE_PX && !overWindowAt(e.clientX, e.clientY);
             if (near !== hovering) {
                 hovering = near;
                 if (near) {
@@ -315,6 +329,16 @@ export function initOverlayScrollAreas() {
         hovering = true;
         show();
     });
+    // Колесо над бегунком области прокручивает саму область, а не страницу под ним.
+    bar.addEventListener(
+        'wheel',
+        (e) => {
+            if (!area?.isConnected) return;
+            e.preventDefault();
+            area.scrollBy({ top: e.deltaY, left: 0, behavior: 'instant' });
+        },
+        { passive: false },
+    );
     bar.addEventListener('pointerleave', () => {
         hovering = false;
         show();

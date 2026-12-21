@@ -1021,7 +1021,16 @@ function buildShell() {
         b.addEventListener('click', () => switchTab(id));
         return b;
     });
-    body = h('div', { class: 'nv-body', id: 'nvBody', role: 'tabpanel', tabindex: '-1' });
+    body = h('div', {
+        class: 'nv-body',
+        id: 'nvBody',
+        role: 'tabpanel',
+        tabindex: '-1',
+        // Область прокрутки для движка окон: прокручивается только она, шапка и вкладки на месте;
+        // бегунок — общий тонкий поверх содержимого (overlay-scrollbar.js), и в закреплённом виде.
+        'data-mw-scroll': '',
+        'data-overlay-scroll': '',
+    });
     statusEl = h(
         'div',
         { class: 'nv-status', role: 'status', 'aria-live': 'polite', hidden: true },

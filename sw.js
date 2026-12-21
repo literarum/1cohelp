@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261219-1517';
+const ASSET_QUERY_VERSION = '20261221-0554';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261219-1517';
-const VERSION = `20261219-1517`;
+const MAIN_CSS_QUERY_VERSION = '20261221-0554';
+const VERSION = `20261221-0554`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -118,10 +118,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '304627b0567d5ef5'],
+    ["index.html", '06291662850d54f7'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", '1e8cbebb7ecd441b'],
+    ["js/app/app-version.js", '4563687c8d3cc277'],
     ["js/app/boot-profile.js", 'cf23f6545d6ce22b'],
     ["js/app/data-clear.js", '98d8de55fe24fce4'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -150,10 +150,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'e836328e9529e498'],
     ["js/components/theme.js", '9cd0e58d80591cbc'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '4d96a92ea62ee77b'],
+    ["js/constants-pwa.js", 'ac4814b40635f54c'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '4e62a2410f7f3f8b'],
+    ["js/data/changelog.js", '8634b963e6283d68'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", 'a5d0cb6e67f7739a'],
@@ -320,7 +320,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-neural.js", '2b0f2cf2d33b33a3'],
     ["js/features/novice/novice-outcome.js", 'b3d8f5f32cc0cc39'],
     ["js/features/novice/novice-panel-frame.js", '2d86c7b1407d7015'],
-    ["js/features/novice/novice-panel.js", 'eb14fe85684ebd3d'],
+    ["js/features/novice/novice-panel.js", '5fd1b8dde53df1b4'],
     ["js/features/novice/novice-passage.js", 'b4a46fa89b04654d'],
     ["js/features/novice/novice-pdf.js", '10aeed2995f6072d'],
     ["js/features/novice/novice-profile.js", 'f6d3a8368e8d0769'],
@@ -461,12 +461,12 @@ const PRECACHE_MANIFEST = [
     ["js/ui/mobile-shell.js", '936a6b0ba286017b'],
     ["js/ui/modal-choreographer.js", '136ea8394d516191'],
     ["js/ui/modal-overlay-handler.js", 'fb6d0fc4b3d48560'],
-    ["js/ui/modal-windows.js", 'ad1243c035b25006'],
+    ["js/ui/modal-windows.js", 'e57cc541978dbb03'],
     ["js/ui/modals-manager.js", '9e7d89c3ed06ae30'],
     ["js/ui/motion-engine.js", '320caa93777012b4'],
     ["js/ui/motion.js", '19299fa194ecd0df'],
     ["js/ui/notification-settings-ui.js", 'e6909fafb7f8e7da'],
-    ["js/ui/overlay-scrollbar.js", '73c793cee069c883'],
+    ["js/ui/overlay-scrollbar.js", '61013123fb5f632e'],
     ["js/ui/preview-settings.js", 'eb9f4712b8f0d55f'],
     ["js/ui/screenshot-attachment-field.js", 'd6f9fc6cf51d259f'],
     ["js/ui/search-expand.js", 'ffb191f951d2625d'],
