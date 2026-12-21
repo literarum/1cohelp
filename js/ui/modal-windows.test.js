@@ -52,6 +52,20 @@ describe('оконный режим модалок', () => {
         expect(mw.findPanel(o)).toBe(o.querySelector('.bg-white'));
     });
 
+    it('окно само называет область прокрутки (data-mw-scroll): прокручивается она, а не всё окно', () => {
+        // В момент открытия содержимое ещё не построено (размеры нулевые) — без подсказки
+        // прокручивалось бы всё окно вместе с шапкой поверх прокрутки области: две полосы.
+        const o = makeModal('scrollHintModal');
+        const body = o.querySelector('.overflow-y-auto');
+        body.setAttribute('data-mw-scroll', '');
+        show(o);
+        mw.detachModal(o, { x: 100, y: 100, w: 500, h: 400 });
+        const p = mw.findPanel(o);
+        expect(body.classList.contains('mw-scroll')).toBe(true);
+        expect(p.classList.contains('mw-selfscroll')).toBe(false);
+        mw.centerModal(o);
+    });
+
     it('окна подтверждения остаются модальными', () => {
         const o = makeModal('appConfirmModal');
         expect(mw.isWindowableOverlay(o)).toBe(false);

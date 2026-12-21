@@ -352,7 +352,12 @@ function prepareFlexChain(overlay, panel) {
     let best = null;
     let bestArea = 0;
     const panelArea = panel.clientWidth * panel.clientHeight || 1;
-    panel.querySelectorAll('*').forEach((el) => {
+    // Окно может само назвать свою область прокрутки (data-mw-scroll): её размер в момент
+    // открытия ещё не показателен (содержимое строится позже), и без подсказки прокручивалось бы
+    // всё окно вместе с шапкой — поверх собственной прокрутки области (две полосы).
+    const hinted = panel.querySelector('[data-mw-scroll]');
+    if (hinted && !hinted.closest('mw-frame')) best = hinted;
+    else panel.querySelectorAll('*').forEach((el) => {
         if (['TEXTAREA', 'SELECT', 'INPUT', 'PRE', 'TABLE', 'CODE'].includes(el.tagName)) return;
         if (el.closest('mw-frame')) return;
         const oy = getComputedStyle(el).overflowY;
