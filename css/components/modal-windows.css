@@ -163,7 +163,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-5[class*=':gri
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-6[class*=':grid-cols-'] {
     grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:grid-cols-1[class*=':grid-cols-'] {
         grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
     }
@@ -183,7 +183,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-6[class*=':gri
         grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:grid-cols-1[class*=':grid-cols-'] {
         grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
     }
@@ -203,7 +203,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-6[class*=':gri
         grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:grid-cols-1[class*=':grid-cols-'] {
         grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
     }
@@ -223,7 +223,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid-cols-6[class*=':gri
         grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:grid-cols-1[class*=':grid-cols-'] {
         grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
     }
@@ -265,7 +265,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-5[class*=':col-
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-6[class*=':col-span-'] {
     grid-column: span 6 / span 6 !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:col-span-1[class*=':col-span-'] {
         grid-column: span 1 / span 1 !important;
     }
@@ -285,7 +285,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-6[class*=':col-
         grid-column: span 6 / span 6 !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:col-span-1[class*=':col-span-'] {
         grid-column: span 1 / span 1 !important;
     }
@@ -305,7 +305,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-6[class*=':col-
         grid-column: span 6 / span 6 !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:col-span-1[class*=':col-span-'] {
         grid-column: span 1 / span 1 !important;
     }
@@ -325,7 +325,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .col-span-6[class*=':col-
         grid-column: span 6 / span 6 !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:col-span-1[class*=':col-span-'] {
         grid-column: span 1 / span 1 !important;
     }
@@ -355,7 +355,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-row:is([class*=':fl
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-col:is([class*=':flex-row'], [class*=':flex-col']) {
     flex-direction: column !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
         flex-direction: row !important;
     }
@@ -363,7 +363,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-col:is([class*=':fl
         flex-direction: column !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
         flex-direction: row !important;
     }
@@ -371,7 +371,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-col:is([class*=':fl
         flex-direction: column !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
         flex-direction: row !important;
     }
@@ -379,7 +379,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-col:is([class*=':fl
         flex-direction: column !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-row:is([class*=':flex-row'], [class*=':flex-col']) {
         flex-direction: row !important;
     }
@@ -397,7 +397,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-wrap:is([class*=':f
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-nowrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
     flex-wrap: nowrap !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
         flex-wrap: wrap !important;
     }
@@ -405,7 +405,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-nowrap:is([class*='
         flex-wrap: nowrap !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
         flex-wrap: wrap !important;
     }
@@ -413,7 +413,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-nowrap:is([class*='
         flex-wrap: nowrap !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
         flex-wrap: wrap !important;
     }
@@ -421,7 +421,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-nowrap:is([class*='
         flex-wrap: nowrap !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-wrap:is([class*=':flex-wrap'], [class*=':flex-nowrap']) {
         flex-wrap: wrap !important;
     }
@@ -436,22 +436,22 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*=':flex-1'] {
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .flex-1[class*=':flex-1'] {
     flex: 1 1 0% !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:flex-1[class*=':flex-1'] {
         flex: 1 1 0% !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:flex-1[class*=':flex-1'] {
         flex: 1 1 0% !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:flex-1[class*=':flex-1'] {
         flex: 1 1 0% !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:flex-1[class*=':flex-1'] {
         flex: 1 1 0% !important;
     }
@@ -472,7 +472,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-end[class*=':items
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-stretch[class*=':items-'] {
     align-items: stretch !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:items-start[class*=':items-'] {
         align-items: flex-start !important;
     }
@@ -486,7 +486,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-stretch[class*=':i
         align-items: stretch !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:items-start[class*=':items-'] {
         align-items: flex-start !important;
     }
@@ -500,7 +500,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-stretch[class*=':i
         align-items: stretch !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:items-start[class*=':items-'] {
         align-items: flex-start !important;
     }
@@ -514,7 +514,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .items-stretch[class*=':i
         align-items: stretch !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:items-start[class*=':items-'] {
         align-items: flex-start !important;
     }
@@ -544,7 +544,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-end[class*=':jus
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-between[class*=':justify-'] {
     justify-content: space-between !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:justify-start[class*=':justify-'] {
         justify-content: flex-start !important;
     }
@@ -558,7 +558,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-between[class*='
         justify-content: space-between !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:justify-start[class*=':justify-'] {
         justify-content: flex-start !important;
     }
@@ -572,7 +572,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-between[class*='
         justify-content: space-between !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:justify-start[class*=':justify-'] {
         justify-content: flex-start !important;
     }
@@ -586,7 +586,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .justify-between[class*='
         justify-content: space-between !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:justify-start[class*=':justify-'] {
         justify-content: flex-start !important;
     }
@@ -625,7 +625,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .inline-flex:is([class~='
 div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
     display: grid !important;
 }
-@container mw-win (min-width: 640px) {
+@container mw-win (min-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .sm\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
         display: none !important;
     }
@@ -648,7 +648,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
         display: grid !important;
     }
 }
-@container mw-win (min-width: 768px) {
+@container mw-win (min-width: 60rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .md\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
         display: none !important;
     }
@@ -671,7 +671,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
         display: grid !important;
     }
 }
-@container mw-win (min-width: 1024px) {
+@container mw-win (min-width: 80rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .lg\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
         display: none !important;
     }
@@ -694,7 +694,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
         display: grid !important;
     }
 }
-@container mw-win (min-width: 1280px) {
+@container mw-win (min-width: 100rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .xl\:hidden:is([class~='sm:hidden'], [class~='sm:block'], [class~='sm:inline'], [class~='sm:inline-block'], [class~='sm:flex'], [class~='sm:inline-flex'], [class~='sm:grid'], [class~='md:hidden'], [class~='md:block'], [class~='md:inline'], [class~='md:inline-block'], [class~='md:flex'], [class~='md:inline-flex'], [class~='md:grid'], [class~='lg:hidden'], [class~='lg:block'], [class~='lg:inline'], [class~='lg:inline-block'], [class~='lg:flex'], [class~='lg:inline-flex'], [class~='lg:grid'], [class~='xl:hidden'], [class~='xl:block'], [class~='xl:inline'], [class~='xl:inline-block'], [class~='xl:flex'], [class~='xl:inline-flex'], [class~='xl:grid']) {
         display: none !important;
     }
@@ -719,7 +719,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
 }
 
 /* Узкое окно: жёсткие минимальные ширины (min-w-[280px] и т. п.) не распирают шапку и строки */
-@container mw-win (max-width: 639.98px) {
+@container mw-win (max-width: 49.9984rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .mw-panel [class*='min-w-['] {
         min-width: 0 !important;
     }
@@ -731,7 +731,7 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
 }
 
 /* Мобильные правила отдельных окон (написаны под ширину экрана) — те же, но по ширине окна */
-@container mw-win (max-width: 640px) {
+@container mw-win (max-width: 50rem) {
     div.mw-floating[role='dialog']:not(#mw-none) .form-modal-head .form-modal-subtitle {
         display: none;
     }
@@ -782,12 +782,12 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
     }
 }
 /* «Горячие клавиши» — текст в столбцах: в узком окне две колонки по ~25 знаков читать тяжело */
-@container mw-win (max-width: 560px) {
+@container mw-win (max-width: 43.75rem) {
     div#hotkeysModal.mw-floating .mw-panel .grid.grid-cols-2[class*=':grid-cols-'] {
         grid-template-columns: minmax(0, 1fr) !important;
     }
 }
-@container mw-win (max-width: 767px) {
+@container mw-win (max-width: 59.9219rem) {
     div#dbMergeModal.mw-floating[role='dialog']:not(#mw-none) .mw-panel .db-merge-body,
     #dbMergeModal.mw-floating .db-merge-conflict-panes {
         flex-direction: column !important;
@@ -868,65 +868,65 @@ div[role='dialog'].is-fullscreen > mw-frame {
 }
 .mw-h-n,
 .mw-h-s {
-    left: 12px;
-    right: 12px;
-    height: 8px;
+    left: 0.9375rem;
+    right: 0.9375rem;
+    height: 0.625rem;
     cursor: ns-resize;
 }
 .mw-h-n {
-    top: -6px;
+    top: -0.4688rem;
 }
 .mw-h-s {
-    bottom: -6px;
+    bottom: -0.4688rem;
 }
 .mw-h-e,
 .mw-h-w {
-    top: 12px;
-    bottom: 12px;
-    width: 8px;
+    top: 0.9375rem;
+    bottom: 0.9375rem;
+    width: 0.625rem;
     cursor: ew-resize;
 }
 .mw-h-e {
-    right: -6px;
+    right: -0.4688rem;
 }
 .mw-h-w {
-    left: -6px;
+    left: -0.4688rem;
 }
 .mw-h-ne,
 .mw-h-nw,
 .mw-h-se,
 .mw-h-sw {
-    width: 16px;
-    height: 16px;
+    width: 1.25rem;
+    height: 1.25rem;
 }
 .mw-h-ne {
-    top: -7px;
-    right: -7px;
+    top: -0.5469rem;
+    right: -0.5469rem;
     cursor: nesw-resize;
 }
 .mw-h-sw {
-    bottom: -7px;
-    left: -7px;
+    bottom: -0.5469rem;
+    left: -0.5469rem;
     cursor: nesw-resize;
 }
 .mw-h-nw {
-    top: -7px;
-    left: -7px;
+    top: -0.5469rem;
+    left: -0.5469rem;
     cursor: nwse-resize;
 }
 .mw-h-se {
-    bottom: -7px;
-    right: -7px;
+    bottom: -0.5469rem;
+    right: -0.5469rem;
     cursor: nwse-resize;
 }
 /* Уголок «потяни» в правом нижнем углу — подсказка, что окно меняет размер */
 .mw-h-se::after {
     content: '';
     position: absolute;
-    right: 9px;
-    bottom: 9px;
-    width: 9px;
-    height: 9px;
+    right: 0.7031rem;
+    bottom: 0.7031rem;
+    width: 0.7031rem;
+    height: 0.7031rem;
     border-right: 2px solid rgba(100, 116, 139, 0.45);
     border-bottom: 2px solid rgba(100, 116, 139, 0.45);
     border-bottom-right-radius: 3px;
@@ -942,13 +942,13 @@ div[role='dialog']:hover > mw-frame .mw-h-se::after,
 .mw-bar {
     position: absolute;
     left: 50%;
-    top: -34px;
+    top: -2.6562rem;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 28px;
-    padding: 0 4px;
+    height: 2.1875rem;
+    padding: 0 0.3125rem;
     border-radius: 999px;
     pointer-events: auto;
     background: rgba(255, 255, 255, 0.86);
@@ -975,7 +975,7 @@ div[role='dialog']:hover > mw-frame .mw-bar,
 }
 /* Окно у самого верха экрана — панель внутри окна, у верхнего края */
 mw-frame.mw-bar-inside .mw-bar {
-    top: 6px;
+    top: 0.4688rem;
 }
 /* Шапка окна — зона перетаскивания: курсор подсказывает, что окно можно переместить сразу. */
 .mw-drag-header {
@@ -1015,13 +1015,13 @@ div[role='dialog'].is-fullscreen .mw-drag-header {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 22px;
+    width: 1.875rem;
+    height: 1.7188rem;
     border-radius: 999px;
     border: 0;
     background: transparent;
     color: inherit;
-    font-size: 11px;
+    font-size: 0.8594rem;
     opacity: 0.8;
     transition:
         background-color var(--motion-fast) var(--ease-standard),
@@ -1089,12 +1089,12 @@ div.mw-floating.mw-snapped[role='dialog'][data-mw-snap='max']:not(#mw-none) .mw-
     /* В правом верхнем углу — на месте кнопок шапки, которых в копии нет;
        так метка не перекрывает текст внизу окна. */
     position: absolute;
-    top: 14px;
-    right: 14px;
+    top: 1.0938rem;
+    right: 1.0938rem;
     z-index: 2;
-    padding: 2px 10px;
+    padding: 2px 0.7812rem;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 0.8594rem;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: #475569;
@@ -1115,14 +1115,14 @@ html.dark .mw-clone-badge {
 .mw-dock {
     position: fixed;
     left: 50%;
-    bottom: 14px;
+    bottom: 1.0938rem;
     transform: translateX(-50%);
     z-index: 95;
     display: flex;
     align-items: center;
-    gap: 6px;
-    max-width: calc(100vw - 24px);
-    padding: 6px;
+    gap: 0.4688rem;
+    max-width: calc(100vw - 1.875rem);
+    padding: 0.4688rem;
     border-radius: 18px;
     background: rgba(255, 255, 255, 0.72);
     border: 1px solid rgba(15, 23, 42, 0.08);
@@ -1142,7 +1142,7 @@ html.dark .mw-dock {
 }
 .mw-dock-chips {
     display: flex;
-    gap: 6px;
+    gap: 0.4688rem;
     overflow-x: auto;
     scrollbar-width: none;
 }
@@ -1153,7 +1153,7 @@ html.dark .mw-dock {
     display: flex;
     align-items: center;
     gap: 2px;
-    padding-left: 4px;
+    padding-left: 0.3125rem;
     border-left: 1px solid rgba(100, 116, 139, 0.22);
 }
 .mw-dock--tools-only .mw-dock-tools {
@@ -1164,9 +1164,9 @@ html.dark .mw-dock {
     display: none;
 }
 .mw-dock .mw-btn {
-    width: 34px;
-    height: 34px;
-    font-size: 13px;
+    width: 2.6562rem;
+    height: 2.6562rem;
+    font-size: 1.0156rem;
     border-radius: 11px;
     color: #334155;
 }
@@ -1213,9 +1213,9 @@ html.dark .mw-chip {
 .mw-chip-main {
     display: flex;
     align-items: center;
-    gap: 8px;
-    max-width: 220px;
-    padding: 5px 6px 5px 5px;
+    gap: 0.625rem;
+    max-width: 17.1875rem;
+    padding: 0.3906rem 0.4688rem 0.3906rem 0.3906rem;
     border: 0;
     background: transparent;
     text-align: left;
@@ -1230,14 +1230,14 @@ html.dark .mw-chip-main {
     display: inline-flex;
     align-items: flex-end;
     justify-content: center;
-    width: 34px;
-    height: 28px;
+    width: 2.6562rem;
+    height: 2.1875rem;
     padding-bottom: 3px;
     border-radius: 6px;
     background: rgba(59, 130, 246, 0.1);
     border: 1px solid rgba(59, 130, 246, 0.28);
     color: var(--color-primary, #2563eb);
-    font-size: 11px;
+    font-size: 0.8594rem;
     overflow: hidden;
 }
 .mw-chip-dots {
@@ -1245,7 +1245,7 @@ html.dark .mw-chip-main {
     top: 0;
     left: 0;
     right: 0;
-    height: 7px;
+    height: 0.5469rem;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -1266,7 +1266,7 @@ html.dark .mw-chip-main {
     line-height: 1.15;
 }
 .mw-chip-kicker {
-    font-size: 10px;
+    font-size: 0.7812rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: #64748b;
@@ -1275,7 +1275,7 @@ html.dark .mw-chip-kicker {
     color: #94a3b8;
 }
 .mw-chip-title {
-    font-size: 12.5px;
+    font-size: 0.9766rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -1285,13 +1285,13 @@ html.dark .mw-chip-kicker {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    margin: 4px 4px 4px 0;
+    width: 1.875rem;
+    margin: 0.3125rem 0.3125rem 0.3125rem 0;
     border: 0;
     border-radius: 8px;
     background: transparent;
     color: #64748b;
-    font-size: 11px;
+    font-size: 0.8594rem;
 }
 .mw-chip-close:hover {
     background: rgba(239, 68, 68, 0.12);
@@ -1376,8 +1376,8 @@ html.dark a[href^='#app/'] {
 .al-picker {
     position: fixed;
     z-index: 340;
-    width: min(460px, calc(100vw - 24px));
-    max-height: min(440px, calc(100vh - 24px));
+    width: min(35.9375rem, calc(100vw - 1.875rem));
+    max-height: min(34.375rem, calc(100vh - 1.875rem));
     display: flex;
     flex-direction: column;
     border-radius: 14px;
@@ -1398,8 +1398,8 @@ html.dark .al-picker {
 .al-picker-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 0.625rem;
+    padding: 0.7812rem 0.9375rem;
     border-bottom: 1px solid rgba(100, 116, 139, 0.18);
 }
 .al-picker-head i {
@@ -1411,7 +1411,7 @@ html.dark .al-picker {
     border: 0;
     outline: 0;
     background: transparent;
-    font-size: 14px;
+    font-size: 1.0938rem;
     color: inherit;
 }
 .al-picker-input::placeholder {
@@ -1424,15 +1424,15 @@ html.dark .al-picker-input::placeholder {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 6px;
+    padding: 0.4688rem;
     margin: 0;
     list-style: none;
 }
 .al-picker-item {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: 0.7812rem;
+    padding: 0.625rem 0.7812rem;
     border-radius: 10px;
     cursor: pointer;
 }
@@ -1440,15 +1440,15 @@ html.dark .al-picker-input::placeholder {
     background: color-mix(in srgb, var(--color-primary, #2563eb) 12%, transparent);
 }
 .al-picker-icon {
-    flex: 0 0 28px;
-    height: 28px;
+    flex: 0 0 2.1875rem;
+    height: 2.1875rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     border-radius: 8px;
     background: rgba(100, 116, 139, 0.12);
     color: #334155;
-    font-size: 12px;
+    font-size: 0.9375rem;
 }
 html.dark .al-picker-icon {
     color: #e2e8f0;
@@ -1461,14 +1461,14 @@ html.dark .al-picker-icon {
     gap: 1px;
 }
 .al-picker-title {
-    font-size: 13.5px;
+    font-size: 1.0547rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 .al-picker-sub {
-    font-size: 12px;
+    font-size: 0.9375rem;
     color: #475569;
     white-space: nowrap;
     overflow: hidden;
@@ -1478,8 +1478,8 @@ html.dark .al-picker-sub {
     color: #94a3b8;
 }
 .al-picker-empty {
-    padding: 18px 14px;
-    font-size: 13px;
+    padding: 1.4062rem 1.0938rem;
+    font-size: 1.0156rem;
     color: #64748b;
     text-align: center;
 }
@@ -1487,8 +1487,8 @@ html.dark .al-picker-empty {
     color: #94a3b8;
 }
 .al-picker-foot {
-    padding: 7px 12px;
-    font-size: 11.5px;
+    padding: 0.5469rem 0.9375rem;
+    font-size: 0.8984rem;
     color: #64748b;
     border-top: 1px solid rgba(100, 116, 139, 0.18);
 }

@@ -45,7 +45,7 @@ const DOCK_H = 48; // высота дока: при нескольких окн�
 const MIN_W = 320;
 const MIN_H = 200;
 const EDGE = 8;
-const TOP_GAP = 40; // место для панели управления над окном
+let TOP_GAP = 40; // место для панели управления над окном (растёт с масштабом интерфейса)
 const Z_BASE = 56; // выше шапки/панелей (z-50), ниже подтверждений (z-100+)
 const STORAGE_KEY = 'copilot.modalWindows.v1';
 const EASE = MOTION_EASE.out;
@@ -771,7 +771,16 @@ const SNAP_CORNER = 96; // высота угловой зоны (четверт�
 const SNAP_HOLD_MS = 160; // задержка у края, после которой появляется подсказка
 export const SNAP_GAP = 8;
 /** Зазор между рядами окон: в нём стоит панель управления нижнего окна (как над верхним рядом). */
-export const ROW_GAP = TOP_GAP;
+export let ROW_GAP = TOP_GAP;
+
+/** Панель над окном задана в rem: место под неё меняется вместе с масштабом интерфейса. */
+function syncScale() {
+    if (!document.documentElement.style.fontSize) return;
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    if (!(root > 0)) return;
+    TOP_GAP = Math.max(28, Math.round((40 * root) / 12.8));
+    ROW_GAP = TOP_GAP;
+}
 export const SNAP_ZONES = Object.freeze(['max', 'left', 'right', 'tl', 'tr', 'bl', 'br']);
 
 /** Рабочая область для развёрнутых и прилипших окон: под панелью управления, над доком. */
@@ -2659,11 +2668,13 @@ export function initModalWindows() {
     // Проверка — не чаще раза в кадр и только когда размер уже посчитан: getComputedStyle на <html>
     // при каждой мутации его style/class вызывал принудительный пересчёт стилей всей страницы.
     let fontCheckQueued = false;
+    syncScale();
     new MutationObserver(() => {
-        if (!comfortCache || fontCheckQueued) return;
+        if (fontCheckQueued) return;
         fontCheckQueued = true;
         requestAnimationFrame(() => {
             fontCheckQueued = false;
+            syncScale();
             if (!comfortCache) return;
             const root = getComputedStyle(document.documentElement).fontSize;
             if (comfortCache.key !== root) {

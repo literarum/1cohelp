@@ -9,17 +9,17 @@
     top: calc(env(safe-area-inset-top, 0px) + 10px) !important;
     right: calc(env(safe-area-inset-right, 0px) + 8px) !important;
     left: auto !important;
-    width: min(412px, calc(100vw - 16px)) !important;
+    width: min(32.1875rem, calc(100vw - 1.25rem)) !important;
     max-width: none !important;
     max-height: calc(100vh - 16px - env(safe-area-inset-top, 0px));
     max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px));
-    padding: 6px 8px 14px;
+    padding: 0.4688rem 0.625rem 1.0938rem;
     margin: 0;
     box-sizing: border-box;
     z-index: 200000 !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 10px !important;
+    gap: 0.7812rem !important;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -46,7 +46,7 @@
 #notification-container.app-toast-stack > .app-toast-wrap.is-leaving {
     opacity: 0;
     transform: translate3d(32px, 0, 0) scale(0.98);
-    margin-top: -10px;
+    margin-top: -0.7812rem;
     pointer-events: none;
     overflow: hidden;
 }
@@ -58,15 +58,15 @@
     position: relative;
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 0.9375rem;
     box-sizing: border-box;
     width: 100%;
-    padding: 12px 14px 13px 12px;
+    padding: 0.9375rem 1.0938rem 1.0156rem 0.9375rem;
     border-radius: 14px;
     border: 1px solid color-mix(in srgb, var(--toast-accent) 30%, var(--color-border, #d1d5db));
     background: var(--toast-bg);
     color: var(--color-text-primary, #111827);
-    font-size: 14px;
+    font-size: 1.0938rem;
     line-height: 1.42;
     box-shadow:
         0 12px 32px -10px rgba(24, 12, 56, 0.32),
@@ -75,7 +75,7 @@
     outline: none;
 }
 .app-toast.has-close {
-    padding-right: 40px;
+    padding-right: 3.125rem;
 }
 .app-toast:focus-visible {
     box-shadow:
@@ -137,11 +137,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
+    width: 2.3438rem;
+    height: 2.3438rem;
     margin-top: 1px;
     border-radius: 50%;
-    font-size: 15px;
+    font-size: 1.1719rem;
     color: var(--toast-accent);
     background: color-mix(in srgb, var(--toast-accent) 15%, transparent);
 }
@@ -150,16 +150,16 @@
 .app-toast__body {
     flex: 1 1 auto;
     min-width: 0;
-    padding-top: 4px;
+    padding-top: 0.3125rem;
 }
 .app-toast__title {
     font-weight: 700;
-    font-size: 14px;
+    font-size: 1.0938rem;
     margin-bottom: 1px;
     overflow-wrap: anywhere;
 }
 .app-toast__message {
-    font-size: 13.5px;
+    font-size: 1.0547rem;
     color: color-mix(in srgb, var(--color-text-primary, #111827) 88%, transparent);
     overflow-wrap: anywhere;
     word-break: break-word;
@@ -176,21 +176,21 @@
 .app-toast__actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
+    gap: 0.625rem;
+    margin-top: 0.7812rem;
 }
 .app-toast__btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 30px;
-    padding: 4px 12px;
+    gap: 0.4688rem;
+    min-height: 2.3438rem;
+    padding: 0.3125rem 0.9375rem;
     border-radius: 9px;
     border: 1px solid color-mix(in srgb, var(--toast-accent) 38%, var(--color-border, #d1d5db));
     background: color-mix(in srgb, var(--toast-accent) 8%, var(--color-surface-2, #ffffff));
     color: var(--color-text-primary, #111827);
     font: inherit;
-    font-size: 13px;
+    font-size: 1.0156rem;
     font-weight: 600;
     cursor: pointer;
     transition:
@@ -219,17 +219,17 @@
     border-color: var(--color-secondary, #7b2fdf);
 }
 .app-toast__btn i {
-    font-size: 12px;
+    font-size: 0.9375rem;
     opacity: 0.9;
 }
 
 /* Закрытие */
 .app-toast__close {
     position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 26px;
-    height: 26px;
+    top: 0.625rem;
+    right: 0.625rem;
+    width: 2.0312rem;
+    height: 2.0312rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -238,7 +238,7 @@
     border-radius: 8px;
     background: transparent;
     color: color-mix(in srgb, var(--color-text-primary, #111827) 55%, transparent);
-    font-size: 13px;
+    font-size: 1.0156rem;
     cursor: pointer;
     transition:
         background-color var(--motion-fast) var(--ease-standard),
@@ -256,14 +256,14 @@
 /* Счётчик дубликатов */
 .app-toast__count {
     position: absolute;
-    top: 9px;
-    right: 38px;
-    min-width: 24px;
-    padding: 1px 7px;
+    top: 0.7031rem;
+    right: 2.9688rem;
+    min-width: 1.875rem;
+    padding: 1px 0.5469rem;
     border-radius: 999px;
     background: var(--toast-accent);
     color: #ffffff;
-    font-size: 11px;
+    font-size: 0.8594rem;
     font-weight: 700;
     line-height: 1.5;
     text-align: center;
@@ -273,10 +273,10 @@
     color: #1b1030;
 }
 .app-toast:not(.has-close) .app-toast__count {
-    right: 10px;
+    right: 0.7812rem;
 }
 .app-toast.has-count .app-toast__body {
-    padding-right: 34px;
+    padding-right: 2.6562rem;
 }
 
 /* Полоска оставшегося времени / прогресс */
@@ -305,7 +305,7 @@
     animation-play-state: paused;
 }
 .app-toast.is-progress .app-toast__bar {
-    height: 4px;
+    height: 0.3125rem;
     background: color-mix(in srgb, var(--toast-accent) 16%, transparent);
 }
 .app-toast.is-progress .app-toast__bar > span {
@@ -374,11 +374,11 @@
         top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
     }
     .app-toast {
-        padding: 11px 12px 12px 10px;
-        gap: 10px;
+        padding: 0.8594rem 0.9375rem 0.9375rem 0.7812rem;
+        gap: 0.7812rem;
     }
     .app-toast__btn {
-        min-height: 34px;
+        min-height: 2.6562rem;
         flex: 1 1 auto;
         justify-content: center;
     }
@@ -439,14 +439,14 @@ body.has-open-modal #notification-container.app-toast-stack {
         bottom: auto !important;
         flex-direction: column !important;
         max-height: none;
-        gap: 6px !important;
+        gap: 0.4688rem !important;
     }
     body.modal-open #notification-container.app-toast-stack {
         top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
         bottom: auto !important;
         flex-direction: column !important;
         max-height: none;
-        gap: 6px !important;
+        gap: 0.4688rem !important;
     }
     body.modal-open #notification-container .app-toast .app-toast__message,
     body.modal-open #notification-container .app-toast .app-toast__actions,
@@ -456,7 +456,7 @@ body.has-open-modal #notification-container.app-toast-stack {
     }
     body.modal-open #notification-container .app-toast,
     body.has-open-modal #notification-container .app-toast {
-        padding-top: 8px;
-        padding-bottom: 8px;
+        padding-top: 0.625rem;
+        padding-bottom: 0.625rem;
     }
 }

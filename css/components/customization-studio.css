@@ -213,7 +213,7 @@ html.dark .ac-status {
 html.dark .ac-status[data-state='error'] {
     color: #fca5a5;
 }
-@container acs (max-width: 416px) {
+@container acs (max-width: 32.5rem) {
     .ac-status .ac-status-text {
         display: none;
     }
@@ -280,7 +280,7 @@ html.dark .ac-status[data-state='error'] {
 }
 
 /* Широкая панель (развёрнуто на весь экран): навигация слева */
-@container acs (min-width: 704px) {
+@container acs (min-width: 55rem) {
     .ac-body {
         flex-direction: row;
     }
@@ -426,7 +426,7 @@ html.dark .ac-status[data-state='error'] {
 .ac-foot-spacer {
     flex: 1 1 auto;
 }
-@container acs (max-width: 416px) {
+@container acs (max-width: 32.5rem) {
     .ac-foot .ac-btn span {
         font-size: 0.75rem;
     }
@@ -507,31 +507,31 @@ html.dark .ac-status[data-state='error'] {
     text-decoration: none;
 }
 .ac-theme-thumb b {
-    inset: 6px 6px auto 6px;
-    height: 7px;
+    inset: 0.4688rem 0.4688rem auto 0.4688rem;
+    height: 0.5469rem;
     background: var(--t-acc);
     opacity: 0.9;
     width: 38%;
 }
 .ac-theme-thumb i {
-    left: 6px;
-    right: 6px;
-    height: 9px;
+    left: 0.4688rem;
+    right: 0.4688rem;
+    height: 0.7031rem;
     background: var(--t-surf);
     border: 1px solid var(--t-line);
 }
 .ac-theme-thumb i:nth-of-type(1) {
-    top: 20px;
+    top: 1.5625rem;
 }
 .ac-theme-thumb i:nth-of-type(2) {
-    top: 33px;
+    top: 2.5781rem;
     right: 40%;
 }
 .ac-theme-thumb u {
-    right: 6px;
-    bottom: 6px;
+    right: 0.4688rem;
+    bottom: 0.4688rem;
     width: 22%;
-    height: 8px;
+    height: 0.625rem;
     background: var(--t-acc);
     opacity: 0.55;
 }
@@ -661,24 +661,24 @@ html.dark .ac-status[data-state='error'] {
     text-decoration: none;
 }
 .ac-look-thumb b {
-    left: 6px;
-    top: 6px;
+    left: 0.4688rem;
+    top: 0.4688rem;
     width: 30%;
-    height: 6px;
+    height: 0.4688rem;
     background: var(--lk-acc);
 }
 .ac-look-thumb i {
-    left: 6px;
-    right: 6px;
-    top: 18px;
-    height: 10px;
+    left: 0.4688rem;
+    right: 0.4688rem;
+    top: 1.4062rem;
+    height: 0.7812rem;
     background: var(--lk-surf);
 }
 .ac-look-thumb u {
-    left: 6px;
-    top: 33px;
+    left: 0.4688rem;
+    top: 2.5781rem;
     width: 55%;
-    height: 4px;
+    height: 0.3125rem;
     background: var(--lk-txt);
     opacity: 0.7;
 }
@@ -698,8 +698,8 @@ html.dark .ac-status[data-state='error'] {
 /* ------------------------------------------------------------------ */
 .ac-segmented {
     display: flex;
-    gap: 4px;
-    padding: 4px;
+    gap: 0.3125rem;
+    padding: 0.3125rem;
     border-radius: calc(var(--border-radius, 8px) * 1.75);
     background: var(--color-surface-1, rgba(127, 127, 127, 0.1));
     border: 1px solid var(--color-border, rgba(127, 127, 127, 0.25));
@@ -1005,7 +1005,7 @@ html[data-motion='calm'] .ac-motion-chip.is-playing {
 }
 
 /* Узкая шторка и мобильные: компактнее отступы */
-@container acs (max-width: 416px) {
+@container acs (max-width: 32.5rem) {
     .ac-panes {
         padding: 0.75rem;
     }
@@ -1085,7 +1085,7 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
 /* ---------- Узкая панель: все вкладки видны (сетка вместо скрытой прокрутки) ----------
    Пороги в px: rem зависит от масштаба интерфейса (80% → 1rem = 12,8px), и правила в rem
    переставали срабатывать при уменьшенном масштабе. */
-@container acs (max-width: 703px) {
+@container acs (max-width: 54.9219rem) {
     .ac-nav {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1120,7 +1120,7 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
 .ac-foot #appCustomizationSaveBtn {
     flex-shrink: 0;
 }
-@container acs (max-width: 440px) {
+@container acs (max-width: 34.375rem) {
     .ac-foot {
         gap: 0.25rem;
         padding: 0.625rem 0.75rem;
@@ -1152,20 +1152,20 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
 #overlayPreviewLayer .ovp-skip { position: absolute; right: 1rem; bottom: 1rem; padding: 0.4rem 0.8rem; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 0.75rem; cursor: pointer; }
 
 /* Тема «Авто» по расписанию */
-.ac-theme-schedule { margin-top: 12px; display: grid; gap: 8px; font-size: 13px; }
-.ac-theme-schedule__toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-.ac-theme-schedule__times { display: flex; flex-wrap: wrap; gap: 12px; }
+.ac-theme-schedule { margin-top: 0.9375rem; display: grid; gap: 0.625rem; font-size: 1.0156rem; }
+.ac-theme-schedule__toggle { display: inline-flex; align-items: center; gap: 0.625rem; cursor: pointer; }
+.ac-theme-schedule__times { display: flex; flex-wrap: wrap; gap: 0.9375rem; }
 .ac-theme-schedule__times[hidden] { display: none; }
-.ac-theme-schedule__times label { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary, #6b7280); }
+.ac-theme-schedule__times label { display: inline-flex; align-items: center; gap: 0.4688rem; color: var(--color-text-secondary, #6b7280); }
 .ac-theme-schedule__times input {
-    padding: 3px 6px;
+    padding: 3px 0.4688rem;
     border-radius: 6px;
     border: 1px solid var(--refine-hairline-strong, rgba(0, 0, 0, 0.16));
     background: var(--color-input-bg, transparent);
     color: var(--color-text-primary, inherit);
     font-variant-numeric: tabular-nums;
 }
-.ac-theme-schedule__hint { margin: 0; font-size: 12px; color: var(--color-text-secondary, #6b7280); }
+.ac-theme-schedule__hint { margin: 0; font-size: 0.9375rem; color: var(--color-text-secondary, #6b7280); }
 .ac-theme-schedule__hint:empty { display: none; }
 
 /* Экран загрузки: предпросмотр стиля calm и неактивные для calm группы */

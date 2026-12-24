@@ -149,7 +149,7 @@
     border-radius: 999px;
     background: color-mix(in srgb, var(--color-primary) 12%, transparent);
     color: var(--color-primary);
-    font-size: 11px;
+    font-size: 0.8594rem;
     font-weight: 500;
     line-height: 1.35rem;
     white-space: nowrap;

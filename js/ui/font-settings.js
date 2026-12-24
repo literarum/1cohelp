@@ -7,6 +7,8 @@
  * Аварийный сброс: добавьте к адресу ?resetFonts=1 (или ?resetUi=1).
  */
 
+import { applyScaleToBreakpoints } from './scale-breakpoints.js';
+
 export const FONT_STORAGE_KEY = 'copilot.fonts.v1';
 
 export const UI_FONTS = [
@@ -98,6 +100,7 @@ export function applyFontSettings(settings) {
     if (mono && mono.stack) root.style.setProperty('--font-mono', mono.stack);
     else root.style.removeProperty('--font-mono');
     root.style.setProperty('--app-font-scale', String(s.scale / 100));
+    applyScaleToBreakpoints((parseFloat(root.style.getPropertyValue('--root-font-size')) || 80) * (s.scale / 100));
     root.style.setProperty('--app-line-scale', String(s.line / 100));
     root.classList.toggle('app-font-custom', Boolean(ui && ui.stack) || s.scale !== 100 || s.line !== 100);
 }

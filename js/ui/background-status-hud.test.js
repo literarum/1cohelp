@@ -39,7 +39,7 @@ describe('background-status-hud', () => {
         const root = document.getElementById('bg-status-hud');
         expect(root).toBeTruthy();
         const sheet = document.getElementById('bg-status-hud-styles');
-        expect(sheet?.textContent).toMatch(/min\(440px/);
+        expect(sheet?.textContent).toMatch(/min\(34\.375rem/);
     });
 
     it('при неуспешном app-init заголовок — «Обнаружены проблемы», а не «Инициализация завершена»', () => {

@@ -31,6 +31,7 @@
 /* 5. Утилиты и layout */
 @import url('./utilities/animations.css');
 @import url('./utilities/helpers.css');
+@import url('./utilities/tailwind-extra.css');
 @import url('./layout/copyright.css');
 @import url('./utilities/elevation.css');
 @import url('./components/pdf-dropzone.css');

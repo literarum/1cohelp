@@ -107,6 +107,8 @@ const MERGE_SCOPE_TO_STORES = {
     attachments: ['pdfFiles', 'screenshots'],
     links: ['links'],
     clientData: ['clientData', 'appealArchive'],
+    /** Память помощника, быстрые фразы, категории, справочники — данные, а не оформление. */
+    knowledge: ['preferences'],
     preferences: ['preferences'],
     blacklist: ['blacklistedClients'],
     training: [
@@ -132,6 +134,14 @@ const SCOPE_OF_STORE = Object.fromEntries(
         list.map((store) => [store, scope]),
     ),
 );
+
+/** Какие записи «Настроек» сливать: данные помощника и справочники, оформление или и то и другое. */
+export function preferenceKindsForScopes(scopes) {
+    return [
+        ...(scopes.includes('knowledge') ? ['data'] : []),
+        ...(scopes.includes('preferences') ? ['look'] : []),
+    ];
+}
 
 const fixedKeyStore = (storeName) =>
     currentStoreConfigs.some(
@@ -341,6 +351,7 @@ const MERGE_VOLATILE_FIELDS = ['id', '_id', 'dateAdded', 'createdAt', 'updatedAt
  * между базами значения: id родителей, ссылки на снимки, бинарные данные.
  */
 const MERGE_COMPARE_PREPARE = {
+    algorithms: (r) => ({ section: 'all', data: comparableAlgorithms(r) }),
     bookmarks: (r) => ({
         ...r,
         folder: undefined,
@@ -357,7 +368,30 @@ const MERGE_COMPARE_PREPARE = {
         blob: ctx?.fingerprints?.get(r),
     }),
     screenshots: (r, ctx) => ({ ...r, parentId: undefined, blob: ctx?.fingerprints?.get(r) }),
-    clientAnalyticsFiles: (r, ctx) => ({ ...r, blob: ctx?.fingerprints?.get(r) ?? r.blob }),
+    clientAnalyticsFiles: (r, ctx) => ({
+        ...r,
+        blob: ctx?.fingerprints?.get(r) ?? r.blob,
+        uploadedAt: undefined,
+        reprocessedAt: undefined,
+    }),
+    // Номер файла в каждой базе свой: сравнивается отпечаток самого файла.
+    clientAnalyticsRecords: (r, ctx) => ({
+        ...r,
+        sourceFileId: ctx?.analyticsFileKeys?.get(String(r.sourceFileId)),
+        sourceFileName: undefined,
+        uploadedAt: undefined,
+    }),
+    clientAnalyticsCardMeta: (r, ctx) => ({
+        ...r,
+        id: undefined,
+        folderId:
+            r.folderId === undefined || r.folderId === null
+                ? undefined
+                : (ctx?.analyticsFolderNames?.get(String(r.folderId)) ?? r.folderId),
+        tagIds: (Array.isArray(r.tagIds) ? r.tagIds : [])
+            .map((id) => ctx?.analyticsTagNames?.get(String(id)) ?? String(id))
+            .sort(),
+    }),
 };
 
 function comparableRecord(storeName, record, ctx) {
@@ -368,10 +402,21 @@ function comparableRecord(storeName, record, ctx) {
     return prepared;
 }
 
+/** Внутренние ссылки без номеров записей: у каждой базы номера свои. */
+function neutralAppLinks(json) {
+    return json.includes('#app/')
+        ? json.replace(/(#app\/[A-Za-z_]+\/[^/?#\s"'<>()\\]+\/)[^/?#\s"'<>()\\]+/g, '$1#')
+        : json;
+}
+
+/** Запись в виде строки, сравнимой между базами. */
+const comparableKey = (storeName, record, ctx) =>
+    neutralAppLinks(stableJson(comparableRecord(storeName, record, ctx)));
+
 const MERGE_IDENTITY_CONFIG = {
     links: {
         identityKey: (record) =>
-            `link|${normalizeUrl(record?.url || record?.url_full)}|${normalizeText(record?.title)}`,
+            `link|${normalizeUrl(record?.url || record?.url_full || record?.link)}|${normalizeText(record?.title)}`,
     },
     bookmarkFolders: {
         identityKey: (record) => `bookmarkFolder|${normalizeText(record?.name)}`,
@@ -452,6 +497,14 @@ const MERGE_IDENTITY_CONFIG = {
                 ? `caFile|${record.textSha256}`
                 : `caFile|${normalizeText(record?.filename || record?.name)}|${record?.size ?? ''}`,
     },
+    // Карточка без ИНН привязана к номеру записи, а номера в базах разные.
+    clientAnalyticsCardMeta: {
+        identityKey: (record, ctx) => {
+            const id = String(record?.id ?? '');
+            const rec = /^rec:(.+)$/.exec(id);
+            return `caCard|${rec ? `rec:${ctx?.analyticsRecordKeys?.get(rec[1]) ?? rec[1]}` : id}`;
+        },
+    },
     clientAnalyticsFolders: { identityKey: (record) => `caFolder|${normalizeText(record?.name)}` },
     clientAnalyticsTags: { identityKey: (record) => `caTag|${normalizeText(record?.name)}` },
 };
@@ -506,7 +559,9 @@ function normalizeImportedRecordForStore(storeName, record, ctx) {
     }
 
     if (storeName === 'extLinks') {
-        if (typeof normalized.category === 'string') {
+        if (typeof normalized.category === 'string' && /^\d+$/.test(normalized.category.trim())) {
+            normalized.category = Number(normalized.category);
+        } else if (typeof normalized.category === 'string') {
             const raw = normalizeText(normalized.category);
             const legacyName = LEGACY_EXT_LINK_CATEGORY_KEY_TO_DEFAULT_NAME[raw] || raw;
             const normalizedName = normalizeCategoryName(legacyName);
@@ -587,6 +642,25 @@ function normalizeImportDataForMerge(importDataRaw, stores) {
         extLinkCategoryNameToId.set(name, category.id);
     });
 
+    // Старые выгрузки хранят категорию ссылки словом («docs»). Если такой категории нет в файле,
+    // она создаётся: иначе ссылка попала бы в базу без раздела.
+    if (stores.includes('extLinks') && stores.includes('extLinkCategories')) {
+        for (const link of importData.extLinks || []) {
+            if (typeof link?.category !== 'string' || !link.category.trim()) continue;
+            const raw = normalizeText(link.category);
+            if (/^\d+$/.test(raw)) continue;
+            const title = LEGACY_EXT_LINK_CATEGORY_KEY_TO_DEFAULT_NAME[raw] || link.category.trim();
+            const name = normalizeCategoryName(title);
+            if (extLinkCategoryNameToId.has(name)) continue;
+            const id = `legacy:${name}`;
+            extLinkCategoryNameToId.set(name, id);
+            importData.extLinkCategories = [
+                ...(importData.extLinkCategories || []),
+                { id, name: title },
+            ];
+        }
+    }
+
     const normalizationContext = {
         extLinkCategoryNameToId,
     };
@@ -610,21 +684,48 @@ export const CONFLICT_KIND = {
     CONFLICT: 'conflict',
 };
 
-/**
- * Мягкое сравнение двух записей: игнорируем поля id и служебные таймстемпы.
- * @param {Object} a
- * @param {Object} b
- * @returns {boolean}
- */
-function areStoreRecordsEqual(storeName, a, b, ctxA, ctxB) {
-    if (!a || !b) return !a && !b;
-    return (
-        stableJson(comparableRecord(storeName, a, ctxA)) ===
-        stableJson(comparableRecord(storeName, b, ctxB))
+/** Алгоритм без номеров снимков: они у каждой базы свои и сравниваются отдельно, по содержимому. */
+function withoutShotIds(item) {
+    if (!item || !Array.isArray(item.steps)) return item;
+    return {
+        ...item,
+        steps: item.steps.map((step) => {
+            if (!step || typeof step !== 'object' || !('screenshotIds' in step)) return step;
+            const { screenshotIds: _ids, ...rest } = step;
+            return rest;
+        }),
+    };
+}
+
+/** Все алгоритмы без номеров снимков — для сравнения контейнеров двух баз. */
+function comparableAlgorithms(container) {
+    const data = extractAlgorithmsContainerRecord(container)?.data || {};
+    return Object.fromEntries(
+        Object.entries(data).map(([name, value]) => [
+            name,
+            Array.isArray(value) ? value.map(withoutShotIds) : withoutShotIds(value),
+        ]),
     );
 }
 
-function areRecordsSemanticallyEqual(a, b) {
+const COPY_TITLE_SUFFIX = ' (копия из файла)';
+
+/** Такая копия уже есть (файл сливают повторно) — второй раз её добавлять не нужно. */
+function findExistingCopy(list, incoming, baseId) {
+    const plain = (x) => ({
+        ...x,
+        title: String(x?.title || '').replace(COPY_TITLE_SUFFIX, ''),
+    });
+    return (list || []).find(
+        (x) =>
+            String(x?.id ?? '').startsWith(`${baseId}__importCopy`) &&
+            areRecordsSemanticallyEqual(plain(x), plain(incoming)),
+    );
+}
+
+function areRecordsSemanticallyEqual(aRaw, bRaw) {
+    const a = withoutShotIds(aRaw);
+    const b = withoutShotIds(bRaw);
     if (!a && !b) return true;
     if (!a || !b) return false;
     const stableNormalize = (value) => {
@@ -653,9 +754,7 @@ function areRecordsSemanticallyEqual(a, b) {
             });
         return clone;
     };
-    const sa = JSON.stringify(strip(a));
-    const sb = JSON.stringify(strip(b));
-    return sa === sb;
+    return neutralAppLinks(JSON.stringify(strip(a))) === neutralAppLinks(JSON.stringify(strip(b)));
 }
 
 function clonePlain(value) {
@@ -757,6 +856,7 @@ function mergeAlgorithmSectionArray(
     incomingArray,
     policy,
     algorithmIdMap,
+    fromFile = new Set(),
 ) {
     const result = Array.isArray(localArray)
         ? localArray
@@ -796,6 +896,7 @@ function mergeAlgorithmSectionArray(
             usedIds.add(incomingIdKey);
             localIndexById.set(incomingIdKey, result.length - 1);
             algorithmIdMap.set(incomingIdKey, incoming.id);
+            fromFile.add(String(incoming.id));
             return;
         }
 
@@ -808,17 +909,24 @@ function mergeAlgorithmSectionArray(
         if (policy === 'preferImport') {
             incoming.id = localItem.id;
             result[existingIndex] = incoming;
+            fromFile.add(String(localItem.id));
             algorithmIdMap.set(incomingIdKey, localItem.id);
             return;
         }
 
         if (policy === 'keepBoth') {
+            const existingCopy = findExistingCopy(result, incoming, incomingIdKey);
+            if (existingCopy) {
+                algorithmIdMap.set(incomingIdKey, existingCopy.id);
+                return;
+            }
             const generatedId = generateAlgorithmImportCopyId(incomingIdKey, usedIds);
             incoming.id = generatedId;
             result.push(incoming);
             usedIds.add(generatedId);
             localIndexById.set(generatedId, result.length - 1);
             algorithmIdMap.set(incomingIdKey, generatedId);
+            fromFile.add(String(generatedId));
             return;
         }
 
@@ -835,11 +943,20 @@ function mergeAlgorithmsData(localDataRaw, importDataRaw, mergePolicy) {
 
     const mergedData = {};
     const algorithmIdMap = new Map();
+    /** Номера алгоритмов, чьё содержимое взято из файла. */
+    const fromFile = new Set();
 
     const mergedMain = mergeMainAlgorithm(localData.main, importData.main, policy);
     if (mergedMain) {
         mergedData.main = mergedMain;
     }
+    if (
+        importData.main &&
+        (!localData.main ||
+            (policy === 'preferImport' &&
+                !areRecordsSemanticallyEqual(localData.main, importData.main)))
+    )
+        fromFile.add('main');
 
     const sectionNames = new Set([
         ...Object.keys(localData || {}).filter((name) => name !== 'main'),
@@ -847,12 +964,22 @@ function mergeAlgorithmsData(localDataRaw, importDataRaw, mergePolicy) {
     ]);
 
     sectionNames.forEach((sectionName) => {
+        // Не список (служебное поле или раздел нового формата) — переносится как есть.
+        const own = localData[sectionName];
+        const theirs = importData[sectionName];
+        if ((own !== undefined && !Array.isArray(own)) || (own === undefined && !Array.isArray(theirs))) {
+            mergedData[sectionName] = clonePlain(
+                own === undefined || (policy === 'preferImport' && theirs !== undefined) ? theirs : own,
+            );
+            return;
+        }
         const mergedSection = mergeAlgorithmSectionArray(
             sectionName,
             localData[sectionName],
             importData[sectionName],
             policy,
             algorithmIdMap,
+            fromFile,
         );
         mergedData[sectionName] = mergedSection;
     });
@@ -864,18 +991,25 @@ function mergeAlgorithmsData(localDataRaw, importDataRaw, mergePolicy) {
         !areRecordsSemanticallyEqual(localData.main, importData.main)
     ) {
         const program = Array.isArray(mergedData.program) ? mergedData.program : [];
-        const usedIds = new Set(program.map((item) => String(item?.id)));
-        const copy = clonePlain(importData.main);
-        copy.id = generateAlgorithmImportCopyId('main', usedIds);
-        copy.title = `${String(copy.title || 'Главный алгоритм').trim()} (копия из файла)`;
-        program.push(copy);
-        mergedData.program = program;
-        algorithmIdMap.set('main', 'main');
+        const existing = findExistingCopy(program, importData.main, 'main');
+        if (existing) {
+            algorithmIdMap.set('main', existing.id);
+        } else {
+            const usedIds = new Set(program.map((item) => String(item?.id)));
+            const copy = clonePlain(importData.main);
+            copy.id = generateAlgorithmImportCopyId('main', usedIds);
+            copy.title = `${String(copy.title || 'Главный алгоритм').trim()}${COPY_TITLE_SUFFIX}`;
+            program.push(copy);
+            mergedData.program = program;
+            algorithmIdMap.set('main', copy.id);
+            fromFile.add(String(copy.id));
+        }
     }
 
     return {
         mergedData,
         algorithmIdMap,
+        fromFile,
     };
 }
 
@@ -996,7 +1130,31 @@ function buildSideContext(data, fingerprints) {
         parentKeys: new Map(),
         fallbackParentKeys: null,
         fingerprints,
+        analyticsFileKeys: new Map(),
+        analyticsFolderNames: new Map(),
+        analyticsTagNames: new Map(),
+        analyticsRecordKeys: new Map(),
     };
+    const remember = (map, list, value) =>
+        (list || []).forEach((r) => {
+            if (r && r.id !== undefined) map.set(String(r.id), value(r));
+        });
+    remember(ctx.analyticsFileKeys, data.clientAnalyticsFiles, (f) =>
+        MERGE_IDENTITY_CONFIG.clientAnalyticsFiles.identityKey(f),
+    );
+    remember(ctx.analyticsFolderNames, data.clientAnalyticsFolders, (f) => normalizeText(f.name));
+    remember(ctx.analyticsTagNames, data.clientAnalyticsTags, (t) => normalizeText(t.name));
+    // Карточки без ИНН узнаются по содержимому своей записи.
+    if ((data.clientAnalyticsCardMeta || []).some((m) => /^rec:/.test(String(m?.id)))) {
+        const keys = identityKeysFor(
+            'clientAnalyticsRecords',
+            data.clientAnalyticsRecords || [],
+            ctx,
+        );
+        (data.clientAnalyticsRecords || []).forEach(
+            (r, i) => r?.id !== undefined && ctx.analyticsRecordKeys.set(String(r.id), keys[i]),
+        );
+    }
     (data.bookmarkFolders || []).forEach((f) => {
         if (f && f.id !== undefined)
             ctx.bookmarkFolderIdToName.set(String(f.id), normalizeText(f.name));
@@ -1016,39 +1174,250 @@ function buildSideContext(data, fingerprints) {
     return ctx;
 }
 
-function analyzeStoreDiff(storeName, localRecords, importRecords, localCtx, importCtx) {
-    const localList = localRecords || [];
-    const importList = importRecords || [];
+/** Ключ без номера повтора: по нему записи с одинаковым названием попадают в одну группу. */
+const baseIdentity = (key) => key.replace(/#\d+$/, '');
+
+/**
+ * Пары «ваша запись — запись из файла». Среди записей с одинаковым названием сначала ищется
+ * полностью совпавшая: повторное слияние того же файла узнаёт добавленные в прошлый раз копии,
+ * а не создаёт новые. Остальные сопоставляются по порядку.
+ * @returns {Array<{incoming: object, local: object|null, equal: boolean}>}
+ */
+function matchRecords(storeName, localList, importList, localCtx, importCtx) {
     const localKeys = identityKeysFor(storeName, localList, localCtx);
     const importKeys = identityKeysFor(storeName, importList, importCtx);
-    const localMap = new Map(localKeys.map((key, i) => [key, localList[i]]));
+    const groups = new Map();
+    localKeys.forEach((key, i) => {
+        const base = baseIdentity(key);
+        if (!groups.has(base)) groups.set(base, []);
+        groups.get(base).push(localList[i]);
+    });
+    const used = new Set();
+    const cache = new Map();
+    const comparable = (record, ctx) => {
+        if (!cache.has(record))
+            cache.set(record, comparableKey(storeName, record, ctx));
+        return cache.get(record);
+    };
+    const out = importList.map((incoming, i) => {
+        const group = groups.get(baseIdentity(importKeys[i])) || [];
+        const local = group.find(
+            (l) => !used.has(l) && comparable(l, localCtx) === comparable(incoming, importCtx),
+        );
+        if (local) used.add(local);
+        return { incoming, local: local || null, equal: Boolean(local) };
+    });
+    out.forEach((pair, i) => {
+        if (pair.local) return;
+        const group = groups.get(baseIdentity(importKeys[i])) || [];
+        const local = group.find((l) => !used.has(l));
+        if (!local) return;
+        used.add(local);
+        pair.local = local;
+    });
+    return out;
+}
 
-    const localOnly = [];
+/**
+ * Привести ключи родителей файла к ключам вашей базы по найденным парам: «вторая закладка
+ * с этим названием» в файле может быть первой у вас.
+ */
+function alignParentKeys(localData, importData, localCtx, importCtx) {
+    for (const [store, importKeys] of importCtx.parentKeys) {
+        const localKeys = localCtx.parentKeys.get(store);
+        if (!localKeys) continue;
+        const pairs = matchRecords(
+            store,
+            localData[store] || [],
+            importData[store] || [],
+            localCtx,
+            importCtx,
+        );
+        for (const { incoming, local } of pairs) {
+            if (incoming?.id === undefined) continue;
+            const id = String(incoming.id);
+            if (local?.id !== undefined) importKeys.set(id, localKeys.get(String(local.id)));
+            else importKeys.set(id, `new|${id}|${importKeys.get(id) || ''}`);
+        }
+    }
+}
+
+function analyzeStoreDiff(storeName, localRecords, importRecords, localCtx, importCtx) {
+    const localList = localRecords || [];
+    const pairs = matchRecords(storeName, localList, importRecords || [], localCtx, importCtx);
     const importOnly = [];
     const identical = [];
     const conflicts = [];
     const matchedLocal = new Set();
-
-    importList.forEach((importRec, i) => {
-        const localRec = localMap.get(importKeys[i]);
-        if (!localRec) {
-            importOnly.push(importRec);
-            return;
+    for (const { incoming, local, equal } of pairs) {
+        if (!local) {
+            importOnly.push(incoming);
+            continue;
         }
-        matchedLocal.add(localRec);
-        const kind = areStoreRecordsEqual(storeName, localRec, importRec, localCtx, importCtx)
-            ? CONFLICT_KIND.IDENTICAL
-            : CONFLICT_KIND.CONFLICT;
-        (kind === CONFLICT_KIND.IDENTICAL ? identical : conflicts).push({
-            local: localRec,
-            incoming: importRec,
-            kind,
+        matchedLocal.add(local);
+        (equal ? identical : conflicts).push({
+            local,
+            incoming,
+            kind: equal ? CONFLICT_KIND.IDENTICAL : CONFLICT_KIND.CONFLICT,
         });
-    });
-    localList.forEach((r) => !matchedLocal.has(r) && localOnly.push(r));
-
+    }
+    const localOnly = localList.filter((r) => !matchedLocal.has(r));
     return { storeName, localOnly, importOnly, identical, conflicts };
 }
+
+/** Разделы с постоянным ключом, где вторая версия может жить рядом под новым ключом. */
+const COPYABLE_FIXED_STORES = new Set(['trainingUserCurriculum', 'mentorQuizPackages']);
+
+/** Копия под новым ключом: «тот же» учебный модуль из файла рядом с вашим. */
+function fixedKeyCopy(record, taken) {
+    const base = `${record.id}__copy`;
+    let id = base;
+    for (let n = 2; taken.has(id); n++) id = `${base}${n}`;
+    return {
+        ...clonePlain(record),
+        id,
+        title: `${String(record.title || 'Без названия').trim()}${COPY_TITLE_SUFFIX}`,
+    };
+}
+
+/**
+ * Как объединить отличающиеся записи без потерь: `combine` — сложить в одну, `both` — оставить
+ * обе. Если в файле нет ничего нового по сравнению с вашей записью, это не различие.
+ */
+async function planLosslessConflicts(diff, localData, localCtx, importCtx) {
+    const { storeName } = diff;
+    if (!diff.conflicts.length) return;
+    if (storeName === 'algorithms') {
+        const pair = diff.conflicts[0];
+        pair.auto = 'both';
+        const local = extractAlgorithmsContainerRecord(pair.local);
+        const incoming = extractAlgorithmsContainerRecord(pair.incoming);
+        if (!local || !incoming) return;
+        // Всё из файла уже у вас (например, после прошлого слияния) — это не различие.
+        const { fromFile, mergedData } = mergeAlgorithmsData(local.data, incoming.data, 'keepBoth');
+        const sections = Object.keys(mergedData).every((name) => name in local.data);
+        if (!fromFile.size && sections) {
+            diff.identical.push({ ...pair, kind: CONFLICT_KIND.IDENTICAL });
+            diff.conflicts = [];
+        }
+        return;
+    }
+    const { combineRecords } = await loadCombine();
+    const localList = localData[storeName] || [];
+    const taken = new Set(localList.map((r) => r?.id));
+    const sameAsLocal = (record, local) =>
+        comparableKey(storeName, record, localCtx) === comparableKey(storeName, local, localCtx);
+    const rest = [];
+    for (const pair of diff.conflicts) {
+        const { local, incoming } = pair;
+        const blobSame =
+            localCtx.fingerprints.get(local) === importCtx.fingerprints.get(incoming);
+        const combined = combineRecords(storeName, local, incoming, { blobSame });
+        if (combined) {
+            const extras = combined.extras.filter(
+                ({ storeName: target, record }) =>
+                    !(localData[target] || []).some(
+                        (r) => normalizeText(r?.notes) === normalizeText(record.notes),
+                    ),
+            );
+            // Отпечаток файла привязан к исходной записи — переносим его на объединённую.
+            const print = localCtx.fingerprints.get(local);
+            if (print) localCtx.fingerprints.set(combined.record, print);
+            // Папка и метки карточки сравниваются по именам, поэтому проверяются отдельно.
+            const brings =
+                storeName === 'clientAnalyticsCardMeta'
+                    ? !cardAlreadyHas(local, incoming, localCtx, importCtx)
+                    : !sameAsLocal(combined.record, local);
+            if (!brings && !extras.length) {
+                diff.identical.push({ ...pair, kind: CONFLICT_KIND.IDENTICAL });
+                continue;
+            }
+            rest.push({ ...pair, auto: 'combine', blobSame, extras });
+            continue;
+        }
+        if (COPYABLE_FIXED_STORES.has(storeName)) {
+            const copy = fixedKeyCopy(incoming, taken);
+            const plain = (r) =>
+                stableJson({
+                    ...comparableRecord(storeName, r, localCtx),
+                    title: String(r.title || '').replace(COPY_TITLE_SUFFIX, ''),
+                });
+            const known = localList.find(
+                (r) => String(r?.id).startsWith(`${incoming.id}__copy`) && plain(r) === plain(copy),
+            );
+            if (known) {
+                diff.identical.push({ local: known, incoming, kind: CONFLICT_KIND.IDENTICAL });
+                continue;
+            }
+            taken.add(copy.id);
+            rest.push({ ...pair, auto: 'both', copy });
+            continue;
+        }
+        if (storeName === 'trainingBuiltinCurriculum') {
+            // Встроенный модуль один; версия из файла становится вашим учебным модулем.
+            const copy = { ...fixedKeyCopy(incoming, new Set()), mode: 'textbook' };
+            const known = (localData.trainingUserCurriculum || []).some((r) => r?.id === copy.id);
+            if (known) {
+                diff.identical.push({ ...pair, kind: CONFLICT_KIND.IDENTICAL });
+                continue;
+            }
+            rest.push({
+                ...pair,
+                auto: 'combine',
+                keepLocal: true,
+                extras: [{ storeName: 'trainingUserCurriculum', record: copy }],
+            });
+            continue;
+        }
+        rest.push({ ...pair, auto: mergeStoreAllowsBoth(storeName) ? 'both' : 'import' });
+    }
+    diff.conflicts = rest;
+}
+
+/** Вложения, которые прошлое слияние уже положило к копии алгоритма, — не новые. */
+function recognizeCopiedAttachments(storeDiffs, localData, fingerprints) {
+    const algorithms = storeDiffs.find((d) => d.storeName === 'algorithms');
+    const pair = algorithms?.conflicts[0] || algorithms?.identical[0];
+    if (!pair) return;
+    const probe = {
+        localContainer: pair.local,
+        importContainer: pair.incoming,
+        mergeMode: 'keepBoth',
+    };
+    planAlgorithmAttachments(probe, new Map());
+    if (!probe.copyIds?.size) return;
+    const keyOf = (r, parentId) => `${parentId}|${r.stepIndex ?? ''}|${fingerprints.get(r)}`;
+    const isAlgorithm = (r) =>
+        normalizeText(r?.parentType) === 'algorithm' && fingerprints.has(r);
+    for (const diff of storeDiffs) {
+        if (diff.storeName !== 'screenshots' && diff.storeName !== 'pdfFiles') continue;
+        const own = new Map(
+            (localData[diff.storeName] || [])
+                .filter(isAlgorithm)
+                .map((r) => [keyOf(r, r.parentId), r]),
+        );
+        diff.importOnly = diff.importOnly.filter((r) => {
+            const copyId = isAlgorithm(r) && probe.copyIds.get(String(r.parentId));
+            const local = copyId && own.get(keyOf(r, copyId));
+            if (!local) return true;
+            diff.identical.push({ local, incoming: r, kind: CONFLICT_KIND.IDENTICAL });
+            return false;
+        });
+    }
+}
+
+function cardAlreadyHas(local, incoming, localCtx, importCtx) {
+    const l = comparableRecord('clientAnalyticsCardMeta', local, localCtx);
+    const i = comparableRecord('clientAnalyticsCardMeta', incoming, importCtx);
+    return (
+        (i.folderId === undefined || l.folderId !== undefined) &&
+        i.tagIds.every((t) => l.tagIds.includes(t))
+    );
+}
+
+let combineModule = null;
+/** Правила объединения нужны только при слиянии — не утяжеляют запуск приложения. */
+const loadCombine = async () => (combineModule ||= await import('./db-merge-combine.js'));
 
 /**
  * Ссылки, которые некуда привязать: родитель есть только в файле, а его раздел
@@ -1096,7 +1465,7 @@ function findOrphans(storeName, records, importCtx, localCtx, stores) {
  *  - предупреждения (что не будет перенесено и почему).
  */
 export async function analyzeMergeData(importJsonString, options = {}) {
-    const { stores = CONTENT_STORES } = options;
+    const { stores = CONTENT_STORES, prefKinds = ['data', 'look'] } = options;
 
     let parsed;
     try {
@@ -1163,16 +1532,28 @@ export async function analyzeMergeData(importJsonString, options = {}) {
     const localCtx = buildSideContext(localData, fingerprints);
     const importCtx = buildSideContext(importData, fingerprints);
     importCtx.fallbackParentKeys = localCtx.parentKeys;
+    alignParentKeys(localData, importData, localCtx, importCtx);
 
-    const storeDiffs = stores.map((storeName) =>
-        analyzeStoreDiff(
+    const { preferenceKind } = await loadCombine();
+    // Служебные отметки этой копии приложения не переносятся; остальное — по выбранным разделам.
+    const wanted = (storeName, list) =>
+        storeName === 'preferences'
+            ? (list || []).filter((r) => prefKinds.includes(preferenceKind(r?.id)))
+            : list;
+    const storeDiffs = [];
+    for (const storeName of stores) {
+        const diff = analyzeStoreDiff(
             storeName,
-            localData[storeName],
-            importData[storeName],
+            wanted(storeName, localData[storeName]),
+            wanted(storeName, importData[storeName]),
             localCtx,
             importCtx,
-        ),
-    );
+        );
+        await planLosslessConflicts(diff, localData, localCtx, importCtx);
+        storeDiffs.push(diff);
+    }
+
+    recognizeCopiedAttachments(storeDiffs, localData, fingerprints);
 
     // Сопоставление родителей вне выбранных разделов: id из файла → id в вашей базе.
     const contextMatches = {};
@@ -1200,6 +1581,23 @@ export async function analyzeMergeData(importJsonString, options = {}) {
             stores,
         );
         if (!orphans.size) continue;
+        if (diff.storeName === 'reminders') {
+            // Напоминание важнее своей привязки: без записи-родителя оно остаётся обычным.
+            const free = (r) => ({ ...r, contextType: 'free', contextId: null });
+            const known = new Set(
+                [...(localData.reminders || [])].map(
+                    (r) => `${normalizeText(r?.title)}|${r?.dueAt ?? ''}`,
+                ),
+            );
+            diff.importOnly = diff.importOnly
+                .filter(
+                    (r) =>
+                        !orphans.has(r) ||
+                        !known.has(`${normalizeText(r?.title)}|${r?.dueAt ?? ''}`),
+                )
+                .map((r) => (orphans.has(r) ? free(r) : r));
+            continue;
+        }
         diff.importOnly = diff.importOnly.filter((r) => !orphans.has(r));
         diff.conflicts = diff.conflicts.filter((c) => !orphans.has(c.incoming));
         diff.skipped = [...orphans.entries()].map(([record, info]) => ({ record, ...info }));
@@ -1214,6 +1612,7 @@ export async function analyzeMergeData(importJsonString, options = {}) {
         expectedSchemaVersion: CURRENT_SCHEMA_VERSION,
         storesAnalyzed: stores,
         baseline,
+        fingerprints,
         contextMatches,
         storeDiffs,
         skipped,
@@ -1289,7 +1688,8 @@ export function validateExportedBackupShapeForMerge(parsed) {
  * Порядок применения с учётом зависимостей:
  *  - Сначала «родительские» сущности (папки и категории),
  *  - затем основные сущности (bookmarks, reglaments, extLinks),
- *  - затем favorites, reminders, pdfFiles, screenshots (вложения ссылаются на сущности выше).
+ *  - затем ссылки 1С и аналитика (на них тоже бывают избранное и вложения),
+ *  - затем favorites, reminders, pdfFiles, screenshots (ссылаются на сущности выше).
  */
 const MERGE_APPLICATION_ORDER = [
     'algorithms',
@@ -1298,6 +1698,12 @@ const MERGE_APPLICATION_ORDER = [
     'reglaments',
     'extLinks',
     'bookmarks',
+    'links',
+    'clientAnalyticsFiles',
+    'clientAnalyticsFolders',
+    'clientAnalyticsTags',
+    'clientAnalyticsRecords',
+    'clientAnalyticsCardMeta',
     'favorites',
     'reminders',
     'pdfFiles',
@@ -1308,16 +1714,10 @@ const MERGE_APPLICATION_ORDER = [
     'trainingUserCurriculum',
     'trainingBuiltinCurriculum',
     'mentorQuizPackages',
-    'links',
     'clientData',
     'appealArchive',
     'preferences',
     'blacklistedClients',
-    'clientAnalyticsFiles',
-    'clientAnalyticsFolders',
-    'clientAnalyticsTags',
-    'clientAnalyticsRecords',
-    'clientAnalyticsCardMeta',
 ];
 
 const MERGE_STORE_LABELS = {
@@ -1414,8 +1814,11 @@ async function restoreRollbackSnapshot(snapshot, storeNames) {
  * решений по конфликтам.
  *
  * userResolutions:
- *  - perStorePolicy: { [storeName]: 'keepLocal' | 'preferImport' | 'keepBoth' }
- *  - conflicts: { [storeName]: Array<{ localId, incomingId, resolution: 'local' | 'import' | 'both' }> }
+ *  - perStorePolicy: { [storeName]: 'lossless' | 'keepLocal' | 'preferImport' | 'keepBoth' }
+ *  - conflicts: { [storeName]: Array<{ localId, incomingId, resolution: 'auto' | 'local' | 'import' | 'both' }> }
+ *
+ * 'auto' ('lossless') — без потерь: версии складываются в одну запись, а если тексты разные,
+ * сохраняются обе.
  */
 export function buildMergePlan(analysisResult, userResolutions) {
     const { storeDiffs } = analysisResult;
@@ -1434,6 +1837,10 @@ export function buildMergePlan(analysisResult, userResolutions) {
         skipped: Array.isArray(analysisResult.skipped) ? analysisResult.skipped.length : 0,
     };
 
+    /** Записи других разделов, которые рождаются при объединении (заметки → архив обращений). */
+    const extras = [];
+    /** Какие записи файла станут отдельными копиями: их вложения копируются вместе с ними. */
+    const copies = new Map();
     const perStorePolicy = userResolutions?.perStorePolicy || {};
     const conflictChoices = userResolutions?.conflicts || {};
 
@@ -1461,8 +1868,13 @@ export function buildMergePlan(analysisResult, userResolutions) {
             if (firstConflict) {
                 const choice = choiceFor(firstConflict.local, firstConflict.incoming);
                 mergeMode =
-                    { local: 'keepLocal', import: 'preferImport', both: 'keepBoth' }[choice] ||
-                    choice;
+                    {
+                        local: 'keepLocal',
+                        import: 'preferImport',
+                        both: 'keepBoth',
+                        auto: 'keepBoth',
+                        lossless: 'keepBoth',
+                    }[choice] || choice;
                 if (!['keepLocal', 'preferImport', 'keepBoth'].includes(mergeMode)) {
                     plan.unresolved.push({
                         storeName,
@@ -1481,6 +1893,17 @@ export function buildMergePlan(analysisResult, userResolutions) {
                 localContainer,
                 importContainer,
             };
+            planAlgorithmAttachments(plan.perStore[storeName], copies);
+            if (!localContainer && !importContainer && diff.identical?.[0]) {
+                // Менять алгоритмы не нужно, но вложения должны найти копии прошлого слияния.
+                const known = {
+                    localContainer: diff.identical[0].local,
+                    importContainer: diff.identical[0].incoming,
+                    mergeMode: 'keepBoth',
+                };
+                planAlgorithmAttachments(known, copies);
+                plan.perStore[storeName].copyIds = known.copyIds;
+            }
             return;
         }
 
@@ -1490,8 +1913,18 @@ export function buildMergePlan(analysisResult, userResolutions) {
         });
 
         // конфликты — в зависимости от глобальной/локальной политики и точечного выбора
-        conflicts.forEach(({ local, incoming }) => {
-            const effectiveResolution = choiceFor(local, incoming);
+        conflicts.forEach((pair) => {
+            const { local, incoming } = pair;
+            let effectiveResolution = choiceFor(local, incoming);
+            if (effectiveResolution === 'auto' || effectiveResolution === 'lossless') {
+                if (pair.auto === 'combine') {
+                    if (!pair.keepLocal)
+                        toUpdate.push({ local, incoming, combine: true, blobSame: pair.blobSame });
+                    extras.push(...(pair.extras || []));
+                    return;
+                }
+                effectiveResolution = pair.auto || 'both';
+            }
 
             if (effectiveResolution === 'local' || effectiveResolution === 'keepLocal') {
                 // Ничего не делаем – локальная запись остаётся как есть.
@@ -1507,7 +1940,16 @@ export function buildMergePlan(analysisResult, userResolutions) {
                         'Эту запись нельзя сохранить в двух экземплярах. Выберите вашу версию или версию из файла.',
                     );
                 // Сохраняем локальную и добавляем ещё одну копию как новую запись.
-                toInsert.push({ record: incoming, copyOf: local });
+                toInsert.push({
+                    record: COPYABLE_FIXED_STORES.has(storeName)
+                        ? pair.copy || fixedKeyCopy(incoming, new Set([local.id]))
+                        : incoming,
+                    copyOf: local,
+                });
+                if (incoming.id !== undefined) {
+                    if (!copies.has(storeName)) copies.set(storeName, new Set());
+                    copies.get(storeName).add(String(incoming.id));
+                }
                 return;
             }
 
@@ -1523,7 +1965,78 @@ export function buildMergePlan(analysisResult, userResolutions) {
         };
     });
 
+    for (const { storeName, record } of extras) {
+        plan.perStore[storeName] ||= { storeName, localOnly: [], toInsert: [], toUpdate: [] };
+        plan.perStore[storeName].toInsert.push({ record });
+    }
+    cloneAttachmentsOfCopies(plan, storeDiffs, copies, analysisResult);
+
     return plan;
+}
+
+/** Какие алгоритмы файла станут копиями, а какие останутся вашими (их снимки не переносятся). */
+function planAlgorithmAttachments(storePlan, copies) {
+    const local = extractAlgorithmsContainerRecord(storePlan.localContainer);
+    const incoming = extractAlgorithmsContainerRecord(storePlan.importContainer);
+    if (!local || !incoming) return;
+    const { algorithmIdMap } = mergeAlgorithmsData(local.data, incoming.data, storePlan.mergeMode);
+    storePlan.copyIds = new Map(
+        [...algorithmIdMap].filter(([from, to]) => String(from) !== String(to)),
+    );
+    copies.set('algorithms', new Set(storePlan.copyIds.keys()));
+    if (storePlan.mergeMode !== 'keepLocal') return;
+    const itemsOf = (data) =>
+        Object.entries(data).flatMap(([name, value]) =>
+            name === 'main' ? [['main', value]] : (Array.isArray(value) ? value : []).map((x) => [String(x?.id), x]),
+        );
+    const own = new Map(itemsOf(local.data));
+    storePlan.keptLocalIds = itemsOf(incoming.data)
+        .filter(([id, item]) => own.has(id) && !areRecordsSemanticallyEqual(own.get(id), item))
+        .map(([id]) => id);
+}
+
+/**
+ * Копия записи получает собственные копии вложений: общий снимок пропал бы у обеих записей,
+ * когда удалят одну из них.
+ */
+function cloneAttachmentsOfCopies(plan, storeDiffs, copies, analysis) {
+    const copyIds = plan.perStore.algorithms?.copyIds || new Map();
+    const printOf = (r) => analysis.fingerprints?.get(r);
+    const keptLocal = new Set(plan.perStore.algorithms?.keptLocalIds || []);
+    const storeOf = (type) =>
+        normalizeText(type) === 'algorithm' ? 'algorithms' : parentStoreOf(type);
+    for (const storeName of ['pdfFiles', 'screenshots']) {
+        const storePlan = plan.perStore[storeName];
+        const diff = storeDiffs.find((d) => d.storeName === storeName);
+        if (!storePlan || !diff) continue;
+        const isCopied = (r) =>
+            Boolean(copies.get(storeOf(r?.parentType))?.has(String(r?.parentId)));
+        for (const { incoming } of [...diff.identical, ...diff.conflicts]) {
+            if (!isCopied(incoming)) continue;
+            storePlan.toUpdate = storePlan.toUpdate.filter((op) => op.incoming !== incoming);
+            if (!storePlan.toInsert.some((op) => op.record === incoming))
+                storePlan.toInsert.push({ record: incoming });
+        }
+        // Копия алгоритма осталась с прошлого слияния, и её вложения уже на месте.
+        if (copyIds.size) {
+            const own = new Set(
+                (analysis.baseline?.[storeName] || [])
+                    .filter((r) => normalizeText(r?.parentType) === 'algorithm' && printOf(r))
+                    .map((r) => `${r.parentId}|${r.stepIndex ?? ''}|${printOf(r)}`),
+            );
+            storePlan.toInsert = storePlan.toInsert.filter(({ record: r }) => {
+                if (normalizeText(r?.parentType) !== 'algorithm') return true;
+                const copyId = copyIds.get(String(r.parentId));
+                return !copyId || !own.has(`${copyId}|${r.stepIndex ?? ''}|${printOf(r)}`);
+            });
+        }
+        if (storeName === 'screenshots' && keptLocal.size)
+            storePlan.toInsert = storePlan.toInsert.filter(
+                ({ record }) =>
+                    normalizeText(record?.parentType) !== 'algorithm' ||
+                    !keptLocal.has(String(record.parentId)),
+            );
+    }
 }
 
 /** Ключ пары «ваша запись / запись из файла» для решений по конфликтам. */
@@ -1537,6 +2050,7 @@ export function mergeStoreAllowsBoth(storeName) {
     if (storeName === 'algorithms') return true;
     // Уникальные индексы: имя категории и пара «тип + запись» в избранном.
     if (storeName === 'extLinkCategories' || storeName === 'favorites') return false;
+    if (COPYABLE_FIXED_STORES.has(storeName)) return true;
     return !fixedKeyStore(storeName);
 }
 
@@ -1922,6 +2436,22 @@ export async function applyMergePlan(mergePlan, options = {}) {
         }
         return (plan.toInsert?.length || 0) > 0 || (plan.toUpdate?.length || 0) > 0;
     });
+    // Новые снимки дописываются в свои закладки и шаги алгоритмов, даже если те не менялись.
+    if (mergePlan.perStore?.screenshots?.toInsert?.length) {
+        const types = new Set(
+            mergePlan.perStore.screenshots.toInsert.map((op) =>
+                normalizeText(op.record?.parentType),
+            ),
+        );
+        const need = [
+            types.has('bookmark') ? 'bookmarks' : null,
+            types.has('algorithm') ? 'algorithms' : null,
+        ].filter(Boolean);
+        for (const name of need) {
+            if (storesWithChanges.includes(name)) continue;
+            if (typeof State.db?.transaction === 'function') storesWithChanges.push(name);
+        }
+    }
     const canCreateRollbackSnapshot =
         State.db &&
         State.db.objectStoreNames &&
@@ -1944,7 +2474,10 @@ export async function applyMergePlan(mergePlan, options = {}) {
         }
     };
 
-    const touchedBookmarkIds = new Set();
+    /** Что записано из файла: по этому списку в конце исправляются ссылки между записями. */
+    const touched = [];
+    /** Алгоритмы, пришедшие из файла (их снимки и ссылки — с номерами той базы). */
+    const algorithmsFromFile = new Set();
     const writeAndBump = async (storeName, record, meta = {}) => {
         const res = await writeRecord(storeName, record);
         const human = mergeStoreHumanLabel(storeName);
@@ -2027,6 +2560,7 @@ export async function applyMergePlan(mergePlan, options = {}) {
         };
 
         if (storeName === 'algorithms') {
+            storePlan.copyIds?.forEach((to, from) => idMapping.algorithms.set(String(from), to));
             const localContainer = extractAlgorithmsContainerRecord(storePlan.localContainer);
             const importContainer = extractAlgorithmsContainerRecord(storePlan.importContainer);
 
@@ -2035,6 +2569,11 @@ export async function applyMergePlan(mergePlan, options = {}) {
             }
 
             if (!localContainer && importContainer) {
+                for (const [name, value] of Object.entries(importContainer.data)) {
+                    if (name === 'main') algorithmsFromFile.add('main');
+                    else if (Array.isArray(value))
+                        value.forEach((x) => algorithmsFromFile.add(String(x?.id)));
+                }
                 await writeAndBump('algorithms', importContainer, {
                     op: 'insert',
                     detail: `${mergeStoreHumanLabel(
@@ -2054,7 +2593,7 @@ export async function applyMergePlan(mergePlan, options = {}) {
                     'algorithms',
                 )}: вычисление объединения в памяти (сопоставление id и ссылок между блоками)…`,
             });
-            const { mergedData, algorithmIdMap } = mergeAlgorithmsData(
+            const { mergedData, algorithmIdMap, fromFile } = mergeAlgorithmsData(
                 localContainer?.data,
                 importContainer?.data,
                 storePlan.mergeMode,
@@ -2062,6 +2601,7 @@ export async function applyMergePlan(mergePlan, options = {}) {
             algorithmIdMap.forEach((mappedId, originalId) => {
                 idMapping.algorithms.set(String(originalId), mappedId);
             });
+            fromFile.forEach((id) => algorithmsFromFile.add(id));
 
             await writeAndBump(
                 'algorithms',
@@ -2079,258 +2619,277 @@ export async function applyMergePlan(mergePlan, options = {}) {
             return;
         }
 
-        if (storeName === 'bookmarkFolders' || storeName === 'extLinkCategories') {
-            const inserts = storePlan.toInsert || [];
-            const updates = storePlan.toUpdate || [];
-            for (let i = 0; i < inserts.length; i++) {
-                const op = inserts[i];
-                const insertRecord = { ...op.record };
-                delete insertRecord.id;
-                delete insertRecord._id;
-                const newId = await writeAndBump(storeName, insertRecord, {
-                    op: 'insert',
-                    index: i + 1,
-                    total: inserts.length,
-                });
-                if (typeof op.record.id !== 'undefined') {
-                    idMapping[storeName].set(op.record.id, newId);
+        const inserts = storePlan.toInsert || [];
+        const updates = storePlan.toUpdate || [];
+        if (!idMapping[storeName]) idMapping[storeName] = new Map();
+        const mapped = (name, value) => getMappedValue(idMapping[name] || new Map(), value) ?? value;
+
+        /** Ссылки записи из файла на другие записи → номера в вашей базе. */
+        const remapReferences = (source) => {
+            const record = { ...source };
+            switch (storeName) {
+                case 'bookmarks':
+                    if (record.folder !== undefined)
+                        record.folder = mapped('bookmarkFolders', record.folder);
+                    break;
+                case 'extLinks':
+                    if (record.category !== undefined)
+                        record.category = mapped('extLinkCategories', record.category);
+                    break;
+                case 'favorites':
+                    record.originalItemId = String(
+                        mapParentEntityId(record.itemType, record.originalItemId),
+                    );
+                    break;
+                case 'reminders':
+                    if (!isBlank(record.contextId))
+                        record.contextId = String(
+                            mapParentEntityId(record.contextType, record.contextId),
+                        );
+                    break;
+                case 'pdfFiles':
+                case 'screenshots':
+                    record.parentId = mapParentEntityId(record.parentType, record.parentId);
+                    if (storeName === 'pdfFiles') {
+                        record.parentId = String(record.parentId);
+                        record.parentKey = `${record.parentType}:${record.parentId}`;
+                    }
+                    break;
+                case 'clientAnalyticsRecords':
+                    record.sourceFileId = mapped('clientAnalyticsFiles', record.sourceFileId);
+                    break;
+                case 'clientAnalyticsCardMeta': {
+                    if (!isBlank(record.folderId))
+                        record.folderId = mapped('clientAnalyticsFolders', record.folderId);
+                    if (Array.isArray(record.tagIds))
+                        record.tagIds = record.tagIds.map((id) => mapped('clientAnalyticsTags', id));
+                    // Карточка без ИНН держится за номер своей записи.
+                    const rec = /^rec:(.+)$/.exec(String(record.id));
+                    if (rec) record.id = `rec:${mapped('clientAnalyticsRecords', rec[1])}`;
+                    break;
                 }
+                case 'preferences':
+                    if (record.id === 'bookmarkSavedFilters' && Array.isArray(record.items))
+                        record.items = record.items.map((f) =>
+                            isBlank(f?.folder)
+                                ? f
+                                : { ...f, folder: String(mapped('bookmarkFolders', f.folder)) },
+                        );
+                    break;
+                default:
             }
-            for (let i = 0; i < updates.length; i++) {
-                const op = updates[i];
-                const { local, incoming } = op;
-                const updated = { ...incoming, id: local.id };
-                await writeAndBump(storeName, updated, {
-                    op: 'update',
-                    index: i + 1,
-                    total: updates.length,
-                });
-                if (typeof incoming.id !== 'undefined') {
-                    idMapping[storeName].set(incoming.id, local.id);
-                }
-            }
-            return;
-        }
+            return HAS_BLOB.has(storeName) ? restoreBlobField(record, storeName) : record;
+        };
 
-        if (storeName === 'reglaments' || storeName === 'extLinks' || storeName === 'bookmarks') {
-            const inserts = storePlan.toInsert || [];
-            const updates = storePlan.toUpdate || [];
-            for (let i = 0; i < inserts.length; i++) {
-                const op = inserts[i];
-                const incoming = { ...op.record };
-
-                if (storeName === 'bookmarks' && typeof incoming.folder !== 'undefined') {
-                    const mappedFolderId =
-                        idMapping.bookmarkFolders.get(incoming.folder) ?? incoming.folder;
-                    incoming.folder = mappedFolderId;
-                }
-                if (storeName === 'extLinks' && typeof incoming.category !== 'undefined') {
-                    const mappedCategoryId =
-                        idMapping.extLinkCategories.get(incoming.category) ?? incoming.category;
-                    incoming.category = mappedCategoryId;
-                }
-
-                const originalId = incoming.id;
-                delete incoming.id;
-                const newId = await writeAndBump(storeName, incoming, {
-                    op: 'insert',
-                    index: i + 1,
-                    total: inserts.length,
-                });
-                if (storeName === 'bookmarks') touchedBookmarkIds.add(newId);
-                if (typeof originalId !== 'undefined') {
-                    idMapping[storeName].set(originalId, newId);
-                }
-            }
-
-            for (let i = 0; i < updates.length; i++) {
-                const op = updates[i];
-                const { local, incoming } = op;
-                const updated = { ...incoming, id: local.id };
-                if (storeName === 'bookmarks') touchedBookmarkIds.add(local.id);
-
-                if (storeName === 'bookmarks' && typeof updated.folder !== 'undefined') {
-                    const mappedFolderId =
-                        idMapping.bookmarkFolders.get(updated.folder) ?? updated.folder;
-                    updated.folder = mappedFolderId;
-                }
-                if (storeName === 'extLinks' && typeof updated.category !== 'undefined') {
-                    const mappedCategoryId =
-                        idMapping.extLinkCategories.get(updated.category) ?? updated.category;
-                    updated.category = mappedCategoryId;
-                }
-
-                await writeAndBump(storeName, updated, {
-                    op: 'update',
-                    index: i + 1,
-                    total: updates.length,
-                });
-                if (typeof incoming.id !== 'undefined') {
-                    idMapping[storeName].set(incoming.id, local.id);
-                }
-            }
-            return;
-        }
-
-        if (storeName === 'favorites') {
-            const inserts = storePlan.toInsert || [];
-            const updates = storePlan.toUpdate || [];
-            for (let i = 0; i < inserts.length; i++) {
-                const op = inserts[i];
-                const incoming = { ...op.record };
-                const mappedOriginalId = mapParentEntityId(
-                    incoming.itemType,
-                    incoming.originalItemId,
-                );
-                incoming.originalItemId = String(mappedOriginalId);
-                delete incoming.id;
-                await writeAndBump('favorites', incoming, {
-                    op: 'insert',
-                    index: i + 1,
-                    total: inserts.length,
-                });
-            }
-
-            for (let i = 0; i < updates.length; i++) {
-                const op = updates[i];
-                const { local, incoming } = op;
-                const updated = { ...incoming, id: local.id };
-                const mappedOriginalId = mapParentEntityId(
-                    updated.itemType,
-                    updated.originalItemId,
-                );
-                updated.originalItemId = String(mappedOriginalId);
-                await writeAndBump('favorites', updated, {
-                    op: 'update',
-                    index: i + 1,
-                    total: updates.length,
-                });
-            }
-            return;
-        }
-
-        if (storeName === 'reminders') {
-            const mapReminderContextId = (contextType, contextId) => {
-                if (contextId === undefined || contextId === null || contextId === '') {
-                    return contextId;
-                }
-                const mapped = mapParentEntityId(contextType, contextId);
-                return mapped === undefined || mapped === null ? contextId : String(mapped);
-            };
-
-            const inserts = storePlan.toInsert || [];
-            const updates = storePlan.toUpdate || [];
-            for (let i = 0; i < inserts.length; i++) {
-                const op = inserts[i];
-                const incoming = { ...op.record };
-                incoming.contextId = mapReminderContextId(incoming.contextType, incoming.contextId);
-                delete incoming.id;
-                await writeAndBump('reminders', incoming, {
-                    op: 'insert',
-                    index: i + 1,
-                    total: inserts.length,
-                });
-            }
-
-            for (let i = 0; i < updates.length; i++) {
-                const op = updates[i];
-                const { local, incoming } = op;
-                const updated = { ...incoming, id: local.id };
-                updated.contextId = mapReminderContextId(updated.contextType, updated.contextId);
-                await writeAndBump('reminders', updated, {
-                    op: 'update',
-                    index: i + 1,
-                    total: updates.length,
-                });
-            }
-            return;
-        }
-
-        if (storeName === 'pdfFiles' || storeName === 'screenshots') {
-            const screenshotIdMap = new Map();
-            const operations = [
-                ...(storePlan.toInsert || []).map((op) => ({ incoming: op.record })),
-                ...(storePlan.toUpdate || []).map((op) => ({
-                    incoming: op.incoming,
-                    local: op.local,
-                })),
-            ];
-            for (const op of operations) {
-                const incoming = restoreBlobField({ ...op.incoming }, storeName);
-                incoming.parentId = mapParentEntityId(incoming.parentType, incoming.parentId);
-                if (storeName === 'pdfFiles') {
-                    incoming.parentId = String(incoming.parentId);
-                    incoming.parentKey = `${incoming.parentType}:${incoming.parentId}`;
-                }
-                const oldId = incoming.id;
-                if (op.local) incoming.id = op.local.id;
-                else delete incoming.id;
-                const newId = await writeAndBump(storeName, incoming, {
-                    op: op.local ? 'update' : 'insert',
-                });
-                if (storeName === 'screenshots' && oldId !== undefined)
-                    screenshotIdMap.set(oldId, newId);
-            }
-            if (storeName === 'screenshots') {
-                if (!idMapping.screenshots) idMapping.screenshots = new Map();
-                screenshotIdMap.forEach((v, k) => idMapping.screenshots.set(k, v));
-            }
-            return;
-        }
-        // Remaining schema stores use their configured key and explicit conflict
-        // resolution. Auto-increment ids are remapped before dependent records.
-        for (const op of [
-            ...(storePlan.toInsert || []).map((item) => ({ incoming: item.record })),
-            ...(storePlan.toUpdate || []),
-        ]) {
-            let record = { ...op.incoming };
-            const originalId = record.id;
-            if (storeName === 'clientAnalyticsFiles') record = restoreBlobField(record, storeName);
-            if (op.local) record.id = op.local.id;
-            else if (!fixedKeyStore(storeName)) delete record.id;
-            const mapped = (name, value) => idMapping[name]?.get(value) ?? value;
-            if (storeName === 'clientAnalyticsRecords')
-                record.sourceFileId = mapped('clientAnalyticsFiles', record.sourceFileId);
-            if (storeName === 'clientAnalyticsCardMeta') {
-                if (record.folderId !== undefined)
-                    record.folderId = mapped('clientAnalyticsFolders', record.folderId);
-                if (Array.isArray(record.tagIds))
-                    record.tagIds = record.tagIds.map((id) => mapped('clientAnalyticsTags', id));
-            }
-            const key = await writeAndBump(storeName, record, {
-                op: op.local ? 'update' : 'insert',
+        for (let i = 0; i < inserts.length; i++) {
+            const source = inserts[i].record;
+            const record = remapReferences(source);
+            if (!fixedKeyStore(storeName)) delete record.id;
+            delete record._id;
+            const newId = await writeAndBump(storeName, record, {
+                op: 'insert',
+                index: i + 1,
+                total: inserts.length,
             });
-            if (!idMapping[storeName]) idMapping[storeName] = new Map();
-            idMapping[storeName].set(originalId, key);
+            if (source.id !== undefined) idMapping[storeName].set(source.id, newId);
+            touched.push({ storeName, key: newId, incoming: source });
+        }
+        for (let i = 0; i < updates.length; i++) {
+            const { local, incoming, combine, blobSame } = updates[i];
+            let record = { ...remapReferences(incoming), id: local.id };
+            if (combine) {
+                const { combineRecords } = await loadCombine();
+                // Закладка объединяется в самом конце, когда известны новые номера снимков.
+                record =
+                    storeName === 'bookmarks'
+                        ? { ...local }
+                        : combineRecords(storeName, local, record, { blobSame })?.record || local;
+            }
+            await writeAndBump(storeName, record, {
+                op: 'update',
+                index: i + 1,
+                total: updates.length,
+            });
+            if (incoming.id !== undefined) idMapping[storeName].set(incoming.id, local.id);
+            touched.push({ storeName, key: local.id, incoming, local, combine });
         }
     };
 
     /**
-     * Закладки из файла ссылаются на снимки по id той базы. Перепривязываем к id в вашей
-     * базе; ссылки, которым здесь ничего не соответствует, убираем — иначе закладка
-     * показала бы чужой снимок с тем же номером.
+     * Закладки и шаги алгоритмов из файла ссылаются на снимки по номерам той базы. Здесь они
+     * получают номера вашей; ссылки, которым ничего не соответствует, убираются — иначе
+     * запись показала бы чужой снимок с тем же номером. Новые снимки уже существующей записи
+     * добавляются в её список.
      */
-    const relinkBookmarkScreenshots = async () => {
+    const relinkScreenshots = async () => {
         const shotMap = idMapping.screenshots || new Map();
-        const mapShot = (sid) =>
+        const byParent = new Map();
+        for (const t of touched) {
+            if (t.storeName !== 'screenshots' || t.local) continue;
+            const type = normalizeText(t.incoming.parentType);
+            const own = await readRecord('screenshots', t.key);
+            const parent = `${type}|${String(own?.parentId ?? t.incoming.parentId)}`;
+            if (!byParent.has(parent)) byParent.set(parent, []);
+            byParent.get(parent).push({ key: t.key, oldId: t.incoming.id, step: own?.stepIndex });
+        }
+        const numberOr = (sid) =>
             shotMap.get(sid) ?? shotMap.get(Number(sid)) ?? shotMap.get(String(sid));
-        for (const bookmarkId of touchedBookmarkIds) {
-            const bm = await readRecord('bookmarks', bookmarkId);
+        /** Сначала снимки самой записи (у копии — свои), затем общие совпадения. */
+        const mapperFor = (parent) => {
+            const own = new Map(
+                (byParent.get(parent) || []).map((x) => [String(x.oldId), x.key]),
+            );
+            return (sid) => own.get(String(sid)) ?? numberOr(sid);
+        };
+        const uniqueIds = (ids) => [...new Set(ids.filter((v) => v !== undefined && v !== null))];
+
+        const bookmarkJobs = new Map();
+        for (const t of touched)
+            if (t.storeName === 'bookmarks') bookmarkJobs.set(String(t.key), t);
+        for (const parent of byParent.keys()) {
+            const [type, id] = parent.split('|');
+            if (type === 'bookmark' && !bookmarkJobs.has(id))
+                bookmarkJobs.set(id, { key: Number.isFinite(Number(id)) ? Number(id) : id });
+        }
+        for (const [id, job] of bookmarkJobs) {
+            const bm = await readRecord('bookmarks', job.key);
             if (!bm) continue;
-            const ids = Array.isArray(bm.screenshotIds) ? bm.screenshotIds : [];
-            const html = typeof bm.descriptionHtml === 'string' ? bm.descriptionHtml : '';
-            if (!ids.length && !/data-shot="/.test(html)) continue;
-            const next = {
-                ...bm,
-                screenshotIds: ids.map(mapShot).filter((v) => v !== undefined && v !== null),
-            };
-            if (html) next.descriptionHtml = relinkInlineShots(html, mapShot);
+            const parent = `bookmark|${id}`;
+            const mapShot = mapperFor(parent);
+            const added = (byParent.get(parent) || []).map((x) => x.key);
+            let next = { ...bm };
+            if (job.incoming) {
+                const theirs = { ...job.incoming };
+                if (typeof theirs.descriptionHtml === 'string')
+                    theirs.descriptionHtml = relinkInlineShots(theirs.descriptionHtml, mapShot);
+                const theirShots = (
+                    Array.isArray(theirs.screenshotIds) ? theirs.screenshotIds : []
+                ).map(mapShot);
+                if (job.combine) {
+                    const { combineRecords } = await loadCombine();
+                    next = combineRecords('bookmarks', job.local, theirs)?.record || next;
+                    next.screenshotIds = uniqueIds([
+                        ...(job.local.screenshotIds || []),
+                        ...theirShots,
+                        ...added,
+                    ]);
+                } else {
+                    if (theirs.descriptionHtml !== undefined)
+                        next.descriptionHtml = theirs.descriptionHtml;
+                    next.screenshotIds = uniqueIds([...theirShots, ...added]);
+                }
+            } else {
+                next.screenshotIds = uniqueIds([...(bm.screenshotIds || []), ...added]);
+            }
+            if (!next.screenshotIds.length && !('screenshotIds' in bm)) delete next.screenshotIds;
             if (stableJson(next) === stableJson(bm)) continue;
             await writeAndBump('bookmarks', next, {
                 op: 'update',
                 detail: 'Закладки: привязка изображений к снимкам вашей базы',
             });
         }
+
+        // Шаги алгоритмов.
+        const container = await readRecord('algorithms', 'all');
+        if (!container?.data) return;
+        const data = clonePlain(container.data);
+        let changed = false;
+        const relinkItem = (item, itemId) => {
+            const parent = `algorithm|${itemId}`;
+            const mapShot = mapperFor(parent);
+            const foreign = algorithmsFromFile.has(String(itemId));
+            const added = byParent.get(parent) || [];
+            if (!foreign && !added.length) return;
+            (Array.isArray(item?.steps) ? item.steps : []).forEach((step, index) => {
+                if (!step || typeof step !== 'object') return;
+                const before = Array.isArray(step.screenshotIds) ? step.screenshotIds : [];
+                const after = uniqueIds([
+                    ...(foreign ? before.map(mapShot) : before),
+                    ...added.filter((x) => Number(x.step) === index).map((x) => x.key),
+                ]);
+                if (JSON.stringify(after) === JSON.stringify(before)) return;
+                changed = true;
+                if (after.length) step.screenshotIds = after;
+                else delete step.screenshotIds;
+            });
+        };
+        for (const [name, value] of Object.entries(data)) {
+            if (name === 'main') relinkItem(value, 'main');
+            else if (Array.isArray(value)) value.forEach((item) => relinkItem(item, item?.id));
+        }
+        if (changed)
+            await writeAndBump(
+                'algorithms',
+                { ...container, data },
+                { op: 'update', detail: 'Алгоритмы: привязка изображений шагов' },
+            );
+    };
+
+    /**
+     * Внутренние ссылки «#app/…» в текстах из файла: номер записи той базы → номер в вашей.
+     * Без этого ссылка открывала бы у вас другую запись.
+     */
+    const relinkAppLinks = async () => {
+        const remapText = (text) =>
+            text.replace(APP_LINK_RE, (all, type, section, id, query = '') => {
+                const store = APP_LINK_STORES[type];
+                const raw = safeDecode(id);
+                const to = store ? mapId(idMapping[store], raw) : undefined;
+                const nextId = to === undefined ? id : encodeURIComponent(String(to));
+                const nextQuery = query.replace(/([?&]c=)([^&]+)/, (m, head, cat) => {
+                    const c = mapId(idMapping.extLinkCategories, safeDecode(cat));
+                    return type === 'extLink' && c !== undefined
+                        ? `${head}${encodeURIComponent(String(c))}`
+                        : m;
+                });
+                return `#app/${type}/${section}/${nextId}${nextQuery}`;
+            });
+        const walk = (value) => {
+            if (typeof value === 'string') return value.includes('#app/') ? remapText(value) : value;
+            if (Array.isArray(value)) return value.map(walk);
+            if (value && typeof value === 'object' && !(value instanceof Blob)) {
+                if (Object.getPrototypeOf(value) !== Object.prototype) return value;
+                return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v)]));
+            }
+            return value;
+        };
+        for (const t of touched) {
+            // Объединённая запись могла сохранить ваш текст — его ссылки уже верны.
+            const ownText = t.combine && t.local ? JSON.stringify(plainOnly(t.local)) : '';
+            if (!JSON.stringify(plainOnly(t.incoming)).includes('#app/')) continue;
+            const row = await readRecord(t.storeName, t.key);
+            if (!row) continue;
+            const next = Object.fromEntries(
+                Object.entries(row).map(([k, v]) => [
+                    k,
+                    ownText && typeof v === 'string' && v === t.local[k] ? v : walk(v),
+                ]),
+            );
+            if (stableJson(next) !== stableJson(row))
+                await writeAndBump(t.storeName, next, {
+                    op: 'update',
+                    detail: 'Внутренние ссылки: переход к записям вашей базы',
+                });
+        }
+        if (!algorithmsFromFile.size) return;
+        const container = await readRecord('algorithms', 'all');
+        if (!container?.data) return;
+        const data = Object.fromEntries(
+            Object.entries(container.data).map(([name, value]) => {
+                if (name === 'main') return [name, algorithmsFromFile.has('main') ? walk(value) : value];
+                if (!Array.isArray(value)) return [name, value];
+                return [
+                    name,
+                    value.map((x) => (algorithmsFromFile.has(String(x?.id)) ? walk(x) : x)),
+                ];
+            }),
+        );
+        if (JSON.stringify(data) !== JSON.stringify(container.data))
+            await writeAndBump(
+                'algorithms',
+                { ...container, data },
+                { op: 'update', detail: 'Алгоритмы: внутренние ссылки' },
+            );
     };
 
     try {
@@ -2338,7 +2897,10 @@ export async function applyMergePlan(mergePlan, options = {}) {
             for (const storeName of MERGE_APPLICATION_ORDER) {
                 await applyForStore(storeName, mergePlan.perStore[storeName]);
             }
-            await relinkBookmarkScreenshots();
+            if (workspace) {
+                await relinkScreenshots();
+                await relinkAppLinks();
+            }
             await workspace?.commit();
         }, 'применение плана');
     } catch (applyError) {
@@ -2410,6 +2972,35 @@ export function relinkInlineShots(html, mapShot) {
         },
     );
 }
+
+const HAS_BLOB = new Set(['pdfFiles', 'screenshots', 'clientAnalyticsFiles']);
+const isBlank = (v) => v === undefined || v === null || v === '';
+const APP_LINK_RE =
+    /#app\/([A-Za-z_]+)\/([^/?#\s"'<>()]+)\/([^/?#\s"'<>()]+)(\?[^#\s"'<>()]*)?/g;
+/** Тип внутренней ссылки → хранилище записи, на которую она ведёт. */
+const APP_LINK_STORES = {
+    algorithm: 'algorithms',
+    bookmark: 'bookmarks',
+    bookmark_note: 'bookmarks',
+    bookmarkFolder: 'bookmarkFolders',
+    reglament: 'reglaments',
+    extLink: 'extLinks',
+    extLinkCategory: 'extLinkCategories',
+    link: 'links',
+    blacklistedClient: 'blacklistedClients',
+    clientAnalyticsRecord: 'clientAnalyticsRecords',
+    reminder: 'reminders',
+};
+const safeDecode = (v) => {
+    try {
+        return decodeURIComponent(v);
+    } catch {
+        return v;
+    }
+};
+const mapId = (map, id) => map?.get(id) ?? map?.get(Number(id)) ?? map?.get(String(id));
+/** Запись без вложенных файлов — для поиска по тексту. */
+const plainOnly = (r) => ({ ...r, blob: undefined });
 
 const CONFLICT_DIFF_IGNORED_FIELDS = new Set(['id', '_id', 'dateAdded', 'createdAt', 'updatedAt']);
 

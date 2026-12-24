@@ -444,7 +444,7 @@ html.dark .wn-hero__eyebrow {
 }
 .cl-shell {
     position: absolute;
-    inset: clamp(0px, 1.6vw, 20px);
+    inset: clamp(0px, 1.6vw, 1.5625rem);
     display: flex;
     flex-direction: column;
     max-width: 1480px;
@@ -828,7 +828,7 @@ html.dark .cl-nav__item--major .cl-nav__ver {
 }
 .cl-result,
 .cl-timeline {
-    max-width: 920px;
+    max-width: 71.875rem;
     margin-inline: auto;
 }
 

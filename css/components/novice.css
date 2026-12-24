@@ -60,7 +60,7 @@ html.novice-panel-open.novice-docked #mwDock {
     left: calc((100% - var(--nv-dock-w, 24rem)) / 2);
 }
 html.novice-panel-open.novice-docked #notification-container.app-toast-stack {
-    right: calc(var(--nv-dock-w, 24rem) + 8px) !important;
+    right: calc(var(--nv-dock-w, 24rem) + 0.625rem) !important;
 }
 html.novice-docked .nv-panel.is-docked {
     top: 0;
@@ -1201,7 +1201,7 @@ html.dark .nv-conflicts summary {
 .nv-grip--s {
     left: 0.75rem;
     right: 0.75rem;
-    height: 6px;
+    height: 0.4688rem;
     cursor: ns-resize;
 }
 .nv-grip--n {
@@ -1214,7 +1214,7 @@ html.dark .nv-conflicts summary {
 .nv-grip--w {
     top: 0.75rem;
     bottom: 0.75rem;
-    width: 6px;
+    width: 0.4688rem;
     cursor: ew-resize;
 }
 .nv-grip--e {
@@ -1227,8 +1227,8 @@ html.dark .nv-conflicts summary {
 .nv-grip--nw,
 .nv-grip--se,
 .nv-grip--sw {
-    width: 14px;
-    height: 14px;
+    width: 1.0938rem;
+    height: 1.0938rem;
 }
 .nv-grip--ne {
     top: -3px;

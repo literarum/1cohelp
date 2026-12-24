@@ -66,9 +66,9 @@ body.modal-open {
     -webkit-appearance: none;
     -moz-appearance: none;
     appearance: none;
-    padding-left: 10px;
+    padding-left: 0.7812rem;
     /* 10px до стрелки + 16px иконка + зазор до текста */
-    padding-right: calc(10px + 16px + 8px);
+    padding-right: calc(0.7812rem + 1.25rem + 0.625rem);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23374151' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 10px center;
@@ -81,7 +81,7 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
 
 /* У datetime-local — под иконку календаря (WebKit/Blink) */
 #reminderModal #reminderFormDueLocal.reminder-form-control--datetime {
-    padding-right: 10px;
+    padding-right: 0.7812rem;
 }
 
 #reminderModal #reminderFormDueLocal::-webkit-calendar-picker-indicator {
@@ -144,6 +144,12 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
     z-index: 100001 !important;
 }
 
+/* Последнее подтверждение необратимого удаления — над любым открытым окном: настройками,
+   плавающими окнами и обычным подтверждением. Ниже только уведомления (200000). */
+.critical-confirm {
+    z-index: 100002 !important;
+}
+
 /* Модал подтверждения: сдвиг вверх на 20% (приглашение «Начать тур» и др.) —
    только на достаточно большом экране; на телефоне сдвиг уводит окно под шапку. */
 @media (min-width: 640px) and (min-height: 700px) {
@@ -199,7 +205,7 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
 
 /* Единые ограничения по viewport для всех модалок с .modal-inner-container; учёт safe area и адаптивных отступов (layout/responsive.css) */
 .modal-inner-container {
-    max-height: min(90vh, calc(100vh - 96px));
+    max-height: min(90vh, calc(100vh - 7.5rem));
     max-width: min(
         920px,
         calc(
@@ -210,7 +216,7 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
 }
 @media (max-width: 640px) {
     .modal-inner-container {
-        max-height: calc(100vh - 64px);
+        max-height: calc(100vh - 5rem);
         max-width: calc(
             100vw - var(--safe-area-left) - var(--safe-area-right) - 2 *
                 var(--content-padding-inline)
@@ -219,12 +225,12 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
 }
 @media (max-height: 480px) {
     .modal-inner-container {
-        max-height: calc(100vh - 24px);
+        max-height: calc(100vh - 1.875rem);
     }
 }
 
 #customizeUIModal .modal-inner-container {
-    max-height: calc(100vh - 96px);
+    max-height: calc(100vh - 7.5rem);
     max-width: min(
         920px,
         calc(
@@ -236,7 +242,7 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
 }
 @media (max-width: 640px) {
     #customizeUIModal .modal-inner-container {
-        max-height: calc(100vh - 64px);
+        max-height: calc(100vh - 5rem);
         max-width: calc(
             100vw - var(--safe-area-left) - var(--safe-area-right) - 2 *
                 var(--content-padding-inline)
@@ -737,7 +743,7 @@ body.app-backup-warning-perimeter-pulse::before {
 }
 
 .is-fullscreen .edit-step .step-desc {
-    min-height: 150px;
+    min-height: 11.7188rem;
 }
 
 /* В fullscreen-модалках фиксируем видимость нижних action-кнопок */

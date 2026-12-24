@@ -228,8 +228,8 @@ body.is-col-resizing {
 #dbMergeModal .db-merge-vertical-splitter::after {
     content: '';
     position: absolute;
-    left: -20px;
-    right: -20px;
+    left: -1.5625rem;
+    right: -1.5625rem;
     top: 0;
     bottom: 0;
     pointer-events: auto;
@@ -1207,8 +1207,8 @@ html.dark #dbMergeModal .db-merge-history-item {
 /* Адаптив: на узких экранах сайдбар сверху, диалог вписан в viewport */
 @media (max-width: 767px) {
     #dbMergeModal .db-merge-dialog {
-        max-width: calc(100vw - 32px);
-        max-height: calc(100vh - 32px);
+        max-width: calc(100vw - 2.5rem);
+        max-height: calc(100vh - 2.5rem);
     }
     #dbMergeModal .db-merge-body {
         flex-direction: column;

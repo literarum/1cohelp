@@ -100,7 +100,7 @@
     background-color: var(--color-input-bg);
     border: 1px solid var(--color-border);
     color: var(--color-text-primary);
-    min-width: 220px;
+    min-width: 17.1875rem;
     font-size: 1rem;
 }
 
@@ -345,8 +345,8 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content {
 }
 
 #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 0.4688rem;
+    height: 0.4688rem;
 }
 
 #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollbar-track {
@@ -487,7 +487,7 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
 
 .cockpit-logview {
     position: relative;
-    height: clamp(220px, 50vh, 620px);
+    height: clamp(17.1875rem, 50vh, 48.4375rem);
     overflow: auto;
     background: var(--color-surface-1);
     font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
@@ -524,7 +524,7 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    height: 24px;
+    height: 1.875rem;
     padding: 0 0.6rem;
     white-space: nowrap;
     cursor: pointer;
@@ -613,7 +613,7 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
         display: none;
     }
     .cockpit-logview {
-        height: clamp(200px, 42vh, 460px);
+        height: clamp(15.625rem, 42vh, 35.9375rem);
     }
 }
 

@@ -1,6 +1,7 @@
 'use strict';
 
 import { applyGlassMaterial } from './glass-material.js';
+import { applyScaleToBreakpoints } from './scale-breakpoints.js';
 import { THEME_DEFAULTS, DEFAULT_BORDER_RADIUS_PX } from '../config.js';
 import {
     normalizeHex6,
@@ -144,6 +145,24 @@ export function cancelPreviewSettingsFrame() {
     coalescedPending = null;
     coalescedResolve?.();
     coalescedResolve = null;
+}
+
+/** Фон закреплённой шапки появляется, только когда под ней действительно есть содержимое. */
+let stuckListener = null;
+function watchStaticHeaderStuck(staticWrapper) {
+    if (typeof window === 'undefined') return;
+    if (stuckListener) window.removeEventListener('scroll', stuckListener);
+    stuckListener = null;
+    if (!staticWrapper) return;
+    let stuck = null;
+    stuckListener = () => {
+        const next = window.scrollY > 2;
+        if (next === stuck) return;
+        stuck = next;
+        staticWrapper.classList.toggle('is-stuck', next);
+    };
+    window.addEventListener('scroll', stuckListener, { passive: true });
+    stuckListener();
 }
 
 /** Отключает ResizeObserver фиксированной шапки (перед повторным включением или выключением). */
@@ -467,8 +486,12 @@ export async function applyPreviewSettings(settings, options = {}) {
 
     const fontSizePercent = Number.isFinite(settings?.fontSize) ? settings.fontSize : 80;
     root.style.setProperty('--root-font-size', `${fontSizePercent}%`);
-    // На 2K/4K — с множителем --hd-scale (css/base/base.css), иначе интерфейс выглядит мелким.
-    root.style.fontSize = `calc(${fontSizePercent}% * var(--hd-scale, 1))`;
+    // Масштаб честный: 100 % — обычный размер браузера на любом экране. Скрытой надбавки для больших
+    // экранов нет — там шире сама колонка (--app-max-width, css/base/base.css). Второй множитель —
+    // «Размер текста» из раздела шрифтов.
+    root.style.fontSize = `calc(${fontSizePercent}% * var(--app-font-scale, 1))`;
+    const textScale = parseFloat(root.style.getPropertyValue('--app-font-scale')) || 1;
+    applyScaleToBreakpoints(fontSizePercent * textScale);
     // Множитель относительно стандартных 80 %: мобильная шкала шрифтов (mobile-reading.css)
     // задана в пикселях и масштабируется вслед за настройкой «Размер шрифта».
     root.style.setProperty(
@@ -514,6 +537,7 @@ export async function applyPreviewSettings(settings, options = {}) {
         if (settings?.staticHeader === true) {
             disconnectStaticHeaderResizeObserver(staticWrapper);
             staticWrapper.classList.add('header-sticky');
+            watchStaticHeaderStuck(staticWrapper);
             appContent.classList.add('has-static-header');
             // Признак на <html>: закреплённый декор (новогодняя гирлянда) ориентируется на него.
             root.classList.add('static-header-on');
@@ -539,7 +563,8 @@ export async function applyPreviewSettings(settings, options = {}) {
             ro.observe(staticWrapper, { box: 'border-box' });
             staticWrapper._staticHeaderResizeObserver = ro;
         } else {
-            staticWrapper.classList.remove('header-sticky');
+            staticWrapper.classList.remove('header-sticky', 'is-stuck');
+            watchStaticHeaderStuck(null);
             appContent.classList.remove('has-static-header');
             root.classList.remove('static-header-on');
             appContent.style.removeProperty('--static-header-height');

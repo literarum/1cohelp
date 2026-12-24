@@ -46,7 +46,7 @@ html.dark .pdf-drop-target.pdf-drop-target-active,
 }
 
 .pdf-drop-overlay {
-    padding: 8px;
+    padding: 0.625rem;
     box-sizing: border-box;
     display: grid;
     place-items: center;
@@ -56,13 +56,13 @@ html.dark .pdf-drop-target.pdf-drop-target-active,
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    max-width: calc(100% - 16px);
+    max-width: calc(100% - 1.25rem);
     text-align: center;
     white-space: normal;
     word-break: break-word;
     overflow-wrap: anywhere;
     line-height: 1.2;
-    font-size: clamp(10px, 1.8vw, 14px);
+    font-size: clamp(0.7812rem, 1.8vw, 1.0938rem);
 }
 .pdf-dropzone {
     background: rgba(59, 130, 246, 0.04);

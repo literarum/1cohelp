@@ -331,7 +331,7 @@ html.dark .win-hbtn[id$='ReminderBtn']:hover:not(:disabled) {
 /* «Алгоритм» в узком окне: шапка остаётся в одну строку той же высоты. «Выполнить» — кнопка-значок
    (подпись есть в title/aria-label), длинное название обрезается многоточием. На совсем узких
    окнах (<400px) панель по-прежнему уходит под заголовок, иначе от названия ничего не остаётся. */
-@container mw-win (min-width: 400px) and (max-width: 639.98px) {
+@container mw-win (min-width: 31.25rem) and (max-width: 49.9984rem) {
     div#algorithmModal.mw-floating:not(#mw-none) .mw-panel .win-hblock > .flex.flex-col {
         flex-direction: row !important;
         align-items: center !important;

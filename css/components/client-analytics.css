@@ -195,7 +195,7 @@ html.dark #clientAnalyticsContent .client-analytics-files-scroll-hint {
     content: '';
     position: absolute;
     left: 0.25rem;
-    right: calc(0.25rem + 12px + 2px);
+    right: calc(0.25rem + 0.9375rem + 2px);
     bottom: 0.125rem;
     height: 1.35rem;
     pointer-events: none;
@@ -239,8 +239,8 @@ html.dark #clientAnalyticsContent #clientAnalyticsFilesList.client-analytics-fil
 }
 
 #clientAnalyticsContent #clientAnalyticsFilesList.client-analytics-files-list::-webkit-scrollbar {
-    width: 12px !important;
-    height: 12px !important;
+    width: 0.9375rem !important;
+    height: 0.9375rem !important;
 }
 
 #clientAnalyticsContent

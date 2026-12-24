@@ -1,0 +1,100 @@
+/* Утилиты, которые используются в разметке, но не попали в заранее собранный
+   tailwind.generated.css. Без них класс молча не действовал: окно подтверждения без z-[300]
+   уходило под остальные окна. Полноту проверяет tailwind-classes.test.js. */
+.z-\[67\] {
+    z-index: 67;
+}
+.z-\[74\] {
+    z-index: 74;
+}
+.z-\[200\] {
+    z-index: 200;
+}
+.z-\[300\] {
+    z-index: 300;
+}
+.h-3 {
+    height: 0.75rem;
+}
+.w-1\/2 {
+    width: 50%;
+}
+.min-w-\[1\.5rem\] {
+    min-width: 1.5rem;
+}
+.min-w-\[9rem\] {
+    min-width: 9rem;
+}
+.max-w-\[min\(56rem\2c calc\(100vw-1rem\)\)\] {
+    max-width: min(56rem, calc(100vw - 1rem));
+}
+.max-h-\[min\(28vh\2c 420px\)\] {
+    max-height: min(28vh, 420px);
+}
+.max-h-\[min\(40vh\2c 480px\)\] {
+    max-height: min(40vh, 480px);
+}
+.mb-5 {
+    margin-bottom: 1.25rem;
+}
+.pr-9 {
+    padding-right: 2.25rem;
+}
+.gap-x-1\.5 {
+    column-gap: 0.375rem;
+}
+.text-2xs {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+}
+.font-normal {
+    font-weight: 400;
+}
+.tracking-normal {
+    letter-spacing: 0;
+}
+.opacity-40 {
+    opacity: 0.4;
+}
+.last\:border-0:last-child {
+    border-width: 0;
+}
+.border-white\/60 {
+    border-color: rgb(255 255 255 / 0.6);
+}
+.bg-primary\/10 {
+    background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.border-primary\/30 {
+    border-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
+}
+.hover\:bg-primary\/5:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 5%, transparent);
+}
+.hover\:bg-primary\/15:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
+}
+.hover\:border-primary\/40:hover {
+    border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+}
+html.dark .dark\:bg-primary\/20 {
+    background-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+html.dark .dark\:border-primary\/40 {
+    border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+}
+html.dark .dark\:border-red-900\/60 {
+    border-color: rgb(127 29 29 / 0.6);
+}
+html.dark .dark\:hover\:bg-primary\/25:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 25%, transparent);
+}
+.focus\:ring-primary\/30:focus {
+    --tw-ring-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
+}
+.focus-visible\:ring-primary\/35:focus-visible {
+    --tw-ring-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
+}
+.focus-visible\:ring-primary\/40:focus-visible {
+    --tw-ring-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
+}

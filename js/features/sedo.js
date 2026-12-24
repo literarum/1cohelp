@@ -965,7 +965,7 @@ export function renderSedoTypesContent(data, isEditing, searchQuery = '') {
         searchContainer.innerHTML = `
             <input type="text" id="sedoSearchInput" aria-label="Поиск по разделу СЭДО" placeholder="Поиск по разделу СЭДО..." 
                    class="${ui('field none', 'w-full pl-4 pr-10 py-2')}">
-            <button id="clearSedoSearchBtn" class="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-white-700 hidden" title="Очистить поиск">
+            <button id="clearSedoSearchBtn" class="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hidden" title="Очистить поиск">
                 <i class="fas fa-times"></i>
             </button>
         `;
