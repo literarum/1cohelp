@@ -33,7 +33,7 @@ import {
     CA_PARSER_VERSION,
 } from './client-analytics-parse.js';
 import { describeInn, kppReason, regionByCode, phoneInfo } from './client-analytics-registry.js';
-import { computeClientProfile, effectiveDate } from './client-analytics-insights.js';
+import { computeClientProfile, displayQuestion, effectiveDate } from './client-analytics-insights.js';
 import { sparkline } from './client-analytics-charts.js';
 import {
     summarizeAppealsForFrogEntry,
@@ -75,6 +75,8 @@ import {
     SECTION_GRID_COLS,
 } from '../config.js';
 import { escapeHtml } from '../utils/html.js';
+import { pluralRu } from '../utils/plural.js';
+import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import {
     activateModalFocus,
     deactivateModalFocus,
@@ -330,7 +332,8 @@ function formatRecordWhen(r) {
         const [y, m, d] = ed.ymd.split('-');
         return `${d}.${m}.${y}${ed.time ? ` ${ed.time}` : ''}`;
     }
-    return `${formatClientAnalyticsRuDateTime(r && r.uploadedAt)} (загрузка)`;
+    const d = new Date((r && r.uploadedAt) || NaN);
+    return Number.isNaN(d.getTime()) ? 'без даты' : `без даты, загружено ${d.toLocaleDateString('ru-RU')}`;
 }
 
 /** Поля записи версии 2 разборщика (общие для загрузки и переобработки). */
@@ -891,7 +894,7 @@ function syncClientAnalyticsOrgToolbarDom(folders, tags, view) {
     }
     if (tagBar) {
         tagBar.innerHTML =
-            '<span class="text-xs text-gray-500 dark:text-gray-400 mr-1 shrink-0">Теги:</span>';
+            tags.length ? '<span class="text-xs text-gray-500 dark:text-gray-400 mr-1 shrink-0">Теги:</span>' : '';
         const sortedTags = [...tags].sort((a, b) => {
             const ao = Number(a.sortOrder) || 0;
             const bo = Number(b.sortOrder) || 0;
@@ -924,13 +927,7 @@ function syncClientAnalyticsOrgToolbarDom(folders, tags, view) {
             if (col) btn.style.borderColor = col;
             tagBar.appendChild(btn);
         }
-        if (sortedTags.length === 0) {
-            // тегов нет — вместо бесполезной кнопки сброса короткая подсказка
-            const hint = document.createElement('span');
-            hint.className = 'text-xs text-gray-500 dark:text-gray-400';
-            hint.textContent = 'нет — создаются в «Папки и теги»';
-            tagBar.appendChild(hint);
-        } else if (selected.size > 0) {
+        if (selected.size > 0) {
             const clearBtn = document.createElement('button');
             clearBtn.type = 'button';
             clearBtn.className = ui('btn plain none', 'text-xs ml-1 underline-offset-2 hover:underline');
@@ -1076,8 +1073,8 @@ function updateClientAnalyticsFilesListChrome(fileCount) {
         if (hintEl) {
             hintEl.hidden = clientAnalyticsFilesCollapsed;
             hintEl.textContent = clip
-                ? `В списке ${label}; показана только часть — прокрутите список вниз, чтобы увидеть остальные.`
-                : `В списке ${label}.`;
+                ? 'Прокрутите список, чтобы увидеть остальные.'
+                : '';
         }
     };
 
@@ -1782,253 +1779,98 @@ function frogBlacklistBadgeHtml(level, via = 'inn') {
 }
 
 /**
- * @param {object} rec
- * @param {'cards'|'list'} viewMode
- * @param {number} [blacklistLevel] 0 — нет в ЧС, иначе 1|2|3
- * @param {{ metaId?: string, chipsHtml?: string } | null} [org]
- * @returns {HTMLElement}
+ * Текст обращения для показа. Пусто — если вместо вопроса записаны одни реквизиты;
+ * broken — файл загружен в неверной кодировке.
  */
-function createRecordCardElement(rec, viewMode, blacklistLevel = 0, org = null, blVia = 'inn') {
-    const el = document.createElement('article');
-    const bl =
-        typeof blacklistLevel === 'number' && blacklistLevel >= 1 && blacklistLevel <= 3
-            ? blacklistLevel
-            : 0;
-    const cardClasses = [...CARD_CLASSES];
-    if (bl === 1) cardClasses.push('client-analytics-card--frog-l1');
-    if (bl === 2) cardClasses.push('client-analytics-card--frog-l2');
-    if (bl === 3) cardClasses.push('client-analytics-card--frog-l3');
-    el.className = cardClasses.join(' ');
-    el.dataset.id = String(rec.id);
-    el.dataset.role = 'client-analytics-item';
-    if (bl > 0) {
-        el.dataset.blacklistLevel = String(bl);
-    }
-    let title;
-    let titlePlain;
-    if (rec.inn) {
-        title = `ИНН ${escapeHtml(rec.inn)}${rec.kpp ? ` · КПП ${escapeHtml(rec.kpp)}` : ''}`;
-        titlePlain = `ИНН ${rec.inn}${rec.kpp ? ` · КПП ${rec.kpp}` : ''}`;
-    } else if ((rec.phones || []).length) {
-        const ph = rec.phones.map(formatRussianPhoneForDisplay).join(', ');
-        title = `Тел. ${escapeHtml(ph)}${rec.kpp ? ` · КПП ${escapeHtml(rec.kpp)}` : ''}`;
-        titlePlain = `Тел. ${ph}${rec.kpp ? ` · КПП ${rec.kpp}` : ''}`;
-    } else if (rec.kpp) {
-        title = `КПП ${escapeHtml(rec.kpp)}`;
-        titlePlain = `КПП ${rec.kpp}`;
-    } else {
-        title = 'Запись';
-        titlePlain = 'Запись';
-    }
-    const viaAria = blVia === 'phone' ? ' Совпадение по телефону.' : '';
-    if (bl > 0) {
-        el.setAttribute('aria-label', `${titlePlain}. ${frogBadgeLabelsForLevel(bl).aria}.${viaAria}`);
-    }
-    const frogBadge =
-        bl > 0 && rec.inn && blVia !== 'phone'
-            ? `<button type="button" class="inline-flex items-center p-0 border-0 bg-transparent cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded" data-action="open-blacklist-by-inn" data-inn="${escapeHtml(rec.inn)}" title="Открыть запись в черном списке по ИНН">${frogBlacklistBadgeHtml(
-                  bl,
-              )}</button>`
-            : bl > 0
-              ? frogBlacklistBadgeHtml(bl, blVia)
-              : '';
-    const phones = compactContactsHtml((rec.phones || []).map(formatRussianPhoneForDisplay));
-    const emails = (rec.emails || []).length ? escapeHtml(rec.emails.join(', ')) : '—';
-    const q = escapeHtml((rec.question || '').slice(0, 280));
-    const fn = escapeHtml(rec.sourceFileName || '');
-    const orgBtn =
-        org && org.metaId
-            ? `<button type="button" class="ca-card-organize pointer-events-auto ${viewMode === 'list' ? BOOKMARK_LIST_ROW_ICON_BUTTON_CLASS : BOOKMARK_CARD_ICON_BUTTON_CLASS} text-gray-600 hover:text-primary dark:text-gray-300 dark:hover:text-blue-200" data-ca-organize="${escapeHtml(org.metaId)}" title="Папка и теги" aria-label="Папка и теги"><i class="fas fa-tags text-sm" aria-hidden="true"></i></button>`
-            : '';
-    const chipsRow =
-        org && org.chipsHtml
-            ? `<div class="ca-meta-chips-row flex flex-wrap gap-1 mt-2">${org.chipsHtml}</div>`
-            : '';
-    const delBtn =
-        viewMode === 'list'
-            ? `<button type="button" class="${CA_LIST_DELETE_BTN_CLASS}" data-id="${rec.id}" title="Удалить запись" aria-label="Удалить запись"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>`
-            : `<div class="client-analytics-card-actions absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pointer-events-none group-hover:pointer-events-auto" data-role="actions">
-  ${orgBtn}<button type="button" class="${CA_CARD_DELETE_BTN_CLASS}" data-id="${rec.id}" title="Удалить запись" aria-label="Удалить запись"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>
-</div>`;
-    el.innerHTML =
-        viewMode === 'list'
-            ? `<div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-  <div class="min-w-0 flex-1 pr-2">
-    <div class="flex flex-wrap items-center gap-2">
-    <h3 class="item-title font-semibold text-gray-900 dark:text-gray-100">${title}</h3>
-    ${frogBadge}
-    </div>
-    ${chipsRow}
-    <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">Тел.: ${phones}</p>
-    <p class="text-sm text-gray-600 dark:text-gray-400">E-mail: ${emails}</p>
-    <p class="text-sm mt-1 line-clamp-2 ca-card-question">${q || '—'}</p>
-    <p class="text-xs text-gray-500 mt-1">${escapeHtml(formatRecordWhen(rec))} · ${fn}</p>
-  </div>
-  <div class="flex gap-2 shrink-0 self-start" data-role="actions">
-    ${orgBtn}${delBtn}
-  </div>
-</div>`
-            : `${delBtn}
-<div class="pr-14">
-  <div class="flex flex-wrap items-start gap-2">
-  <h3 class="item-title font-semibold text-base text-gray-900 dark:text-gray-100">${title}</h3>
-  ${frogBadge}
-  </div>
-  ${chipsRow}
-  <p class="text-sm text-gray-600 dark:text-gray-400 mt-2">Тел.: ${phones}</p>
-  <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">E-mail: ${emails}</p>
-  <p class="text-sm mt-2 line-clamp-4 ca-card-question">${q || '—'}</p>
-  <p class="text-xs text-gray-500 mt-3">${escapeHtml(formatRecordWhen(rec))} · ${fn}</p>
-</div>`;
-    return el;
+export function readableQuestion(rec) {
+    const raw = String((rec && rec.question) || '');
+    if (raw.includes('\uFFFD')) return { text: '', broken: true };
+    const text = displayQuestion(raw);
+    return { text: /\p{L}{3}/u.test(text) ? text : '', broken: false };
+}
+
+const EMPTY_QUESTION = 'Вопрос не записан — только реквизиты';
+const BROKEN_QUESTION = 'Текст не читается: загрузите файл заново';
+
+/** Кнопка «в чёрном списке» (открывает запись) или просто метка, если найдено по телефону. */
+function frogMarkHtml(level, inn, via = 'inn') {
+    if (!level) return '';
+    if (!inn || via === 'phone') return frogBlacklistBadgeHtml(level, via);
+    return `<button type="button" class="inline-flex items-center p-0 border-0 bg-transparent cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded" data-action="open-blacklist-by-inn" data-inn="${escapeHtml(inn)}" title="Открыть запись в чёрном списке">${frogBlacklistBadgeHtml(level)}</button>`;
+}
+
+/** Телефоны и почта: только то, что есть. */
+function contactsHtml(records) {
+    const uniq = (key) => [...new Set(records.flatMap((r) => (r && r[key]) || []))];
+    const line = (icon, list) =>
+        list.length ? `<span><i class="fas ${icon}" aria-hidden="true"></i> ${compactContactsHtml(list, 2)}</span>` : '';
+    return line('fa-phone', uniq('phones').map(formatRussianPhoneForDisplay)) + line('fa-envelope', uniq('emails'));
 }
 
 /**
- * @param {string} [iso]
- * @returns {string}
- */
-function formatClientAnalyticsRuDateTime(iso) {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso);
-    return d.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
-}
-
-/**
- * Карточка: все обращения с одним ИНН (история открывается в модалке).
- * @param {{ innKey: string, records: object[] }} stack
- * @param {'cards'|'list'} viewMode
- * @param {number} [blacklistLevel]
- * @param {{ metaId?: string, chipsHtml?: string } | null} [org]
+ * Карточка клиента (все обращения с одним ИНН) или отдельного обращения без ИНН.
+ * @param {object[]} records от новых к старым
+ * @param {{ innKey?: string, viewMode: 'cards'|'list', level?: number, via?: string,
+ *   org?: { metaId?: string, chipsHtml?: string } | null }} opts
  * @returns {HTMLElement}
  */
-function createInnStackCardElement(stack, viewMode, blacklistLevel = 0, org = null, blVia = 'inn') {
-    const rec = stack.records[0];
-    const n = stack.records.length;
+export function createClientCard(records, { innKey = '', viewMode, level = 0, via = 'inn', org = null }) {
+    const rec = records[0];
+    const inn = innKey ? rec.inn || innKey : '';
+    const n = records.length;
     const el = document.createElement('article');
-    const bl =
-        typeof blacklistLevel === 'number' && blacklistLevel >= 1 && blacklistLevel <= 3
-            ? blacklistLevel
-            : 0;
-    const cardClasses = [...CARD_CLASSES];
-    if (bl === 1) cardClasses.push('client-analytics-card--frog-l1');
-    if (bl === 2) cardClasses.push('client-analytics-card--frog-l2');
-    if (bl === 3) cardClasses.push('client-analytics-card--frog-l3');
-    el.className = cardClasses.join(' ');
-    el.dataset.innKey = stack.innKey;
+    el.className = [...CARD_CLASSES, level ? `client-analytics-card--frog-l${level}` : ''].join(' ').trim();
     el.dataset.role = 'client-analytics-item';
-    el.dataset.stackCount = String(n);
-    if (bl > 0) {
-        el.dataset.blacklistLevel = String(bl);
-    }
-    let title;
-    let titlePlain;
-    // реквизиты и контакты собираем по всем обращениям клиента: в последнем их может не быть
-    const stackKpp = rec.kpp || stack.records.find((r) => r && r.kpp)?.kpp || null;
-    if (rec.inn) {
-        title = `ИНН ${escapeHtml(rec.inn)}${stackKpp ? ` · КПП ${escapeHtml(stackKpp)}` : ''}`;
-        titlePlain = `ИНН ${rec.inn}${stackKpp ? ` · КПП ${stackKpp}` : ''}`;
+    if (innKey) {
+        el.dataset.innKey = innKey;
+        el.dataset.stackCount = String(n);
     } else {
-        title = `ИНН ${escapeHtml(stack.innKey)}`;
-        titlePlain = `ИНН ${stack.innKey}`;
+        el.dataset.id = String(rec.id);
     }
-    const appealsBadge =
-        n > 1
-            ? `<span class="${ui('chip primary', 'shrink-0')}" title="Число обращений по этому ИНН в базе">${escapeHtml(
-                  pluralRuAppeals(n),
-              )}</span>`
-            : '';
-    if (bl > 0) {
-        el.setAttribute(
-            'aria-label',
-            `${titlePlain}. ${pluralRuAppeals(n)}. ${frogBadgeLabelsForLevel(bl).aria}.${blVia === 'phone' ? ' Совпадение по телефону.' : ''}`,
-        );
-    } else {
-        el.setAttribute(
-            'aria-label',
-            `${titlePlain}. ${pluralRuAppeals(n)}. Открыть историю обращений.`,
-        );
-    }
-    const frogBadge =
-        bl > 0 && stack.innKey && blVia !== 'phone'
-            ? `<button type="button" class="inline-flex items-center p-0 border-0 bg-transparent cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded" data-action="open-blacklist-by-inn" data-inn="${escapeHtml(
-                  rec.inn || stack.innKey,
-              )}" title="Открыть запись в черном списке по ИНН">${frogBlacklistBadgeHtml(bl)}</button>`
-            : bl > 0
-              ? frogBlacklistBadgeHtml(bl, blVia)
-              : '';
-    const uniq = (key) => [...new Set(stack.records.flatMap((r) => (r && Array.isArray(r[key]) ? r[key] : [])))];
-    const allPhones = uniq('phones');
-    const allEmails = uniq('emails');
-    const phones = compactContactsHtml(allPhones.map(formatRussianPhoneForDisplay));
-    const emails = allEmails.length ? escapeHtml(allEmails.join(', ')) : '—';
-    const q = escapeHtml((rec.question || '').slice(0, 280));
-    const fn = escapeHtml(rec.sourceFileName || '');
-    const updated = formatRecordWhen(rec);
-    const historyHint =
-        n > 1
-            ? `<p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Последнее обращение: ${escapeHtml(updated)} · нажмите карточку для полной истории</p>`
-            : `<p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Обращение: ${escapeHtml(updated)}</p>`;
-    const orgBtn =
-        org && org.metaId
-            ? `<button type="button" class="ca-card-organize pointer-events-auto ${viewMode === 'list' ? BOOKMARK_LIST_ROW_ICON_BUTTON_CLASS : BOOKMARK_CARD_ICON_BUTTON_CLASS} text-gray-600 hover:text-primary dark:text-gray-300 dark:hover:text-blue-200" data-ca-organize="${escapeHtml(org.metaId)}" title="Папка и теги" aria-label="Папка и теги"><i class="fas fa-tags text-sm" aria-hidden="true"></i></button>`
-            : '';
-    const chipsRow =
-        org && org.chipsHtml
-            ? `<div class="ca-meta-chips-row flex flex-wrap gap-1 mt-2">${org.chipsHtml}</div>`
-            : '';
+    if (level) el.dataset.blacklistLevel = String(level);
+
+    const phone = (rec.phones || [])[0];
+    const title = inn ? `ИНН ${inn}` : phone ? formatRussianPhoneForDisplay(phone) : 'Клиент не указан';
+    const di = inn ? describeInn(inn) : null;
+    const sub = di ? [di.kind === 'ЮЛ' ? 'Организация' : 'ИП или физлицо', di.region].filter(Boolean).join(' · ') : '';
+    el.setAttribute(
+        'aria-label',
+        [
+            title,
+            innKey ? pluralRuAppeals(n) : '',
+            level ? frogBadgeLabelsForLevel(level).aria : '',
+            level && via === 'phone' ? 'Совпадение по телефону' : '',
+        ]
+            .filter(Boolean)
+            .join('. '),
+    );
+
+    // последнее обращение, где записан сам вопрос, а не только реквизиты
+    const texts = records.map(readableQuestion);
+    const shown = texts.find((t) => t.text);
+    const q = shown ? shown.text.slice(0, 280) : texts.some((t) => t.broken) ? BROKEN_QUESTION : EMPTY_QUESTION;
+    const contacts = contactsHtml(records);
+
+    const iconBtn = viewMode === 'list' ? BOOKMARK_LIST_ROW_ICON_BUTTON_CLASS : BOOKMARK_CARD_ICON_BUTTON_CLASS;
+    const orgBtn = org?.metaId
+        ? `<button type="button" class="ca-card-organize pointer-events-auto ${iconBtn} text-gray-600 hover:text-primary dark:text-gray-300 dark:hover:text-primary" data-ca-organize="${escapeHtml(org.metaId)}" title="Папка и теги" aria-label="Папка и теги"><i class="fas fa-folder-open text-sm" aria-hidden="true"></i></button>`
+        : '';
     const delBtn =
         n === 1
-            ? viewMode === 'list'
-                ? `<button type="button" class="${CA_LIST_DELETE_BTN_CLASS}" data-id="${rec.id}" title="Удалить запись" aria-label="Удалить запись"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>`
-                : `<div class="client-analytics-card-actions absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pointer-events-none group-hover:pointer-events-auto" data-role="actions">
-  ${orgBtn}<button type="button" class="${CA_CARD_DELETE_BTN_CLASS}" data-id="${rec.id}" title="Удалить единственное обращение" aria-label="Удалить запись"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>
-</div>`
-            : viewMode === 'list'
-              ? ''
-              : '';
-    const cardActionsMulti =
-        n > 1 && orgBtn
-            ? `<div class="client-analytics-card-actions absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pointer-events-none group-hover:pointer-events-auto" data-role="actions">
-  ${orgBtn}
-</div>`
+            ? `<button type="button" class="${viewMode === 'list' ? CA_LIST_DELETE_BTN_CLASS : CA_CARD_DELETE_BTN_CLASS}" data-id="${rec.id}" title="Удалить обращение" aria-label="Удалить обращение"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>`
             : '';
+    const body = `<div class="ca-client">
+  <div class="ca-client-head"><h3 class="item-title">${escapeHtml(title)}</h3>${n > 1 ? `<span class="${ui('chip primary', 'shrink-0')}">${escapeHtml(pluralRuAppeals(n))}</span>` : ''}${frogMarkHtml(level, inn, via)}</div>
+  ${sub ? `<p class="ca-client-sub">${escapeHtml(sub)}</p>` : ''}
+  <p class="ca-client-text ca-card-question ${shown ? '' : 'is-empty '}${viewMode === 'list' ? 'line-clamp-2' : 'line-clamp-4'}">${escapeHtml(q)}</p>
+  ${contacts ? `<p class="ca-client-contacts">${contacts}</p>` : ''}
+  ${org?.chipsHtml ? `<div class="ca-meta-chips-row flex flex-wrap gap-1">${org.chipsHtml}</div>` : ''}
+  <p class="ca-client-foot" title="${escapeHtml(rec.sourceFileName || '')}">${n > 1 ? 'Последнее — ' : ''}${escapeHtml(formatRecordWhen(rec))}</p>
+</div>`;
     el.innerHTML =
         viewMode === 'list'
-            ? `<div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-  <div class="min-w-0 flex-1 pr-2">
-    <div class="flex flex-wrap items-center gap-2">
-    <h3 class="item-title font-semibold text-gray-900 dark:text-gray-100">${title}</h3>
-    ${appealsBadge}
-    ${frogBadge}
-    </div>
-    ${chipsRow}
-    <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">Тел.: ${phones}</p>
-    <p class="text-sm text-gray-600 dark:text-gray-400">E-mail: ${emails}</p>
-    <p class="text-sm mt-1 line-clamp-2 ca-card-question">${q || '—'}</p>
-    <p class="text-xs text-gray-500 mt-1">${fn}</p>
-    ${historyHint}
-  </div>
-  ${
-      n === 1
-          ? `<div class="flex gap-2 shrink-0 self-start" data-role="actions">${orgBtn}${delBtn}</div>`
-          : `<div class="flex gap-2 shrink-0 self-start" data-role="actions">${orgBtn}</div>`
-  }
-</div>`
-            : `${n === 1 ? delBtn : cardActionsMulti}
-<div class="${n === 1 || orgBtn ? 'pr-14' : ''}">
-  <div class="flex flex-wrap items-start gap-2">
-  <h3 class="item-title font-semibold text-base text-gray-900 dark:text-gray-100">${title}</h3>
-  ${appealsBadge}
-  ${frogBadge}
-  </div>
-  ${chipsRow}
-  <p class="text-sm text-gray-600 dark:text-gray-400 mt-2">Тел.: ${phones}</p>
-  <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">E-mail: ${emails}</p>
-  <p class="text-sm mt-2 line-clamp-4 ca-card-question">${q || '—'}</p>
-  <p class="text-xs text-gray-500 mt-3">${fn}</p>
-  ${historyHint}
-</div>`;
+            ? `<div class="flex items-start gap-2 w-full"><div class="min-w-0 flex-1">${body}</div><div class="flex gap-2 shrink-0" data-role="actions">${orgBtn}${delBtn}</div></div>`
+            : `<div class="client-analytics-card-actions absolute top-2 right-2 z-10 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pointer-events-none group-hover:pointer-events-auto" data-role="actions">${orgBtn}${delBtn}</div>${body}`;
     return el;
 }
 
@@ -2112,6 +1954,22 @@ function showClientAnalyticsSkeleton(container, label) {
  *   light — быстрый путь для набора запроса (без перечтения чёрного списка и файлов);
  *   keepScroll — после мутации сохранить позицию прокрутки.
  */
+/** Сколько фильтров включено — на кнопке «Фильтры», чтобы скрытый фильтр не терялся из виду. */
+function syncFiltersButton(view) {
+    const n =
+        (view.folderFilter !== CA_FOLDER_FILTER_ALL ? 1 : 0) +
+        (clientAnalyticsFrogFilter !== 'all' ? 1 : 0) +
+        (view.groupMode !== 'none' ? 1 : 0) +
+        (view.tagFilterIds || []).length;
+    const badge = document.getElementById('clientAnalyticsFiltersCount');
+    if (badge) {
+        badge.hidden = !n;
+        badge.textContent = String(n);
+    }
+    const reset = document.getElementById('clientAnalyticsFiltersReset');
+    if (reset) reset.hidden = !n;
+}
+
 export async function renderClientAnalyticsPage(opts = {}) {
     const container = document.getElementById('clientAnalyticsContainer');
     const filesListEl = document.getElementById('clientAnalyticsFilesList');
@@ -2202,25 +2060,19 @@ export async function renderClientAnalyticsPage(opts = {}) {
 
     // «Очистить всё» бессмысленна на пустой базе
     const clearAllBtnEl = document.getElementById('clientAnalyticsClearAllBtn');
-    if (clearAllBtnEl) {
-        clearAllBtnEl.disabled = totalRecords === 0;
-        clearAllBtnEl.classList.toggle('opacity-40', totalRecords === 0);
-        clearAllBtnEl.classList.toggle('cursor-not-allowed', totalRecords === 0);
-    }
+    if (clearAllBtnEl) clearAllBtnEl.disabled = totalRecords === 0;
 
     const countEl = document.getElementById('clientAnalyticsRecordCount');
     if (countEl) {
-        const filterSuffix =
-            orgState.view.folderFilter !== CA_FOLDER_FILTER_ALL ||
-            clientAnalyticsFrogFilter !== 'all' ||
-            (orgState.view.tagFilterIds || []).length
-                ? ' · фильтр'
-                : '';
-        countEl.textContent =
-            query.trim().length > 0
-                ? `Карточек: ${cardCountAll} · по запросу: ${cardCountFiltered} (${filtered.length} обращ.)${filterSuffix}`
-                : `Карточек: ${cardCountAll} · обращений: ${totalRecords}${filterSuffix}`;
+        const cards = (n) => `${n.toLocaleString('ru-RU')} ${pluralRu(n, ['клиент', 'клиента', 'клиентов'])}`;
+        const appeals = (n) => `${n.toLocaleString('ru-RU')} ${pluralRu(n, ['обращение', 'обращения', 'обращений'])}`;
+        countEl.textContent = !totalRecords
+            ? ''
+            : query.trim()
+              ? `Найдено: ${cards(cardCountFiltered)}, ${appeals(filtered.length)}`
+              : `${cards(cardCountAll)} · ${appeals(totalRecords)}`;
     }
+    syncFiltersButton(orgState.view);
 
     applyContainerClasses();
 
@@ -2304,11 +2156,12 @@ export async function renderClientAnalyticsPage(opts = {}) {
             const filtersActive =
                 query.trim().length > 0 ||
                 orgState.view.folderFilter !== CA_FOLDER_FILTER_ALL ||
+                clientAnalyticsFrogFilter !== 'all' ||
                 (orgState.view.tagFilterIds || []).length > 0;
             setClientAnalyticsStatus(
                 container,
                 filtersActive
-                    ? `Показано ${unitCount.toLocaleString('ru-RU')} из ${cardCountAll.toLocaleString('ru-RU')} карточек`
+                    ? `Показано ${unitCount.toLocaleString('ru-RU')} из ${cardCountAll.toLocaleString('ru-RU')}`
                     : '',
                 query.trim().length > 0,
             );
@@ -2336,27 +2189,16 @@ export async function renderClientAnalyticsPage(opts = {}) {
                     return el;
                 }
                 const u = item.u;
-                if (u.type === 'inn') {
-                    const byInn = getBlacklistLevelForClientInn(u.innKey, blacklistLevelByInn);
-                    const byPhone = byInn ? 0 : frogLevelByPhones(u.records);
-                    el = createInnStackCardElement(
-                        { innKey: u.innKey, records: u.records },
-                        mode,
-                        byInn || byPhone,
-                        orgPayloadForUnit(u),
-                        byPhone ? 'phone' : 'inn',
-                    );
-                } else {
-                    const byInn = getBlacklistLevelForClientInn(u.record.inn, blacklistLevelByInn);
-                    const byPhone = byInn ? 0 : frogLevelByPhones([u.record]);
-                    el = createRecordCardElement(
-                        u.record,
-                        mode,
-                        byInn || byPhone,
-                        orgPayloadForUnit(u),
-                        byPhone ? 'phone' : 'inn',
-                    );
-                }
+                const recs = u.type === 'inn' ? u.records : [u.record];
+                const byInn = getBlacklistLevelForClientInn(u.type === 'inn' ? u.innKey : u.record.inn, blacklistLevelByInn);
+                const byPhone = byInn ? 0 : frogLevelByPhones(recs);
+                el = createClientCard(recs, {
+                    innKey: u.type === 'inn' ? u.innKey : '',
+                    viewMode: mode,
+                    level: byInn || byPhone,
+                    via: byPhone ? 'phone' : 'inn',
+                    org: orgPayloadForUnit(u),
+                });
                 decorateCardForView(el, mode);
                 return el;
             };
@@ -2398,9 +2240,14 @@ export async function renderClientAnalyticsPage(opts = {}) {
     if (filesListEl && filesSectionEl && !opts.light) {
         const files = await getClientAnalyticsFilesMeta();
         if (isStale()) return;
+        const broken = new Set(records.filter((r) => String(r.question || '').includes('\uFFFD')).map((r) => r.sourceFileId));
         const byDate = files
             .filter(Boolean)
-            .sort((a, b) => new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0));
+            .sort(
+                (a, b) =>
+                    Number(broken.has(b.id)) - Number(broken.has(a.id)) ||
+                    new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0),
+            );
         if (byDate.length === 0) {
             filesListEl.innerHTML = '';
             filesSectionEl.hidden = true;
@@ -2418,8 +2265,7 @@ export async function renderClientAnalyticsPage(opts = {}) {
                     (f) =>
                         `<li class="client-analytics-files-row text-sm flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-gray-100 dark:border-gray-700/80 last:border-b-0" data-file-id="${f.id}">
 <span class="font-medium min-w-0 flex-1 break-words text-gray-900 dark:text-gray-100">${escapeHtml(f.fileName)}</span>
-<span class="text-gray-500 shrink-0">${f.charCount ?? '?'} симв.</span>
-<span class="text-xs shrink-0 ${f.parseStatus === 'error' ? 'text-red-600' : 'text-green-600'}">${escapeHtml(f.parseStatus || '')}</span>
+${f.parseStatus === 'error' || broken.has(f.id) ? `<span class="text-xs shrink-0 text-red-600 dark:text-red-400">${broken.has(f.id) ? 'Текст не читается — загрузите заново' : 'Не удалось разобрать'}</span>` : `<span class="text-xs shrink-0 text-gray-500 dark:text-gray-400">${escapeHtml(pluralRuAppeals(Number(f.recordsCount) || 0))}</span>`}
 <button type="button" class="${delFileBtnClass}" data-file-id="${f.id}" title="Удалить файл" aria-label="Удалить файл"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>
 </li>`,
                 )
@@ -2451,56 +2297,96 @@ function recordSourceText(rec, file) {
     return rec.contextSnippet || '—';
 }
 
-/** Строки карточки обращения: каждое поле с расшифровкой. */
-function detailRowsHtml(rec, innBadgeHtml) {
-    const row = (label, valueHtml) =>
-        `<div><dt class="font-semibold text-gray-700 dark:text-gray-300">${escapeHtml(label)}</dt><dd class="break-words">${valueHtml}</dd></div>`;
-    const inn = rec.inn ? String(rec.inn) : '';
-    const di = inn ? describeInn(inn) : null;
-    const innValid = inn ? innConfidence(inn) === 'high' : false;
-    const innExtra = di
-        ? ` <span class="text-xs text-gray-500 dark:text-gray-400">${escapeHtml(di.kindLong)} · ${escapeHtml(di.region || `код региона ${di.regionCode}`)} · ${innValid ? 'контрольная сумма верна' : '<span class="text-red-600 dark:text-red-400 font-semibold">контрольная сумма не сходится</span>'}</span>`
-        : '';
-    const kpp = rec.kpp ? String(rec.kpp) : '';
-    const kr = kpp ? kppReason(kpp) : null;
-    const kppExtra = kpp
-        ? ` <span class="text-xs text-gray-500 dark:text-gray-400">${escapeHtml(regionByCode(kpp.slice(0, 2)) || '')}${kr ? ` · ${escapeHtml(kr.label)}` : ''}</span>`
-        : '';
-    const ed = effectiveDate(rec);
-    const srcLabel = { block: 'из текста обращения', 'file-header': 'из шапки файла', 'file-name': 'из имени файла', upload: 'дата загрузки файла' }[ed.source] || '';
-    const otherInns = (rec.inns || []).filter((x) => x !== inn);
-    return [
-        row('Дата обращения', `${escapeHtml(formatRecordWhen(rec))}${srcLabel ? ` <span class="text-xs text-gray-500 dark:text-gray-400">· ${escapeHtml(srcLabel)}</span>` : ''}`),
-        row('Пункт в файле', escapeHtml(rec.listItemIndex != null ? String(rec.listItemIndex) : '—')),
-        row('ИНН', `<span class="flex flex-wrap items-center gap-2">${escapeHtml(inn || '—')}${innExtra}${innBadgeHtml || ''}</span>`),
-        otherInns.length ? row('Другие ИНН в тексте', escapeHtml(otherInns.join(', '))) : '',
-        row('КПП', `${escapeHtml(kpp || '—')}${kppExtra}`),
-        (rec.ogrn || []).length ? row('ОГРН / ОГРНИП', escapeHtml(rec.ogrn.join(', '))) : '',
-        row('Телефоны', escapeHtml((rec.phones || []).map((p) => `${formatRussianPhoneForDisplay(p)}${rec.phoneExt && rec.phoneExt[p] ? ` доб. ${rec.phoneExt[p]}` : ''} (${phoneInfo(p).label})`).join(', ') || '—')),
-        row('E-mail', escapeHtml((rec.emails || []).join(', ') || '—')),
-        row('Вопрос / суть', `<span class="whitespace-pre-wrap">${escapeHtml(rec.question || '—')}</span>`),
-        row('Файл', `${escapeHtml(rec.sourceFileName || '')} <span class="text-xs text-gray-500">(id ${escapeHtml(String(rec.sourceFileId ?? '—'))})</span>`),
-    ].join('');
+/** Таблица «поле — значение»; пустые поля не показываются. */
+function factsHtml(rows) {
+    const html = rows
+        .filter(([, value]) => value)
+        .map(([label, value, note]) => `<div><dt>${escapeHtml(label)}</dt><dd>${value}${note ? `<small>${escapeHtml(note)}</small>` : ''}</dd></div>`)
+        .join('');
+    return html ? `<dl class="ca-facts">${html}</dl>` : '';
 }
 
-/** Профиль клиента в истории по ИНН: ряд по месяцам, темы, интервалы. */
+const innNote = (inn) => {
+    const di = describeInn(inn);
+    if (!di) return '';
+    const valid = innConfidence(inn) === 'high' ? '' : 'проверьте: контрольная сумма не сходится';
+    return [di.kindLong, di.region || `код региона ${di.regionCode}`, valid].filter(Boolean).join(' · ');
+};
+
+const phoneText = (rec) => (p) => {
+    const ext = rec.phoneExt && rec.phoneExt[p];
+    return `${formatRussianPhoneForDisplay(p)}${ext ? ` доб. ${ext}` : ''} (${phoneInfo(p).label})`;
+};
+
+/** Поля одного обращения с расшифровкой. */
+function detailRowsHtml(rec) {
+    const inn = rec.inn ? String(rec.inn) : '';
+    const kpp = rec.kpp ? String(rec.kpp) : '';
+    const src = { block: 'указана в тексте', 'file-header': 'указана в начале файла', 'file-name': 'взята из имени файла' }[effectiveDate(rec).source];
+    const list = (items) => escapeHtml((items || []).join(', '));
+    const { text, broken } = readableQuestion(rec);
+    return factsHtml([
+        ['Вопрос', `<span class="ca-appeal-text">${escapeHtml(text || (broken ? BROKEN_QUESTION : EMPTY_QUESTION))}</span>`],
+        ['Дата', escapeHtml(formatRecordWhen(rec)), src],
+        ['ИНН', escapeHtml(inn), innNote(inn)],
+        ['Другие ИНН', list((rec.inns || []).filter((x) => x !== inn))],
+        ['КПП', escapeHtml(kpp), kpp ? [regionByCode(kpp.slice(0, 2)), kppReason(kpp)?.label].filter(Boolean).join(' · ') : ''],
+        ['ОГРН', list(rec.ogrn)],
+        ['Телефон', list((rec.phones || []).map(phoneText(rec)))],
+        ['Почта', list(rec.emails)],
+        ['Файл', escapeHtml(rec.sourceFileName || ''), rec.listItemIndex != null ? `пункт ${rec.listItemIndex}` : ''],
+    ]);
+}
+
+/** Сводка о клиенте: реквизиты и контакты по всем обращениям, темы, обращения по месяцам. */
 function buildClientProfileHtml(inn, stack) {
     const p = computeClientProfile(stack);
-    const di = describeInn(String(inn || ''));
     const months = p.monthly;
     const spark = months.length > 1 ? sparkline(months.map((m) => m.count), { labels: months.map((m) => m.month) }) : '';
     const topics = p.topics.slice(0, 4).map((t) => `<span class="ca-ins-chip">${escapeHtml(t.label)} · ${t.count}</span>`).join('');
-    const gaps = p.gaps.n ? `медиана интервала ${String(Math.round(p.gaps.median * 10) / 10).replace('.', ',')} дн.` : '';
-    const span = p.first ? `${p.first.split('-').reverse().join('.')} — ${p.last.split('-').reverse().join('.')}` : '';
-    return `<div class="ca-viz ca-client-profile mb-3 rounded-lg border border-gray-200 dark:border-gray-600 p-3">
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
-    ${di ? `<span>${escapeHtml(di.kindLong)} · ${escapeHtml(di.region || `код ${di.regionCode}`)}</span>` : ''}
-    ${span ? `<span>${escapeHtml(span)}</span>` : ''}${gaps ? `<span>${escapeHtml(gaps)}</span>` : ''}
-    ${p.urgent ? `<span class="ca-ins-badge lvl-warning">срочных: ${p.urgent}</span>` : ''}
-  </div>
-  ${spark ? `<div class="mt-2">${spark}</div>` : ''}
-  ${topics ? `<div class="flex flex-wrap gap-1 mt-2">${topics}</div>` : ''}
+    const uniq = (key) => [...new Set(stack.flatMap((r) => (r && r[key]) || []))];
+    const ru = (ymd) => ymd.split('-').reverse().join('.');
+    const facts = factsHtml([
+        ['Клиент', escapeHtml(innNote(String(inn || '')))],
+        ['КПП', escapeHtml(uniq('kpp').join(', '))],
+        ['Телефон', escapeHtml(uniq('phones').map(formatRussianPhoneForDisplay).join(', '))],
+        ['Почта', escapeHtml(uniq('emails').join(', '))],
+        ['Обращался', p.first && stack.length > 1 ? `${ru(p.first)} — ${ru(p.last)}` : '', p.gaps.n ? `обычно раз в ${String(Math.round(p.gaps.median * 10) / 10).replace('.', ',')} дн.` : ''],
+        ['Темы', topics ? `<span class="flex flex-wrap gap-1">${topics}</span>` : ''],
+    ]);
+    return `<div class="ca-viz ca-client-profile mb-4" style="background:none">${facts}${spark ? `<div class="mt-3">${spark}</div>` : ''}</div>`;
+}
+
+/** Плашка «клиент в чёрном списке»: только уровень, без текста заметки. */
+function frogBannerHtml(level, inn) {
+    if (!level) return '';
+    return `<div class="client-analytics-frog-banner client-analytics-frog-banner--l${level} mb-4 rounded-lg border px-3 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2" role="status" aria-live="${level === 3 ? 'assertive' : 'polite'}">
+  <span>${escapeHtml(frogBadgeLabelsForLevel(level).aria)}</span>${frogMarkHtml(level, inn)}
 </div>`;
+}
+
+async function blacklistLevelForInn(inn) {
+    if (!State.db || !inn) return 0;
+    try {
+        return getBlacklistLevelForClientInn(inn, buildMaxBlacklistLevelByInnMap(await getAllFromIndexedDB('blacklistedClients')));
+    } catch (e) {
+        console.warn('[client-analytics] сверка с чёрным списком', e);
+        return 0;
+    }
+}
+
+/** Удаление одного обращения — после подтверждения. */
+async function confirmAndDeleteRecord(id) {
+    const ok = await showAppConfirm({
+        title: 'Удалить обращение?',
+        message: 'Восстановить его можно только повторной загрузкой файла.',
+        confirmText: 'Удалить',
+        tone: 'danger',
+    });
+    if (!ok) return false;
+    await deleteAnalyticsRecord(id);
+    if (deps.showNotification) deps.showNotification('Обращение удалено', 'success');
+    return true;
 }
 
 async function getInnStackFromCache(innKey) {
@@ -2531,82 +2417,30 @@ export async function showClientAnalyticsInnHistoryModal(innKey) {
 
     deactivateModalFocus(modal);
 
-    let frogBannerHtml = '';
-    let maxBl = 0;
-    if (State.db) {
-        try {
-            const blEntries = await getAllFromIndexedDB('blacklistedClients');
-            const blMap = buildMaxBlacklistLevelByInnMap(blEntries);
-            for (const r of stack) {
-                const lv = getBlacklistLevelForClientInn(r.inn, blMap);
-                if (lv > maxBl) maxBl = lv;
-            }
-            if (maxBl > 0) {
-                const { short, aria } = frogBadgeLabelsForLevel(maxBl);
-                const live = maxBl === 3 ? 'assertive' : 'polite';
-                frogBannerHtml = `
-  <div class="client-analytics-frog-banner client-analytics-frog-banner--l${maxBl} mx-4 mt-4 mb-0 rounded-lg border px-3 py-2.5 text-sm" role="status" aria-live="${live}">
-    <p class="font-semibold m-0">${escapeHtml(short)}</p>
-    <p class="m-0 mt-1 opacity-90">${escapeHtml(aria)}</p>
-  </div>`;
-            }
-        } catch (e) {
-            console.warn('[client-analytics] сверка с чёрным списком в истории ИНН', e);
-        }
-    }
-
     const displayInn = stack[0].inn || key;
     titleEl.textContent = `ИНН ${displayInn} · ${pluralRuAppeals(stack.length)}`;
+    const level = await blacklistLevelForInn(displayInn);
 
     const rows = stack
         .map((rec) => {
-            const when = formatRecordWhen(rec);
-            const q = escapeHtml((rec.question || '—').slice(0, 2000));
-            const fn = escapeHtml(rec.sourceFileName || '—');
-            const item = rec.listItemIndex != null ? escapeHtml(String(rec.listItemIndex)) : '—';
-            const phones = escapeHtml(
-                (rec.phones || []).map(formatRussianPhoneForDisplay).join(', ') || '—',
-            );
-            const emails = escapeHtml((rec.emails || []).join(', ') || '—');
-            const kpp = escapeHtml(rec.kpp || '—');
-            return `
-<li class="client-analytics-history-item rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50/80 dark:bg-gray-900/40 p-3">
-  <div class="flex flex-wrap items-start justify-between gap-2">
-    <div class="min-w-0 flex-1">
-      <p class="text-xs font-semibold text-gray-600 dark:text-gray-300 m-0">${escapeHtml(when)}</p>
-      <p class="text-sm mt-1 whitespace-pre-wrap break-words m-0">${q}</p>
-    </div>
-    <button type="button" class="${ui('btn danger-soft none', 'delete-ca-history-record shrink-0 inline-flex items-center justify-center h-9 w-9')}" data-ca-history-delete="${rec.id}" title="Удалить это обращение" aria-label="Удалить обращение от ${escapeHtml(when)}"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button>
-  </div>
-  <dl class="mt-2 grid gap-1 text-xs text-gray-600 dark:text-gray-400">
-    <div class="flex flex-wrap gap-x-2"><dt class="font-medium text-gray-700 dark:text-gray-300">Файл</dt><dd class="m-0">${fn}</dd></div>
-    <div class="flex flex-wrap gap-x-2"><dt class="font-medium text-gray-700 dark:text-gray-300">Пункт</dt><dd class="m-0">${item}</dd></div>
-    <div class="flex flex-wrap gap-x-2"><dt class="font-medium text-gray-700 dark:text-gray-300">КПП</dt><dd class="m-0">${kpp}</dd></div>
-    <div class="flex flex-wrap gap-x-2"><dt class="font-medium text-gray-700 dark:text-gray-300">Тел.</dt><dd class="m-0">${phones}</dd></div>
-    <div class="flex flex-wrap gap-x-2"><dt class="font-medium text-gray-700 dark:text-gray-300">E-mail</dt><dd class="m-0">${emails}</dd></div>
-  </dl>
+            const { text, broken } = readableQuestion(rec);
+            const own = [...(rec.phones || []).map(formatRussianPhoneForDisplay), ...(rec.emails || [])];
+            const source = String(rec.sourceText || '').trim();
+            const extra = source && !source.includes('\uFFFD') && source.length > text.length + 20;
+            return `<li class="client-analytics-history-item">
+  <div class="ca-appeal-head"><span title="${escapeHtml(rec.sourceFileName || '')}">${escapeHtml(formatRecordWhen(rec))}</span>
+    <button type="button" class="${ui('btn danger-soft none', 'delete-ca-history-record shrink-0 inline-flex items-center justify-center h-9 w-9')}" data-ca-history-delete="${rec.id}" title="Удалить обращение" aria-label="Удалить обращение"><i class="fas fa-trash text-sm" aria-hidden="true"></i></button></div>
+  <p class="ca-appeal-text${text ? '' : ' is-empty'}">${escapeHtml(text.slice(0, 2000) || (broken ? BROKEN_QUESTION : EMPTY_QUESTION))}</p>
+  ${own.length ? `<p class="ca-appeal-meta">${escapeHtml(own.join(' · '))}</p>` : ''}
+  ${extra ? `<details class="ca-source"><summary>Исходный текст</summary><div class="custom-scrollbar">${escapeHtml(source)}</div></details>` : ''}
 </li>`;
         })
         .join('');
 
-    const detailInnBadgeHtml =
-        maxBl > 0
-            ? `<button type="button" class="inline-flex items-center p-0 border-0 bg-transparent cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded ml-2" data-action="open-blacklist-by-inn" data-inn="${escapeHtml(
-                  displayInn,
-              )}" title="Открыть запись в черном списке по ИНН">${frogBlacklistBadgeHtml(maxBl)}</button>`
-            : '';
-
-    const profileHtml = buildClientProfileHtml(displayInn, stack);
-    body.innerHTML = `
-${frogBannerHtml}
-<div class="flex flex-col flex-1 min-h-0 px-4 pt-3 pb-2">
-  ${profileHtml}
-  <div class="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-400 mb-2">
-    <span>Обращения отсортированы от новых к старым.</span>${detailInnBadgeHtml}
-  </div>
-  <div class="client-analytics-detail-scroll flex-1 min-h-0 overflow-y-auto pb-2 custom-scrollbar">
-    <ol class="client-analytics-history-list space-y-3 list-none m-0 p-0">${rows}</ol>
-  </div>
+    body.innerHTML = `<div class="client-analytics-detail-scroll flex-1 min-h-0 overflow-y-auto px-5 py-4 custom-scrollbar">
+  ${frogBannerHtml(level, displayInn)}
+  ${buildClientProfileHtml(displayInn, stack)}
+  <ol class="ca-appeals">${rows}</ol>
 </div>`;
 
     modal.classList.remove('hidden');
@@ -2621,9 +2455,8 @@ ${frogBannerHtml}
                 ev.stopPropagation();
                 const rid = parseInt(btn.getAttribute('data-ca-history-delete') || '', 10);
                 if (!Number.isFinite(rid)) return;
-                await deleteAnalyticsRecord(rid);
-                if (deps.showNotification) deps.showNotification('Обращение удалено', 'success');
-                await renderClientAnalyticsPage();
+                if (!(await confirmAndDeleteRecord(rid))) return;
+                await renderClientAnalyticsPage({ keepScroll: true });
                 // из кэша набора данных, без перечитывания всей базы
                 const rest = await getInnStackFromCache(key);
                 if (!rest.length) {
@@ -2677,60 +2510,25 @@ export async function showClientAnalyticsDetailModal(recordId) {
     const body = document.getElementById('clientAnalyticsDetailBody');
     const titleEl = document.getElementById('clientAnalyticsDetailTitle');
     if (!modal || !body) return;
-    if (titleEl) titleEl.textContent = 'Карточка клиента';
+    if (titleEl) titleEl.textContent = 'Обращение';
 
     deactivateModalFocus(modal);
 
     const file = await getFromIndexedDB('clientAnalyticsFiles', rec.sourceFileId);
     const rawPreview = file && file.rawText ? file.rawText.slice(0, 8000) : '';
 
-    let frogBannerHtml = '';
-    let detailInnBadgeHtml = '';
-    if (State.db && rec.inn) {
-        try {
-            const blEntries = await getAllFromIndexedDB('blacklistedClients');
-            const blMap = buildMaxBlacklistLevelByInnMap(blEntries);
-            const dBl = getBlacklistLevelForClientInn(rec.inn, blMap);
-            if (dBl > 0) {
-                const { short, aria } = frogBadgeLabelsForLevel(dBl);
-                const live = dBl === 3 ? 'assertive' : 'polite';
-                detailInnBadgeHtml = `<button type="button" class="inline-flex items-center p-0 border-0 bg-transparent cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded" data-action="open-blacklist-by-inn" data-inn="${escapeHtml(
-                    rec.inn,
-                )}" title="Открыть запись в черном списке по ИНН">${frogBlacklistBadgeHtml(dBl)}</button>`;
-                frogBannerHtml = `
-  <div class="client-analytics-frog-banner client-analytics-frog-banner--l${dBl} mx-4 mt-4 mb-0 rounded-lg border px-3 py-2.5 text-sm" role="status" aria-live="${live}">
-    <p class="font-semibold m-0">${escapeHtml(short)}</p>
-    <p class="m-0 mt-1 opacity-90">${escapeHtml(aria)}</p>
-  </div>`;
-            }
-        } catch (e) {
-            console.warn('[client-analytics] сверка с чёрным списком в карточке', e);
-        }
-    }
+    const level = await blacklistLevelForInn(rec.inn);
+    const source = (title, text, open = '') =>
+        `<details class="ca-source mt-4"${open}><summary>${title}</summary><div class="custom-scrollbar">${escapeHtml(text)}</div></details>`;
 
-    body.innerHTML = `
-${frogBannerHtml}
-<div class="flex flex-col flex-1 min-h-0">
-  <div class="client-analytics-detail-scroll flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-2 custom-scrollbar">
-    <dl class="space-y-2 text-sm">
-      ${detailRowsHtml(rec, detailInnBadgeHtml)}
-    </dl>
-    <details class="mt-3 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50/80 dark:bg-gray-900/40" open>
-      <summary class="cursor-pointer select-none px-3 py-2 text-sm font-semibold text-gray-800 dark:text-gray-200 outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg">Исходный текст обращения</summary>
-      <div class="px-3 pb-3 pt-0">
-        <div class="mt-1 p-2 bg-gray-100 dark:bg-gray-900 rounded text-xs max-h-64 overflow-y-auto custom-scrollbar whitespace-pre-wrap break-words text-gray-800 dark:text-gray-200">${escapeHtml(recordSourceText(rec, file))}</div>
-      </div>
-    </details>
-    <details class="mt-3 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50/80 dark:bg-gray-900/40">
-      <summary class="cursor-pointer select-none px-3 py-2 text-sm font-semibold text-gray-800 dark:text-gray-200 outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg">Весь файл (начало, до 8000 символов)</summary>
-      <div class="px-3 pb-3 pt-0">
-        <div class="mt-1 p-2 bg-gray-100 dark:bg-gray-900 rounded text-xs max-h-48 overflow-y-auto custom-scrollbar whitespace-pre-wrap text-gray-800 dark:text-gray-200">${escapeHtml(rawPreview)}</div>
-      </div>
-    </details>
-  </div>
-  <div class="client-analytics-detail-footer flex-shrink-0 flex justify-end px-4 pb-4 pt-3 border-t border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800">
-    <button type="button" id="clientAnalyticsDeleteRecordBtn" class="${ui('btn danger sm', 'text-sm font-medium')}" title="Удалить запись" aria-label="Удалить запись">Удалить запись</button>
-  </div>
+    body.innerHTML = `<div class="client-analytics-detail-scroll flex-1 min-h-0 overflow-y-auto px-5 py-4 custom-scrollbar">
+  ${frogBannerHtml(level, rec.inn)}
+  ${detailRowsHtml(rec)}
+  ${readableQuestion(rec).broken ? '' : source('Исходный текст обращения', recordSourceText(rec, file), ' open')}
+  ${rawPreview && !rawPreview.includes('\uFFFD') ? source('Начало файла', rawPreview) : ''}
+</div>
+<div class="client-analytics-detail-footer flex-shrink-0 flex justify-end px-5 py-3 border-t border-gray-200 dark:border-gray-600">
+  <button type="button" id="clientAnalyticsDeleteRecordBtn" class="${ui('btn danger sm', 'text-sm font-medium')}">Удалить обращение</button>
 </div>`;
 
     modal.classList.remove('hidden');
@@ -2741,9 +2539,8 @@ ${frogBannerHtml}
     const delBtn = document.getElementById('clientAnalyticsDeleteRecordBtn');
     if (delBtn) {
         delBtn.onclick = async () => {
-            await deleteAnalyticsRecord(recordId);
+            if (!(await confirmAndDeleteRecord(recordId))) return;
             closeClientAnalyticsDetailModal();
-            if (deps.showNotification) deps.showNotification('Запись удалена', 'success');
             await renderClientAnalyticsPage();
         };
     }
@@ -3005,12 +2802,17 @@ export function initClientAnalyticsUi() {
             if (!files || !files.length) return;
             const total = files.length;
             setClientAnalyticsIngestPanelVisible(true);
+            // Много файлов — одно итоговое сообщение вместо сотни
+            const sum = { files: 0, records: 0, dup: 0, frogs: 0 };
             for (let fi = 0; fi < total; fi++) {
                 const file = files[fi];
                 const progressFileLabel = total > 1 ? `Файл ${fi + 1} из ${total}` : '';
                 try {
                     const { recordCount, frogs } = await ingestTxtFile(file, { progressFileLabel });
-                    if (deps.showNotification) {
+                    sum.files++;
+                    sum.records += recordCount;
+                    if (frogs) sum.frogs += frogs.appeals;
+                    if (total === 1 && deps.showNotification) {
                         deps.showNotification(
                             `Файл «${file.name}»: сохранено, извлечено записей: ${recordCount}`,
                             'success',
@@ -3029,10 +2831,17 @@ export function initClientAnalyticsUi() {
                     // (мониторинг здоровья считал это сбоем приложения)
                     if (isDuplicate) console.info('[client-analytics]', err.message);
                     else console.error(err);
-                    if (deps.showNotification) {
+                    if (isDuplicate) sum.dup++;
+                    if (deps.showNotification && !(isDuplicate && total > 1)) {
                         deps.showNotification(err?.message || String(err), isDuplicate ? 'warning' : 'error');
                     }
                 }
+            }
+            if (total > 1 && deps.showNotification) {
+                const parts = [`Загружено файлов: ${sum.files} из ${total}`, pluralRuAppeals(sum.records)];
+                if (sum.dup) parts.push(`уже были в базе: ${sum.dup}`);
+                if (sum.frogs) parts.push(`от жаб: ${sum.frogs}`);
+                deps.showNotification(parts.join(' · '), sum.files ? 'success' : 'warning');
             }
             input.value = '';
             setClientAnalyticsIngestPanelVisible(false);
@@ -3126,7 +2935,7 @@ export function initClientAnalyticsUi() {
                 closeClientAnalyticsClearAllModal();
                 if (deps.showNotification) {
                     deps.showNotification(
-                        'Раздел «База клиентов и аналитика» полностью очищен (остальные данные приложения не изменены)',
+                        'База клиентов очищена (остальные данные приложения не изменены)',
                         'success',
                     );
                 }
@@ -3162,8 +2971,7 @@ export function initClientAnalyticsUi() {
             e.stopPropagation();
             const rid = parseInt(delRec.dataset.id, 10);
             (async () => {
-                await deleteAnalyticsRecord(rid);
-                if (deps.showNotification) deps.showNotification('Запись удалена', 'success');
+                if (!(await confirmAndDeleteRecord(rid))) return;
                 await renderClientAnalyticsPage({ keepScroll: true });
             })();
             return;
@@ -3183,6 +2991,13 @@ export function initClientAnalyticsUi() {
         if (delFile && delFile.dataset.fileId) {
             const fid = parseInt(delFile.dataset.fileId, 10);
             (async () => {
+                const ok = await showAppConfirm({
+                    title: 'Удалить файл?',
+                    message: 'Вместе с ним удалятся все обращения, которые были в этом файле.',
+                    confirmText: 'Удалить',
+                    tone: 'danger',
+                });
+                if (!ok) return;
                 await deleteAnalyticsFile(fid);
                 if (deps.showNotification)
                     deps.showNotification('Файл и связанные записи удалены', 'info');
@@ -3307,6 +3122,39 @@ export function initClientAnalyticsUi() {
                 await saveClientAnalyticsOrgViewPref(st.view);
                 await renderClientAnalyticsPage();
             }
+        });
+    }
+
+    const filtersBtn = document.getElementById('clientAnalyticsFiltersBtn');
+    filtersBtn?.addEventListener('click', () => {
+        const open = filtersBtn.getAttribute('aria-expanded') !== 'true';
+        filtersBtn.setAttribute('aria-expanded', String(open));
+        if (orgToolbar) orgToolbar.hidden = !open;
+    });
+    document.getElementById('clientAnalyticsFiltersReset')?.addEventListener('click', async () => {
+        const st = await loadClientAnalyticsOrgState();
+        Object.assign(st.view, { folderFilter: CA_FOLDER_FILTER_ALL, groupMode: 'none', tagFilterIds: [] });
+        clientAnalyticsFrogFilter = 'all';
+        if (frogSel) frogSel.value = 'all';
+        await saveClientAnalyticsOrgViewPref(st.view);
+        await renderClientAnalyticsPage();
+    });
+    const moreMenu = document.getElementById('clientAnalyticsMoreMenu');
+    if (moreMenu) {
+        const list = moreMenu.querySelector('.ca-base-menu-list');
+        // выбор файла закрывает меню после диалога, остальные пункты — сразу
+        list.addEventListener('click', (e) => {
+            if (e.target.closest('button')) moreMenu.open = false;
+        });
+        list.addEventListener('change', () => (moreMenu.open = false));
+        document.addEventListener('click', (e) => {
+            if (moreMenu.open && !moreMenu.contains(e.target)) moreMenu.open = false;
+        });
+        moreMenu.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || !moreMenu.open) return;
+            e.stopPropagation();
+            moreMenu.open = false;
+            moreMenu.querySelector('summary').focus();
         });
     }
 

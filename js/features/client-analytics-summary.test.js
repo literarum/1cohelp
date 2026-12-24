@@ -65,10 +65,9 @@ describe('выводы обычным языком', () => {
         }
         expect(list.some((x) => /больше/.test(x.text))).toBe(true);
     });
-    it('тема «без темы» не превращается в ссылку на несуществующую тему', () => {
+    it('тема «без темы» не попадает в выводы как тема', () => {
         const I = fakeInsights({ fcr: { insufficient: false, w7: { fcr: 0.4 }, topics: [{ id: '__none', label: 'Без темы', fcr: 0.2, repeats: 5, n: 10 }] } });
-        const row = plainInsights(I).find((x) => /Без темы/.test(x.text));
-        expect(row.drill).toBe('');
+        expect(plainInsights(I).filter((x) => /Без темы|__none/.test(x.text + x.drill))).toEqual([]);
     });
     it('действия: шаблон ответа, разбор темы, звонок клиенту', () => {
         const acts = suggestedActions(fakeInsights());

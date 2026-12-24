@@ -882,7 +882,9 @@ export function extractAppealDateTime(block) {
  */
 export function dateFromFileName(name) {
     const base = String(name || '').replace(/\.[^.]+$/, '');
-    const found = findDatesInText(base.replace(/_/g, ' '));
+    // «2026-03-1» — день без нуля: в именах выгрузок встречается, в тексте такой записи нет
+    const iso = base.replace(/(?<!\d)(20\d{2}-\d{2}-)(\d)(?!\d)/g, (_, ym, d) => `${ym}0${d}`);
+    const found = findDatesInText(iso.replace(/_/g, ' '));
     if (found.length) return found[0].date;
     const m = base.match(/(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/);
     if (m && validYmd(Number(m[1]), Number(m[2]), Number(m[3]))) return `${m[1]}-${m[2]}-${m[3]}`;
