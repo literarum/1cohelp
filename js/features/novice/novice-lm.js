@@ -325,8 +325,12 @@ export class PhraseModel {
             if (nextConfidence < minConfidence) break;
             confidence = nextConfidence;
             const w = this.display(best[0]);
-            const isPunct = /^[.,!?;:…»)]$/.test(w);
-            const prevIsOpen = /[«(]$/.test(out) || (!out && /[«(]$/.test(src));
+            // Прямая кавычка открывает или закрывает — видно по числу кавычек до неё
+            // в этом же предложении (непарная кавычка выше по тексту не мешает).
+            const before = tail + out;
+            const inQuotes = (before.match(/"/g) || []).length % 2 === 1;
+            const isPunct = /^[.,!?;:…»)]$/.test(w) || (w === '"' && inQuotes);
+            const prevIsOpen = /[«(]$/.test(before) || (inQuotes && before.endsWith('"'));
             const glue = isPunct || prevIsOpen || (!out && /\s$/.test(src));
             out += glue ? w : ` ${w}`;
             history.push(best[0]);

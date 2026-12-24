@@ -402,6 +402,12 @@ export function normalizeAlgorithmSteps(stepsArray) {
 // ФУНКЦИИ РЕДАКТИРОВАНИЯ АЛГОРИТМОВ
 // ============================================================================
 
+/** После перетаскивания список «Группа» шага показывает блок, в котором он теперь стоит. */
+export function syncStepGroupSelect(stepDiv) {
+    const sel = stepDiv?.querySelector?.('.step-group-id');
+    if (sel) sel.value = stepDiv.closest('.edit-main-algo-group-block')?.dataset.groupId || '';
+}
+
 /**
  * Внутренняя инициализация Sortable по контейнеру (вызывается при наличии библиотеки).
  * @param {HTMLElement} containerElement
@@ -428,7 +434,8 @@ function doInitStepSorting(containerElement, isMainAlgoWithGroups, SortableLib) 
         chosenClass: 'sortable-chosen',
         dragClass: 'sortable-drag',
 
-        onEnd: function (_evt) {
+        onEnd: function (evt) {
+            if (isMainAlgoWithGroups) syncStepGroupSelect(evt?.item);
             if (updateStepNumbers) {
                 updateStepNumbers(containerElement);
             } else if (typeof window.updateStepNumbers === 'function') {
@@ -466,14 +473,7 @@ function doInitStepSorting(containerElement, isMainAlgoWithGroups, SortableLib) 
                 dragClass: 'sortable-drag',
                 group: 'steps',
                 onEnd: function (evt) {
-                    const stepDiv = evt && evt.item;
-                    if (stepDiv) {
-                        const block = stepDiv.closest('.edit-main-algo-group-block');
-                        if (block && block.dataset.groupId) {
-                            const sel = stepDiv.querySelector('.step-group-id');
-                            if (sel) sel.value = block.dataset.groupId;
-                        }
-                    }
+                    syncStepGroupSelect(evt?.item);
                     if (updateStepNumbers) {
                         updateStepNumbers(containerElement);
                     } else if (typeof window.updateStepNumbers === 'function') {

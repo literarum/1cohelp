@@ -39,7 +39,12 @@ import { caseSummary } from './novice-case.js';
 import { applyAttempts, focusText, readAttempts } from './novice-negation.js';
 import { caseFacets, codesOf, materialFacets, warmFacets } from './novice-facets.js';
 import { readContext } from './novice-context.js';
-import { learnTermsAsync, termIndexAsync, termMatches } from './novice-terminology.js';
+import {
+    learnTermsAsync,
+    termIndexAsync,
+    termMatches,
+    updateTermIndex,
+} from './novice-terminology.js';
 import { runSync, runSliced } from './novice-slice.js';
 import { RANK_FEATURES, fitRanker } from './novice-reranker.js';
 import { interview, interviewTerms } from './novice-interview.js';
@@ -48,13 +53,16 @@ import { buildRelated } from './novice-related.js';
 import { applicability, contextSignature } from './novice-applicability.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
 import {
+    ANSWER,
     SURE,
+    answerChance,
     queryStemShare,
     queryStemsOf,
     relevanceChance,
     selectSuitable,
     suitability,
     titleCoverage,
+    unknownError,
 } from './novice-suitability.js';
 import { PhraseModel } from './novice-lm.js';
 import {
@@ -239,8 +247,56 @@ function printsDiff(before, after) {
     return { added, removed };
 }
 
+/** Отпечатки материалов с кратностью — для сравнения наборов. */
+function sigCounts(sigs) {
+    const out = new Map();
+    for (const p of sigs.values()) out.set(p, (out.get(p) || 0) + 1);
+    return out;
+}
+
+const materialKinds = (list) => new Map(list.map((m) => [m.key, m.kind]));
+
+/** Что изменилось в материалах; смена вида — удаление и добавление. */
+function materialsDiff(before, after, kinds, list) {
+    const byKey = new Map(list.map((m) => [m.key, m]));
+    const added = [];
+    const changed = [];
+    const removed = [];
+    for (const [key, sig] of before) {
+        const m = byKey.get(key);
+        if (!m) removed.push(key);
+        else if (after.get(key) !== sig) {
+            if (m.kind === kinds.get(key)) changed.push(m);
+            else {
+                removed.push(key);
+                added.push(m);
+            }
+        }
+    }
+    for (const m of byKey.values()) if (!before.has(m.key)) added.push(m);
+    return { added, changed, removed, size: added.length + changed.length + removed.length };
+}
+
 /** Доля изменённого, при которой дообучение уступает полному обучению (калибровка и т. п.). */
 const INCREMENTAL_SHARE = 0.1;
+
+/**
+ * Словари базы (сокращения, устойчивые выражения) и отбор ответов держатся на статистике тысяч
+ * текстов: одна правка их не меняет. Пока изменилось не больше этой доли от последнего полного
+ * расчёта, остаются прежние; на маленькой базе расчёт быстрый и всегда полный.
+ */
+const SETTLED = Object.freeze({ share: 0.01, min: 500 });
+
+/**
+ * Близки ли наборы отпечатков: изменилось не больше доли SETTLED.share.
+ * @param {Map<string, number>|undefined} base при последнем полном расчёте
+ * @param {Map<string, number>} now
+ */
+export function settled(base, now) {
+    if (!base || base.size < SETTLED.min) return false;
+    const { added, removed } = printsDiff(base, now);
+    return Math.max(added.length, removed.length) <= base.size * SETTLED.share;
+}
 
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -378,9 +434,6 @@ const KIND_WEIGHT = {
     kb: 1.05,
 };
 
-/** Порог слабого совпадения лучшего материала (гибридный поиск). */
-const WEAK_SCORE = 1.85;
-
 /** Длинный текст → части не длиннее max по границам строк и пробелов, без потери хвоста. */
 function textPieces(text, max) {
     const out = [];
@@ -500,9 +553,7 @@ function mergeStarter(src, st) {
             seenRules.add(r.toLowerCase());
             speech.rules.push(r);
         }
-    const banned = new Map(
-        speech.banned.map((b) => [fold(b.phrase), { ...b }]),
-    );
+    const banned = new Map(speech.banned.map((b) => [fold(b.phrase), { ...b }]));
     for (const b of st.speech?.banned || []) {
         const key = fold(b.phrase);
         const prev = banned.get(key);
@@ -1370,21 +1421,24 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
     ];
     const abbrInputKey = fingerprint([ASSET_QUERY_VERSION, ...abbrInput]);
-    // Статистика слов — одна на сокращения и их значения, считается частями.
-    let abbrStatsJob = null;
-    const abbrStatsOf = () => (abbrStatsJob ||= abbreviationStats(abbrInput, {}, yieldToMain));
-    const learned = await stage('abbr', abbrInputKey, async () => {
+    const { learned, senses } = await stage('abbr', abbrInputKey, async (prev) => {
+        const base = itemPrints(abbrInput, (t) => [t]);
+        if (prev && settled(prev.base, base)) {
+            stageReuse.set('abbr', { settled: true });
+            return prev;
+        }
+        // Статистика слов — одна на сокращения и их значения, считается частями.
+        const stats = await abbreviationStats(abbrInput, {}, yieldToMain);
         const saved = await persistedGet(deps, 'abbr', abbrInputKey);
-        if (Array.isArray(saved)) return new Map(saved);
-        const made = learnAbbreviations(abbrInput, { stats: await abbrStatsOf() });
-        persistLater(deps, 'abbr', abbrInputKey, () => [...made]);
-        return made;
+        let learned;
+        if (Array.isArray(saved)) learned = new Map(saved);
+        else {
+            const made = (learned = learnAbbreviations(abbrInput, { stats }));
+            persistLater(deps, 'abbr', abbrInputKey, () => [...made]);
+        }
+        // Многозначные сокращения: значение выбирается по словам текста (novice-slang.js).
+        return { learned, senses: learnAbbreviationSenses(abbrInput, { stats }), base };
     });
-    // Многозначные сокращения: значение выбирается по словам текста (novice-slang.js).
-    const senses = await stage('senses', abbrInputKey, async () =>
-        learnAbbreviationSenses(abbrInput, { stats: await abbrStatsOf() }),
-    );
-    abbrStatsJob = null;
     // Свои сокращения важнее встроенных.
     const abbreviations = new Map([
         ...(Array.isArray(starter?.abbreviations) ? starter.abbreviations : []),
@@ -1442,42 +1496,38 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                         value.titlePhrases.set(ph, m.key);
                 }
             };
-            // Только добавления (новая закладка, новый регламент) при том же словаре сокращений:
-            // новые документы дописываются в прошлые индексы, остальные не переиндексируются.
-            // Правка или удаление — полная сборка (индексы только дописываются).
-            const added = [];
-            let appendable =
-                prev?.abbrKey === abbrKey && prev.sigs && prev.sigs.size <= materialSigs.size;
-            if (appendable) {
-                for (const [key, sig] of prev.sigs)
-                    if (materialSigs.get(key) !== sig) {
-                        appendable = false;
-                        break;
-                    }
-            }
-            if (appendable) {
-                for (const m of src.materials) if (!prev.sigs.has(m.key)) added.push(m);
-                appendable = added.length <= Math.max(20, prev.sigs.size * INCREMENTAL_SHARE);
-            }
-            if (appendable) {
-                const by = (pred) => added.filter(pred).map(docOf);
-                for (const [index, docs] of [
-                    [prev.quiz, by((m) => m.kind === 'quiz')],
-                    [prev.memos, by(isMemoKind)],
-                    [prev.materials, by((m) => m.kind !== 'quiz' && !isMemoKind(m))],
-                ]) {
+            // Малая правка базы при том же словаре сокращений: новые материалы дописываются в
+            // прошлые индексы, изменённые и удалённые заменяются на месте; остальные не
+            // переиндексируются.
+            const diff =
+                prev?.abbrKey === abbrKey && prev.sigs && materialSigs.size === src.materials.length
+                    ? materialsDiff(prev.sigs, materialSigs, prev.kinds, src.materials)
+                    : null;
+            if (diff && diff.size <= Math.max(20, prev.sigs.size * INCREMENTAL_SHARE)) {
+                const indexOf = (kind) =>
+                    kind === 'quiz'
+                        ? prev.quiz
+                        : isMemoKind({ kind })
+                          ? prev.memos
+                          : prev.materials;
+                for (const key of diff.removed) indexOf(prev.kinds.get(key)).removeDoc(key);
+                for (const m of diff.changed) indexOf(m.kind).replaceDoc(docOf(m));
+                for (const index of [prev.quiz, prev.memos, prev.materials]) {
+                    const docs = diff.added.filter((m) => indexOf(m.kind) === index).map(docOf);
                     if (!docs.length) continue;
                     for (const _ of index._indexDocs(docs));
-                    // Производные словари индекса пересчитаются по запросу.
-                    index._vocab = null;
-                    index._byLen = null;
-                    index.assocBuilt = false;
-                    index._assocGen = null;
-                    index.assoc = new Map();
+                    index._resetDerived();
                 }
-                for (const m of added) addTitle(prev, m);
+                // Слова и фразы названий собираются заново: ушедшее название могло быть и у другого.
+                const renewed = diff.removed.length || diff.changed.length;
+                if (renewed) {
+                    prev.titlePhrases.clear();
+                    prev.materials.titleStems.clear();
+                }
+                for (const m of renewed ? src.materials : diff.added) addTitle(prev, m);
                 prev.sigs = materialSigs;
-                stageReuse.set('materials', { incremental: added.length });
+                prev.kinds = materialKinds(src.materials);
+                stageReuse.set('materials', { incremental: diff.size });
                 return prev;
             }
             // Все три индекса собираются частями, тексты для них раскрываются тоже частями
@@ -1522,6 +1572,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 titlePhrases: new Map(),
                 abbrKey,
                 sigs: materialSigs,
+                kinds: materialKinds(src.materials),
             };
             for (const m of src.materials) addTitle(value, m);
             return value;
@@ -1618,10 +1669,18 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     let answers = null;
     if (deep) {
         onProgress('Отбираю полезные ответы из переписок…');
+        const answersPrint = fingerprint(src.cases.map((c) => c.answer || ''));
         answers = await stage(
             'answers',
-            `${casesKey}|${fingerprint(src.cases.map((c) => c.answer || ''))}|${deep.stats?.trainedAt || 0}|${materialsKey}|${ivfMin}`,
+            `${casesKey}|${answersPrint}|${deep.stats?.trainedAt || 0}|${materialsKey}|${ivfMin}`,
             (prev) => {
+                // Переписки и модель те же, база почти не изменилась — отбор ответов прежний.
+                const from = `${casesKey}|${answersPrint}|${deep.stats?.trainedAt || 0}|${ivfMin}`;
+                const base = sigCounts(materialSigs);
+                if (prev?.from === from && settled(prev.base, base)) {
+                    stageReuse.set('answers', { settled: true });
+                    return prev;
+                }
                 // Векторы вопроса и ответа зависят только от текста и модели; пригодность ответа
                 // (сверка с материалами) считается заново.
                 const memo = itemMemo(cache, 'answers');
@@ -1635,7 +1694,9 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                     embed,
                     (t, ref) => memo.put(keyOf(t), ref),
                     { prev: prev?.ivf, min: ivfMin },
-                ).finally(() => memo.report('answers'));
+                )
+                    .then((res) => Object.assign(res, { from, base }))
+                    .finally(() => memo.report('answers'));
             },
         );
     }
@@ -1653,12 +1714,22 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 (f) => `${f.symptom}|${f.cause}|${(f.actions || []).join('|')}`,
             ),
         ]),
-        async () =>
-            buildGraphAsync(
-                await collectFactsAsync(src, yieldToMain),
-                { expand },
+        async () => {
+            // Связи статьи или пары «вопрос — ответ» зависят только от её текста: разбирается
+            // только изменившееся.
+            const found = itemMemo(cache, 'graphFacts');
+            const parts = itemMemo(cache, 'graphParts');
+            const facts = await collectFactsAsync(src, yieldToMain, (key, make) =>
+                found.get(fingerprint([key]), make),
+            );
+            const g = await buildGraphAsync(
+                facts,
+                { expand, memo: (key, make) => parts.get(fingerprint([abbrKey, key]), make) },
                 yieldToMain,
-            ),
+            );
+            found.report('graph');
+            return g;
+        },
     );
     // Смысловые векторы симптомов графа (глубокая модель): подтверждают частичное совпадение
     // слов. Одной близости векторов слов мало — по реальным обращениям она путает соседние
@@ -1870,14 +1941,29 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
     // Измерения материалов (ведомство, документ, операция, компонент, код ошибки): по ним
     // проверяется применимость к обращению (novice-applicability.js).
     // Устойчивые выражения базы («контейнер закрытого ключа»): отдельный сигнал поиска.
-    const terms = await stage('terms', materialsKey, async () => {
+    const terms = await stage('terms', materialsKey, async (prev) => {
         const list = src.materials.filter((m) => m.kind !== 'quiz' && !isMemoKind(m));
+        const sigs = new Map(list.map((m) => [m.key, materialSigs.get(m.key)]));
+        // Словарь прежний, а выражения изменившихся материалов — новые.
+        if (prev && settled(prev.base, sigCounts(sigs))) {
+            const changed = list.filter((m) => prev.sigs.get(m.key) !== sigs.get(m.key));
+            const removed = [...prev.sigs.keys()].filter((x) => sigs.get(x) !== prev.sigs.get(x));
+            updateTermIndex(prev.index, prev.terms, { removed, changed }, list.length);
+            prev.sigs = sigs;
+            stageReuse.set('terms', { settled: true });
+            return prev;
+        }
         const t = await learnTermsAsync(
             list.map((m) => `${m.title}\n${m.text}`),
             {},
             yieldToMain,
         );
-        return { terms: t, index: await termIndexAsync(list, t, yieldToMain) };
+        return {
+            terms: t,
+            index: await termIndexAsync(list, t, yieldToMain),
+            sigs,
+            base: sigCounts(sigs),
+        };
     });
     const facets = await stage('facets', materialsKey, async () => {
         // Измерения материала зависят только от его названия и текста.
@@ -2338,6 +2424,28 @@ export function advise(k, ctx) {
     // Уверенные — первыми; лучший по рангу остаётся первым (иначе страдает поиск по симптому).
     if (materials.some((m) => m.sure)) materials[0].sure = true;
     materials.sort((a, b) => Number(b.sure) - Number(a.sure));
+    // Есть ли ответ вообще: оценка по всей выдаче (шкала баллов известна только с глубокой
+    // моделью) и проверяемый факт — встречается ли в базе процитированный текст ошибки.
+    const askedStems = new Set(stems(expanded));
+    const chance = hybrid
+        ? answerChance(materials, {
+              neural: !!nv,
+              precision: (m) => titleShare(k, m.title, askedStems),
+          })
+        : null;
+    const missingError =
+        hybrid && materials.length
+            ? unknownError(notes, {
+                  stemsOf: (t) => queryStemsOf(k.expand ? k.expand(t) : t, k.materials),
+                  find: (t) => [
+                      ...materials,
+                      ...k.materials
+                          .search(t, { limit: 12, match: 'some' })
+                          .hits.map((h) => k.byKey.get(h.id))
+                          .filter(Boolean),
+                  ],
+              })
+            : '';
     for (const m of materials) {
         if (String(m.text || '').length <= 150) continue;
         const passage = bestPassage(m.text, adviceQuery, (st) => k.materials.idf(st), {
@@ -2630,12 +2738,16 @@ export function advise(k, ctx) {
         topicConfidence: top ? confidenceLabel(top.p) : '',
         evidence,
         checklist: [],
-        // Слабое совпадение (только с глубокой моделью, где шкала баллов известна): на 80
-        // размеченных реальных запросах ниже порога у 8 из 9 правильного ответа в базе не было.
+        // Точного ответа, скорее всего, нет (novice-suitability.js, answerChance): показывается
+        // ближайшее с честной пометкой; none — похоже, нет совсем: ближайшее свёрнуто.
         weak:
             hybrid &&
             materials.length > 0 &&
-            (materials[0].score < WEAK_SCORE || !materials.some((m) => m.sure)),
+            (chance < ANSWER.near || !!missingError || !materials.some((m) => m.sure)),
+        none: hybrid && materials.length > 0 && chance < ANSWER.none,
+        answerChance: chance,
+        // Процитированная в заметках ошибка, которой нет ни в одном материале базы.
+        missingError,
         causes,
         // Канал СФР (бывш. ПФР или бывш. ФСС) и что помощник понял из заметок.
         channel: top?.channel || null,
@@ -3385,6 +3497,19 @@ function hybridHits(k, notes, expanded, opts, hits) {
             ...(r.ap?.reasons.length ? { mismatch: r.ap.reasons } : {}),
         });
     }
+}
+
+/** Доля слов названия материала (по весу редкости), которые есть в обращении. */
+function titleShare(k, title, noteStems) {
+    let all = 0;
+    let hit = 0;
+    for (const st of new Set(stems(k.expand ? k.expand(title || '') : title || ''))) {
+        if (st.length <= 2) continue;
+        const w = k.materials.idf(st) || 0;
+        all += w;
+        if (noteStems.has(st)) hit += w;
+    }
+    return all ? hit / all : 0;
 }
 
 /** Документ материала: фрагменты одного PDF или одной статьи базы — один документ. */

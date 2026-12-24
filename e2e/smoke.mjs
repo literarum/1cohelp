@@ -15,7 +15,11 @@ const axeSource = readFileSync(join(root, 'node_modules/axe-core/axe.min.js'), '
 const results = [];
 let failed = 0;
 
+/** Только нужные проверки: E2E_ONLY="помощник" npm run e2e */
+const only = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY, 'i') : null;
+
 async function check(name, fn) {
+    if (only && !only.test(name)) return;
     const t0 = Date.now();
     try {
         await fn();
@@ -153,6 +157,72 @@ await check('режим новичка: выключен по умолчанию
     await p.fill('#clientNotes', '');
     assert(!(await p.isVisible('#noviceAssistantBtn')), 'кнопка помощника осталась после выключения');
     assert(app.errors.length === 0, app.errors.join(' | '));
+});
+
+await check('помощник: подсказки не пропадают, пока он переобучается', async () => {
+    const p = app.page;
+    // Окно «Что нового» после обновления (проверка запущена отдельно) — закрыть.
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(400);
+    await p.evaluate(async () => (await import('/js/features/novice/novice-mode.js')).applyNoviceMode(true));
+    await p.evaluate(() => window.setActiveTab('main'));
+    await p.fill('#clientNotes', 'Клиент не может подписать отчёт, рутокен не видит сертификат');
+    await p.click('#noviceAssistantBtn');
+    await p.waitForSelector('#noviceAssistantPanel .nv-topic', { timeout: 30000 });
+    // Каждая перерисовка записывается: был ли экран ожидания вместо подсказок.
+    await p.evaluate(() => {
+        const panel = document.getElementById('noviceAssistantPanel');
+        window.__nvSeen = { draws: 0, gaps: 0, stop: null };
+        const look = new MutationObserver(() => {
+            if (!panel.querySelector('#nvTab-hints[aria-selected="true"]')) return;
+            window.__nvSeen.draws++;
+            if (panel.querySelector('.nv-loading') || !panel.querySelector('.nv-topic')) window.__nvSeen.gaps++;
+        });
+        look.observe(panel, { childList: true, subtree: true });
+        window.__nvSeen.stop = () => look.disconnect();
+    });
+    // Новая закладка при открытом помощнике: знания пересобираются в фоне сами.
+    await p.evaluate(async () => {
+        const { saveToIndexedDB } = await import('/js/db/indexeddb.js');
+        await saveToIndexedDB('bookmarks', {
+            title: 'Рутокен не видит сертификат: проверка кварцевого разъёма',
+            description: 'Клиент не может подписать отчёт — проверьте кварцевый разъём рутокена.',
+            dateAdded: '2026-01-01T00:00:00.000Z',
+        });
+    });
+    await p.type('#clientNotes', ' на новом компьютере');
+    await p.waitForFunction(
+        () => /кварцев/i.test(document.querySelector('#noviceAssistantPanel')?.textContent || ''),
+        null,
+        { timeout: 30000 },
+    );
+    // Полное переобучение вручную: специалист сразу вернулся к подсказкам — они на месте, и по
+    // окончании его не уводят на «Обучение».
+    await p.click('#nvTab-learn');
+    await p.click('#nvlTab-control');
+    await p.evaluate(() => {
+        const b = [...document.querySelectorAll('#nvl-control button')].find(
+            (x) => x.textContent.trim() === 'Обновить',
+        );
+        b.click();
+        document.getElementById('nvTab-hints').click();
+    });
+    await p.waitForTimeout(4000);
+    const seen = await p.evaluate(() => {
+        window.__nvSeen.stop();
+        const panel = document.getElementById('noviceAssistantPanel');
+        return {
+            ...window.__nvSeen,
+            stop: null,
+            hints: !!panel.querySelector('#nvTab-hints[aria-selected="true"]'),
+            topic: !!panel.querySelector('.nv-topic'),
+        };
+    });
+    assert(seen.draws > 0, 'подсказки ни разу не обновились');
+    assert(seen.gaps === 0, `вместо подсказок показан экран ожидания (${seen.gaps} из ${seen.draws})`);
+    assert(seen.hints && seen.topic, 'после переобучения специалиста увели с подсказок');
+    await p.evaluate(async () => (await import('/js/features/novice/novice-mode.js')).applyNoviceMode(false));
+    await p.fill('#clientNotes', '');
 });
 
 await check('оформление: «Отменить» откатывает, «Сохранить» сохраняет', async () => {

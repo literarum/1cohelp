@@ -169,3 +169,67 @@ describe('списки документов основы в типизирова
             expect(parts.search(q).hits.map((h) => [h.id, h.score])).toEqual(whole.search(q).hits.map((h) => [h.id, h.score]));
     });
 });
+
+describe('SemanticIndex — правка и удаление документа', () => {
+    const doc = (id, text) => ({ id, fields: [text] });
+    const conflate = (w) => w.slice(0, 5);
+    const DOCS = [
+        doc('a', 'продление подписи сертификат'),
+        doc('b', 'драйвер носителя переустановить'),
+        doc('c', 'требование налоговой ответить'),
+        doc('d', 'отчёт не принят сертификат'),
+    ];
+    const state = (x) => ({
+        N: x.N,
+        avg: x.avgLen,
+        df: [...x.df].sort(),
+        post: [...x.post]
+            .map(([st, p]) => [st, [...p].map(([di, w]) => [x.docs[di].id, w]).sort()])
+            .sort(),
+        ids: x.docs.map((d) => d.id).sort(),
+        vocab: x.vocab,
+    });
+
+    it('после случайных правок, удалений и добавлений — как собранный заново', () => {
+        let seed = 7;
+        const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+        const words = 'подпись носитель отчёт договор сервер архив пароль письмо касса чек'.split(' ');
+        const text = () => Array.from({ length: 2 + rnd(6) }, () => words[rnd(10)]).join(' ');
+        const live = new Map(DOCS.map((d) => [d.id, d]));
+        const index = new SemanticIndex(DOCS, { conflate });
+        for (let i = 0; i < 150; i++) {
+            const ids = [...live.keys()];
+            const id = ids[rnd(ids.length)];
+            const what = rnd(3);
+            if (what === 0) {
+                const d = doc(`n${i}`, text());
+                live.set(d.id, d);
+                for (const _ of index._indexDocs([d]));
+                index._resetDerived();
+            } else if (what === 1 && live.size > 1) {
+                live.delete(id);
+                expect(index.removeDoc(id)).toBe(true);
+            } else {
+                live.set(id, doc(id, text()));
+                expect(index.replaceDoc(live.get(id))).toBe(true);
+            }
+        }
+        const full = new SemanticIndex([...live.values()], { conflate });
+        expect(state(index)).toEqual(state(full));
+        for (const q of ['подпись отчёт', 'касса чек', 'носитель']) {
+            const hits = (x) =>
+                x.search(q, { match: 'some', limit: 99 })
+                    .hits.map((h) => `${h.id} ${h.score.toFixed(9)}`)
+                    .sort();
+            expect(hits(index)).toEqual(hits(full));
+        }
+    });
+
+    it('нет такого документа — false, индекс прежний', () => {
+        const index = new SemanticIndex(DOCS);
+        const was = state(index);
+        expect(index.removeDoc('нет')).toBe(false);
+        expect(index.replaceDoc(doc('нет', 'текст'))).toBe(false);
+        expect(state(index)).toEqual(was);
+    });
+});

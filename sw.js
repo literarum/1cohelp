@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261224-1731';
+const ASSET_QUERY_VERSION = '20261224-1821';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261224-1731';
-const VERSION = `20261224-1731`;
+const MAIN_CSS_QUERY_VERSION = '20261224-1821';
+const VERSION = `20261224-1821`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -43,7 +43,7 @@ const PRECACHE_MANIFEST = [
     ["css/components/client-analytics.css", '0f458d28a329f56f'],
     ["css/components/color-picker.css", 'ccc30c6065a16cf4'],
     ["css/components/custom-select.css", 'e68a15bc1e7208e8'],
-    ["css/components/customization-studio.css", '792bc37eab060046'],
+    ["css/components/customization-studio.css", 'bbe9c6775c5a281b'],
     ["css/components/db-merge-modal.css", 'd412a2b2b67538ca'],
     ["css/components/diagnostics.css", 'f9518f77f4481fdb'],
     ["css/components/engineering-cockpit.css", '75791427bcbccc27'],
@@ -121,10 +121,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '0f190d34f353e9b9'],
+    ["index.html", 'cff3a6e054bd884d'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", 'a01c1ecc93fb8348'],
+    ["js/app/app-version.js", 'ecf3c8b5e9ea369a'],
     ["js/app/boot-profile.js", 'c3d33c2e2f6fbe1b'],
     ["js/app/data-clear.js", '23939439c8377b9c'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -135,10 +135,10 @@ const PRECACHE_MANIFEST = [
     ["js/app/state.js", '73ee8fa314fefc00'],
     ["js/app/user-preferences-sanitize.js", '6339901fd15b757a'],
     ["js/app/user-preferences.js", 'f0c1acf6c2f711be'],
-    ["js/components/algorithms-operations.js", '51b79a1abbc116e6'],
+    ["js/components/algorithms-operations.js", '7becbb52ab335f6a'],
     ["js/components/algorithms-renderer.js", '3536387c49a57f12'],
     ["js/components/algorithms-save.js", 'e6d9febf842befbb'],
-    ["js/components/algorithms.js", 'e876afbe8c476c5c'],
+    ["js/components/algorithms.js", 'a05fd39c3383222a'],
     ["js/components/bookmarks.js", '989c2651452f9fa1'],
     ["js/components/client-data.js", '4e35c1e7dbf68247'],
     ["js/components/ext-links.js", 'b667724297ade54e'],
@@ -153,10 +153,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'd5dd6a6eaded9b47'],
     ["js/components/theme.js", '1cfdc244f912754b'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '0710c0856a6da970'],
+    ["js/constants-pwa.js", 'dfaf48bd798ba183'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '0e1de851aaa8bb37'],
+    ["js/data/changelog.js", '3e97ecd450365dc4'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", '32de3b3283541268'],
@@ -312,15 +312,15 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-facets.js", 'd532bbe73cfe1491'],
     ["js/features/novice/novice-facts.js", 'c1684515ddbc7050'],
     ["js/features/novice/novice-feedback.js", '4a9981abe8e4352f'],
-    ["js/features/novice/novice-graph.js", '0df84a6dcf026483'],
+    ["js/features/novice/novice-graph.js", '1ace7850400b8cf9'],
     ["js/features/novice/novice-interview-data.js", '96915030cf0978b0'],
     ["js/features/novice/novice-interview.js", '77b4d57864ad80b5'],
     ["js/features/novice/novice-ivf.js", '7b61dc4d6beb23a0'],
     ["js/features/novice/novice-kb.js", '1481458e284a1323'],
-    ["js/features/novice/novice-knowledge.js", 'b5dbc555a88df9a8'],
+    ["js/features/novice/novice-knowledge.js", '61be6f63f4fdf0f2'],
     ["js/features/novice/novice-learn-view.js", 'c6cef45811fdf332'],
     ["js/features/novice/novice-lm-context.js", '25bf55f11b17ecd8'],
-    ["js/features/novice/novice-lm.js", '8307671643c361ff'],
+    ["js/features/novice/novice-lm.js", '775cba1f6761f862'],
     ["js/features/novice/novice-memory.js", 'a66bb30899ee39cc'],
     ["js/features/novice/novice-mode.js", '75437c5bffab37bc'],
     ["js/features/novice/novice-model-info.js", '92bd00d287d3570d'],
@@ -330,7 +330,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-neural.js", '0191e1dc670e48bd'],
     ["js/features/novice/novice-outcome.js", 'b3d8f5f32cc0cc39'],
     ["js/features/novice/novice-panel-frame.js", 'ab749e562bc0422e'],
-    ["js/features/novice/novice-panel.js", 'be21cca16c63c74e'],
+    ["js/features/novice/novice-panel.js", 'a2d6cda5fe2e050f'],
     ["js/features/novice/novice-passage.js", 'b4a46fa89b04654d'],
     ["js/features/novice/novice-passages.js", '69c260ed486c99cb'],
     ["js/features/novice/novice-pdf.js", '9276e06a23bec760'],
@@ -349,9 +349,9 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-stability.js", '35c39f65171ea86d'],
     ["js/features/novice/novice-stem.js", 'ba548417c5383c3b'],
     ["js/features/novice/novice-store.js", 'cfa24fceae8bd942'],
-    ["js/features/novice/novice-suitability.js", '96b447ef37691952'],
+    ["js/features/novice/novice-suitability.js", '6d208a31f293f815'],
     ["js/features/novice/novice-temporal.js", 'f4c416460b11dc91'],
-    ["js/features/novice/novice-terminology.js", 'ead51a1b10a8b7e7'],
+    ["js/features/novice/novice-terminology.js", '1d2d601a85b0d20d'],
     ["js/features/novice/novice-text.js", 'd6ecf093e411e8ba'],
     ["js/features/novice/novice-threads.js", '94b37f66b1270222'],
     ["js/features/novice/novice-trends.js", 'fc66eefd3cb6bac9'],
@@ -380,7 +380,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/search-text-utils.js", '35d7eb2ac49afc07'],
     ["js/features/search.js", 'ec44f44863362de8'],
     ["js/features/sedo.js", 'ece4e6bb57d298ef'],
-    ["js/features/semantic-engine.js", 'd2f43ea7f39c8ac0'],
+    ["js/features/semantic-engine.js", '1664db445e111143'],
     ["js/features/smart-search.js", 'b699b567dd6e4958'],
     ["js/features/step-management.js", 'b5060f76e7c4c378'],
     ["js/features/storage-guard.js", 'fa7d87d93d9846aa'],

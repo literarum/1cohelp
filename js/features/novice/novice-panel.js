@@ -265,7 +265,9 @@ let revalidateTimer = null;
 const signature = () =>
     SOURCE_STORES.filter((s) => s !== 'preferences')
         .map((s) => getStoreVersion(s))
-        .join('.');
+        .join('.') + (builtInEnabled() ? '' : '|no-builtin');
+/** База изменилась после последней сборки знаний. */
+const outdated = () => !!state.knowledge && signature() !== state.signature;
 const notesField = () =>
     /** @type {HTMLTextAreaElement|null} */ (document.getElementById('clientNotes'));
 /**
@@ -363,9 +365,15 @@ async function connectNeural(k) {
 }
 
 async function ensureKnowledge(force = false) {
-    const sig = `${signature()}${builtInEnabled() ? '' : '|no-builtin'}`;
+    const sig = signature();
     if (!force && state.knowledge && state.signature === sig) return state.knowledge;
-    if (state.building) return state.building;
+    if (state.building) {
+        if (!force) return state.building;
+        // Идущая сборка началась до изменения и его не учтёт: нужна ещё одна после неё (общая
+        // для всех, кто её ждёт).
+        await state.building.catch(() => {});
+        if (state.building) return state.building;
+    }
     state.building = (async () => {
         try {
             state.learning = await loadLearning();
@@ -393,6 +401,20 @@ async function ensureKnowledge(force = false) {
     })();
     syncStatus();
     return state.building;
+}
+
+/**
+ * Переобучить помощника после изменения его данных. Прежние знания остаются в работе до конца
+ * сборки: подсказки посреди разговора не сменяются экраном ожидания.
+ */
+function relearn() {
+    state.signature = '';
+    return ensureKnowledge(true);
+}
+
+/** Показать результат там, где специалист сейчас: с подсказок на «Обучение» не уводит. */
+function showRelearned() {
+    if (state.tab !== 'reply') render();
 }
 
 // ---------------------------------------------------------------------------
@@ -652,8 +674,7 @@ async function importProfile(file) {
     }
     setProfile(data);
     state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
-    state.knowledge = null;
-    await ensureKnowledge(true);
+    await relearn();
     if (r.warnings.length) notify.warning(`Профиль загружен частично: ${r.warnings.join('; ')}.`);
     else
         notify.success(
@@ -666,8 +687,7 @@ async function removeProfile() {
     await cacheRemove(MODEL_CACHE, [PROFILE_URL()]).catch(() => {});
     setProfile(null);
     state.deep = chooseLanguage(state.deepOwn, null);
-    state.knowledge = null;
-    await ensureKnowledge(true);
+    await relearn();
     if (state.tab === 'learn') renderLearn();
 }
 
@@ -1824,7 +1844,8 @@ function renderHints() {
     if (materials.length) {
         // Уверенные — сразу; остальное свёрнуто. Уверенных нет — два ближайших.
         const sure = materials.filter((m) => m.sure !== false);
-        const first = sure.length ? sure : materials.slice(0, 2);
+        // Ответа, похоже, нет совсем — ближайшее свёрнуто, но доступно одним нажатием.
+        const first = a.none ? [] : sure.length && !a.weak ? sure : materials.slice(0, 2);
         const rest = materials.filter((m) => !first.includes(m));
         parts.push(
             section(
@@ -1835,14 +1856,10 @@ function renderHints() {
                           'p',
                           { class: 'nv-weak', role: 'note' },
                           icon('fas fa-circle-question'),
-                          h(
-                              'span',
-                              null,
-                              'Точного ответа в базе, похоже, нет — ниже ближайшее. Ответьте на вопросы выше или в «Диагностике»: подбор станет точнее.',
-                          ),
+                          h('span', null, weakNote(a)),
                       )
                     : null,
-                materialList(first),
+                first.length ? materialList(first) : null,
                 rest.length ? moreMaterials(rest, first.length > 0) : null,
             ),
         );
@@ -2021,6 +2038,15 @@ function renderHints() {
             ),
         );
     body.replaceChildren(...parts);
+}
+
+/** Почему найденному не стоит доверять целиком: сначала проверяемый факт, потом оценка. */
+function weakNote(a) {
+    if (a.missingError)
+        return `Ошибки «${clip(a.missingError, 90)}» в базе нет. Ниже — похожие случаи: решение может отличаться.`;
+    if (a.none)
+        return 'Ответа на это обращение в базе, похоже, нет. Уточните у клиента текст ошибки, где и на каком шаге она появляется.';
+    return 'Точного ответа в базе, похоже, нет — ниже ближайшее. Ответьте на вопросы выше или в «Диагностике»: подбор станет точнее.';
 }
 
 /**
@@ -3664,10 +3690,15 @@ export function buildLine(build) {
             continue;
         }
         let how = '';
+        if (v.settled) {
+            // Одна правка словарь базы не меняет — он прежний.
+            kept++;
+            continue;
+        }
         if (v.reusedWeights) how = 'прежние веса';
         else if (v.background) how = 'в фоне';
         else if (v.incremental != null)
-            how = `${name === 'materials' ? 'дописано' : 'дообучение'}: ${v.incremental}`;
+            how = `${name === 'materials' ? 'обновлено' : 'дообучение'}: ${v.incremental}`;
         else if (v.made != null) how = `новых ${v.made}, из прошлой сборки ${v.reused}`;
         done.push(`${label}${how ? ` (${how})` : ''}${v.ms >= 50 ? ` ${sec(v.ms)}` : ''}`);
     }
@@ -3967,9 +3998,8 @@ async function forget(question, action) {
     )
         return;
     await action();
-    state.knowledge = null;
-    await ensureKnowledge(true);
-    switchTab('learn');
+    await relearn();
+    showRelearned();
 }
 
 const forgetRow = (title, onClick) =>
@@ -4782,8 +4812,7 @@ async function importKbFiles(files) {
             `Не удалось прочитать: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? '…' : ''}`,
         );
     if (total) {
-        state.knowledge = null;
-        await ensureKnowledge(true);
+        await relearn();
         notify.success(
             `Выучено статей и разделов: ${total.toLocaleString('ru-RU')}.${changed ? ` Изменилось с прошлой загрузки: ${changed.toLocaleString('ru-RU')} (прежние версии сохранены).` : ''}${skipped ? ` Картинки и другие файлы без текста пропущены: ${skipped}.` : ''}`,
         );
@@ -5044,19 +5073,18 @@ async function retrainWithJob() {
             startedAt: Date.now(),
         });
     else setJob({ current: 'train', detail: '' });
-    state.knowledge = null;
     const orig = state.stage;
     const watch = setInterval(() => {
         if (job && state.stage && state.stage !== job.detail) setJob({ detail: state.stage });
     }, 250);
     try {
-        await ensureKnowledge(true);
+        await relearn();
     } finally {
         clearInterval(watch);
         state.stage = orig;
         setJob(null);
     }
-    switchTab('learn');
+    showRelearned();
 }
 
 /** «Переработать загруженное»: всё выученное — заново через текущие алгоритмы. */
@@ -5115,6 +5143,9 @@ function onNotesInput(e) {
         () => {
             if (state.tab === 'hints' && state.knowledge) renderHints();
             else if (state.tab === 'diag' && state.knowledge) renderDiag();
+            // Закладку или регламент добавили при открытом помощнике — учесть их, не дожидаясь
+            // повторного открытия.
+            if (outdated()) scheduleRevalidate();
         },
         newCall
             ? 120
@@ -5148,7 +5179,7 @@ function onRemoteWrite() {
 function scheduleRevalidate() {
     clearTimeout(revalidateTimer);
     revalidateTimer = setTimeout(async () => {
-        if (!root || root.hidden || state.building || signature() === state.signature) return;
+        if (!root || root.hidden || state.building || !outdated()) return;
         try {
             await ensureKnowledge(true);
             if (state.tab !== 'reply') render();
@@ -5190,7 +5221,7 @@ export function openNovicePanel(tab) {
     offCaretKeys = listenKeys(onNotesCaret, { phase: 'capture', type: 'keyup' });
     document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
-    if (state.knowledge && signature() !== state.signature) scheduleRevalidate();
+    if (outdated()) scheduleRevalidate();
     dockWin?.sync();
 }
 

@@ -74,6 +74,15 @@ describe('автодополнение: Кнезер — Ней и контур�
         });
     });
 
+    it('прямые кавычки прилегают к слову внутри, а не отбиваются пробелами', () => {
+        const m = new PhraseModel();
+        for (let i = 0; i < 6; i++) m.learn('Проверьте папку "Спам" в почте организации.');
+        const got = m.suggest('Проверьте папку ', { minConfidence: 0, maxWords: 6 });
+        const text = `Проверьте папку ${got?.completion ?? ''}`;
+        expect(text).toContain('"Спам" в');
+        expect(text).not.toContain('" Спам');
+    });
+
     it('предложение вокруг позиции', () => {
         const t = 'Здравствуйте. Проверьте подключение к интернету. Спасибо.';
         expect(sentenceAt(t, t.indexOf('интернету'))).toBe('Проверьте подключение к интернету.');

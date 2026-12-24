@@ -17,6 +17,7 @@
  */
 
 import { htmlToText, stems } from './novice-text.js';
+import { errorCodes, quotedPhrases, quoteSpecific } from './novice-graph.js';
 
 /**
  * Пороги откалиброваны на ручной разметке 100 реальных обращений (80 с ответом в базе, 20 без
@@ -229,4 +230,107 @@ export function selectSuitable(list, opts = {}) {
     }
     const kept = list.filter((m) => m.suitability.code || m.suitability.score >= min);
     return { kept, withheld: list.filter((m) => !kept.includes(m)) };
+}
+
+/**
+ * Есть ли в базе ответ на это обращение: логистическая регрессия на 100 размеченных настоящих
+ * обращениях и 160 текстах ошибок. Каждое взято дважды: с полной базой и без верных материалов —
+ * так видно, как выглядит обращение, на которое ответа точно нет. Качество (перекрёстная
+ * проверка, обращение и его пара всегда вместе): AUC 0,92 на текстах ошибок и 0,66 на пересказе
+ * своими словами — поэтому граница NEAR только меняет подачу («точного ответа, похоже, нет»),
+ * а ниже NONE похожее свёрнуто, но остаётся доступным.
+ */
+export const ANSWER = Object.freeze({ near: 0.2, none: 0.15 });
+
+const NN_W = Object.freeze({ lex: 1.378, nn: 0.806, title: 0.103, gap: 1.114, b: -2.103 });
+const LEX_W = Object.freeze({ lex: 1.391, title: 1.188, gap: 2.16, b: -2.253 });
+
+/**
+ * @param {Array<{score:number, title?:string, neural?:number, learned?:boolean,
+ *   suitability:ReturnType<typeof suitability>}>} list показанные материалы, лучший первым
+ * @param {{neural:boolean, precision:(m:object)=>number}} ctx neural — работала ли нейросеть,
+ *   precision — доля слов названия материала, которые есть в обращении
+ * @returns {number} 0…1
+ */
+export function answerChance(list, { neural, precision }) {
+    const top = list[0];
+    if (!top) return 0;
+    // Точный код ошибки и «помогало в похожих вопросах» — прямые подтверждения.
+    if (list.some((m) => m.suitability?.code || m.learned)) return 0.95;
+    const lex = top.suitability?.lexical || 0;
+    const title = Math.max(...list.slice(0, 3).map(precision));
+    const gap = (top.score - (list[1]?.score || 0)) / 5;
+    const z = neural
+        ? NN_W.lex * lex +
+          NN_W.nn * (top.neural || 0) +
+          NN_W.title * title +
+          NN_W.gap * gap +
+          NN_W.b
+        : LEX_W.lex * lex + LEX_W.title * title + LEX_W.gap * gap + LEX_W.b;
+    return 1 / (1 + Math.exp(-z));
+}
+
+/** «Ошибка: …», «пишет: …» — дальше до конца предложения идёт текст ошибки. */
+const AFTER_ERROR_RE =
+    /(?:ошибк\p{L}*|сообщени\p{L}*|пишет|выда[её]т)\s*(?:[:–—]|\s-\s)\s*([^\n]{12,300})/giu;
+/** Строка, которая сама похожа на текст ошибки программы. */
+const ERROR_LINE_RE =
+    /^\s*((?:Ошибка|Не удалось|Невозможно|Не найден|Отсутству|Превышен|Недопустим|Некорректн|Error|Exception)[^\n]{8,300})/gmu;
+/** Сколько значимых слов нужно, чтобы искать текст ошибки в базе. */
+const ERROR_WORDS = 4;
+/** Доля веса слов ошибки в одном месте материала, с которой текст считается найденным. */
+const ERROR_FOUND = 0.6;
+const WINDOW = 40;
+
+/**
+ * Тексты ошибок, процитированные в заметках: фразы в кавычках, текст после «ошибка:», строки,
+ * которые начинаются как сообщение программы.
+ * @param {string} notes
+ * @returns {string[]}
+ */
+export function errorTexts(notes) {
+    const s = String(notes ?? '');
+    const out = quotedPhrases(s).filter(quoteSpecific);
+    for (const re of [AFTER_ERROR_RE, ERROR_LINE_RE])
+        for (const m of s.matchAll(re)) {
+            const t = m[1].split(/(?<=[.!?])\s+(?=\p{Lu})/u)[0].trim();
+            if (!out.some((x) => x.includes(t) || t.includes(x))) out.push(t);
+        }
+    return out;
+}
+
+/** Наибольшая доля веса слов запроса в одном месте текста (окно в 40 слов). */
+export function windowShare(text, queryStems) {
+    const list = stems(plain(text));
+    let total = 0;
+    for (const { w } of queryStems) total += w;
+    if (!total) return 0;
+    let best = 0;
+    for (let i = 0; i < Math.max(1, list.length); i += WINDOW / 4) {
+        const part = new Set(list.slice(i, i + WINDOW));
+        let got = 0;
+        for (const { st, w } of queryStems) if (part.has(st)) got += w;
+        if (got > best) best = got;
+        if (i + WINDOW >= list.length) break;
+    }
+    return best / total;
+}
+
+/**
+ * Процитированная ошибка, которой нет ни в одном материале базы; '' — ошибки нет в заметках или
+ * она нашлась. Это проверяемый факт, а не оценка похожести.
+ * @param {string} notes
+ * @param {{stemsOf:(t:string)=>Array<{st:string, w:number}>,
+ *   find:(t:string)=>Array<{title?:string, text?:string}>}} ctx find — лучшие материалы по тексту
+ */
+export function unknownError(notes, { stemsOf, find }) {
+    let missed = '';
+    for (const t of errorTexts(notes)) {
+        const q = stemsOf(t);
+        if (q.length < ERROR_WORDS || errorCodes(t).length) continue;
+        if (find(t).some((m) => windowShare(`${m.title || ''}\n${m.text || ''}`, q) >= ERROR_FOUND))
+            return '';
+        missed ||= t;
+    }
+    return missed;
 }

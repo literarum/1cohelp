@@ -201,6 +201,29 @@ function* termIndexSteps(materials, terms) {
 }
 
 /**
+ * Обновить индекс выражений для изменившихся материалов при том же словаре.
+ * @param {{byTerm:Map<string,Set<string>>, N:number}} index
+ * @param {{removed:Iterable<string>, changed:Array<object>}} diff removed — ключи убранных и
+ *   изменённых материалов, changed — новые и изменённые материалы
+ */
+export function updateTermIndex(index, terms, { removed, changed }, total) {
+    const gone = new Set(removed);
+    if (gone.size)
+        for (const [t, set] of index.byTerm) {
+            for (const key of gone) set.delete(key);
+            if (!set.size) index.byTerm.delete(t);
+        }
+    const more = termIndex(changed, terms);
+    for (const [t, set] of more.byTerm) {
+        const was = index.byTerm.get(t);
+        if (was) for (const key of set) was.add(key);
+        else index.byTerm.set(t, set);
+    }
+    index.N = total;
+    return index;
+}
+
+/**
  * Совпадение выражений заметок с материалами: доля веса выражений заметок, которые есть в
  * материале (вес — редкость выражения в базе).
  * @returns {Map<string, number>} ключ материала → 0…1
