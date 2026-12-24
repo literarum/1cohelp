@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Атомарные утверждения «нужно / не нужно / можно / нельзя» и их проверка по базе.
+ * Атомарные утверждения «нужно / не нужно / можно / нельзя», «отправляется через …» и их проверка по базе.
  *
  * novice-facts.js сверяет числа и сроки. Но ошибка в ответе клиенту чаще в другом:
  * «заявление отправлять не нужно», когда в базе — «необходимо отправить заявление». Здесь из
@@ -12,6 +12,7 @@
  * - confirmed — база говорит то же;
  * - partial — то же, но совпадает лишь часть предмета (сверьте детали);
  * - refuted — база говорит обратное;
+ * - otherChannel — в базе для этого документа назван другой канал (сверьте);
  * - conditional — обратное, но в базе это с условием («если…», «при…», «только…»);
  * - conflict — источники базы расходятся между собой;
  * - outdated — подтверждает только устаревший материал («OLD», «утратил силу»);
@@ -64,14 +65,68 @@ const TRUSTED = new Set([
 ]);
 
 /**
+ * Канал: «больничный отправляется через СЭДО», «заявление подаётся через личный кабинет».
+ * Другой канал для того же документа — расхождение с базой.
+ */
+const VIA_RE =
+    /(?<![\p{L}])(?:отправля|направля|пода|сда|переда|получа|приход|поступа|загружа|оформля)\p{L}*(?![\p{L}])[^.!?;]{0,60}?(?<![\p{L}])(?:через|по\s+каналу|посредством)\s+([^.!?;,]{2,60})/iu;
+const CHANNELS = [
+    ['сэдо', /^(?:сервис\p{L}*\s+|канал\p{L}*\s+|шлюз\p{L}*\s+)?сэдо(?![\p{L}])/iu],
+    ['епгу', /^(?:портал\p{L}*\s+)?(?:епгу|гос\s*услуг\p{L}*)(?![\p{L}])/iu],
+    ['личный кабинет', /^(?:личн\p{L}*\s+кабинет\p{L}*|лк)(?![\p{L}])/iu],
+    ['1С-Отчётность', /^(?:сервис\p{L}*\s+)?(?:1с[-\s]?отч[её]тност\p{L}*|1со)(?![\p{L}])/iu],
+    ['ЭДО', /^(?:эдо|электронн\p{L}*\s+документооборот\p{L}*)(?![\p{L}])/iu],
+    ['почта', /^(?:электронн\p{L}*\s+)?почт\p{L}*(?![\p{L}])/iu],
+];
+const VIA_WORDS =
+    /(?<![\p{L}])(?:не|только|через|по\s+каналу|посредством|отправля\p{L}*|направля\p{L}*|пода[её]\p{L}*|подава\p{L}*|сда[её]\p{L}*|переда\p{L}*|получа\p{L}*|приход\p{L}*|поступа\p{L}*|загружа\p{L}*|оформля\p{L}*)(?![\p{L}])/giu;
+
+/** Утверждение о канале или null. */
+function viaStatement(s) {
+    const m = VIA_RE.exec(s);
+    if (!m) return null;
+    const ch = CHANNELS.find(([, re]) => re.test(m[1].trim()));
+    if (!ch) return null;
+    // Предмет — то, что отправляют; сам канал в сравнение предмета не входит.
+    const subject = new Set(
+        stems(s.slice(0, m.index + m[0].length).replace(m[1], ' ').replace(VIA_WORDS, ' ')).filter(
+            (x) => x.length > 2,
+        ),
+    );
+    if (!subject.size) return null;
+    return {
+        sentence: s,
+        family: 'via',
+        pol: /(?<![\p{L}])(?:не|нельзя)\s+$/iu.test(s.slice(0, m.index)) || /(?<![\p{L}])не\s+(?:через|по\s+каналу)/iu.test(m[0]) ? -1 : 1,
+        only: /(?<![\p{L}])(?:только|исключительно)(?![\p{L}])/iu.test(s),
+        // «Только через …» — не условие, а сам канал.
+        cond: CONDITION_RE.test(s.replace(/только|исключительно/giu, ' ')),
+        channel: ch[0],
+        stems: subject,
+    };
+}
+
+/**
+ * Согласны ли утверждения одного семейства: полярность, а для каналов — ещё и сам канал.
+ * null — не сравнить («не через почту» и «через СЭДО» друг другу не противоречат).
+ */
+function agrees(a, b) {
+    if (a.family !== 'via') return a.pol === b.pol;
+    if (a.channel === b.channel) return a.pol === b.pol;
+    return a.pol === 1 && b.pol === 1 ? false : null;
+}
+
+/**
  * Утверждения текста.
- * @returns {Array<{sentence:string, family:'need'|'allow', pol:1|-1, cond:boolean,
- *   stems:Set<string>}>}
+ * @returns {Array<{sentence:string, family:'need'|'allow'|'via', pol:1|-1, cond:boolean,
+ *   channel?:string, stems:Set<string>}>}
  */
 export function extractStatements(text) {
     const out = [];
     for (const s of sentences(text)) {
         if (s.length < 15 || s.length > 400 || /\?\s*$/.test(s)) continue;
+        const via = viaStatement(s);
+        if (via) out.push(via);
         const p = PREDICATES.find(([, , re]) => re.test(s));
         if (!p) continue;
         // «можно и нельзя», «нужно или не нужно» — обе полярности сразу, это не утверждение.
@@ -104,7 +159,7 @@ export class StatementIndex {
             if (!m?.text || !TRUSTED.has(m.kind)) continue;
             const text = /<[a-z/]/i.test(m.text) ? htmlToText(m.text) : String(m.text);
             if (
-                !/нужн|надо|требу|обязат|необход|следует|должн|нельзя|запрещ|допуска|можно|разреш/i.test(
+                !/нужн|надо|требу|обязат|необход|следует|должн|нельзя|запрещ|допуска|можно|разреш|через|канал|посредством/i.test(
                     text,
                 )
             )
@@ -146,7 +201,7 @@ export class StatementIndex {
         const hits = [];
         for (const [i, w] of shared) {
             const it = this.items[i];
-            if (it.family !== st.family) continue;
+            if (it.family !== st.family || agrees(st, it) === null) continue;
             // Обе стороны о том же: покрыта и большая часть предмета базы.
             let other = 0;
             for (const x of it.stems) other += this.idf(x);
@@ -163,7 +218,7 @@ export class StatementIndex {
  * Проверка утверждений текста по базе.
  * @param {string} text
  * @param {StatementIndex|null} index
- * @returns {Array<{sentence:string, state:'confirmed'|'partial'|'refuted'|'conditional'|
+ * @returns {Array<{sentence:string, state:'confirmed'|'partial'|'refuted'|'conditional'|'otherChannel'|
  *   'conflict'|'outdated', sources:Array<{text:string, title:string, key:string, sim:number}>}>}
  */
 export function checkStatements(text, index, { strong = 0.55 } = {}) {
@@ -176,8 +231,8 @@ export function checkStatements(text, index, { strong = 0.55 } = {}) {
         const near = hits.filter((h) => h.sim >= best.sim * 0.85);
         const fresh = near.filter((h) => !h.item.old);
         const pool = fresh.length ? fresh : near;
-        const same = pool.filter((h) => h.item.pol === st.pol);
-        const opposite = pool.filter((h) => h.item.pol !== st.pol);
+        const same = pool.filter((h) => agrees(st, h.item));
+        const opposite = pool.filter((h) => !agrees(st, h.item));
         const cite = (list) =>
             list.slice(0, 2).map((h) => ({
                 text: h.item.sentence.slice(0, 260),
@@ -193,7 +248,10 @@ export function checkStatements(text, index, { strong = 0.55 } = {}) {
         } else if (opposite.length && !same.length) {
             // Обратное утверждение базы — только при уверенном совпадении предмета.
             if (opposite[0].sim < strong) continue;
-            state = opposite[0].item.cond && !st.cond ? 'conditional' : 'refuted';
+            const it = opposite[0].item;
+            // Другой канал без «только» — не запрет: у документа их бывает несколько.
+            if (it.family === 'via' && it.channel !== st.channel && !it.only) state = 'otherChannel';
+            else state = it.cond && !st.cond ? 'conditional' : 'refuted';
             sources = cite(opposite);
         } else if (opposite.length) {
             // Источники расходятся, но слабо похожи на утверждение — молчим.
@@ -256,8 +314,11 @@ export function findContradictions(articles, index, { strong = 0.6, limit = 50 }
                 if (!hits.length) continue;
                 const top = hits[0];
                 // Есть и согласное утверждение того же веса — источники расходятся, не новая статья.
-                if (top.item.pol === st.pol || top.item.cond !== st.cond) continue;
-                if (hits.some((h) => h.item.pol === st.pol && h.sim >= top.sim * 0.9)) continue;
+                // Разные каналы без «только» могут действовать вместе — не противоречие.
+                if (st.family === 'via' && st.channel !== top.item.channel && !st.only && !top.item.only)
+                    continue;
+                if (agrees(st, top.item) || top.item.cond !== st.cond) continue;
+                if (hits.some((h) => agrees(st, h.item) && h.sim >= top.sim * 0.9)) continue;
                 const pair = [titleKey(a.title), titleKey(top.item.title)].sort().join('\u0001');
                 if (seen.has(pair)) continue;
                 seen.add(pair);

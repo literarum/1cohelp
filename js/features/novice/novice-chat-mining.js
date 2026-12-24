@@ -19,7 +19,7 @@
 import { maskPersonal, clip, words } from './novice-text.js';
 import { classifyText } from '../client-analytics-text.js';
 import { expandSlang } from './novice-slang.js';
-import { belongsTo, messageRole } from './novice-threads.js';
+import { belongsTo, isCorrection, isGuess, messageRole } from './novice-threads.js';
 import { outcomeAfter } from './novice-outcome.js';
 import { fold } from '../../utils/text.js';
 
@@ -270,6 +270,29 @@ const THREAD_SPAN_MS = 45 * 60 * 1000;
 const PERSONAL_Q_RE = rx(`${B}(?:ты|тебя|тебе|тобой|вы с|у тебя)${E}|протокол встречи`);
 const MIN_TIP_CHARS = 140;
 
+/** В скольких сообщениях после ответа искать поправку к нему. */
+const FIX_SPAN = 6;
+
+/**
+ * Поправка к ответу: третий участник отвечает на него «это не так…» (через «Ответить» или это
+ * наставник в ближайших сообщениях).
+ * @returns {number} индекс сообщения или −1
+ */
+function correctionOf(msgs, asker, good, mentors) {
+    const last = Math.max(...good);
+    const ids = new Set(good.map((j) => String(msgs[j].id)));
+    const who = msgs[good[0]].fromId;
+    for (let j = last + 1; j < msgs.length && j <= last + FIX_SPAN; j++) {
+        const x = msgs[j];
+        if (x.date && msgs[last].date && x.date - msgs[last].date > PAIR_WINDOW_MS) break;
+        if (x.fromId === who || x.fromId === asker) continue;
+        const direct = x.replyTo != null && ids.has(String(x.replyTo));
+        if (!direct && (x.replyTo != null || !mentors.has(x.fromId))) continue;
+        if (isCorrection(x.text)) return j;
+    }
+    return -1;
+}
+
 /**
  * Рабочий чат → пары «вопрос коллеги → ответ», фразы для клиента, памятки и правила.
  * @param {import('./novice-dialogs.js').Chat[]} chats
@@ -432,11 +455,32 @@ export function mineStaffChats(chats, opts = {}) {
                 Math.max(...good),
                 new Set(good.map((j) => String(msgs[j].id))),
             );
+            // Ответ поправили («это не так», «неверно»): совет не подсказывается, а если в
+            // поправке сказано, как правильно, она сама становится ответом.
+            const fix = outcome > 0 ? -1 : correctionOf(msgs, m.fromId, good, mentors);
+            if (fix >= 0) {
+                const right = clean(stripLinks(msgs[fix].text));
+                if (
+                    kindOf[fix] !== 'noise' &&
+                    words(right).length >= 6 &&
+                    once(seen.pair, `${question}\u0001${right}`.toLowerCase())
+                )
+                    pairs.push({
+                        q: question,
+                        a: right,
+                        date: msgs[fix].date || m.date || 0,
+                        src: mentors.has(msgs[fix].fromId) ? 'mentor' : 'staff',
+                    });
+            }
+            const ok = fix >= 0 ? false : outcome ? outcome > 0 : null;
+            // «Возможно, …» без подтверждения — догадка: слабее проверенного совета.
+            const guess = ok !== true && good.every((j) => isGuess(msgs[j].text));
             pairs.push({
                 q: question,
                 a: answer,
                 ...(refs.length ? { refs } : {}),
-                ...(outcome ? { ok: outcome > 0 } : {}),
+                ...(ok === null ? {} : { ok }),
+                ...(guess ? { guess: true } : {}),
                 date: msgs[good[0]].date || m.date || 0,
                 src: mentors.has(msgs[good[0]].fromId) ? 'mentor' : 'staff',
             });

@@ -63,6 +63,7 @@ import {
 } from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
 import { checkStatements, findContradictions, statementIndexOf } from './novice-claims.js';
+import { dictionaryRow } from './novice-dictionary.js';
 import { memoryLayers } from './novice-memory.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
 import {
@@ -2799,6 +2800,8 @@ const STATEMENT_HEAD = {
     refuted: (t) => `В базе сказано обратное: «${clip(t, 90)}» — сверьте`,
     conditional: (t) =>
         `В базе обратное, но с условием: «${clip(t, 90)}» — уточните, подходит ли случай клиента`,
+    otherChannel: (t) =>
+        `«${clip(t, 90)}»: в базе для этого документа указан другой канал — сверьте`,
     conflict: (t) => `Источники в базе расходятся по «${clip(t, 90)}» — сверьте, какой актуален`,
     outdated: (t) =>
         `«${clip(t, 90)}» подтверждается только устаревшим материалом — проверьте, действует ли`,
@@ -3960,6 +3963,7 @@ function overviewPage(k, learning) {
                     ),
                 }),
             ),
+            dictionaryRow(k),
             losses.length
                 ? V.row({
                       ic: 'fa-triangle-exclamation',
@@ -4576,6 +4580,10 @@ function technicalFacts(k) {
     return V.facts(
         [
             ['Версия приложения', APP_VERSION],
+            v.model && [
+                'Версии знаний',
+                `алгоритмы — ${v.model.slice(0, 6)}, материалы — ${v.corpus}, обращения — ${v.cases}, индекс — ${v.index}; оценок — ${V.num(feedbackSummary(state.learning).total)}`,
+            ],
             v.deep && [
                 'Язык базы',
                 `${V.when(v.deep.trainedAt)}, ${V.num(v.deep.base)} материалов и ${V.num(v.deep.chat)} текстов переписок${deepStale(input) ? '; данные изменились, обновится в фоне' : ''}`,

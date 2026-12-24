@@ -79,6 +79,63 @@ export function computePrecacheManifest() {
         ]);
 }
 
+/**
+ * Версии алгоритмов обучения помощника. Выученное хранится между запусками, пока не изменились
+ * данные или сам алгоритм. Номер сборки меняется и от правки CSS, поэтому версия каждого этапа —
+ * хеш его кода: корневые модули этапа и всё, что они импортируют.
+ */
+const LEARN_STAGES = {
+    abbr: ['novice-slang.js'],
+    topics: ['novice-diagnosis.js', 'novice-slang.js', 'novice-stem.js'],
+    ranker: [
+        'novice-reranker.js',
+        'novice-deep.js',
+        'novice-facets.js',
+        'novice-applicability.js',
+        'novice-terminology.js',
+        'novice-stem.js',
+        '../semantic-engine.js',
+    ],
+};
+const learnFile = join(root, 'js/features/novice/novice-versions.js');
+
+function closure(entry, seen) {
+    if (seen.has(entry)) return seen;
+    seen.add(entry);
+    for (const m of read(entry).matchAll(/^(?:import|export)\b[^;'"]*?from\s+'(\.[^']+)'/gm))
+        closure(join(dirname(entry), m[1]), seen);
+    return seen;
+}
+
+/** @returns {Record<string, string>} этап → версия его кода */
+export function computeLearnVersions() {
+    const out = {};
+    for (const [stage, roots] of Object.entries(LEARN_STAGES)) {
+        const seen = new Set();
+        for (const r of roots) closure(join(dirname(learnFile), r), seen);
+        // Номер сборки не часть алгоритма.
+        seen.delete(files.pwa);
+        const h = createHash('sha256');
+        for (const f of [...seen].sort()) h.update(relative(root, f)).update(readFileSync(f));
+        out[stage] = h.digest('hex').slice(0, 12);
+    }
+    return out;
+}
+
+function learnSource(v = computeLearnVersions()) {
+    const lines = Object.entries(v).map(([k, x]) => `    ${k}: '${x}',`);
+    return `'use strict';
+
+/**
+ * Версии алгоритмов обучения помощника (создаётся командой npm run bump, вручную не править).
+ * Меняются, только когда изменился код этапа: обновление вида приложения не стирает выученное.
+ */
+export const LEARN_VERSIONS = Object.freeze({
+${lines.join('\n')}
+});
+`;
+}
+
 const MANIFEST_RE = /(\/\/ <precache-manifest>[^\n]*\n)[\s\S]*?(\/\/ <\/precache-manifest>)/;
 
 function manifestSource(entries) {
@@ -98,6 +155,12 @@ function check() {
     const ok = all.every((x) => x && x === v.swAsset) && v.html.length === 1;
     if (!ok) {
         console.error('Версии активов расходятся:', JSON.stringify(v, null, 2));
+        process.exit(1);
+    }
+    if (read(learnFile) !== learnSource()) {
+        console.error(
+            'novice-versions.js не соответствует коду обучения — запустите `npm run bump`.',
+        );
         process.exit(1);
     }
     const sw = read(files.sw);
@@ -132,6 +195,7 @@ function bump(label) {
     let html = read(files.html);
     for (const old of v.html) html = html.split(`?v=${old}`).join(`?v=${next}`);
     writeFileSync(files.html, html);
+    writeFileSync(learnFile, learnSource());
     // Манифест — после всех правок (index.html и constants-pwa.js уже с новой версией).
     const entries = computePrecacheManifest();
     writeFileSync(files.sw, withManifest(read(files.sw), entries));

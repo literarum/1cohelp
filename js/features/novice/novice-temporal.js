@@ -30,7 +30,7 @@ const NOW_RE = new RegExp(
 );
 /** Сбой в части: «не …», «ошибка», «нет …». */
 const FAIL_RE = new RegExp(
-    `${B}(?:не\\s+\\p{L}+|нет${E}|ошибк\\p{L}*|сбой\\p{L}*|отказ\\p{L}*|невозможно|завис\\p{L}*|висит)`,
+    `${B}(?:не\\s+\\p{L}+|нет${E}|ошибк\\p{L}*|сбой\\p{L}*|отказ\\p{L}*|невозможно|завис\\p{L}*|вис(?:ит|ят|нет))`,
     'iu',
 );
 /** Исправно: «работает», «нормально», «прошло». */
@@ -101,6 +101,64 @@ export function resolvedParts(tl) {
     }
     return out;
 }
+
+/** Проблема проявляется не всегда. */
+const FLOATING_RE = new RegExp(
+    `${B}(?:не\\s+воспроизвод\\p{L}*|то\\s+(?:работает|есть|уходит|видит)[^.;]{0,40}то\\s+(?:не|нет)|иногда|через\\s+раз|периодически|время\\s+от\\s+времени|плавающ\\p{L}*)${E}`,
+    'iu',
+);
+/** Клиент прямо сказал, что всё получилось (в последней части, без сбоя после неё). */
+const DONE_RE = new RegExp(
+    `${B}(?:вопрос\\s+решён|вопрос\\s+решен|проблема\\s+(?:решена|решилась|ушла|устранена)|ошибка\\s+(?:ушла|пропала|устранена|исчезла)|вс[её]\\s+(?:заработало|получилось|отправилось|ушло|решилось)|(?<!не\\s)(?:помогло|заработало)|восстановил(?:ось|ась|ся|ись))${E}`,
+    'iu',
+);
+
+/**
+ * То же действие, что не получалось, теперь получается: «не подписывал» → «подписывает».
+ * Для подписи состояния нужна точная пара: «не предоставили сведения … сейчас сведения…» — не
+ * решённый вопрос, хотя слова общие.
+ */
+function sameActionWorks(tl) {
+    for (let i = 0; i < tl.length; i++) {
+        const verb = tl[i].time === 'past' && /(?<![\p{L}])не\s+(\p{L}{5,})/iu.exec(tl[i].text)?.[1];
+        if (!verb) continue;
+        for (const q of tl.slice(i + 1)) {
+            if (q.time !== 'now' || q.failed || PLAN_RE.test(q.text)) continue;
+            const words = q.text.toLowerCase().match(/\p{L}+/gu) || [];
+            if (words.some((w) => w.length >= 5 && sameRoot(w, verb.toLowerCase()))) return true;
+        }
+    }
+    return false;
+}
+const PLAN_RE = /(?<![\p{L}])(?:нужно|надо|необходимо|хо(?:чет|тят|тим)|планиру\p{L}*|пыта\p{L}*|прос\p{L}*)(?![\p{L}])/iu;
+
+/**
+ * Состояние обращения: 'solved' — по заметкам уже решено, 'partial' — часть решена, часть нет,
+ * 'floating' — проявляется не всегда, 'open' — не решено, null — о состоянии ничего не сказано.
+ * @param {string} notes
+ * @returns {'solved'|'partial'|'floating'|'open'|null}
+ */
+export function caseState(notes) {
+    const text = String(notes ?? '');
+    const tl = readTimeline(text);
+    if (!tl.length) return null;
+    if (FLOATING_RE.test(text)) return 'floating';
+    const gone = resolvedParts(tl);
+    // Последняя часть, где сказано «решено», и сбой после неё.
+    let done = -1;
+    tl.forEach((p, i) => {
+        if (DONE_RE.test(p.text)) done = i;
+    });
+    const failedAfter = tl.some((p, i) => p.failed && !gone.has(i) && (done < 0 || i > done));
+    if (done >= 0 || sameActionWorks(tl)) return failedAfter ? 'partial' : 'solved';
+    return tl.some((p) => p.failed) ? 'open' : null;
+}
+
+export const STATE_LABELS = Object.freeze({
+    solved: 'по заметкам — уже решено',
+    partial: 'решено частично',
+    floating: 'проявляется не всегда',
+});
 
 /**
  * Текущая проблема: заметки без решённой предыстории. Если всё — предыстория, заметки не

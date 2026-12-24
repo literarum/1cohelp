@@ -480,3 +480,38 @@ details[open] > summary > .nvl-chevron {
     justify-content: center;
     margin-top: 0.75rem;
 }
+
+/* «Словарь базы»: термины и связи по типам. */
+.nvl-dict-box {
+    display: grid;
+    gap: 1rem;
+}
+.nvl-dict h4 {
+    margin: 0 0 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--nv-text-2);
+}
+.nvl-dict ul {
+    display: grid;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.nvl-dict li {
+    font-size: 0.875rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.nvl-dict small {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+}
+.nvl-dict-n {
+    margin-inline-start: 0.375rem;
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+    font-variant-numeric: tabular-nums;
+}

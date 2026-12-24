@@ -944,6 +944,17 @@ function addCommas(text, changes) {
         changes.push({ from: `${prev} ${w}`, to: `${prev}, ${w}`, reason: 'пунктуация' });
         return `,${sp}${w}`;
     });
+    // Действие и его исход — две части: «переставлял не помогло» → «переставлял, не помогло».
+    s = s.replace(
+        /(?<=\p{L}л(?:а|о|и|ся|ась|ось|ись)?)([ \t]+)(не\s+помогло|ошибка\s+осталась)(?![\p{L}])/gu,
+        (m, sp, w, offset, whole) => {
+            const prev = (whole.slice(Math.max(0, offset - 24), offset).match(/(\p{L}+)$/u) || [])[1];
+            // Глагол прошедшего времени, а не «было не помогло» и не короткое слово.
+            if (!prev || prev.length < 5) return m;
+            changes.push({ from: `${prev} ${w}`, to: `${prev}, ${w}`, reason: 'пунктуация' });
+            return `,${sp}${w}`;
+        },
+    );
     // «пожалуйста» в середине предложения выделяется запятыми с обеих сторон.
     s = s.replace(
         /(?<=[\p{L}\d»"\uE000-\uF7FF])([ \t]+)пожалуйста(?![\p{L}])/gu,

@@ -21,7 +21,7 @@ import { callWorker } from '../../services/background.js';
 import { dayKey as isoDay } from '../../utils/datetime.js';
 import { pluralRu as plural } from '../../utils/plural.js';
 import { SemanticIndex } from '../semantic-engine.js';
-import { ASSET_QUERY_VERSION } from '../../constants-pwa.js';
+import { LEARN_VERSIONS } from './novice-versions.js';
 import { prepareText } from '../search-text-utils.js';
 import { buildAppLinkHref } from '../app-links.js';
 import {
@@ -36,9 +36,10 @@ import {
     answerSearchText,
 } from './novice-diagnosis.js';
 import { caseSummary } from './novice-case.js';
+import { applyFailures, buildFailures, failuresFor } from './novice-failures.js';
 import { applyAttempts, focusText, readAttempts } from './novice-negation.js';
 import { caseFacets, codesOf, materialFacets, warmFacets } from './novice-facets.js';
-import { readContext } from './novice-context.js';
+import { contextSummary, readContext } from './novice-context.js';
 import {
     learnTermsAsync,
     termIndexAsync,
@@ -302,7 +303,8 @@ const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Da
 
 /**
  * Сохранённые между запусками модели (deps.persist): ключ — отпечаток входных данных и версия
- * приложения, так что изменение базы или обновление приложения обучают модель заново.
+ * кода обучения (novice-versions.js), так что модель обучается заново, только если изменилась
+ * база или сам алгоритм, а не при каждом обновлении приложения.
  */
 async function persistedGet(deps, name, key) {
     try {
@@ -1064,6 +1066,7 @@ export async function collectSources(deps) {
             answer: p.a,
             // Исход совета в переписке: «помогло» / «не помогло» (novice-outcome.js).
             ...(typeof p.ok === 'boolean' ? { ok: p.ok } : {}),
+            ...(p.guess ? { guess: true } : {}),
             date: isoDay(p.date),
         });
     }
@@ -1310,8 +1313,7 @@ const isChatWord = (stem) => {
  * Разговорные слова пропускаются; слова из названий материалов (термины базы) весомее.
  */
 export function keyQuery(index, text, k = 6) {
-    const tail = String(text || '').slice(-700);
-    const { words, stems } = prepareText(tail);
+    const { words, stems } = prepareText(focusText(text, 700));
     const seen = new Set();
     const scored = [];
     for (let i = 0; i < stems.length; i++) {
@@ -1420,7 +1422,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         ...src.cases.filter((c) => !c.builtIn).map((c) => c.text),
         ...src.materials.filter((m) => !m.builtIn).map((m) => `${m.title}\n${m.text}`),
     ];
-    const abbrInputKey = fingerprint([ASSET_QUERY_VERSION, ...abbrInput]);
+    const abbrInputKey = fingerprint([LEARN_VERSIONS.abbr, ...abbrInput]);
     const { learned, senses } = await stage('abbr', abbrInputKey, async (prev) => {
         const base = itemPrints(abbrInput, (t) => [t]);
         if (prev && settled(prev.base, base)) {
@@ -1777,8 +1779,9 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         abbrKey,
         ...topicInput.map((x) => (typeof x === 'string' ? x : `${x.weight}|${x.text}`)),
     ]);
-    // Между запусками: та же версия приложения (а с ней встроенные знания и словарь тем).
-    const topicSavedKey = `${ASSET_QUERY_VERSION}|${starter ? 'starter' : 'none'}|${topicInputKey}`;
+    // Между запусками: тот же код обучения и те же встроенные знания. Номер сборки не входит:
+    // обновление вида приложения не должно стирать выученное.
+    const topicSavedKey = `${LEARN_VERSIONS.topics}|${starter ? 'starter' : 'none'}|${topicInputKey}`;
     const topicItemText = (x) => (typeof x === 'string' ? x : `${x.weight}|${x.text}`);
     const topicModel = await stage(
         'topics',
@@ -1992,6 +1995,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         dense,
         answers,
         graph,
+        failures: buildFailures(src.cases),
         graphVecs,
         problems,
         assoc,
@@ -2040,7 +2044,8 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         // Версии производных знаний (раздел «Версии и свежесть»): у каждого слоя — своя
         // отметка, чтобы было видно, что пересобрано, а что обучено на старых данных.
         versions: {
-            format: ASSET_QUERY_VERSION,
+            model: LEARN_VERSIONS.ranker,
+            index: fingerprint(Object.values(LEARN_VERSIONS)).slice(0, 8),
             corpus: materialsKey.slice(0, 8),
             cases: casesKey.slice(0, 8),
             deep: deep
@@ -2063,7 +2068,7 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
         onProgress('Учу порядок выдачи по вашим данным…');
         await yieldToMain();
         const rankKey = fingerprint([
-            ASSET_QUERY_VERSION,
+            LEARN_VERSIONS.ranker,
             materialsKey,
             casesKey,
             deep.stats?.trainedAt || 0,
@@ -2239,7 +2244,19 @@ export function advise(k, ctx) {
     const exclude = ctx.exclude instanceof Set ? ctx.exclude : new Set(ctx.exclude || []);
     // Слова обращения: для «помогло», для фрагмента, отвечающего на вопрос, и для отказов 👎,
     // которые относятся к похожим обращениям, а не ко всей теме.
-    const adviceQuery = keyQuery(k.materials, expanded, 10);
+    let adviceQuery = keyQuery(k.materials, expanded, 10);
+    // Одни разговорные слова («созданной по ошибке»): без подписи обращения отказ 👎 не
+    // запомнился бы и подсказка вернулась бы в том же обращении.
+    if (adviceQuery.split(' ').filter(Boolean).length < 2)
+        adviceQuery = [
+            ...new Set([
+                ...adviceQuery.split(' '),
+                ...prepareText(expanded).words.filter((w) => w.length > 3),
+            ]),
+        ]
+            .filter(Boolean)
+            .slice(0, 10)
+            .join(' ');
     // Измерения обращения: материал другого ведомства или канала не перекрывается близостью слов.
     const kf = caseFacets(`${cx.current}\n${told}`);
     const caseSig = contextSignature(kf);
@@ -2465,6 +2482,7 @@ export function advise(k, ctx) {
         for (const r of k.related?.get(m.key) || []) {
             const x = k.byKey.get(r.key);
             if (!x || shown.has(materialDoc(x)) || exclude.has(`material|${r.key}`)) continue;
+            if (dislikedHere(dislikes.get(`material|${r.key}`))) continue;
             if (isRejected(learning, 'material', r.key, topicId)) continue;
             const ap = fit(x);
             if (ap && ap.factor < 0.8) continue;
@@ -2698,13 +2716,17 @@ export function advise(k, ctx) {
     // противоречащая исправному («сертификат действующий»), — ниже.
     const causes = k.graph
         ? rerank(
-              applyAttempts(
-                  queryGraph(k.graph, notes, {
-                      idf: (st) => k.materials.idf(st),
-                      limit: 8,
-                      ...graphSemantic(k, notes, ctx, qv),
-                  }),
-                  cx.attempts,
+              applyFailures(
+                  applyAttempts(
+                      queryGraph(k.graph, notes, {
+                          idf: (st) => k.materials.idf(st),
+                          limit: 8,
+                          ...graphSemantic(k, notes, ctx, qv),
+                      }),
+                      cx.attempts,
+                  ),
+                  // Что уже не помогало в похожих обращениях из переписок.
+                  failuresFor(k.failures, notes, (st) => k.materials.idf(st)),
               ),
               {
                   learning,
@@ -2751,7 +2773,7 @@ export function advise(k, ctx) {
         causes,
         // Канал СФР (бывш. ПФР или бывш. ФСС) и что помощник понял из заметок.
         channel: top?.channel || null,
-        caseSummary: caseSummary(dx.case),
+        caseSummary: [...caseSummary(dx.case), ...contextSummary(cx)],
         facts,
         interview: iv,
         question: iv.next,
@@ -3348,7 +3370,8 @@ export function hybridRows(
         return out;
     };
     const f1 = lexical(keyQuery(index, expanded));
-    const tail = expanded.slice(-1200);
+    // Коды и тексты ошибок из начала длинных заметок при обрезке не теряются.
+    const tail = focusText(expanded, 1200);
     const weights = new Map();
     for (const st of prepareText(tail).stems) weights.set(st, dense.weigher(st));
     const f2 = lexical(tail, weights);
@@ -3634,7 +3657,7 @@ const answerKey = (t) =>
  * @param {{answer:string, mentor?:boolean, ok?:boolean}} c
  * @param {number} [repeats] сколько раз этот же ответ дан на разные вопросы
  * @returns {{quality:number, dims:{specific:number, actionable:boolean, confirmed:boolean,
- *   authority:boolean, generic:boolean}}}
+ *   authority:boolean, generic:boolean, guess:boolean}}}
  */
 export function answerProfile(c, index, repeats = 1) {
     const text = String(c.answer || '');
@@ -3649,13 +3672,16 @@ export function answerProfile(c, index, repeats = 1) {
     if (authority) q += 0.25;
     if (confirmed) q += 0.4;
     q = Math.min(1, q);
+    // «Возможно, …» без подтверждения: догадка коллеги уступает проверенному совету.
+    const guess = !!c.guess && !confirmed;
+    if (guess) q *= 0.7;
     if (generic) q *= confirmed ? 0.9 : 0.75;
     // Ответ наставника или проверенный делом не отбрасывается из-за краткости («да, нужно
     // переотправить»), но и не получает высшую оценку автоматически.
     if (authority || confirmed) q = Math.max(q, 0.45);
     return {
         quality: q,
-        dims: { specific, actionable, confirmed, authority, generic },
+        dims: { specific, actionable, confirmed, authority, generic, guess },
     };
 }
 
