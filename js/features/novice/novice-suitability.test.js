@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { stems } from './novice-text.js';
-import { queryStemsOf, selectSuitable, suitability, titleCoverage } from './novice-suitability.js';
+import {
+    SURE,
+    queryStemShare,
+    queryStemsOf,
+    relevanceChance,
+    selectSuitable,
+    suitability,
+    titleCoverage,
+} from './novice-suitability.js';
 
 // Вымышленная мини-база: df слов и число материалов.
 const index = {
@@ -116,5 +124,26 @@ describe('слабое обращение без опоры в названия�
         expect(selectSuitable([mat('Настройка прокси', 0.6)], { coverage: cov }).kept.length).toBe(
             1,
         );
+    });
+});
+
+describe('уверенность в материале', () => {
+    const m = (o) => ({ suitability: { lexical: 0, semantic: 0, neural: 0, ...o } });
+    it('близкий по смыслу с совпавшим названием — «подходит», случайный — нет', () => {
+        const near = relevanceChance(m({ neural: 0.7, lexical: 0.6 }), { ratio: 1, coverage: 0.6 });
+        const far = relevanceChance(m({ neural: 0.2, lexical: 0.2 }), { ratio: 0.6, coverage: 0 });
+        expect(near).toBeGreaterThan(SURE);
+        expect(far).toBeLessThan(SURE);
+    });
+    it('точный код ошибки и подтверждённая польза — достаточная опора', () => {
+        const at = { ratio: 0.6, coverage: 0 };
+        expect(relevanceChance(m({ code: true }), at)).toBeGreaterThan(0.9);
+        expect(relevanceChance({ ...m({}), learned: true }, at)).toBeGreaterThan(SURE);
+    });
+    it('доля слов обращения: «до сих пор» — не предмет обращения', () => {
+        const index = { idf: () => 1, N: 1 };
+        const qs = queryStemsOf('до сих пор нет протокола', index);
+        expect(qs.map((x) => x.st).join(' ')).not.toMatch(/сих|пор/);
+        expect(queryStemShare('протокол не пришёл', qs)).toBeGreaterThan(0);
     });
 });

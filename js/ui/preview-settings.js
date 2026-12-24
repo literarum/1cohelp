@@ -149,24 +149,6 @@ export function cancelPreviewSettingsFrame() {
     coalescedResolve = null;
 }
 
-/** Фон закреплённой шапки появляется, только когда под ней действительно есть содержимое. */
-let stuckListener = null;
-function watchStaticHeaderStuck(staticWrapper) {
-    if (typeof window === 'undefined') return;
-    if (stuckListener) window.removeEventListener('scroll', stuckListener);
-    stuckListener = null;
-    if (!staticWrapper) return;
-    let stuck = null;
-    stuckListener = () => {
-        const next = window.scrollY > 2;
-        if (next === stuck) return;
-        stuck = next;
-        staticWrapper.classList.toggle('is-stuck', next);
-    };
-    window.addEventListener('scroll', stuckListener, { passive: true });
-    stuckListener();
-}
-
 /** Отключает ResizeObserver фиксированной шапки (перед повторным включением или выключением). */
 function disconnectStaticHeaderResizeObserver(staticWrapper) {
     if (staticWrapper && staticWrapper._staticHeaderResizeObserver) {
@@ -567,7 +549,6 @@ export async function applyPreviewSettings(settings, options = {}) {
         if (settings?.staticHeader === true) {
             disconnectStaticHeaderResizeObserver(staticWrapper);
             staticWrapper.classList.add('header-sticky');
-            watchStaticHeaderStuck(staticWrapper);
             appContent.classList.add('has-static-header');
             // Признак на <html>: закреплённый декор (новогодняя гирлянда) ориентируется на него.
             root.classList.add('static-header-on');
@@ -593,8 +574,7 @@ export async function applyPreviewSettings(settings, options = {}) {
             ro.observe(staticWrapper, { box: 'border-box' });
             staticWrapper._staticHeaderResizeObserver = ro;
         } else {
-            staticWrapper.classList.remove('header-sticky', 'is-stuck');
-            watchStaticHeaderStuck(null);
+            staticWrapper.classList.remove('header-sticky');
             appContent.classList.remove('has-static-header');
             root.classList.remove('static-header-on');
             appContent.style.removeProperty('--static-header-height');

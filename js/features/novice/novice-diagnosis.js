@@ -874,12 +874,6 @@ export const CHECKLISTS = Object.freeze({
     ],
 });
 
-function entropy(ps) {
-    let h = 0;
-    for (const p of ps) if (p > 0) h -= p * Math.log2(p);
-    return h;
-}
-
 /** P(ответ | тема) из весов варианта (веса нормируются по вариантам вопроса). */
 function answerLikelihoods(q, topicIds) {
     const table = new Map();
@@ -916,146 +910,6 @@ export function applyAnswers(prior, answers, power = 1) {
     return prior
         .map((x) => ({ ...x, p: sum ? post.get(x.id) / sum : x.p }))
         .sort((a, b) => b.p - a.p);
-}
-
-/**
- * Следующий вопрос — с наибольшим ожидаемым приростом информации.
- * @returns {null | {question:object, gain:number}}
- */
-export function nextQuestion(posterior, answers = {}, kase = null) {
-    const ids = posterior.map((x) => x.id);
-    const pr = posterior.map((x) => x.p);
-    const h0 = entropy(pr);
-    let best = null;
-    for (const q of QUESTIONS) {
-        if (answers[q.id] && answers[q.id] !== ASK) continue;
-        // Вопрос задаётся, только если он уместен для этого случая (а не просто различает темы).
-        if (kase && answers[q.id] !== ASK && !questionFits(q.id, kase, posterior, answers))
-            continue;
-        const lik = answerLikelihoods(q, ids);
-        let expected = 0;
-        for (let oi = 0; oi < q.options.length; oi++) {
-            let pa = 0;
-            const joint = ids.map((t, i) => {
-                const v = pr[i] * lik.get(t)[oi];
-                pa += v;
-                return v;
-            });
-            if (pa <= 0) continue;
-            expected += pa * entropy(joint.map((v) => v / pa));
-        }
-        // Вопрос «в тему» — о темах, которые сейчас вероятны: доля вероятности тем, на которые
-        // ответ влияет. Вопрос про ЭДО при теме «подпись» почти бесполезен, даже если формально
-        // он что-то различает в хвосте распределения (принцип decision-theoretic troubleshooting:
-        // спрашивать то, что сужает круг именно вероятных причин).
-        const about = questionTopics(q);
-        let mass = 0;
-        for (let i = 0; i < ids.length; i++) if (about.has(ids[i])) mass += pr[i];
-        const gain = (h0 - expected) * (0.3 + 0.7 * Math.min(1, mass * 1.6));
-        if (!best || gain > best.gain + 1e-9) best = { question: q, gain };
-    }
-    if (!best || best.gain < 0.02) return null;
-    return best;
-}
-
-const pOf = (posterior, ...ids) =>
-    posterior.filter((x) => ids.includes(x.id)).reduce((a, x) => a + x.p, 0);
-
-/**
- * Уместен ли вопрос при том, что уже известно из заметок. Информационный выигрыш считает
- * только, насколько ответ сузит темы, — и потому предлагал «Что вы пытаетесь сделать?»,
- * когда цель записана, и «Кто подписывает?» про извещения СЭДО.
- */
-function questionFits(id, c, posterior, answers) {
-    if (c.empty) return true;
-    const stage = c.stage;
-    switch (id) {
-        case 'goal':
-            // Документ или текст ошибки названы — что делает клиент, понятно.
-            return !stage && !c.doc && !c.errorText && !answers.goal && posterior[0]?.p < 0.7;
-        case 'error':
-            // О тексте ошибки спрашивает «Спросите клиента»; здесь — только если о сбое ни слова.
-            return !c.errorText && !c.errorMentioned && !c.hardFailure && !c.failure;
-        case 'agency':
-            if (c.agency && c.agency !== 'sfr') return false;
-            if (['edo', 'connect', 'renew', 'install', 'login', 'sign'].includes(stage))
-                return false;
-            return (
-                c.agency === 'sfr' ||
-                c.report ||
-                ['send', 'sent', 'receive'].includes(stage) ||
-                pOf(posterior, 'send', 'fns', 'sfr', 'stat', 'claims') >= 0.4
-            );
-        case 'where':
-            return !c.where;
-        case 'cert':
-            return (
-                !c.cert &&
-                !['renew', 'install', 'connect', 'edo', 'receive'].includes(stage) &&
-                !/криптопро|csp|алгоритм/i.test(c.text) &&
-                // Текст ошибки известен и он не о подписи — спрашивать о сертификате невпопад.
-                !(
-                    c.errorText &&
-                    // «Не подписан на оператора» (СЭДО) — о подписке, не о подписи.
-                    !/серт|подпис(?!ан\p{L}*\s+на\s+оператор)|ключ|носител|токен|эп(?![\p{L}])/iu.test(
-                        c.errorText,
-                    )
-                ) &&
-                pOf(posterior, 'sign') >= 0.3
-            );
-        case 'signer':
-            return (
-                !/мчд|доверенн|руковод|директор|рукл|представител/i.test(c.text) &&
-                !['receive', 'edo', 'install', 'renew'].includes(stage) &&
-                c.agency !== 'fss' &&
-                pOf(posterior, 'mchd', 'sign') >= 0.35
-            );
-        case 'changed':
-        case 'before':
-            // Причина уже ясна (сертификат истёк) — «что менялось» не нужно.
-            return (
-                (c.failure || c.hardFailure) &&
-                c.cert !== 'expired' &&
-                !['connect', 'renew', 'edo'].includes(stage)
-            );
-        case 'letter':
-            return !c.docs.some((d) => d.id === 'claim') && !c.report && stage !== 'send';
-        case 'sent':
-            return (
-                !['send', 'sent', 'edo', 'connect', 'renew', 'install', 'login'].includes(stage) &&
-                c.direction !== 'in' &&
-                (c.report || pOf(posterior, 'send') >= 0.3)
-            );
-        case 'license':
-            return (
-                ['connect', 'renew', 'login', null].includes(stage) &&
-                pOf(posterior, 'billing', 'access') >= 0.3
-            );
-        case 'partner':
-            // «Документ от контрагента?» — только когда речь о документах, а не об учётной
-            // записи документооборота с ведомствами.
-            return (
-                stage !== 'edo' &&
-                !c.agency &&
-                /документ|упд|акт(?![\p{L}])|сч[её]т|накладн/iu.test(c.text) &&
-                !/документооборот/i.test(c.text) &&
-                pOf(posterior, 'edo') >= 0.2
-            );
-        default:
-            return true;
-    }
-}
-
-/** Темы, на которые влияет ответ на вопрос (вес варианта отличается от 1). */
-const topicsCache = new Map();
-function questionTopics(q) {
-    if (!topicsCache.has(q.id)) {
-        const set = new Set();
-        for (const o of q.options)
-            for (const [t, w] of Object.entries(o.w || {})) if (Math.abs(w - 1) > 0.15) set.add(t);
-        topicsCache.set(q.id, set);
-    }
-    return topicsCache.get(q.id);
 }
 
 /** Ответ «спросить всё равно» — отменяет вывод из заметок. */
@@ -1626,6 +1480,28 @@ function overlaps(text, items) {
 }
 
 /**
+ * Причины из базы, в которых можно быть уверенным для этого обращения: совпал код или текст
+ * ошибки либо почти полностью — описание симптома, и речь о том же предмете.
+ * @param {string} [solDoc] статья, шаги которой уже в плане, — не повторяется
+ */
+export function strongCauses(causes, kase, solDoc = '') {
+    return (causes || []).filter(
+        (c) =>
+            c &&
+            c.actions?.length &&
+            (c.why?.includes('код ошибки') ||
+                c.why?.includes('текст ошибки') ||
+                // Связь только из переписок короче и шумнее статьи: по одним словам
+                // симптома — лишь при почти полном совпадении («не удалось определить …»
+                // совпадает и с ошибкой сертификата, и с внутренней процедурой CRM).
+                ((c.score || 0) >= (chatOnly(c) ? CHAT_CAUSE_MIN : CAUSE_STEP_MIN) &&
+                    causeObjectFits(c.symptom, kase?.text))) &&
+            !QUESTION_SYMPTOM_RE.test(String(c.symptom || '').trim()) &&
+            !(solDoc && (c.sources || []).some((x) => docOf(x.key) === solDoc)),
+    );
+}
+
+/**
  * «Что проверить» для этого обращения:
  *  1) шаги из фактов в заметках (caseSteps);
  *  2) действия из графа «ошибка → причина → что делать», если симптом совпал уверенно
@@ -1671,23 +1547,7 @@ export function caseChecklist(top, kase, { causes = [], solution = null, max = 6
             }),
         );
     }
-    const strong = (causes || [])
-        .filter(
-            (c) =>
-                c &&
-                c.actions?.length &&
-                (c.why?.includes('код ошибки') ||
-                    c.why?.includes('текст ошибки') ||
-                    // Связь только из переписок короче и шумнее статьи: по одним словам
-                    // симптома — лишь при почти полном совпадении («не удалось определить …»
-                    // совпадает и с ошибкой сертификата, и с внутренней процедурой CRM).
-                    ((c.score || 0) >= (chatOnly(c) ? CHAT_CAUSE_MIN : CAUSE_STEP_MIN) &&
-                        causeObjectFits(c.symptom, kase?.text))) &&
-                !QUESTION_SYMPTOM_RE.test(String(c.symptom || '').trim()) &&
-                // Та же статья, что уже дала шаги плана, — не повторяется.
-                !(solDoc && (c.sources || []).some((x) => docOf(x.key) === solDoc)),
-        )
-        .slice(0, solution?.steps?.length ? 1 : 2);
+    const strong = strongCauses(causes, kase, solDoc).slice(0, solution?.steps?.length ? 1 : 2);
     strong.forEach((c, i) => {
         const tried = new Set((c.tried || []).map(key));
         const src = `решение из базы: ${clipStep(String(c.symptom).replace(/\s+/g, ' '), 70)}`;

@@ -42,6 +42,8 @@ export function emptyLearning() {
         id: LEARNING_ID,
         version: 2,
         topics: {},
+        /** Причины, подтвердившиеся в диагностике («Помогло»): id причины → сколько раз. */
+        causes: {},
         helpful: {},
         feedback: {},
         feedbackMigrated: true,
@@ -246,5 +248,13 @@ export function resetFeedback() {
 export function confirmTopic(topicId) {
     return updateLearning((l) => {
         l.topics[topicId] = (l.topics[topicId] || 0) + 1;
+    });
+}
+
+/** Решение помогло: эта причина в следующих обращениях проверяется чуть раньше. */
+export function confirmCause(causeId) {
+    return updateLearning((l) => {
+        l.causes ||= {};
+        l.causes[causeId] = (l.causes[causeId] || 0) + 1;
     });
 }

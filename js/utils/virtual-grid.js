@@ -19,6 +19,11 @@ import {
     LIST_HOVER_TRANSITION_CLASSES,
 } from '../config.js';
 
+/** Строк запаса, добавляемых за один кадр с каждой стороны: построение карточек не рвёт прокрутку. */
+const ROWS_PER_FRAME = 1;
+/** Ближе этого расстояния (px) к видимой области строки строятся сразу. */
+const URGENT_PX = 260;
+
 const SCROLL_OVERFLOW_RE = /(auto|scroll|overlay)/;
 
 function findScrollParent(el) {
@@ -52,7 +57,7 @@ export function createVirtualGrid(opts) {
     const getViewMode =
         opts.getViewMode || (() => (container.dataset.view === 'list' ? 'list' : 'cards'));
     const estimateRowHeight = opts.estimateRowHeight || ((m) => (m === 'list' ? 96 : 190));
-    const overscanPx = opts.overscanPx ?? 900;
+    const overscanPx = opts.overscanPx ?? 1200;
     const eagerThreshold = opts.eagerThreshold ?? 48;
 
     /** @type {T[]} */
@@ -80,6 +85,8 @@ export function createVirtualGrid(opts) {
     let roRaf = 0;
     let mo = null;
     let rowGap = 16;
+    /** Высоты строк могли измениться (новые строки, загрузка картинок) — нужен замер. */
+    let measureNeeded = true;
 
     // CSS-значение верхнего отступа (без инлайна) — нужно, чтобы считать сдвиг якоря без повторного layout.
     const initialInlinePad = container.style.paddingTop;
@@ -170,6 +177,7 @@ export function createVirtualGrid(opts) {
     function clearNodes() {
         for (const el of nodes.values()) el.remove();
         nodes.clear();
+        measureNeeded = true;
     }
 
     function createNode(index, animate, animIdx) {
@@ -288,6 +296,18 @@ export function createVirtualGrid(opts) {
         if (m.y > offsets[rows.length] + overscanPx) a = b = rows.length - 1;
         if (m.y + m.h < -overscanPx) a = b = 0;
 
+        // Запас строится частями: сразу — то, что вот-вот станет видно, остальное по паре строк за
+        // кадр. Раньше весь запас достраивался в том же кадре, и прокрутка шла рывками.
+        const wantA = a;
+        const wantB = b;
+        if (nodes.size > 0 && lastRow >= firstRow) {
+            const urgentA = findRow(Math.max(0, m.y - URGENT_PX));
+            const urgentB = findRow(m.y + m.h + URGENT_PX);
+            a = Math.min(Math.max(a, Math.min(urgentA, firstRow - ROWS_PER_FRAME)), b);
+            b = Math.max(Math.min(b, Math.max(urgentB, lastRow + ROWS_PER_FRAME)), a);
+        }
+        if (a === firstRow && b === lastRow && nodes.size > 0 && !measureNeeded) return;
+
         const anchor = anchorSnapshot();
         // Верхний отступ контейнера до правок (инлайн или CSS-база, снятая при создании).
         const basePadTop = cssPadTop;
@@ -331,6 +351,7 @@ export function createVirtualGrid(opts) {
             firstRow = needA;
             lastRow = needB;
         }
+        measureNeeded = false;
         // Отступы выставляются ДО измерения: единственный принудительный layout за проход учитывает их,
         // и в обычной прокрутке по уже измеренным строкам второго layout не нужно. Если высоты
         // уточнились — отступы пересчитываются, а сдвиг якоря вычисляется арифметически.
@@ -344,7 +365,7 @@ export function createVirtualGrid(opts) {
             const padAfter = currentTopPadding(basePadTop);
             scrollByDelta(anchorTopNow + (padAfter - padMid) - anchor.top);
         }
-        if (changed) {
+        if (changed || needA !== wantA || needB !== wantB) {
             // окно могло сместиться из-за уточнения высот
             scheduleRender();
         }
@@ -408,7 +429,12 @@ export function createVirtualGrid(opts) {
                     // Вкладку показали: пока она была скрыта, построено только начало списка по
                     // оценкам высот — уточняем окно.
                     wasHidden = false;
+                    measureNeeded = true;
                     if (virtual) render();
+                } else if (virtual) {
+                    // Ширина прежняя — изменилась высота (догрузилась картинка, раскрылся блок).
+                    measureNeeded = true;
+                    scheduleRender();
                 }
             };
             // DOM меняется не в самом колбэке, а в ближайшем кадре: перестройка карточек меняет

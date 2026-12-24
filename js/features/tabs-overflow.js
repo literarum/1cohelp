@@ -31,7 +31,9 @@ export function setTabsOverflowDependencies(dependencies) {
 
 let lastVisibleTabsSignature = '';
 const MAX_UPDATE_VISIBLE_TABS_RETRIES = 5;
-const LAYOUT_ERROR_MARGIN = 5;
+const LAYOUT_ERROR_MARGIN = 2;
+/** Свободного места не больше этой доли — вкладки распределяются по всей строке. */
+const FILL_MAX_FREE = 0.3;
 /** Допуск (px) при сравнении границ вкладок (субпиксельный рендер) */
 const LAYOUT_TOLERANCE_PX = 2;
 
@@ -95,7 +97,9 @@ export function updateVisibleTabs() {
     // набор доступных вкладок и подписи не менялись с прошлого раза — результат прежний, пропускаем.
     const signature = (() => {
         const tabs = tabsNav.querySelectorAll('.tab-btn:not(#moreTabsBtn)');
-        let sig = `${tabsNav.offsetWidth}|${window.innerWidth}|${tabs.length}|`;
+        // Масштаб меняет ширину вкладок при прежней ширине панели — учитываем и его.
+        const rootSize = getComputedStyle(document.documentElement).fontSize;
+        let sig = `${tabsNav.offsetWidth}|${window.innerWidth}|${rootSize}|${tabs.length}|`;
         for (const t of tabs) {
             sig += `${t.id}${t.classList.contains('hidden') ? 'h' : 'v'}${(t.textContent || '').length},`;
         }
@@ -107,6 +111,7 @@ export function updateVisibleTabs() {
     lastVisibleTabsSignature = signature;
 
     moreTabsDropdown.innerHTML = '';
+    tabsNav.classList.remove('tabs-fill');
     if (moreTabsContainer) {
         moreTabsContainer.classList.add('hidden');
     }
@@ -146,10 +151,18 @@ export function updateVisibleTabs() {
     const navRect = tabsNav.getBoundingClientRect();
     const boundaryX = navRect.left + availableWidth + LAYOUT_TOLERANCE_PX;
     const firstTabRect = visibleTabs[0].getBoundingClientRect();
-    const firstRowBottom = firstTabRect.bottom + LAYOUT_TOLERANCE_PX;
+    // Середина первой строки: вторая может начинаться вплотную к ней, без зазора.
+    const firstRowBottom = firstTabRect.top + firstTabRect.height / 2;
+
+    // Всё помещается без кнопки «…» — место под неё не резервируем.
+    const lastTabRect = visibleTabs[visibleTabs.length - 1].getBoundingClientRect();
+    const allFit =
+        lastTabRect.top < firstRowBottom &&
+        lastTabRect.right <= navRect.left + navWidth + LAYOUT_TOLERANCE_PX;
+    const freeShare = (navRect.left + navWidth - lastTabRect.right) / navWidth;
 
     let firstOverflowIndex = -1;
-    for (let i = 0; i < visibleTabs.length; i++) {
+    for (let i = 0; !allFit && i < visibleTabs.length; i++) {
         const rect = visibleTabs[i].getBoundingClientRect();
         if (rect.top >= firstRowBottom) {
             firstOverflowIndex = i;
@@ -193,6 +206,8 @@ export function updateVisibleTabs() {
         }
         moreTabsDropdown.appendChild(dropdownFragment);
     }
+    // Остаток строки делится между вкладками: пустого места справа (в том числе перед «…») нет.
+    tabsNav.classList.toggle('tabs-fill', firstOverflowIndex !== -1 || freeShare <= FILL_MAX_FREE);
     moreTabsDropdown.dataset.tabsLaidOut = '1';
 }
 
@@ -293,6 +308,12 @@ export function setupTabsOverflow() {
         window.addEventListener('resize', handleTabsResize);
         window._handleTabsResizeHandler = handleTabsResize;
     }
+
+    // Шрифт приложения шире или уже запасного: после его загрузки ширины вкладок другие.
+    document.fonts?.ready?.then(() => {
+        lastVisibleTabsSignature = '';
+        updateVisibleTabs();
+    });
 
     tabsNav.dataset[initKey] = 'true';
     console.log(`[setupTabsOverflow v15_FIXED] Initial setup complete. Flag ${initKey} set.`);

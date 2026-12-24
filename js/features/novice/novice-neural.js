@@ -8,6 +8,7 @@
  * Cache Storage браузера: не попадает в резервные копии и не уходит в сеть.
  */
 
+import { probeModel } from './novice-model-info.js';
 import { VectorCache } from './novice-neural-files.js';
 
 /** Сколько частей слов учитывать: материалы — начало текста, заметки — хвост (свежее). */
@@ -41,6 +42,8 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
     /** @type {NeuralInfo|null} */
     let info = null;
     let ready = null;
+    /** Почему сохранённая модель не заработала ('' — всё в порядке или модели нет). */
+    let problem = '';
     const listeners = new Set();
     // Не больше половины ядер: пока нейросеть читает базу, приложение и другие программы не тормозят.
     /** Потоки: [0] — основной; остальные создаются для векторов базы. */
@@ -146,11 +149,29 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
             if (!ready)
                 ready = call(main(), 'init')
                     .then((r) => {
+                        problem = r.problem || '';
                         setInfo(r.info);
                         return r.info;
                     })
-                    .catch(() => null);
+                    .catch((e) => {
+                        problem = String(e?.message || e);
+                        return null;
+                    });
             return ready;
+        },
+        /** Почему сохранённая в браузере модель не работает; пусто — ошибок нет. */
+        get problem() {
+            return problem;
+        },
+        /** Паспорт модели по содержимому хранилища (см. novice-model-info.js). */
+        async inspect() {
+            return (await call(main(), 'inspect')).report;
+        },
+        /** Проверить модель делом: близкие по смыслу фразы должны быть ближе посторонних. */
+        async check() {
+            if (!info) await this.status();
+            if (!info) throw new Error(problem || 'Модель не загружена');
+            return probeModel((texts, kind) => this.embed(texts, { cache: false, kind }));
         },
         get info() {
             return info;
@@ -183,6 +204,7 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
             vectors = null;
             vectorsFor = '';
             await io.write(new ArrayBuffer(0)).catch(() => {});
+            problem = '';
             ready = Promise.resolve(r.info);
             setInfo(r.info);
             return r.info;
@@ -199,6 +221,7 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
             shrink();
             vectors = null;
             vectorsFor = '';
+            problem = '';
             ready = Promise.resolve(r.info);
             setInfo(r.info);
             return r.info;
@@ -208,6 +231,7 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
             shrink();
             vectors = null;
             vectorsFor = '';
+            problem = '';
             ready = Promise.resolve(null);
             setInfo(null);
         },

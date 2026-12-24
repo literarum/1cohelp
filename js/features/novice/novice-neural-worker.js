@@ -5,7 +5,8 @@
  * модели и векторы текстов без задержки интерфейса. Потоков может быть несколько (векторы
  * базы считаются параллельно); кэш векторов ведёт основной поток (novice-neural.js).
  * Протокол (каждый ответ несёт id запроса):
- *   { op:'init', id, store }               → { type:'status', id, info|null }
+ *   { op:'init', id, store }               → { type:'status', id, info|null, problem }
+ *   { op:'inspect', id, store }            → { type:'report', id, report }
  *   { op:'import', id, store, files }      → { type:'progress', id, step } … { type:'status', id, info }
  *   { op:'builtin', id, store, url }        → { type:'progress', id, loaded, total } … { type:'status', id, info }
  *   { op:'remove', id, store }             → { type:'status', id, info:null }
@@ -15,6 +16,7 @@
  */
 
 import { loadBert, packBert, parseSafetensors } from './novice-bert.js';
+import { readModelHeader } from './novice-model-info.js';
 import { identifyModelFiles } from './novice-neural-files.js';
 
 let model = null;
@@ -25,20 +27,76 @@ async function readBuffer(store, url) {
     return res ? res.arrayBuffer() : null;
 }
 
+/** Когда модель записана в браузер (у загруженных до версии 4.25 этой отметки нет). */
+const SAVED_AT = 'x-saved-at';
+
 async function writeBuffer(store, url, buf) {
     if (typeof caches === 'undefined') return;
     await (
         await caches.open(store.name)
-    ).put(url, new Response(buf, { headers: { 'content-type': 'application/octet-stream' } }));
+    ).put(
+        url,
+        new Response(buf, {
+            headers: {
+                'content-type': 'application/octet-stream',
+                [SAVED_AT]: new Date().toISOString(),
+            },
+        }),
+    );
+}
+
+async function sha256(buf) {
+    if (!globalThis.crypto?.subtle) return null;
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    return [...d].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
 const handlers = {
     async init(msg) {
+        // Модель в браузере есть, но не читается (обрыв записи, старый браузер) — это не то же
+        // самое, что «модели нет»: причина уходит в problem.
+        let problem = '';
         if (!model) {
             const buf = await readBuffer(msg.store, msg.store.modelUrl);
-            if (buf) model = loadBert(buf);
+            if (buf)
+                try {
+                    model = loadBert(buf);
+                } catch (err) {
+                    problem = String(err?.message || err);
+                }
         }
-        return { type: 'status', info: model?.info || null };
+        return { type: 'status', info: model?.info || null, problem };
+    },
+    /** Паспорт того, что лежит в браузере, — по содержимому файла, а не по записям о нём. */
+    async inspect(msg) {
+        const res =
+            typeof caches === 'undefined'
+                ? null
+                : await (await caches.open(msg.store.name)).match(msg.store.modelUrl);
+        const report = {
+            active: model?.info || null,
+            stored: !!res,
+            readable: false,
+            error: '',
+            bytes: 0,
+            savedAt: '',
+            sha256: null,
+            header: null,
+        };
+        if (res) {
+            report.savedAt = res.headers.get(SAVED_AT) || '';
+            const buf = await res.arrayBuffer();
+            report.bytes = buf.byteLength;
+            report.header = readModelHeader(buf);
+            report.sha256 = await sha256(buf);
+            try {
+                if (!model) loadBert(buf);
+                report.readable = !!report.header?.complete;
+            } catch (err) {
+                report.error = String(err?.message || err);
+            }
+        }
+        return { type: 'report', report };
     },
     async import(msg) {
         const post = (step) => self.postMessage({ type: 'progress', id: msg.id, step });
@@ -113,7 +171,7 @@ const handlers = {
         const data = new Float32Array(texts.length * dim);
         for (let i = 0; i < texts.length; i++) {
             const text = String(texts[i] ?? '');
-            if (text.trim()) 
+            if (text.trim())
                 data.set(model.embed(text, msg.maxLen || 128, msg.kind || 'passage'), i * dim);
         }
         return { type: 'vectors', dim, data, transfer: [data.buffer] };

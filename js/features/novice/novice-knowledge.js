@@ -22,7 +22,7 @@ import { prepareText } from '../search-text-utils.js';
 import { buildAppLinkHref } from '../app-links.js';
 import {
     TopicModel,
-    nextQuestion,
+    strongCauses,
     missingFacts,
     diagnose,
     articleQuestions,
@@ -38,11 +38,20 @@ import { readContext } from './novice-context.js';
 import { learnTermsAsync, termIndexAsync, termMatches } from './novice-terminology.js';
 import { runSync, runSliced } from './novice-slice.js';
 import { RANK_FEATURES, fitRanker } from './novice-reranker.js';
+import { interview, interviewTerms } from './novice-interview.js';
 import { solutionOf } from './novice-chunking.js';
 import { buildRelated } from './novice-related.js';
 import { applicability, contextSignature } from './novice-applicability.js';
 import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
-import { queryStemsOf, selectSuitable, suitability, titleCoverage } from './novice-suitability.js';
+import {
+    SURE,
+    queryStemShare,
+    queryStemsOf,
+    relevanceChance,
+    selectSuitable,
+    suitability,
+    titleCoverage,
+} from './novice-suitability.js';
 import { PhraseModel } from './novice-lm.js';
 import {
     clip,
@@ -322,6 +331,10 @@ const ASSOC_WEIGHT = 1.2;
 const STRICT_SEARCH = true;
 /** Подсказка показывается, если её балл не ниже этой доли от лучшей. */
 const SHOW_RATIO = 0.55;
+/** Наименьшая доля значимых слов обращения в записи из переписки (памятка, ответ, случай). */
+const TALK_SHARE = 0.33;
+/** Длина записи (разных основ слов), с которой требование растёт. */
+const TALK_LENGTH = 30;
 /**
  * Первая подсказка после 👎 должна быть не слабее этой доли лучшего балла до отказа:
  * иначе на место отвергнутой попадал бы случайный хвост поиска.
@@ -2175,7 +2188,7 @@ export function advise(k, ctx) {
     const notes = String(ctx.notes || '');
     // Ответы специалиста на вопросы диагностики («Сертификат: нет / истёк») — тоже слова
     // обращения: раньше они меняли только вероятности тем, но не поиск материалов и случаев.
-    const told = answerSearchText(ctx.answers);
+    const told = interviewTerms(ctx.answers) || answerSearchText(ctx.answers);
     // Понимание заметок по частям (novice-context.js): текущая проблема без решённой
     // предыстории и без «исправного», идентификаторы ошибок из любой части заметок.
     const cx = readContext(notes);
@@ -2295,20 +2308,31 @@ export function advise(k, ctx) {
     const ranked = notHereMaterials(k, [...hits.values()], exclude, dislikes);
     // Кейсы из тестов — отдельно («Как правильно»): коротких вопросов теста много, в общем
     // списке они вытесняли бы инструкции. Показываются только при сильном совпадении.
-    // Не больше двух фрагментов одного PDF или одной статьи базы знаний (её разделов и частей):
-    // остальные места — другим материалам.
+    // Статья, PDF, длинная закладка — одна карточка с лучшей частью; другие подошедшие разделы
+    // той же статьи — ссылками внутри неё (sections). Раньше части одной статьи занимали
+    // соседние места, и список повторял сам себя.
     const perDoc = new Map();
     const materials = ranked
         .filter((m) => {
             if (m.kind === 'quiz') return false;
-            // Части одной длинной закладки, регламента, учебного шага («ключ#2») — одна, лучшая.
-            const split = m.kind !== 'pdf' && m.kind !== 'kb';
-            const doc = split
-                ? m.key.replace(/#\d+$/, '')
-                : `${m.kind}:${m.key.split(':')[1].split('#')[0]}`;
-            const n = (perDoc.get(doc) || 0) + 1;
-            perDoc.set(doc, n);
-            return n <= (split ? 1 : 2);
+            const doc = materialDoc(m);
+            const first = perDoc.get(doc);
+            if (!first) {
+                perDoc.set(doc, m);
+                return true;
+            }
+            if (m.kind === 'kb' && m.title !== first.title && m.score >= SHOW_RATIO * first.score) {
+                first.sections ||= [];
+                if (first.sections.length < 3 && !first.sections.some((x) => x.title === m.title))
+                    first.sections.push({
+                        key: m.key,
+                        title: m.title,
+                        kind: m.kind,
+                        href: m.href,
+                        url: m.url,
+                    });
+            }
+            return false;
         })
         .slice(0, 8)
         // Хвост заметно слабее лучшего — чаще шум, чем помощь (разметка 100 реальных запросов:
@@ -2347,6 +2371,18 @@ export function advise(k, ctx) {
     });
     materials.length = 0;
     materials.push(...suitable);
+    // Уверенность в каждом материале: «Подходит» показывается сразу, остальное — свёрнуто.
+    const lead = materials[0]?.score || 1;
+    for (const m of materials) {
+        m.chance = relevanceChance(m, {
+            ratio: m.score / lead,
+            coverage: titleCoverage(m, suitCtx.queryStems, k.expand),
+        });
+        m.sure = m.chance >= SURE;
+    }
+    // Уверенные — первыми; лучший по рангу остаётся первым (иначе страдает поиск по симптому).
+    if (materials.some((m) => m.sure)) materials[0].sure = true;
+    materials.sort((a, b) => Number(b.sure) - Number(a.sure));
     for (const m of materials) {
         if (String(m.text || '').length <= 150) continue;
         const passage = bestPassage(m.text, adviceQuery, (st) => k.materials.idf(st), {
@@ -2382,6 +2418,19 @@ export function advise(k, ctx) {
         }
         if (rel.length) m.related = rel;
     }
+    /**
+     * Запись переписки — о том же, что и обращение: достаточная доля значимых слов обращения
+     * (по весу редкости) и то же ведомство. Одно общее «отчёт» ничего не говорит о предмете.
+     */
+    const aboutCase = (m, min) => {
+        const title = m.kind === 'tip' ? '' : m.text || m.title || '';
+        const text = m.kind === 'tip' ? m.text || '' : m.answer || '';
+        // В длинной записи случайно найдётся почти любое слово — от неё требуется больше.
+        const long = Math.sqrt(new Set(stems(`${title}\n${text}`)).size / TALK_LENGTH);
+        const share = queryStemShare(`${title}\n${text}`, suitCtx.queryStems, k.expand);
+        if (min && share < min * Math.max(1, Math.min(1.8, long))) return false;
+        return !applicability(kf, materialFacets({ kind: m.kind, title, text })).conflict;
+    };
     let quiz = [];
     if (k.quiz?.N) {
         const qq = keyQuery(k.quiz, expanded, 5);
@@ -2427,6 +2476,7 @@ export function advise(k, ctx) {
                     common / Math.sqrt(theirs.size) >= 0.35
                 );
             })
+            .filter((m) => aboutCase(m, TALK_SHARE))
             .filter(
                 (m) => !exclude.has(`tip|${m.key}`) && !dislikedHere(dislikes.get(`tip|${m.key}`)),
             )
@@ -2462,6 +2512,7 @@ export function advise(k, ctx) {
      * ответы глубокой модели (smartAnswers) и добор по теме его обходили и могли вернуть
      * отвергнутое.
      */
+    const sameTopic = new Set((k.dialogsByTopic?.get(topicId) || []).map((c) => c.key));
     const admissible = (c) => {
         if (!c?.key) return false;
         const kind = c.kind === 'dialog' || c.kind === 'colleague' ? 'reply' : 'case';
@@ -2469,6 +2520,10 @@ export function advise(k, ctx) {
             return false;
         if (learning.feedback && isRejected(learning, kind, c.key, topicId)) return false;
         if (c.ok === false) return false;
+        // Близкое по смыслу (нейросеть) не обязано совпадать словами.
+        // Переписка с клиентом на ту же тему — тоже: её тема уже определена.
+        const min = neuralCases.has(c.key) ? 0 : sameTopic.has(c.key) ? 0.15 : TALK_SHARE;
+        if (!aboutCase(c, min)) return false;
         return !nearAny(c.answer || c.title || '', rejectedAnswers);
     };
     const unique = similar.filter((c) => {
@@ -2526,7 +2581,6 @@ export function advise(k, ctx) {
 
     // Что спросить: недостающие факты, затем самый информативный вопрос диагностики.
     const facts = missingFacts(notes, topicId);
-    const nq = nextQuestion(posterior, dx.answers, dx.case);
     // Вопросы из самых подходящих статей и регламентов: «Уточните у клиента, какой
     // криптопровайдер установлен» — точнее общих вопросов, потому что про этот случай.
     const articleAsks = [];
@@ -2576,6 +2630,40 @@ export function advise(k, ctx) {
             'Записывайте в заметки то, что говорит клиент: подсказки появятся по ходу разговора.',
         );
 
+    // Известные причины и действия по симптомам из заметок (граф знаний).
+    // Уже испробованное по заметкам («переустановили — не помогло») — отдельно, причина,
+    // противоречащая исправному («сертификат действующий»), — ниже.
+    const causes = k.graph
+        ? rerank(
+              applyAttempts(
+                  queryGraph(k.graph, notes, {
+                      idf: (st) => k.materials.idf(st),
+                      limit: 8,
+                      ...graphSemantic(k, notes, ctx, qv),
+                  }),
+                  cx.attempts,
+              ),
+              {
+                  learning,
+                  kind: 'cause',
+                  ctx: topicId,
+                  id: (c) => c.id,
+                  score: (c) => c.score,
+                  weight: 0.3,
+                  exclude,
+                  dislikes,
+              },
+          ).slice(0, 4)
+        : [];
+    // Опрос: общие причины и решения из базы — версии, вопросы их различают.
+    const iv = interview({
+        kase: dx.case,
+        answers: ctx.answers,
+        topics: prior,
+        causes: strongCauses(causes, dx.case),
+        confirmed: learning.causes,
+    });
+
     const result = {
         empty: !notes.trim(),
         // Ключевые слова обращения — для ассоциаций, когда специалист выберет материал.
@@ -2589,38 +2677,18 @@ export function advise(k, ctx) {
         checklist: [],
         // Слабое совпадение (только с глубокой моделью, где шкала баллов известна): на 80
         // размеченных реальных запросах ниже порога у 8 из 9 правильного ответа в базе не было.
-        weak: hybrid && materials.length > 0 && materials[0].score < WEAK_SCORE,
-        // Известные причины и действия по симптомам из заметок (граф знаний).
-        // Уже испробованное по заметкам («переустановили — не помогло») — отдельно, причина,
-        // противоречащая исправному («сертификат действующий»), — ниже.
-        causes: k.graph
-            ? rerank(
-                  applyAttempts(
-                      queryGraph(k.graph, notes, {
-                          idf: (st) => k.materials.idf(st),
-                          limit: 8,
-                          ...graphSemantic(k, notes, ctx, qv),
-                      }),
-                      cx.attempts,
-                  ),
-                  {
-                      learning,
-                      kind: 'cause',
-                      ctx: topicId,
-                      id: (c) => c.id,
-                      score: (c) => c.score,
-                      weight: 0.3,
-                      exclude,
-                      dislikes,
-                  },
-              ).slice(0, 4)
-            : [],
+        weak:
+            hybrid &&
+            materials.length > 0 &&
+            (materials[0].score < WEAK_SCORE || !materials.some((m) => m.sure)),
+        causes,
         // Канал СФР (бывш. ПФР или бывш. ФСС) и что помощник понял из заметок.
         channel: top?.channel || null,
         caseSummary: caseSummary(dx.case),
         facts,
-        question: nq?.question || null,
-        known: dx.known,
+        interview: iv,
+        question: iv.next,
+        known: iv.known,
         articleAsks: articleAsks.slice(0, 3),
         materials,
         // Сколько найденных материалов не прошли абсолютную проверку пригодности.

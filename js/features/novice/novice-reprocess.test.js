@@ -5,7 +5,6 @@ import {
     inferAnswers,
     mergeAnswers,
     ASK,
-    nextQuestion,
     articleQuestions,
 } from './novice-diagnosis.js';
 
@@ -123,13 +122,6 @@ describe('диагностика: выводы из заметок', () => {
 
     it('известное не спрашивается; «спросить всё равно» отменяет вывод', () => {
         const known = inferAnswers('не уходит отчёт в ФНС, ошибка при отправке');
-        const prior = [
-            { id: 'fns', label: 'ФНС', p: 0.5 },
-            { id: 'errors', label: 'Ошибки', p: 0.3 },
-            { id: 'sign', label: 'Подпись', p: 0.2 },
-        ];
-        const q = nextQuestion(prior, mergeAnswers(known, {}));
-        expect(['agency', 'error', 'goal']).not.toContain(q?.question.id);
         expect(mergeAnswers(known, { agency: ASK }).agency).toBeUndefined();
     });
 

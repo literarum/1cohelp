@@ -114,9 +114,20 @@ export function initOverlayScrollbar() {
                 getComputedStyle(o).display !== 'none' &&
                 getComputedStyle(o).visibility !== 'hidden',
         );
-    const show = () => {
+    // Обход окон читает стили: во время прокрутки хватает одной проверки в треть секунды.
+    let openCheckedAt = -Infinity;
+    let openKnown = false;
+    const windowOpenRecent = () => {
+        const now = performance.now();
+        if (now - openCheckedAt > 300) {
+            openCheckedAt = now;
+            openKnown = windowOpen();
+        }
+        return openKnown;
+    };
+    const show = (scrolling = false) => {
         if (!geo.scrollable) return;
-        if (!drag && windowOpen()) {
+        if (!drag && (scrolling === true ? windowOpenRecent() : windowOpen())) {
             bar.dataset.visible = 'false';
             return;
         }
@@ -131,7 +142,7 @@ export function initOverlayScrollbar() {
         'scroll',
         () => {
             schedule();
-            show();
+            show(true);
         },
         { passive: true },
     );
