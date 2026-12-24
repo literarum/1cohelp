@@ -126,6 +126,7 @@ import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-rout
 import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
 import { readSetting, writeSetting } from '../../services/settings-store.js';
 import { listenKeys, pushEscape } from '../../services/hotkeys.js';
+import { escapeRegExp, fold } from '../../utils/text.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
@@ -3026,7 +3027,7 @@ export function resultView(r, original, onAccept, onCancel, opts = {}) {
 /** Позиция слова целиком (кириллица: границы по буквам, а не \b). */
 function findWord(text, w, from = 0) {
     const re = new RegExp(
-        `(?<![\\p{L}\\d])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+        `(?<![\\p{L}\\d])${escapeRegExp(w)}(?![\\p{L}\\d])`,
         'gu',
     );
     re.lastIndex = from;
@@ -3200,10 +3201,10 @@ function completionFor(before) {
     if (s?.completion?.trim()) return s.completion;
     const tail = (before.split(/(?<=[.!?…])\s+|\n/).pop() || '').trimStart();
     if (tail.length < 4) return null;
-    const low = tail.toLowerCase().replace(/ё/g, 'е');
+    const low = fold(tail);
     for (const item of k.bank?.items || []) {
         const t = String(item.text || '');
-        if (t.length > tail.length + 2 && t.toLowerCase().replace(/ё/g, 'е').startsWith(low))
+        if (t.length > tail.length + 2 && fold(t).startsWith(low))
             return t.slice(tail.length);
     }
     return null;

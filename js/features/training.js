@@ -69,6 +69,7 @@ import {
 } from './training-ui-modals.js';
 import { openMentorQuizPackEditorModal } from './training-mentor-modals.js';
 import { listenKeys } from '../services/hotkeys.js';
+import { htmlToLine } from '../utils/text.js';
 
 /** @type {{ showNotification?: function, showAppConfirm?: function }} */
 let deps = {};
@@ -817,10 +818,7 @@ async function handleImportReglamentPrompt() {
     const items = list.map((r) => ({
         id: r.id,
         label: r.title || 'Без названия',
-        subtitle: (r.content || '')
-            .replace(/<[^>]+>/g, ' ')
-            .trim()
-            .slice(0, 100),
+        subtitle: htmlToLine(r.content).slice(0, 100),
         _raw: r,
     }));
     openTrainingPickModal({
@@ -828,10 +826,7 @@ async function handleImportReglamentPrompt() {
         items,
         onPick: async (it) => {
             const r = it._raw;
-            const excerpt = (r.content || '')
-                .replace(/<[^>]+>/g, ' ')
-                .trim()
-                .slice(0, 400);
+            const excerpt = htmlToLine(r.content).slice(0, 400);
             await addSrsCard({
                 front: r.title || 'Регламент',
                 back: excerpt || '(нет текста)',

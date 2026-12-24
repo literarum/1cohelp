@@ -10,6 +10,7 @@
  */
 
 import { localStore } from '../services/settings-store.js';
+import { fold } from '../utils/text.js';
 
 /** Группы источников (разделов) и типы результатов, которые в них входят. */
 export const SEARCH_SOURCE_GROUPS = Object.freeze({
@@ -33,9 +34,7 @@ export function sourceGroupOf(result) {
 }
 
 const norm = (s) =>
-    String(s || '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    fold(s)
         .replace(/[\s ]+/g, ' ')
         .trim();
 

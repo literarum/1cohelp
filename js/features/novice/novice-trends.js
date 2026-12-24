@@ -19,6 +19,7 @@
 
 import { dayKey as isoDay } from '../../utils/datetime.js';
 import { ruStem } from './novice-stem.js';
+import { fold } from '../../utils/text.js';
 
 const DAY = 86400000;
 
@@ -38,9 +39,7 @@ const STOP = new Set(
 /** Значимые слова текста: [основа, слово]. */
 function termsOf(text) {
     const out = [];
-    for (const m of String(text ?? '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    for (const m of fold(text)
         .matchAll(/[\p{L}][\p{L}\d-]*/gu)) {
         const w = m[0];
         if (w.length < 3 || STOP.has(w)) continue;

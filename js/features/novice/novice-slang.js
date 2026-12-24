@@ -18,6 +18,7 @@
 import { normalizeTextForIndex } from '../search-normalize.js';
 import { prepareText } from '../search-text-utils.js';
 import { runSliced, runSync } from './novice-slice.js';
+import { fold } from '../../utils/text.js';
 
 /** Сокращение (целым словом) → полная форма. */
 export const SLANG = Object.freeze({
@@ -146,7 +147,7 @@ export function expandSlang(text, learned = null, senses = null) {
     if (!s) return s;
     const add = [];
     const seen = new Set();
-    const all = s.toLowerCase().replace(/ё/g, 'е').match(WORD_RE) || [];
+    const all = fold(s).match(WORD_RE) || [];
     let ws = null;
     for (const raw of all) {
         let full = SLANG[raw];
@@ -171,7 +172,7 @@ export function expandSlang(text, learned = null, senses = null) {
 export const spellOutSlang = (text) =>
     String(text ?? '').replace(
         /[\p{L}\d.]+/gu,
-        (w) => SLANG[w.toLowerCase().replace(/ё/g, 'е')] ?? w,
+        (w) => SLANG[fold(w)] ?? w,
     );
 
 /** Частоты слов, соседи и длинные слова по префиксам — общая часть обучения сокращений. */

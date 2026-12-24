@@ -25,6 +25,7 @@
 
 import { normalizeTextForIndex, stemWord } from '../search-normalize.js';
 import { maskPersonal } from './novice-text.js';
+import { fold } from '../../utils/text.js';
 
 export const DEEP_VERSION = 1;
 /** Сколько текстов и пар держать в корпусе обучения (новые вытесняют старые). */
@@ -783,9 +784,7 @@ function learnJargon(emb, texts, surface, baseDf, baseN, baseSurface) {
         m.set(c, (m.get(c) || 0) + 1);
     };
     for (const t of texts) {
-        const ws = String(t)
-            .toLowerCase()
-            .replace(/ё/g, 'е')
+        const ws = fold(t)
             .match(/[а-я]+/g);
         if (!ws) continue;
         for (let i = 0; i < ws.length; i++) {

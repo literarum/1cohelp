@@ -18,15 +18,9 @@
 import { activateModalFocus, deactivateModalFocus } from './modals-manager.js';
 import { ui } from './kit/recipes.js';
 import { pushEscape } from '../services/hotkeys.js';
+import { escapeHtml as esc } from '../utils/text.js';
 
 let seq = 0;
-
-function esc(s) {
-    return String(s ?? '').replace(
-        /[&<>"']/g,
-        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
-}
 
 export function confirmCriticalDeletion(o = {}) {
     if (typeof document === 'undefined') return Promise.resolve(false);

@@ -3,6 +3,7 @@
 import { MIME, downloadFile, readAsDataUrl } from './files.js';
 import { NotificationService } from './notification.js';
 import { getFromIndexedDB, getAllFromIndex, getAllFromIndexedDB } from '../db/indexeddb.js';
+import { htmlToLines } from '../utils/text.js';
 
 // ============================================================================
 // СЕРВИС ЭКСПОРТА В PDF (pdf-lib — текст копируемый, без контейнера)
@@ -57,23 +58,6 @@ const MAX_IMAGE_HEIGHT_RATIO = 0.52;
 const HIDDEN_SELECTORS =
     'button, script, .fav-btn-placeholder-modal-reglament, .toggle-favorite-btn, ' +
     '.view-screenshot-btn, .copyable-step-active, [id="noInnLink_main_1"]';
-
-/**
- * Удаляет HTML-теги из строки и заменяет <br> на перенос строки, чтобы в PDF не попадал сырой HTML.
- * Не трогает символы < > вне тегов (например "a < b" остаётся как есть для последовательностей не как тег).
- * @param {string} text
- * @returns {string}
- */
-function sanitizeTextForPdf(text) {
-    if (!text || typeof text !== 'string') return '';
-    let s = String(text)
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/[^\S\n]+/g, ' ')
-        .replace(/\n\s*\n\s*\n/g, '\n\n')
-        .trim();
-    return s;
-}
 
 /**
  * Извлекает из DOM плоский список блоков для PDF: заголовки, параграфы, списки, шаги (с изображениями).
@@ -404,7 +388,7 @@ async function buildPdfFromContent(contentBlocks, opts) {
                     y -= SEPARATOR_GAP_PT + ALGORITHM_BAND_AFTER_GAP_PT;
                 }
             }
-            const text = sanitizeTextForPdf(block.text);
+            const text = htmlToLines(block.text);
             const fontSize =
                 block.level === 1
                     ? SINGLE_ALGORITHM_TITLE_FONT_SIZE
@@ -460,7 +444,7 @@ async function buildPdfFromContent(contentBlocks, opts) {
             const fontSize = isDescription ? DESC_FONT_SIZE : BODY_FONT_SIZE;
             const textColor = isDescription ? rgb(0.35, 0.35, 0.4) : rgb(0.18, 0.18, 0.22);
             const indent = block.type === 'list' ? STEP_INDENT_PT : 0;
-            const raw = sanitizeTextForPdf(block.text);
+            const raw = htmlToLines(block.text);
             const segments = raw
                 .split(/\n/)
                 .map((s) => s.trim())
@@ -488,7 +472,7 @@ async function buildPdfFromContent(contentBlocks, opts) {
         }
 
         if (block.type === 'caption') {
-            const raw = sanitizeTextForPdf(block.text);
+            const raw = htmlToLines(block.text);
             const lines = wrapText(raw, font, CAPTION_FONT_SIZE, contentWidthPt - STEP_INDENT_PT);
             const lineHeight = CAPTION_FONT_SIZE * LINE_HEIGHT_RATIO;
             ensureSpace(lines.length * lineHeight + blockSpacingPt * 0.5);
@@ -508,7 +492,7 @@ async function buildPdfFromContent(contentBlocks, opts) {
         }
 
         if (block.type === 'block') {
-            const blockText = sanitizeTextForPdf(block.text);
+            const blockText = htmlToLines(block.text);
             if (blockText) {
                 const segments = blockText
                     .split(/\n/)

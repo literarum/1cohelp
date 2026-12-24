@@ -3,7 +3,6 @@
 import { describe, it, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import {
-    escapeTrainingSrsHtml,
     buildSrsFlipCardSectionHtml,
     setSrsFlipRevealed,
     SRS_FLIP_LABEL_SHOW,
@@ -11,11 +10,6 @@ import {
 } from './training-srs-flip.js';
 
 describe('training-srs-flip', () => {
-    it('escapeTrainingSrsHtml neutralizes HTML', () => {
-        expect(escapeTrainingSrsHtml('<b>x</b>')).toBe('&lt;b&gt;x&lt;/b&gt;');
-        expect(escapeTrainingSrsHtml('a&b')).toBe('a&amp;b');
-    });
-
     it('buildSrsFlipCardSectionHtml includes structure and escaped content', () => {
         const html = buildSrsFlipCardSectionHtml({
             front: 'Q<script>',

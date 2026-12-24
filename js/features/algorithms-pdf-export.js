@@ -5,6 +5,7 @@ import { resolveAdditionalInfo } from '../components/step-additional-info.js';
 import { getFromIndexedDB, getAllFromIndex } from '../db/indexeddb.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { formatExampleForTextarea, getSectionName } from '../utils/helpers.js';
+import { htmlToLines } from '../utils/text.js';
 
 let algorithms = null;
 let ExportService = null;
@@ -16,20 +17,9 @@ export function setAlgorithmsPdfExportDependencies(deps) {
     showNotification = deps.showNotification;
 }
 
-/** Удаляет все HTML-теги (включая самозакрывающиеся вроде <br />), чтобы в PDF не попадал сырой HTML. Переносы строк сохраняются. */
-function stripHtmlForPdf(text) {
-    if (!text) return '';
-    return String(text)
-        .replace(/<[^>]*\/?>/g, ' ')
-        .replace(/<[^>]*$/g, ' ')
-        .replace(/[^\S\n]+/g, ' ')
-        .replace(/\n\s*\n\s*\n/g, '\n\n')
-        .trim();
-}
-
 function formatMultiline(text) {
     if (!text) return '';
-    const plainText = stripHtmlForPdf(text);
+    const plainText = htmlToLines(text);
     const escaped = escapeHtml(plainText);
     return escaped.replace(/\n/g, '<br>');
 }
@@ -98,7 +88,7 @@ async function buildAlgorithmSectionExport(sectionKey) {
                 const addCaption = (text, level) => {
                     const caption = document.createElement('div');
                     caption.className = level === 'strong' ? 'pdf-caption pdf-caption--strong' : 'pdf-caption';
-                    caption.textContent = `${level === 'strong' ? '⚠ ' : ''}${stripHtmlForPdf(String(text))}`;
+                    caption.textContent = `${level === 'strong' ? '⚠ ' : ''}${htmlToLines(String(text))}`;
                     if (level === 'strong') caption.style.fontWeight = '600';
                     stepCard.appendChild(caption);
                 };

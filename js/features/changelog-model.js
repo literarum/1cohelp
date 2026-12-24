@@ -8,6 +8,7 @@
 import { pluralRu as plural } from '../utils/plural.js';
 import { CHANGELOG, CHANGE_TYPES } from '../data/changelog.js';
 import { smartFilterItems } from './smart-search.js';
+import { escapeRegExp } from '../utils/text.js';
 
 const MONTHS_GEN = [
     'января',
@@ -321,7 +322,7 @@ export function splitHighlight(text, terms) {
         if (t.length <= 6) return t.slice(0, -1);
         return t.slice(0, Math.max(5, t.length - 2));
     });
-    const esc = stems.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const esc = stems.map(escapeRegExp);
     const re = new RegExp(`(?<![\\p{L}\\p{N}])(${esc.join('|')})[\\p{L}\\p{N}]*`, 'giu');
     const out = [];
     let last = 0;

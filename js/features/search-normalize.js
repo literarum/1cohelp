@@ -5,6 +5,8 @@
  * Rule-based стеммер для русского и базовый для английского — одна форма при индексации и запросе.
  */
 
+import { fold } from '../utils/text.js';
+
 const MIN_STEM_LEN = 2;
 
 /** Русские суффиксы для снятия (длинные первыми) */
@@ -92,7 +94,7 @@ export function stemWord(word) {
 }
 
 function stemWordUncached(word) {
-    const w = word.trim().toLowerCase().replace(/ё/g, 'е');
+    const w = fold(word.trim());
     if (w.length <= MIN_STEM_LEN) return w;
 
     if (isCyrillic(w)) {
@@ -135,9 +137,7 @@ function stemWordUncached(word) {
  */
 export function normalizeTextForIndex(text) {
     if (typeof text !== 'string') return '';
-    return text
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    return fold(text)
         .replace(/[^a-zа-я0-9\s]/g, (c) => (c === '-' || c === '_' ? c : ' '))
         .replace(/\s+/g, ' ')
         .trim();

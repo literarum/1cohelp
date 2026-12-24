@@ -8,12 +8,13 @@ import { isEngineeringPassword } from '../engineering-access.js';
  */
 
 import { NavigationSource } from '../contextual-back-navigation.js';
+import { foldKey } from '../../utils/text.js';
 
 const NAV_FROM_PALETTE = { navigationSource: NavigationSource.PROGRAMMATIC };
 
 function normalizeText(s) {
     if (typeof s !== 'string') return '';
-    return s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    return foldKey(s);
 }
 
 /**

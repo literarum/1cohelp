@@ -10,6 +10,8 @@
  * если уверенности мало — подсказки нет (лучше промолчать, чем подсказать ерунду).
  */
 
+import { fold } from '../../utils/text.js';
+
 const ORDER = 5;
 const BACKOFF = 0.4;
 const KN_DISCOUNT = 0.75;
@@ -21,7 +23,6 @@ const EOS = '\u0003';
 const tokenize = (text) =>
     String(text ?? '').match(/[\p{L}\d]+(?:[-'][\p{L}\d]+)*|[.,!?;:…«»"()—-]/gu) || [];
 
-const norm = (t) => t.toLowerCase().replace(/ё/g, 'е');
 
 /**
  * Счётчики продолжений одного контекста: как Map(слово → частота), но первые два слова — в
@@ -126,9 +127,9 @@ export class PhraseModel {
             const toks = tokenize(sentence);
             if (toks.length < 2 || toks.length > 80) continue;
             this.sentences++;
-            const seq = [BOS, ...toks.map(norm), EOS];
+            const seq = [BOS, ...toks.map(fold), EOS];
             toks.forEach((t) => {
-                const k = norm(t);
+                const k = fold(t);
                 let m = this.surface.get(k);
                 if (!m) this.surface.set(k, (m = new SmallCounts()));
                 m.set(t, (m.get(t) || 0) + weight);
@@ -279,12 +280,12 @@ export class PhraseModel {
         const partialMatch = /([\p{L}\d]+)$/u.exec(tail);
         const partial = partialMatch && !/\s$/.test(src) ? partialMatch[1] : '';
         const done = partial ? tail.slice(0, tail.length - partial.length) : tail;
-        const history = [BOS, ...tokenize(done).map(norm)];
+        const history = [BOS, ...tokenize(done).map(fold)];
         let out = '';
         let confidence = 1;
         let words = 0;
         if (partial) {
-            const p = norm(partial);
+            const p = fold(partial);
             const dist = this.distribution(history, context);
             let best = null;
             for (const [w, s] of dist)

@@ -21,6 +21,7 @@ import { classifyText } from '../client-analytics-text.js';
 import { expandSlang } from './novice-slang.js';
 import { belongsTo, messageRole } from './novice-threads.js';
 import { outcomeAfter } from './novice-outcome.js';
+import { fold } from '../../utils/text.js';
 
 const B = '(?<![\\p{L}\\d])';
 const E = '(?![\\p{L}\\d])';
@@ -323,7 +324,7 @@ export function mineStaffChats(chats, opts = {}) {
                     words(phrase).length <= 4 &&
                     !SENTENCE_MARK_RE.test(phrase)
                 ) {
-                    const key = phrase.toLowerCase().replace(/ё/g, 'е');
+                    const key = fold(phrase);
                     const cur = banned.get(key);
                     if (cur) cur.count++;
                     else

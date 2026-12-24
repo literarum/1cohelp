@@ -114,6 +114,7 @@ import { adapterFor, blendTopics } from './novice-profile.js';
 import { docText, pickSolution, titleParts } from './novice-solution.js';
 import { recurringProblemsAsync } from './novice-chat-meaning.js';
 import { IVF_MIN, buildIvf, ivfCandidates, topIndices } from './novice-ivf.js';
+import { fold } from '../../utils/text.js';
 
 /**
  * Кэш дорогих этапов сборки по отпечатку их входных данных. Знания пересобираются при любом
@@ -500,10 +501,10 @@ function mergeStarter(src, st) {
             speech.rules.push(r);
         }
     const banned = new Map(
-        speech.banned.map((b) => [b.phrase.toLowerCase().replace(/ё/g, 'е'), { ...b }]),
+        speech.banned.map((b) => [fold(b.phrase), { ...b }]),
     );
     for (const b of st.speech?.banned || []) {
-        const key = b.phrase.toLowerCase().replace(/ё/g, 'е');
+        const key = fold(b.phrase);
         const prev = banned.get(key);
         if (prev) prev.count += b.count || 1;
         else banned.set(key, { ...b });
@@ -1312,9 +1313,7 @@ export function fixHomoglyphs(text) {
 
 /** Нормализованная фраза для точного совпадения названия: слова через пробел. */
 const phraseOf = (t) =>
-    ` ${fixHomoglyphs(String(t ?? ''))
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    ` ${fold(fixHomoglyphs(String(t ?? '')))
         .replace(/[^\p{L}\d]+/gu, ' ')
         .trim()} `;
 
@@ -3494,9 +3493,7 @@ export function answerQuality(text, index) {
 
 /** Нормализованный текст ответа — для подсчёта, сколько раз он дан на разные вопросы. */
 const answerKey = (t) =>
-    String(t || '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    fold(t)
         .replace(/[^\p{L}\d]+/gu, ' ')
         .trim()
         .slice(0, 160);

@@ -5,6 +5,8 @@
  * Расширяемый список: добавлять записи в ERROR_ENTRIES.
  */
 
+import { foldKey } from '../../utils/text.js';
+
 /** Записи: id, label, subtitle, keywords (для поиска), payload (tabId или иное) */
 const ERROR_ENTRIES = [
     {
@@ -74,7 +76,7 @@ const ERROR_ENTRIES = [
 
 function normalizeText(s) {
     if (typeof s !== 'string') return '';
-    return s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    return foldKey(s);
 }
 
 /**

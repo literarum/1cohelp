@@ -4,6 +4,7 @@ import { TYPE_LABELS } from './constants.js';
 import { hotkeyHintFor } from './hotkey-hints.js';
 import { ui } from '../../ui/kit/recipes.js';
 import { EmptyState } from '../../ui/kit/feedback.js';
+import { escapeHtml } from '../../utils/text.js';
 
 let modalEl = null;
 let inputEl = null;
@@ -15,13 +16,6 @@ let selectResultCallback = null;
 
 export function setUiCallbacks(callbacks) {
     if (callbacks.selectResult !== undefined) selectResultCallback = callbacks.selectResult;
-}
-
-function escapeHtml(s) {
-    if (typeof s !== 'string') return '';
-    const div = document.createElement('div');
-    div.textContent = s;
-    return div.innerHTML;
 }
 
 export function getOrCreateModal() {

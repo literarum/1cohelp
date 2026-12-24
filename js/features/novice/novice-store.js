@@ -12,6 +12,7 @@ import { getFromIndexedDB, saveToIndexedDB } from '../../db/indexeddb.js';
 import { migrateHelpful, recordFeedback } from './novice-feedback.js';
 import { recordAssoc } from './novice-assoc.js';
 import { contentKey, factKey } from './novice-text.js';
+import { fold } from '../../utils/text.js';
 
 export const DIALOGS_ID = 'noviceDialogs';
 export const LEARNING_ID = 'noviceLearning';
@@ -101,9 +102,7 @@ export async function appendDialogs(corpus, source) {
     // Отметки наставника: одинаковые слова складываются.
     const banned = new Map();
     for (const b of [...(Array.isArray(cur.banned) ? cur.banned : []), ...(corpus.banned || [])]) {
-        const key = String(b.phrase || '')
-            .toLowerCase()
-            .replace(/ё/g, 'е');
+        const key = fold(b.phrase);
         if (!key) continue;
         const prev = banned.get(key);
         if (prev) prev.count += b.count || 1;

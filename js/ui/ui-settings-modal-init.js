@@ -17,6 +17,7 @@ import {
 } from './modals-manager.js';
 import { Spinner } from './kit/feedback.js';
 import { pushEscape } from '../services/hotkeys.js';
+import { escapeHtml } from '../utils/text.js';
 
 let deps = {
     State: null,
@@ -345,15 +346,6 @@ export function initUISettingsModalHandlers() {
                 fontSizeLabel.textContent = '80%';
                 updateFontLabelAndPreview();
             });
-        }
-
-        function escapeHtml(str) {
-            if (str == null || typeof str !== 'string') return '';
-            return str
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
         }
 
         function showHealthReportModalFallback(report) {

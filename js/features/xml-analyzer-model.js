@@ -1,6 +1,7 @@
 'use strict';
 
 import { yieldToMain } from '../utils/yield.js';
+import { escapeRegExp } from '../utils/text.js';
 
 /**
  * Универсальная модель XML для анализатора: собственный толерантный потоковый разбор в компактное
@@ -1082,7 +1083,7 @@ export async function searchDoc(doc, query, opts = {}) {
         if (hay !== null) {
             if (hay.indexOf(q) === -1) return { ids, truncated: false, cancelled: false };
         } else {
-            const re = new RegExp(q0.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+            const re = new RegExp(escapeRegExp(q0), 'i');
             if (!re.test(doc.src)) return { ids, truncated: false, cancelled: false };
         }
     }

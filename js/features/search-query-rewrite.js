@@ -10,6 +10,8 @@
  * - слияние ранжированных списков (Reciprocal Rank Fusion).
  */
 
+import { htmlToLine } from '../utils/text.js';
+
 const MULTI = [
     ['shch', 'щ'],
     ['sch', 'щ'],
@@ -182,21 +184,12 @@ export function fuseRankedLists(lists, keyOf, k = 60) {
 export function extractRichMediaText(html) {
     if (typeof html !== 'string' || html.indexOf('<') < 0) return '';
     const parts = [];
-    const decode = (t) =>
-        t
-            .replace(/<[^>]*>/g, ' ')
-            .replace(/&nbsp;/g, ' ')
-            .replace(/&quot;/g, '"')
-            .replace(/&laquo;|&raquo;/g, '"')
-            .replace(/&amp;/g, '&')
-            .replace(/\s+/g, ' ')
-            .trim();
     for (const m of html.matchAll(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/gi)) {
-        const t = decode(m[1]);
+        const t = htmlToLine(m[1]);
         if (t) parts.push(t);
     }
     for (const m of html.matchAll(/\s(?:alt|title|aria-label)\s*=\s*"([^"]{2,300})"/gi)) {
-        const t = decode(m[1]);
+        const t = htmlToLine(m[1]);
         if (t) parts.push(t);
     }
     return [...new Set(parts)].join(' ');

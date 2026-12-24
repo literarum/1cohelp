@@ -13,6 +13,7 @@ import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshClientDataHistoryToolbar } from '../history/modal-entity-history.js';
 import { removeSetting, writeJsonSetting } from '../services/settings-store.js';
+import { escapeHtml } from '../utils/text.js';
 
 let deps = {
     showNotification: null,
@@ -268,7 +269,6 @@ export function applyClientNotesFontSize() {
 /**
  * Создает превью ИНН в поле заметок клиента
  * @param {HTMLTextAreaElement} textarea - элемент textarea
- * @param {Function} escapeHtml - функция для экранирования HTML
  * @param {Function} getVisibleModals - функция для получения видимых модальных окон
  * @returns {Object} объект с методами управления превью
  */
@@ -279,7 +279,7 @@ const noopClientNotesPreview = {
     destroy() {},
 };
 
-export function createClientNotesInnPreview(textarea, escapeHtml, getVisibleModals) {
+export function createClientNotesInnPreview(textarea, getVisibleModals) {
     if (!textarea || !textarea.parentElement) return noopClientNotesPreview;
     const wrapper = textarea.parentElement;
     try {
@@ -368,10 +368,7 @@ export function createClientNotesInnPreview(textarea, escapeHtml, getVisibleModa
 
     const update = () => {
         const text = textarea.value || '';
-        const escaped =
-            typeof escapeHtml === 'function'
-                ? escapeHtml(text)
-                : text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const escaped = escapeHtml(text);
         const rx = /(^|\D)(\d{10}|\d{12})(?!\d)/g;
         inner.innerHTML = escaped.replace(rx, '$1<span class="inn-highlight">$2</span>');
         inner.style.transform = `translate(${getOffsetX()}px, ${-textarea.scrollTop}px)`;

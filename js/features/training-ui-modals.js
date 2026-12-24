@@ -11,6 +11,7 @@ import { animateShake } from '../ui/motion.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import { ui } from '../ui/kit/recipes.js';
 import { listenKeys, pushEscape } from '../services/hotkeys.js';
+import { escapeHtml } from '../utils/text.js';
 
 let activeOverlay = null;
 /** Отписка клавиш открытого окна. */
@@ -124,8 +125,8 @@ export function mountTrainingModal(opts) {
         'flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-200 dark:border-gray-600 flex-shrink-0';
     head.innerHTML = `
         <div class="min-w-0 flex-1">
-            <h2 id="trainingModalTitle" class="text-lg font-semibold text-gray-900 dark:text-gray-50">${escapeModalHtml(opts.title)}</h2>
-            ${opts.subtitle ? `<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">${escapeModalHtml(opts.subtitle)}</p>` : ''}
+            <h2 id="trainingModalTitle" class="text-lg font-semibold text-gray-900 dark:text-gray-50">${escapeHtml(opts.title)}</h2>
+            ${opts.subtitle ? `<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">${escapeHtml(opts.subtitle)}</p>` : ''}
         </div>
         <div class="flex items-center gap-1 shrink-0">
             ${
@@ -177,14 +178,6 @@ export function mountTrainingModal(opts) {
     return { overlay, body, head };
 }
 
-function escapeModalHtml(s) {
-    return String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
 /**
  * @param {object} p
  * @param {string} p.title
@@ -216,8 +209,8 @@ export function openTrainingPickModal(p) {
         items.forEach((it) => {
             const li = document.createElement('li');
             li.innerHTML = `<button type="button" class="training-pick-row w-full text-left px-3 py-2.5 rounded-xl border border-transparent hover:border-primary/40 hover:bg-primary/5 dark:hover:bg-gray-700/50 transition">
-                <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">${escapeModalHtml(it.label)}</span>
-                ${it.subtitle ? `<span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">${escapeModalHtml(it.subtitle)}</span>` : ''}
+                <span class="block text-sm font-medium text-gray-900 dark:text-gray-100">${escapeHtml(it.label)}</span>
+                ${it.subtitle ? `<span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">${escapeHtml(it.subtitle)}</span>` : ''}
             </button>`;
             const btn = li.querySelector('button');
             btn?.addEventListener('click', () => {
@@ -573,7 +566,7 @@ export function openUserCurriculumEditorModal(p) {
                 `<button type="button" data-idx="${i}" data-act="${name}" class="training-icon" aria-label="${label}" title="${label}"${disabled ? ' disabled' : ''}><i class="fas ${icon}" aria-hidden="true"></i></button>`;
             const quiz = s.quiz?.length ? `<span>Вопросов: ${s.quiz.length}</span>` : '';
             li.innerHTML = `
-                <button type="button" data-idx="${i}" data-act="edit" class="nvl-row-head nvl-row-open"><span class="nvl-row-text"><b>${i + 1}. ${escapeModalHtml(s.title)}</b>${quiz}</span></button>
+                <button type="button" data-idx="${i}" data-act="edit" class="nvl-row-head nvl-row-open"><span class="nvl-row-text"><b>${i + 1}. ${escapeHtml(s.title)}</b>${quiz}</span></button>
                 ${act('up', 'fa-arrow-up', 'Выше', i === 0)}
                 ${act('down', 'fa-arrow-down', 'Ниже', i === draft.steps.length - 1)}
                 ${act('del', 'fa-trash-alt', 'Удалить шаг')}`;

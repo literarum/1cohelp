@@ -14,7 +14,6 @@ import { wrapMatchesEscaped } from '../utils/html.js';
 import { smartFilterItems } from './smart-search.js';
 
 /** Нижний регистр + ё→е (поиск без учёта ё/е) */
-const foldText = (v) => String(v ?? '').toLowerCase().replace(/ё/g, 'е');
 import {
     getAllFromIndexedDB,
     getFromIndexedDB,
@@ -28,6 +27,7 @@ import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-histor
 import { ui } from '../ui/kit/recipes.js';
 import { Spinner } from '../ui/kit/feedback.js';
 import { listenKeys, pushEscape } from '../services/hotkeys.js';
+import { escapeRegExp, fold } from '../utils/text.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setBlacklistDependencies)
@@ -286,16 +286,16 @@ export function sortAndRenderBlacklist() {
         .trim()
         .toLowerCase();
     if (query) {
-        const q = foldText(query);
+        const q = fold(query);
         const qDigits = q.replace(/\D/g, '');
         const substringMatch = (entry) => {
-            const orgNameMatch = foldText(entry.organizationName || entry.organizationNameLc).includes(q);
+            const orgNameMatch = fold(entry.organizationName || entry.organizationNameLc).includes(q);
             const innMatch = entry.inn && String(entry.inn).includes(q);
             const phoneMatch =
                 entry.phone &&
-                (foldText(entry.phone).includes(q) ||
+                (fold(entry.phone).includes(q) ||
                     (qDigits.length >= 3 && String(entry.phone).replace(/\D/g, '').includes(qDigits)));
-            const notesMatch = entry.notes && foldText(entry.notes).includes(q);
+            const notesMatch = entry.notes && fold(entry.notes).includes(q);
             return orgNameMatch || innMatch || phoneMatch || notesMatch;
         };
         // Умный поиск (словоформы, опечатки, раскладка, синонимы) + прежнее вхождение подстроки;
@@ -434,7 +434,7 @@ export function renderBlacklistTable(entries) {
     // Регулярное выражение подсветки строится один раз на отрисовку, а не на каждую ячейку.
     let highlightRegex = null;
     if (lowerQuery) {
-        const esc = (deps.escapeRegExp || ((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))(
+        const esc = (deps.escapeRegExp || escapeRegExp)(
             lowerQuery,
         );
         // ё/е взаимозаменяемы при подсветке — как и в фильтре

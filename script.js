@@ -3845,7 +3845,7 @@ function applyClientNotesFontSize() {
 
 // createClientNotesInnPreview теперь импортируется из js/features/client-data.js
 function createClientNotesInnPreview(textarea) {
-    return createClientNotesInnPreviewModule(textarea, escapeHtml, getVisibleModals);
+    return createClientNotesInnPreviewModule(textarea, getVisibleModals);
 }
 
 // initClientDataSystem и ensureInnPreviewStyles импортируются из js/features/client-data-init.js

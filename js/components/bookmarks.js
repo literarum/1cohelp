@@ -3,7 +3,7 @@
 import { formatDate, formatDateTime, toDate } from '../utils/datetime.js';
 import { rankItems } from '../features/smart-search.js';
 import { renderSearchHint } from '../features/search-hint.js';
-import { escapeHtml as escapeHtmlText, truncateText } from '../utils/html.js';
+import { escapeHtml, truncateText } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { extractRichMediaText } from '../features/search-query-rewrite.js';
 import { bookmarkDescriptionState, bookmarkPreviewHtml } from '../features/bookmark-rich-text.js';
@@ -63,9 +63,7 @@ import {
 import { ui } from '../ui/kit/recipes.js';
 import { EmptyState, Spinner } from '../ui/kit/feedback.js';
 import { Dialog } from '../ui/kit/dialog.js';
-
-// These templates use the same escaped values in text and quoted attributes.
-const escapeHtml = (text) => escapeHtmlText(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+import { htmlToLine } from '../utils/text.js';
 
 // Цвета папок: палитра + произвольный #rrggbb (js/utils/folder-colors.js), отрисовка через --fc
 function getFolderBadgeStyle(colorName) {
@@ -165,10 +163,7 @@ function bookmarkSearchFields(bm) {
     let f = bmSearchBlobCache.get(bm);
     if (!f) {
         const html = typeof bm.descriptionHtml === 'string' ? bm.descriptionHtml : '';
-        const plainFromHtml = html
-            ? html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
-            : '';
-        const desc = bm.description ? String(bm.description) : plainFromHtml;
+        const desc = bm.description ? String(bm.description) : htmlToLine(html);
         f = {
             title: bm.title ? String(bm.title).toLowerCase() : '',
             desc: stripAppLinkTokens(desc).toLowerCase(),

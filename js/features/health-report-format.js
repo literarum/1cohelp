@@ -4,6 +4,8 @@
  * Форматирование отчёта «Состояние здоровья»: группировка по подсистемам (авиационная модель слоёв).
  */
 
+import { escapeHtml as esc } from '../utils/text.js';
+
 /** Порядок отображения групп в UI */
 export const HEALTH_SYSTEM_ORDER = [
     'external',
@@ -137,15 +139,6 @@ export function computeSubsystemStatuses(errors, warnings) {
 /**
  * @param {string} str
  */
-function esc(str) {
-    if (str == null || typeof str !== 'string') return '';
-    return str
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
 /**
  * Сводная таблица подсистем для верха модалки
  * @param {(s: string) => string} escHtml — опционально внешний esc

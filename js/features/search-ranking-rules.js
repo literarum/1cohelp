@@ -19,39 +19,13 @@
 
 import { normalizeTextForIndex, stemWord } from './search-normalize.js';
 import { relatedUnitsForKey } from './domain-thesaurus.js';
+import { editDistance } from '../utils/text.js';
 
 const STOP = new Set([
     'и', 'в', 'во', 'на', 'по', 'с', 'со', 'к', 'ко', 'для', 'при', 'из', 'у', 'о', 'об', 'от',
     'до', 'за', 'как', 'что', 'это', 'или', 'а', 'но', 'же', 'бы', 'ли', 'то', 'там', 'уже', 'ни',
     'мне', 'мой', 'моя', 'мои', 'не', 'нет', 'можно', 'нужно', 'надо', 'где', 'почему', 'когда',
 ]);
-
-/** Ограниченное расстояние Дамерау — Левенштейна (OSA); > max — возвращает max + 1. */
-export function boundedEditDistance(a, b, max) {
-    if (a === b) return 0;
-    if (Math.abs(a.length - b.length) > max) return max + 1;
-    const n = a.length;
-    const m = b.length;
-    let prev2 = null;
-    let prev = Array.from({ length: m + 1 }, (_, j) => j);
-    for (let i = 1; i <= n; i++) {
-        const cur = [i];
-        let rowMin = i;
-        for (let j = 1; j <= m; j++) {
-            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-            let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
-            if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-                v = Math.min(v, prev2[j - 2] + 1);
-            }
-            cur.push(v);
-            if (v < rowMin) rowMin = v;
-        }
-        if (rowMin > max) return max + 1;
-        prev2 = prev;
-        prev = cur;
-    }
-    return prev[m];
-}
 
 function typoBudget(len) {
     if (len >= 9) return 2;
@@ -94,8 +68,8 @@ function matchToken(term, tok) {
     if (budget && tok.s[0] === term.stem[0]) {
         const cut = tok.s.slice(0, term.stem.length + budget);
         const d = Math.min(
-            boundedEditDistance(term.stem, tok.s, budget),
-            boundedEditDistance(term.stem, cut.slice(0, term.stem.length), budget),
+            editDistance(term.stem, tok.s, budget),
+            editDistance(term.stem, cut.slice(0, term.stem.length), budget),
         );
         if (d <= budget) return { typo: d, exact: false };
     }

@@ -3,13 +3,7 @@
 import { cx } from './recipe.js';
 import { chip, empty, spinner } from './recipes.js';
 import { h } from './dom.js';
-
-/** Экранирование для HTML-шаблонов (строки ниже вставляются в разметку). */
-const esc = (v) =>
-    String(v ?? '').replace(
-        /[&<>"']/g,
-        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
+import { escapeHtml as esc } from '../../utils/text.js';
 
 /**
  * Метка / бейдж: теги, счётчики, статусы.

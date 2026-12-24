@@ -12,6 +12,7 @@ import { MIME, downloadFile } from '../services/files.js';
 import { dayKey, formatDate, formatDateTime } from '../utils/datetime.js';
 import { pluralRu as plural } from '../utils/plural.js';
 import { escapeHtml } from '../utils/html.js';
+import { htmlToLine } from '../utils/text.js';
 
 /** Разделы в том виде, в каком их знает пользователь. Порядок — порядок на экране. */
 export const MERGE_SECTIONS = [
@@ -178,12 +179,6 @@ export function sectionStats(section, diffs) {
 
 /** Название записи для человека: никогда не номер и не имя таблицы. */
 export function recordName(storeName, ...records) {
-    const text = (v) =>
-        String(v ?? '')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/&nbsp;/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
     for (const r of records) {
         const found = [
             r?.title,
@@ -199,7 +194,7 @@ export function recordName(storeName, ...records) {
             r?.notes,
             r?.value?.title,
         ]
-            .map(text)
+            .map((v) => htmlToLine(typeof v === 'number' ? String(v) : v))
             .find(Boolean);
         if (found) return found.length > 90 ? `${found.slice(0, 89)}…` : found;
     }
@@ -253,13 +248,7 @@ export function plainValue(value) {
     if (/^\d{4}-\d\d-\d\dT/.test(s) && !Number.isNaN(Date.parse(s))) {
         return formatDateTime(s);
     }
-    return (
-        s
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/&nbsp;/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim() || 'пусто'
-    );
+    return htmlToLine(s) || 'пусто';
 }
 
 /** Два длинных текста показываются с места, где они расходятся, а не с одинакового начала. */

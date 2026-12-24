@@ -16,6 +16,7 @@ import { contentKey, factKey } from './novice/novice-text.js';
 import { changeExcerpt } from './novice/novice-kb.js';
 import { reconcileTrainingProgress } from './training-store.js';
 import { buildArchiveRecord } from './appeal-archive.js';
+import { fold } from '../utils/text.js';
 
 const recordsOfKind = (kind) =>
     Object.freeze(
@@ -134,9 +135,7 @@ function combineDialogs(a, b) {
             a.banned,
             b.banned,
             (x) =>
-                String(x?.phrase || '')
-                    .toLowerCase()
-                    .replace(/ё/g, 'е'),
+                fold(x?.phrase),
             maxField('count'),
         ),
         facts: unionBy(a.facts, b.facts, (f) => factKey(f), maxField('n')),

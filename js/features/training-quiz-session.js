@@ -18,6 +18,7 @@ import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.j
 import { isReducedMotion } from '../utils/motion-pref.js';
 import { readJsonSetting, removeSetting, writeJsonSetting } from '../services/settings-store.js';
 import { listenKeys, pushEscape } from '../services/hotkeys.js';
+import { escapeHtml as esc } from '../utils/text.js';
 
 /** @typedef {'sure' | 'unsure' | 'guess'} Confidence */
 
@@ -206,14 +207,6 @@ export const answeredInSaved = (key, questions) =>
 // Интерфейс
 // ---------------------------------------------------------------------------
 const MODAL_ID = 'trainingQuizSessionModal';
-
-function esc(s) {
-    return String(s ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
 
 function fmtDuration(ms) {
     const sec = Math.round(ms / 1000);

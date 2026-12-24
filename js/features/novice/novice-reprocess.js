@@ -14,13 +14,10 @@
 import { maskPersonal } from './novice-text.js';
 import { isProfane } from './novice-chat-mining.js';
 import { isTocText } from './novice-kb.js';
+import { foldKey } from '../../utils/text.js';
 
 const norm = (s) =>
-    String(s || '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
-        .replace(/\s+/g, ' ')
-        .trim();
+    foldKey(s);
 
 /**
  * Очистка выученных переписок.

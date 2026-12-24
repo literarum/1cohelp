@@ -12,6 +12,8 @@
  * Алгоритм: https://snowballstem.org/algorithms/russian/stemmer.html
  */
 
+import { fold } from '../../utils/text.js';
+
 const VOWELS = 'аеиоуыэюя';
 const isVowel = (ch) => VOWELS.includes(ch);
 
@@ -246,7 +248,7 @@ export function ruStem(word) {
     const raw = String(word ?? '');
     const hit = memo.get(raw);
     if (hit !== undefined) return hit;
-    const w = raw.trim().toLowerCase().replace(/ё/g, 'е');
+    const w = fold(raw.trim());
     let out = w;
     if (/^[а-я]+$/.test(w)) out = w.length <= 2 ? w : stemCyrillic(w);
     else if (/^[a-z]{4,}$/.test(w)) out = w.replace(/(?:ies)$/, 'y').replace(/(?<![su])s$/, '');

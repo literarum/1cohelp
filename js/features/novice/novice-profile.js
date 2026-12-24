@@ -35,6 +35,7 @@ import { tokens } from './novice-deep.js';
 import { nameFormList, isProfane } from './novice-chat-mining.js';
 import { stemWord } from '../search-normalize.js';
 import { hashText } from './novice-text.js';
+import { fold } from '../../utils/text.js';
 
 export const PROFILE_FORMAT = '1cohelp-learning-profile';
 export const PROFILE_VERSION = 1;
@@ -86,7 +87,7 @@ export function nameStems() {
     if (!nameStemSet) {
         nameStemSet = new Set();
         for (const f of nameFormList()) {
-            const w = f.toLowerCase().replace(/ё/g, 'е');
+            const w = fold(f);
             nameStemSet.add(w);
             nameStemSet.add(stemWord(w));
         }
@@ -105,7 +106,7 @@ export function properNameStems(dic) {
     const common = new Set();
     const cands = [];
     for (const w of dic.keys()) {
-        const norm = w.toLowerCase().replace(/ё/g, 'е');
+        const norm = fold(w);
         if (!/^[А-ЯЁ]/.test(w)) {
             if (/^[а-я]+$/.test(norm)) common.add(stemWord(norm));
             continue;

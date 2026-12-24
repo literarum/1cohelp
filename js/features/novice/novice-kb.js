@@ -14,6 +14,7 @@
  */
 
 import { getFromIndexedDB, saveToIndexedDB } from '../../db/indexeddb.js';
+import { decodeEntities, stripTags } from '../../utils/text.js';
 import { contentKey } from './novice-text.js';
 
 export const KB_ID = 'noviceKnowledgeBase';
@@ -39,23 +40,18 @@ export function htmlText(html) {
     const src = String(html ?? '');
     if (!/<[a-z!/]/i.test(src)) return squash(src);
     return squash(
-        src
-            .replace(/<(script|style|head|noscript)[\s\S]*?<\/\1>/gi, ' ')
-            .replace(/<br\s*\/?>/gi, '\n')
-            .replace(/<li[^>]*>/gi, '\n• ')
-            .replace(/<\/(p|div|li|tr|h[1-6]|ul|ol|table|section|article|blockquote|pre)>/gi, '\n')
-            .replace(/<\/t[dh]>/gi, ' \t ')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/&nbsp;/g, ' ')
-            .replace(/&quot;/g, '"')
-            .replace(/&laquo;/g, '«')
-            .replace(/&raquo;/g, '»')
-            .replace(/&mdash;/g, '—')
-            .replace(/&ndash;/g, '–')
-            .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&amp;/g, '&'),
+        decodeEntities(
+            stripTags(
+                src
+                    .replace(/<br\s*\/?>/gi, '\n')
+                    .replace(/<li[^>]*>/gi, '\n• ')
+                    .replace(
+                        /<\/(p|div|li|tr|h[1-6]|ul|ol|table|section|article|blockquote|pre)>/gi,
+                        '\n',
+                    )
+                    .replace(/<\/t[dh]>/gi, ' \t '),
+            ),
+        ),
     ).replace(/\n\s*\n/g, '\n');
 }
 

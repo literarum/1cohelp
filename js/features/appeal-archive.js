@@ -21,6 +21,7 @@ import { isValidInn10Checksum, isValidInn12Checksum } from './client-analytics-p
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import { ui } from '../ui/kit/recipes.js';
 import { bindHotkey, pushEscape } from '../services/hotkeys.js';
+import { fold } from '../utils/text.js';
 
 export const ARCHIVE_STORE = 'appealArchive';
 const MODAL_ID = 'appealArchiveModal';
@@ -54,11 +55,10 @@ export function buildArchiveRecord(notes, now = new Date()) {
 
 /** Поиск по архиву: все слова запроса должны встретиться (без учёта регистра и ё/е). */
 export function filterArchive(records, query) {
-    const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е');
-    const words = norm(query).split(/\s+/).filter(Boolean);
+    const words = fold(query).split(/\s+/).filter(Boolean);
     if (!words.length) return records;
     return records.filter((r) => {
-        const hay = norm(`${r.notes} ${(r.inns || []).join(' ')}`);
+        const hay = fold(`${r.notes} ${(r.inns || []).join(' ')}`);
         return words.every((w) => hay.includes(w));
     });
 }

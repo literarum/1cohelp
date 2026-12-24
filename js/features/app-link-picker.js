@@ -31,6 +31,7 @@ import {
     minimizeModal,
 } from '../ui/modal-windows.js';
 import { bindHotkey, listenKeys, pushEscape } from '../services/hotkeys.js';
+import { escapeHtml } from '../utils/text.js';
 
 const LINKABLE_TYPES = new Set(APP_LINK_TYPES);
 
@@ -49,14 +50,6 @@ let searchModule = null;
 async function getSearch() {
     if (!searchModule) searchModule = await import('./search.js');
     return searchModule;
-}
-
-function escapeHtml(s) {
-    return String(s ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
 }
 
 // ---------------------------------------------------------------------------

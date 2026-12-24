@@ -13,6 +13,8 @@
  * Так её видно и можно поправить руками, а старые версии приложения просто покажут этот текст.
  */
 
+import { escapeHtml } from '../utils/text.js';
+
 export const APP_LINK_PREFIX = '#app/';
 
 /** Типы результатов поиска, на которые можно сослаться (см. handleSearchResultClick). */
@@ -212,21 +214,12 @@ export function appLinkTargetModalId(ref) {
     return TYPE_META[ref.type]?.modal || null;
 }
 
-function escapeAttr(s) {
-    return String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-}
-
 /** HTML внутренней ссылки (текст экранируется; href уже проверен parseAppLinkHref). */
 export function appLinkAnchorHtml(label, href) {
     const ref = parseAppLinkHref(href);
-    if (!ref) return escapeAttr(label);
+    if (!ref) return escapeHtml(label);
     const meta = appLinkTypeMeta(ref.type);
-    return `<a href="${escapeAttr(href)}" class="app-link" data-app-link-type="${escapeAttr(
+    return `<a href="${escapeHtml(href)}" class="app-link" data-app-link-type="${escapeHtml(
         ref.type,
-    )}" title="${escapeAttr(`${meta.label}: открыть в приложении`)}">${escapeAttr(label)}</a>`;
+    )}" title="${escapeHtml(`${meta.label}: открыть в приложении`)}">${escapeHtml(label)}</a>`;
 }

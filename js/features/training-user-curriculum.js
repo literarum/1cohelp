@@ -8,6 +8,7 @@
 import { TRAINING_USER_CURRICULUM_BACKUP_KEY } from '../constants.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
 import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { htmlToLine } from '../utils/text.js';
 
 const MAX_BODY_LEN = 50000;
 const MAX_TITLE_LEN = 500;
@@ -182,17 +183,7 @@ export function sanitizeTrainingBodyHtml(html) {
 export function isRichTextMeaningfullyEmpty(html) {
     const s = sanitizeTrainingBodyHtml(typeof html === 'string' ? html : '');
     if (!s) return true;
-    if (typeof document !== 'undefined') {
-        const div = document.createElement('div');
-        div.innerHTML = s;
-        const t = div.textContent || '';
-        return !t.replace(/\u00a0/g, ' ').trim();
-    }
-    return !s
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    return !htmlToLine(s);
 }
 
 /**

@@ -10,12 +10,10 @@ import { isReducedMotion } from '../utils/motion-pref.js';
 
 import { scanRequisites, summarizeScan, buildScanReportText } from './requisites-scan.js';
 import { pushEscape } from '../services/hotkeys.js';
+import { escapeHtml as esc } from '../utils/text.js';
 
 const MODAL_ID = 'requisitesCheckModal';
 let lastFocus = null;
-
-const esc = (v) =>
-    String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 function toast(msg, type = 'success') {
     try {

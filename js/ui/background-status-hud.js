@@ -4,6 +4,7 @@ import { formatDateTime } from '../utils/datetime.js';
 import { getRuntimeHubIssuesForHealth } from '../features/runtime-issue-hub.js';
 import { duration as motionDuration, transition as motionTransition } from './motion-engine.js';
 import { onKeyActivity, pushEscape } from '../services/hotkeys.js';
+import { escapeHtml } from '../utils/text.js';
 
 /** Заголовок основной карточки HUD (единый источник для UI и тестов). */
 export const BG_HUD_MAIN_HEADINGS = Object.freeze({
@@ -616,15 +617,6 @@ export function initBackgroundStatusHUD() {
                 { element: modal },
             );
         }
-    }
-
-    function escapeHtml(str) {
-        if (str == null || typeof str !== 'string') return '';
-        return str
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
     }
 
     function openDiagnosticsModal() {

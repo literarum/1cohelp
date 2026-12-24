@@ -20,6 +20,7 @@ import { stems } from './novice-text.js';
 import { readCase, caseAnswers, caseAsks, refineChecklist, AGENCY_LABELS } from './novice-case.js';
 import { docOf } from './novice-solution.js';
 import { runSync } from './novice-slice.js';
+import { fold } from '../../utils/text.js';
 
 const NONE = '_none';
 /** Слова, которые ничего не говорят о теме (не показываются в объяснении). */
@@ -1414,9 +1415,7 @@ const SYMPTOM_WORDS_RE =
 const objectStems = (t) =>
     new Set(
         (
-            String(t)
-                .toLowerCase()
-                .replace(/ё/g, 'е')
+            fold(t)
                 .match(/[\p{L}\d]{3,}/gu) || []
         )
             .filter((w) => !SYMPTOM_WORDS_RE.test(w))
@@ -1461,9 +1460,7 @@ export function splitSteps(actions) {
 const stemsOf = (t) =>
     new Set(
         (
-            String(t)
-                .toLowerCase()
-                .replace(/ё/g, 'е')
+            fold(t)
                 .match(/[\p{L}\d]{4,}/gu) || []
         ).map((w) => w.slice(0, 5)),
     );

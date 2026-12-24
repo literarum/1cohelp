@@ -22,6 +22,7 @@
 import { prepareText } from '../search-text-utils.js';
 import { clip, maskPersonal, sentences } from './novice-text.js';
 import { runSliced, runSync } from './novice-slice.js';
+import { fold } from '../../utils/text.js';
 
 export const GRAPH_VERSION = 3;
 
@@ -58,9 +59,7 @@ const ACTION_ROOT_RE =
 export function isAction(text) {
     const s = String(text ?? '');
     if (ACTION_MARK_RE.test(s)) return true;
-    for (const w of s
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    for (const w of fold(s)
         .match(/\p{L}+/gu) || []) {
         if (w.length < 4 || !ACTION_ROOT_RE.test(w)) continue;
         if (/(?:ите|йте|ьте|те)$/.test(w)) return true;
