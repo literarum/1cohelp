@@ -2,7 +2,7 @@
 
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import { reminderModalConfig } from '../config.js';
-import { toggleModalFullscreen, getVisibleModals, getTopmostModal } from '../ui/modals-manager.js';
+import { toggleModalFullscreen, getVisibleModals } from '../ui/modals-manager.js';
 import { escapeHtml } from '../utils/html.js';
 import { NotificationService } from '../services/notification.js';
 import { saveReminderRow, getAllRemindersFromDB, deleteReminderById } from '../db/reminders.js';
@@ -18,6 +18,7 @@ import {
     REMINDER_CONTEXT_TYPE_LABELS,
 } from './context-reminders-core.js';
 import { ui } from '../ui/kit/recipes.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 /** @type {import('../services/notification.js').showNotification | null} */
 let deps = {
@@ -378,17 +379,7 @@ function bindReminderArchive() {
     m.addEventListener('mousedown', (e) => {
         if (e.target === m || e.target.parentElement === m) closeReminderArchive();
     });
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key !== 'Escape' || !isArchiveModalOpen()) return;
-            // Поверх может быть окно подтверждения — тогда Esc принадлежит ему.
-            if (document.querySelector('[data-critical-confirm]')) return;
-            e.preventDefault();
-            closeReminderArchive();
-        },
-        true,
-    );
+    pushEscape(closeReminderArchive, { element: m, isOpen: isArchiveModalOpen });
     document
         .getElementById('reminderArchiveClearBtn')
         ?.addEventListener('click', () => void clearReminderArchive());
@@ -812,24 +803,7 @@ export function initContextRemindersSystem() {
         modal._bound = true;
         if (!modal._reminderEscapeBound) {
             modal._reminderEscapeBound = true;
-            document.addEventListener(
-                'keydown',
-                (e) => {
-                    if (e.key !== 'Escape') return;
-                    const m = reminderModalEl();
-                    if (!m || m.classList.contains('hidden')) return;
-                    // Если поверх открыта другая модалка (подтверждение и т.п.) — Escape принадлежит ей
-                    try {
-                        const top = getTopmostModal(getVisibleModals());
-                        if (top && top !== m) return;
-                    } catch (_) {
-                        /* ignore */
-                    }
-                    e.preventDefault();
-                    closeReminderModal();
-                },
-                true,
-            );
+            pushEscape(() => closeReminderModal(), { element: reminderModalEl });
         }
         modal
             .querySelector('#reminderModalCloseBtn')

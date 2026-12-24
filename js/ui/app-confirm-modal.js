@@ -13,14 +13,7 @@ import {
     deactivateModalFocus,
     enhanceModalAccessibility,
 } from './modals-manager.js';
-
-let addEscapeHandler = null;
-let removeEscapeHandler = null;
-
-export function setAppConfirmModalDependencies(deps) {
-    if (deps.addEscapeHandler !== undefined) addEscapeHandler = deps.addEscapeHandler;
-    if (deps.removeEscapeHandler !== undefined) removeEscapeHandler = deps.removeEscapeHandler;
-}
+import { pushEscape } from '../services/hotkeys.js';
 
 /**
  * Показывает модальное окно подтверждения (две кнопки).
@@ -106,20 +99,13 @@ export function showAppConfirm(options = {}) {
             if (pendingDismiss === dismissSelf) pendingDismiss = null;
             modal.classList.add('hidden');
             document.body.classList.remove('overflow-hidden', 'modal-open');
-            if (typeof removeEscapeHandler === 'function') removeEscapeHandler(modal);
-            document.removeEventListener('keydown', onEscape);
+            offEscape();
             if (closeBtn && onCloseClick) closeBtn.removeEventListener('click', onCloseClick);
             deactivateModalFocus(modal);
             resolve(returnAction ? action : result);
         };
         const dismissSelf = () => finish(false, 'dismiss');
         pendingDismiss = dismissSelf;
-        const onEscape = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                finish(false, 'dismiss');
-            }
-        };
         cancelBtn.addEventListener('click', () => finish(false, 'cancel'));
         confirmBtn.addEventListener('click', () => finish(true, 'confirm'));
         onCloseClick = () => finish(false, 'dismiss');
@@ -127,11 +113,10 @@ export function showAppConfirm(options = {}) {
 
         buttonsWrap.appendChild(cancelBtn);
         buttonsWrap.appendChild(confirmBtn);
-        document.addEventListener('keydown', onEscape);
+        const offEscape = pushEscape(dismissSelf, { element: modal });
         modal.classList.remove('hidden');
         document.body.classList.add('overflow-hidden', 'modal-open');
         activateModalFocus(modal);
-        if (typeof addEscapeHandler === 'function') addEscapeHandler(modal);
     });
 }
 
@@ -188,17 +173,10 @@ export function showAppAlert(options = {}) {
             if (pendingDismiss === finish) pendingDismiss = null;
             modal.classList.add('hidden');
             document.body.classList.remove('overflow-hidden', 'modal-open');
-            if (typeof removeEscapeHandler === 'function') removeEscapeHandler(modal);
-            document.removeEventListener('keydown', onEscape);
+            offEscape();
             if (closeBtn && onCloseClick) closeBtn.removeEventListener('click', onCloseClick);
             deactivateModalFocus(modal);
             resolve();
-        };
-        const onEscape = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                finish();
-            }
         };
         pendingDismiss = finish;
         okBtn.addEventListener('click', finish);
@@ -206,10 +184,9 @@ export function showAppAlert(options = {}) {
         if (closeBtn) closeBtn.addEventListener('click', onCloseClick);
 
         buttonsWrap.appendChild(okBtn);
-        document.addEventListener('keydown', onEscape);
+        const offEscape = pushEscape(() => finish(), { element: modal });
         modal.classList.remove('hidden');
         document.body.classList.add('overflow-hidden', 'modal-open');
         activateModalFocus(modal);
-        if (typeof addEscapeHandler === 'function') addEscapeHandler(modal);
     });
 }

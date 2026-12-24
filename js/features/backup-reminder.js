@@ -16,6 +16,7 @@ import {
     writeDeferUntilMs,
 } from './backup-reminder-defer.js';
 import { readNumberSetting, writeSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 export { STORAGE_KEY_DEFER_UNTIL } from './backup-reminder-defer.js';
 
@@ -193,16 +194,8 @@ export function openBackupReminderDeferDialog() {
             confirmBtn.removeEventListener('click', onConfirm);
             cancelBtn.removeEventListener('click', onCancel);
             closeBtn?.removeEventListener('click', onCancel);
-            document.removeEventListener('keydown', onEscape, true);
+            offEscape();
             resolve(v);
-        };
-
-        const onEscape = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                finish(null);
-            }
         };
 
         const onInputKeydown = (e) => {
@@ -231,7 +224,7 @@ export function openBackupReminderDeferDialog() {
         confirmBtn.addEventListener('click', onConfirm);
         cancelBtn.addEventListener('click', onCancel);
         closeBtn?.addEventListener('click', onCancel);
-        document.addEventListener('keydown', onEscape, true);
+        const offEscape = pushEscape(() => finish(null), { element: modal });
         setTimeout(() => input.focus(), 0);
     });
 }

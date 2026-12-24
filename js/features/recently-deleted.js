@@ -20,6 +20,7 @@ import {
     enhanceModalAccessibility,
 } from '../ui/modals-manager.js';
 import { ui } from '../ui/kit/recipes.js';
+import { onKeyActivity, pushEscape } from '../services/hotkeys.js';
 
 /** Текст компактного подтверждения очистки корзины (дублируется в fallback showAppConfirm). */
 export const RECENTLY_DELETED_CLEAR_BIN_CONFIRM_MESSAGE =
@@ -462,7 +463,7 @@ function openRecentlyDeletedClearConfirmPanel(panel) {
         let settled = false;
         const cleanup = () => {
             abortPendingClearConfirm = null;
-            document.removeEventListener('keydown', onEscape, true);
+            offEscape();
             panel.removeEventListener('click', onPanelClick);
             cancelBtn.removeEventListener('click', onCancel);
             okBtn.removeEventListener('click', onOk);
@@ -477,13 +478,6 @@ function openRecentlyDeletedClearConfirmPanel(panel) {
             resolve(value);
         };
         abortPendingClearConfirm = () => finish(false);
-
-        const onEscape = (e) => {
-            if (e.key !== 'Escape') return;
-            e.preventDefault();
-            e.stopPropagation();
-            finish(false);
-        };
 
         const onPanelClick = (e) => {
             if (e.target === panel) finish(false);
@@ -501,7 +495,7 @@ function openRecentlyDeletedClearConfirmPanel(panel) {
         panel.addEventListener('click', onPanelClick);
         cancelBtn.addEventListener('click', onCancel);
         okBtn.addEventListener('click', onOk);
-        document.addEventListener('keydown', onEscape, true);
+        const offEscape = pushEscape(() => finish(false), { element: panel });
         activateModalFocus(card);
         cancelBtn.focus();
     });
@@ -747,7 +741,7 @@ function initUndoToasts() {
         lastUserInputAt = Date.now();
     };
     window.addEventListener('pointerdown', mark, { capture: true, passive: true });
-    window.addEventListener('keydown', mark, { capture: true, passive: true });
+    onKeyActivity(mark);
     document.addEventListener('copilot1co:entity-trashed', (e) => {
         const detail = e?.detail;
         if (!detail || detail.entryId == null) return;

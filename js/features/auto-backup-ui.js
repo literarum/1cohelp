@@ -23,6 +23,7 @@ import { promptBackupPassword, unwrapBackupText } from './backup-envelope.js';
 import { formatBytes } from './storage-guard.js';
 import { escapeHtml } from '../utils/html.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const MODAL_ID = 'autoBackupManagerModal';
 export const INTERVAL_OPTIONS = [6, 12, 24, 48, 168];
@@ -137,7 +138,7 @@ export async function openAutoBackupManager() {
         </div>`;
     document.body.appendChild(root);
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.remove();
         try {
             last?.focus?.();
@@ -145,14 +146,7 @@ export async function openAutoBackupManager() {
             /* ignore */
         }
     };
-    function onKey(e) {
-        if (e.key === 'Escape' && !document.querySelector('[data-bp-pass]')) {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
     const refresh = () => render(root).catch((e) => console.warn('[auto-backup-ui] render', e));
 
     root.addEventListener('click', async (e) => {

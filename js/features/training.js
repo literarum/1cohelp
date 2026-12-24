@@ -67,6 +67,7 @@ import {
     openUserCurriculumEditorModal,
 } from './training-ui-modals.js';
 import { openMentorQuizPackEditorModal } from './training-mentor-modals.js';
+import { listenKeys } from '../services/hotkeys.js';
 
 /** @type {{ showNotification?: function, showAppConfirm?: function }} */
 let deps = {};
@@ -401,7 +402,7 @@ export function initTrainingSystem() {
     });
 
     // Горячие клавиши повторения: 1–4 — оценка, пробел — показать ответ (только пока видна карточка)
-    document.addEventListener('keydown', (e) => {
+    listenKeys((e) => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
         const mount = document.getElementById('trainingMount');
         if (!mount || mount.offsetParent === null) return;

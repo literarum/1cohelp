@@ -29,6 +29,7 @@
 import { motionMs, MOTION_EASE } from '../utils/motion-pref.js';
 import { duration as motionDuration, easing as motionEasing } from './motion-engine.js';
 import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { bindHotkey } from '../services/hotkeys.js';
 
 /** Запасной размер окна для чтения, если шрифт измерить нельзя (тесты, нет вёрстки). */
 export const WINDOW_COMFORT_W = 440;
@@ -1503,18 +1504,19 @@ function activeWindow() {
     return list.sort((a, b) => (st(b).lastActive || 0) - (st(a).lastActive || 0))[0];
 }
 
-function onWindowHotkey(e) {
-    if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+/** Что сделать с активным окном по Alt+Shift+стрелке; null — сочетание сейчас не к месту. */
+function windowKeyTarget(e) {
     // В полях ввода Alt+Shift+стрелки выделяют текст (macOS) — не мешаем.
-    if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+    if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return null;
     const overlay = activeWindow();
-    if (!overlay || overlay.classList.contains('is-fullscreen')) return;
+    if (!overlay || overlay.classList.contains('is-fullscreen')) return null;
     const s = st(overlay);
     const next = nextZoneForKey(s.floating ? s.snap : null, e.key);
-    if (next === undefined) return;
-    e.preventDefault();
-    e.stopPropagation();
+    return next === undefined ? null : { overlay, next };
+}
+
+function onWindowHotkey(e) {
+    const { overlay, next } = windowKeyTarget(e);
     if (next === 'minimize') minimizeModal(overlay);
     else if (next === null) unsnap(overlay);
     else {
@@ -2646,7 +2648,9 @@ export function initModalWindows() {
     );
     document.addEventListener('dblclick', onPanelDblClick, true);
     document.addEventListener('click', onHeaderMaxClick, true);
-    document.addEventListener('keydown', onWindowHotkey, true);
+    for (const id of ['win.up', 'win.side', 'win.down']) {
+        bindHotkey(id, onWindowHotkey, { when: windowKeyTarget });
+    }
     document.addEventListener(
         'focusin',
         (e) => {

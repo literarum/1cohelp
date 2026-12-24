@@ -4,6 +4,8 @@
  * Чистые функции контекстного меню (без зависимостей от DOM приложения) — для тестов и повторного использования.
  */
 
+import { hotkeyText } from '../services/hotkeys-registry.js';
+
 /**
  * @param {MouseEvent & { shiftKey?: boolean }} event
  * @param {EventTarget | null} target
@@ -52,7 +54,7 @@ export function buildMenuItemDescriptors(state) {
     const timerLabel = state.timerRunning ? 'Остановить таймер' : 'Запустить таймер';
     const tail = [
         { type: 'item', id: 'search', label: 'Поиск' },
-        { type: 'item', id: 'command-palette', label: 'Палитра команд', hint: 'Ctrl+K' },
+        { type: 'item', id: 'command-palette', label: 'Палитра команд', hint: hotkeyText('nav.palette') },
         { type: 'item', id: 'hotkeys', label: 'Шорткаты' },
     ];
     if (!state.viewToggle.hiddenInMenu) {
@@ -75,8 +77,8 @@ export function buildMenuItemDescriptors(state) {
         ...(state.timerShown === false
             ? []
             : [
-                  { type: 'item', id: 'timer-toggle', label: timerLabel, hint: 'Ctrl+Alt+T' },
-                  { type: 'item', id: 'timer-reset', label: 'Сбросить таймер', hint: 'Ctrl+Alt+R' },
+                  { type: 'item', id: 'timer-toggle', label: timerLabel, hint: hotkeyText('timer.toggle') },
+                  { type: 'item', id: 'timer-reset', label: 'Сбросить таймер', hint: hotkeyText('timer.reset') },
               ]),
         { type: 'item', id: 'extension', label: 'Показать добавочный' },
         { type: 'sep' },

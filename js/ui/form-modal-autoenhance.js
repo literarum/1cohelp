@@ -17,6 +17,7 @@ import {
     isFormDirty,
     closeWithConfirm,
 } from './form-modal-kit.js';
+import { compareStack, pushEscape } from '../services/hotkeys.js';
 
 /** @type {Record<string, import('./form-modal-kit.js').FormModalOptions | Record<string, unknown>>} */
 export const FORM_MODAL_REGISTRY = {
@@ -112,19 +113,18 @@ function onCloseClickCapture(e) {
     void closeWithConfirm(modal, () => btn.click());
 }
 
-function onEscapeCapture(e) {
-    if (e.key !== 'Escape' || e.defaultPrevented) return;
-    const confirmEl = document.getElementById('unsavedConfirmModal');
-    if (confirmEl && !confirmEl.classList.contains('hidden')) return; // Esc обрабатывает само подтверждение
-    const open = Object.keys(FORM_MODAL_REGISTRY)
+/** Верхняя из открытых форм с несохранёнными изменениями. */
+function topDirtyForm() {
+    return Object.keys(FORM_MODAL_REGISTRY)
         .map((id) => document.getElementById(id))
-        .filter((m) => m && isVisible(m) && isFormDirty(m));
-    if (open.length === 0) return;
-    const modal = open[open.length - 1];
-    const closeBtn = modal.querySelector('.close-modal, button[id$="CloseBtn"]');
-    if (!closeBtn) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
+        .filter((m) => m && isVisible(m) && isFormDirty(m))
+        .reduce((top, m) => (!top || compareStack(m, top) > 0 ? m : top), null);
+}
+
+function onDirtyFormEscape() {
+    const modal = topDirtyForm();
+    const closeBtn = modal?.querySelector('.close-modal, button[id$="CloseBtn"]');
+    if (!closeBtn) return false;
     void closeWithConfirm(modal, () => closeBtn.click());
 }
 
@@ -153,6 +153,6 @@ export function initFormModalAutoEnhance() {
         attributeFilter: ['class', 'hidden'],
     });
     document.addEventListener('click', onCloseClickCapture, true);
-    document.addEventListener('keydown', onEscapeCapture, true);
+    pushEscape(onDirtyFormEscape, { element: topDirtyForm, isOpen: topDirtyForm });
     Object.keys(FORM_MODAL_REGISTRY).forEach((id) => check(document.getElementById(id)));
 }

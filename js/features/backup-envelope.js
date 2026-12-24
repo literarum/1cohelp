@@ -1,5 +1,7 @@
 'use strict';
 
+import { pushEscape } from '../services/hotkeys.js';
+
 /**
  * «Конверт» резервной копии: необязательное сжатие gzip и шифрование паролем.
  *
@@ -260,7 +262,7 @@ export function promptBackupPassword(o = {}) {
         const pass2 = root.querySelector('[data-bp-pass2]');
         const err = root.querySelector('[data-bp-error]');
         const done = (value) => {
-            document.removeEventListener('keydown', onKey, true);
+            offEscape();
             root.remove();
             try {
                 last?.focus?.();
@@ -269,14 +271,7 @@ export function promptBackupPassword(o = {}) {
             }
             resolve(value);
         };
-        function onKey(e) {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                done(null);
-            }
-        }
-        document.addEventListener('keydown', onKey, true);
+        const offEscape = pushEscape(() => done(null), { element: root });
         root.addEventListener('click', (e) => {
             if (e.target instanceof Element && e.target.closest('[data-bp-cancel]')) done(null);
         });

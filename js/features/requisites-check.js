@@ -8,6 +8,7 @@ import { isReducedMotion } from '../utils/motion-pref.js';
  */
 
 import { scanRequisites, summarizeScan, buildScanReportText } from './requisites-scan.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const MODAL_ID = 'requisitesCheckModal';
 let lastFocus = null;
@@ -122,7 +123,7 @@ export function openRequisitesCheck(initialText = '') {
     });
 
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.classList.add('is-leaving');
         const done = () => {
             root.remove();
@@ -137,14 +138,7 @@ export function openRequisitesCheck(initialText = '') {
         };
         setTimeout(done, isReducedMotion() ? 0 : 160);
     };
-    function onKey(e) {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
 
     root.addEventListener('click', (e) => {
         const target = e.target instanceof Element ? e.target : null;

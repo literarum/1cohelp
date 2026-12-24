@@ -7,6 +7,7 @@
 
 import { State } from '../app/state.js';
 import { NavigationSource } from './contextual-back-navigation.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setTabsOverflowDependencies)
@@ -245,18 +246,22 @@ const DOC_MORE_TABS_INIT_KEY = 'tabsOverflowDocumentListener_v1';
 function attachDocumentMoreTabsListener() {
     if (document[DOC_MORE_TABS_INIT_KEY]) return;
     document.addEventListener('click', documentMoreTabsCapture, true);
-    document.addEventListener('keydown', (event) => {
-        const dropdown = document.getElementById('moreTabsDropdown');
-        if (event.key !== 'Escape' || !dropdown || dropdown.classList.contains('hidden')) return;
-        const trigger = document.getElementById('moreTabsBtn');
-        // A command palette/dialog may open above this menu without a pointer click.
-        // Its focused controls own Escape; do not intercept their close handlers.
-        if (!dropdown.contains(document.activeElement) && document.activeElement !== trigger) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        dropdown.classList.add('hidden');
-        trigger?.focus();
-    }, true);
+    const menu = () => document.getElementById('moreTabsDropdown');
+    const trigger = () => document.getElementById('moreTabsBtn');
+    pushEscape(
+        () => {
+            menu().classList.add('hidden');
+            trigger()?.focus();
+        },
+        {
+            element: menu,
+            level: 'popup',
+            // A command palette/dialog may open above this menu without a pointer click.
+            // Its focused controls own Escape; do not intercept their close handlers.
+            isOpen: () =>
+                menu().contains(document.activeElement) || document.activeElement === trigger(),
+        },
+    );
     document[DOC_MORE_TABS_INIT_KEY] = true;
 }
 

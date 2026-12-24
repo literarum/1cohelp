@@ -5,6 +5,7 @@ import { State } from '../app/state.js';
 import { showNotification } from '../services/notification.js';
 import { isHeaderTimerShown, onHeaderTimerHidden } from '../ui/header-timer-visibility.js';
 import { isDebugEnabled, readSetting, writeJsonSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 // ============================================================================
 // TIMER SYSTEM
@@ -185,20 +186,14 @@ function showReturnToClientModal() {
         acknowledgeTimerExpired();
         modal.classList.add('hidden');
         document.body.classList.remove('overflow-hidden', 'modal-open');
-        document.removeEventListener('keydown', onEscape);
+        offEscape();
         if (closeBtn) closeBtn.removeEventListener('click', onCloseClick);
     };
 
     const onCloseClick = () => close();
-    const onEscape = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
-        }
-    };
 
     if (closeBtn) closeBtn.addEventListener('click', onCloseClick);
-    document.addEventListener('keydown', onEscape);
+    const offEscape = pushEscape(close, { element: modal });
 
     modal.classList.remove('hidden');
     document.body.classList.add('overflow-hidden', 'modal-open');
@@ -1351,13 +1346,14 @@ export function initTimerSystem() {
             : 'Секунды: клик или цифра — ввод, ↑/↓ или колесо — ±1 с (больше 59 переносится в минуты)';
     });
 
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && State.activeEditingUnitElement) {
+    pushEscape(() => cancelTimerEdit(), {
+        element: timerDisplayElement,
+        level: 'field',
+        isOpen: () => {
+            if (!State.activeEditingUnitElement) return false;
             const inputElement = timerDisplayElement.querySelector('input.timer-input-active');
-            if (inputElement && document.activeElement === inputElement) {
-                cancelTimerEdit();
-            }
-        }
+            return !!inputElement && document.activeElement === inputElement;
+        },
     });
 
     document.addEventListener('visibilitychange', () => {

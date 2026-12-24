@@ -18,6 +18,7 @@ import { escapeHtml } from '../utils/html.js';
 import { isValidInn10Checksum, isValidInn12Checksum } from './client-analytics-parse.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import { ui } from '../ui/kit/recipes.js';
+import { bindHotkey, pushEscape } from '../services/hotkeys.js';
 
 export const ARCHIVE_STORE = 'appealArchive';
 const MODAL_ID = 'appealArchiveModal';
@@ -162,7 +163,7 @@ export async function openAppealArchive() {
     refresh();
     q.addEventListener('input', refresh);
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.remove();
         try {
             last?.focus?.();
@@ -170,14 +171,7 @@ export async function openAppealArchive() {
             /* ignore */
         }
     };
-    function onKey(e) {
-        if (e.key === 'Escape' && !document.querySelector('#appConfirmModal:not(.hidden)')) {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
     root.addEventListener('click', async (e) => {
         const t = e.target instanceof Element ? e.target : null;
         if (!t) return;
@@ -252,12 +246,7 @@ export function initAppealArchiveButtons() {
         mk('newAppealBtn', 'fa-file-circle-plus', 'Новое обращение: отправить текущее в архив (Alt+Shift+N)', () => void startNewAppeal()),
         mk('openAppealArchiveBtn', 'fa-box-archive', 'Архив обращений', () => void openAppealArchive()),
     );
-    document.addEventListener('keydown', (e) => {
-        if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') {
-            e.preventDefault();
-            void startNewAppeal();
-        }
-    });
+    bindHotkey('notes.archive', () => void startNewAppeal());
 }
 
 if (typeof window !== 'undefined') {

@@ -12,11 +12,9 @@ let selectedIndex = 0;
 let currentResults = [];
 
 let selectResultCallback = null;
-let onCloseCallback = null;
 
 export function setUiCallbacks(callbacks) {
     if (callbacks.selectResult !== undefined) selectResultCallback = callbacks.selectResult;
-    if (callbacks.onClose !== undefined) onCloseCallback = callbacks.onClose;
 }
 
 function escapeHtml(s) {
@@ -137,12 +135,6 @@ export function updateHighlight() {
 }
 
 export function onKeydown(e) {
-    if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof onCloseCallback === 'function') onCloseCallback();
-        return;
-    }
     if (e.key === 'Tab' && modalEl && modalEl.contains(document.activeElement)) {
         e.preventDefault();
         if (inputEl) inputEl.focus();

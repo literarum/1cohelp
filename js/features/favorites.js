@@ -916,14 +916,6 @@ export function bindFavoritesControlsOnce() {
         document.getElementById('clearFavoritesSearchBtn')?.classList.toggle('hidden', el.value.trim() === '');
         rerender(180);
     });
-    document.addEventListener('keydown', (e) => {
-        const el = e.target;
-        if (!el || el.id !== 'favoritesSearchInput' || e.key !== 'Escape' || !el.value) return;
-        e.stopPropagation();
-        el.value = '';
-        document.getElementById('clearFavoritesSearchBtn')?.classList.add('hidden');
-        rerender(0);
-    });
     document.addEventListener('click', async (e) => {
         const t = e.target instanceof Element ? e.target : null;
         if (!t) return;

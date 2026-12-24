@@ -3,6 +3,7 @@
 import { isReducedMotion } from '../utils/motion-pref.js';
 
 import { linkify as linkifyFn } from '../utils/html.js';
+import { onKeyActivity } from './hotkeys.js';
 import { getPrefs, decide, muteNotification, applyToDocument } from './notification-prefs.js';
 
 /**
@@ -462,10 +463,11 @@ export const NotificationService = {
         let interactionDismissEnabled = false;
         let postActivityDismissTimeout = null;
         let minVisibleTimeout = null;
+        let offKeyActivity = null;
 
         const removeActivityListeners = () => {
             document.removeEventListener('click', onDocumentActivity, false);
-            document.removeEventListener('keydown', onDocumentActivity, false);
+            offKeyActivity?.();
             document.removeEventListener('touchstart', onDocumentActivity, false);
             document.removeEventListener('scroll', onDocumentActivity, false);
         };
@@ -502,7 +504,7 @@ export const NotificationService = {
             minVisibleTimeout = null;
             interactionDismissEnabled = true;
             document.addEventListener('click', onDocumentActivity, false);
-            document.addEventListener('keydown', onDocumentActivity, false);
+            offKeyActivity = onKeyActivity(onDocumentActivity);
             document.addEventListener('touchstart', onDocumentActivity, { passive: true });
             document.addEventListener('scroll', onDocumentActivity, { passive: true });
         }, minVisibleBeforeInteractionDismissMs);

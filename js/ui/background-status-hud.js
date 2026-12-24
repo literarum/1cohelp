@@ -2,6 +2,7 @@
 
 import { getRuntimeHubIssuesForHealth } from '../features/runtime-issue-hub.js';
 import { duration as motionDuration, transition as motionTransition } from './motion-engine.js';
+import { onKeyActivity, pushEscape } from '../services/hotkeys.js';
 
 /** Заголовок основной карточки HUD (единый источник для UI и тестов). */
 export const BG_HUD_MAIN_HEADINGS = Object.freeze({
@@ -428,7 +429,7 @@ export function initBackgroundStatusHUD() {
             STATE.dismissFallbackTimer = null;
         }
         document.removeEventListener('mousemove', STATE._onActivity);
-        document.removeEventListener('keydown', STATE._onActivity);
+        STATE._offKeys?.();
         document.removeEventListener('touchstart', STATE._onActivity);
         document.removeEventListener('scroll', STATE._onActivity);
         STATE._onActivity = null;
@@ -611,16 +612,11 @@ export function initBackgroundStatusHUD() {
         });
         if (!modal.dataset.escapeCloseAttached) {
             modal.dataset.escapeCloseAttached = '1';
-            document.addEventListener(
-                'keydown',
-                (e) => {
-                    if (e.key !== 'Escape') return;
-                    const m = document.getElementById('bg-hud-details-modal');
-                    if (!m || m.style.display !== 'flex') return;
-                    m.style.display = 'none';
-                    e.preventDefault();
+            pushEscape(
+                () => {
+                    modal.style.display = 'none';
                 },
-                true,
+                { element: modal },
             );
         }
     }
@@ -835,7 +831,7 @@ export function initBackgroundStatusHUD() {
             }, DISMISS_AFTER_ACTIVITY_DELAY_MS);
         };
         document.addEventListener('mousemove', STATE._onActivity, { once: false, passive: true });
-        document.addEventListener('keydown', STATE._onActivity, { once: false });
+        STATE._offKeys = onKeyActivity(STATE._onActivity);
         document.addEventListener('touchstart', STATE._onActivity, { once: false, passive: true });
         document.addEventListener('scroll', STATE._onActivity, { once: false, passive: true });
     }

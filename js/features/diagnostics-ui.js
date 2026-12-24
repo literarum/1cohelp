@@ -27,6 +27,7 @@ import {
     runGoogleDocsConnectivityProbes,
 } from './google-docs.js';
 import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const HISTORY_KEY = 'copilot1co:dx-history';
 const HISTORY_MAX = 8;
@@ -172,14 +173,7 @@ export function startDiagnosticsOverlay(opts = {}) {
         opts.onCancel?.();
     };
     cancelBtn.addEventListener('click', doCancel);
-    const onKey = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            doCancel();
-        }
-    };
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(doCancel, { element: root });
     requestAnimationFrame(() => root.classList.add('is-visible'));
     cancelBtn.focus({ preventScroll: true });
 
@@ -216,7 +210,7 @@ export function startDiagnosticsOverlay(opts = {}) {
         close() {
             if (closed) return;
             closed = true;
-            document.removeEventListener('keydown', onKey, true);
+            offEscape();
             root.classList.remove('is-visible');
             root.classList.add('is-leaving');
             document.body.classList.remove('dx-running');
@@ -609,16 +603,10 @@ function bindModalChrome(modal) {
         modal.style.display = 'none';
     };
     document.getElementById('healthReportModalClose')?.addEventListener('click', close);
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key !== 'Escape' || activeOverlay) return;
-            if (modal.classList.contains('hidden') || modal.style.display === 'none') return;
-            // выше стоящие модалки (z>85) сами обработают Esc
-            close();
-        },
-        false,
-    );
+    if (!modal.dataset.escapeAttached) {
+        modal.dataset.escapeAttached = '1';
+        pushEscape(close, { element: modal });
+    }
 }
 
 // ============================================================================

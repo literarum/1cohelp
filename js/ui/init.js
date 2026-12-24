@@ -1,6 +1,9 @@
 'use strict';
 
 import { ui } from './kit/recipes.js';
+import { escapeHtml } from '../utils/html.js';
+import { pushEscape } from '../services/hotkeys.js';
+import { HOTKEYS, HOTKEY_GROUPS, hotkeyTexts } from '../services/hotkeys-registry.js';
 
 /**
  * Модуль инициализации UI компонентов
@@ -14,7 +17,6 @@ import { ui } from './kit/recipes.js';
 let _State = null;
 let setActiveTab = null;
 let getVisibleModals = null;
-let getTopmostModal = null;
 let _toggleModalFullscreen = null;
 let _showNotification = null;
 let _renderFavoritesPage = null;
@@ -27,7 +29,6 @@ export function setUIInitDependencies(deps) {
     if (deps.State !== undefined) _State = deps.State;
     if (deps.setActiveTab !== undefined) setActiveTab = deps.setActiveTab;
     if (deps.getVisibleModals !== undefined) getVisibleModals = deps.getVisibleModals;
-    if (deps.getTopmostModal !== undefined) getTopmostModal = deps.getTopmostModal;
     if (deps.toggleModalFullscreen !== undefined)
         _toggleModalFullscreen = deps.toggleModalFullscreen;
     if (deps.showNotification !== undefined) _showNotification = deps.showNotification;
@@ -133,6 +134,26 @@ export function initCollapseAllButtons(container, stepsContainerSelector) {
     });
 }
 
+/** Список сочетаний строится из реестра — он не может разойтись с тем, что работает. */
+function renderHotkeysHelp(root) {
+    if (!root || root.childElementCount) return;
+    const code = (t) => `<code class="hotkey-code">${escapeHtml(t)}</code>`;
+    root.innerHTML = HOTKEY_GROUPS.map(({ id, title, icon }) => {
+        const rows = Object.entries(HOTKEYS)
+            .filter(([, h]) => h.group === id && !h.hidden)
+            .map(([key, h]) => {
+                const combos = hotkeyTexts(key).map(code).join(` ${h.between || '/'} `);
+                return `<li>${combos} — ${escapeHtml(h.label)}</li>`;
+            });
+        return `<section class="min-w-0">
+            <h3 class="text-base font-semibold mb-2 border-b border-gray-300 dark:border-gray-600 pb-1 flex items-center">
+                <i class="fas ${icon} w-5 text-center text-primary mr-2" aria-hidden="true"></i>${escapeHtml(title)}
+            </h3>
+            <ul class="space-y-2 list-inside">${rows.join('')}</ul>
+        </section>`;
+    }).join('');
+}
+
 /**
  * Инициализирует модальное окно горячих клавиш
  */
@@ -151,44 +172,15 @@ export function initHotkeysModal() {
         return;
     }
 
-    if (hotkeysModal._escapeHandlerInstance) {
-        document.removeEventListener('keydown', hotkeysModal._escapeHandlerInstance);
-        delete hotkeysModal._escapeHandlerInstance;
-    }
-
-    const handleEscapeKeyInternal = (event) => {
-        if (event.key === 'Escape') {
-            if (hotkeysModal && !hotkeysModal.classList.contains('hidden')) {
-                const visibleModals =
-                    typeof getVisibleModals === 'function' ? getVisibleModals() : [];
-                const topmostModal =
-                    visibleModals.length > 0 && typeof getTopmostModal === 'function'
-                        ? getTopmostModal(visibleModals)
-                        : null;
-                if (topmostModal && topmostModal.id !== hotkeysModal.id) {
-                    console.log(
-                        `[HotkeysModal Escape] Event not handled, topmost is ${topmostModal.id}`,
-                    );
-                    return;
-                }
-
-                closeModalInternal();
-                event.stopPropagation();
-                event.stopImmediatePropagation();
-            }
-        }
-    };
+    let offEscape = null;
 
     const openModal = () => {
         if (!hotkeysModal) return;
+        renderHotkeysHelp(hotkeysModal.querySelector('#hotkeysList'));
         hotkeysModal.classList.remove('hidden');
         document.body.classList.add('modal-open');
-        if (hotkeysModal._escapeHandlerInstance) {
-            document.removeEventListener('keydown', hotkeysModal._escapeHandlerInstance);
-        }
-        hotkeysModal._escapeHandlerInstance = handleEscapeKeyInternal;
-        document.addEventListener('keydown', hotkeysModal._escapeHandlerInstance);
-        console.log('Hotkey modal opened, Escape listener added.');
+        offEscape?.();
+        offEscape = pushEscape(closeModalInternal, { element: hotkeysModal });
     };
 
     const closeModalInternal = () => {
@@ -198,11 +190,8 @@ export function initHotkeysModal() {
         if (visibleModals.length === 0) {
             document.body.classList.remove('overflow-hidden');
         }
-        if (hotkeysModal._escapeHandlerInstance) {
-            document.removeEventListener('keydown', hotkeysModal._escapeHandlerInstance);
-            delete hotkeysModal._escapeHandlerInstance;
-        }
-        console.log('Hotkey modal closed, Escape listener removed.');
+        offEscape?.();
+        offEscape = null;
     };
 
     if (!showHotkeysBtn.dataset.listenerAttached) {

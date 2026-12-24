@@ -17,6 +17,7 @@
  */
 import { activateModalFocus, deactivateModalFocus } from './modals-manager.js';
 import { ui } from './kit/recipes.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 let seq = 0;
 
@@ -91,7 +92,7 @@ export function confirmCriticalDeletion(o = {}) {
         const finish = (result) => {
             if (done) return;
             done = true;
-            document.removeEventListener('keydown', onKey, true);
+            offEscape();
             try {
                 deactivateModalFocus(modal);
             } catch {
@@ -102,13 +103,6 @@ export function confirmCriticalDeletion(o = {}) {
                 document.body.classList.remove('overflow-hidden', 'modal-open');
             }
             resolve(result);
-        };
-        const onKey = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                finish(false);
-            }
         };
 
         $('[data-cc-close]').addEventListener('click', () => finish(false));
@@ -133,7 +127,7 @@ export function confirmCriticalDeletion(o = {}) {
 
         document.body.appendChild(modal);
         document.body.classList.add('overflow-hidden', 'modal-open');
-        document.addEventListener('keydown', onKey, true);
+        const offEscape = pushEscape(() => finish(false), { element: modal });
         try {
             activateModalFocus(modal);
         } catch {

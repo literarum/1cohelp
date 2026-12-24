@@ -39,6 +39,7 @@ import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.j
 import { regionByCode } from './client-analytics-registry.js';
 import { buildFrogIndex, matchRecordToFrogs, FROG_VIA_LABELS, FROG_LEVEL_LABELS } from './client-analytics-frogs.js';
 import { onSettingRestored, readSetting, writeSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const MODAL_ID = 'clientAnalyticsInsightsModal';
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -482,23 +483,8 @@ function bindModal(modal) {
         const drill = t.closest('[data-ca-drill]');
         if (drill) return openDrill(drill.getAttribute('data-ca-drill'), drill.getAttribute('aria-label') || drill.getAttribute('data-tip') || '');
     });
-    // Escape перехватывается на уровне документа (фаза захвата): если фокус «упал» на <body>
-    // (кнопку, по которой кликнули, перерисовали), событие иначе уходило глобальному обработчику,
-    // и он закрывал всё окно аналитики вместо панели записей.
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key !== 'Escape' || modal.classList.contains('hidden')) return;
-            // поверх аналитики открыто другое окно (история клиента, жаба, подтверждение) — пусть закроется оно
-            const above = ['clientAnalyticsDetailModal', 'blacklistDetailModal', 'appConfirmModal', 'clientAnalyticsAssignModal'].some((id) => {
-                const m = document.getElementById(id);
-                return m && !m.classList.contains('hidden') && m.getAttribute('aria-hidden') !== 'true';
-            });
-            if (above) return;
-            // открытый выпадающий список (кастомный select) закрывается своим обработчиком
-            if (document.querySelector('.cs-wrap.cs-open')) return;
-            e.preventDefault();
-            e.stopImmediatePropagation();
+    pushEscape(
+        () => {
             const menu = document.getElementById('caInsMoreMenu');
             if (menu && !menu.hidden) {
                 setMoreMenu(false);
@@ -515,7 +501,7 @@ function bindModal(modal) {
             if (drawer && !drawer.hidden) closeDrawer();
             else closeClientAnalyticsInsights();
         },
-        true,
+        { element: modal },
     );
     modal.addEventListener('keydown', (e) => {
         const perBtn = e.target instanceof Element ? e.target.closest('[data-ins-period]') : null;

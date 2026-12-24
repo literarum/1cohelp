@@ -1,5 +1,7 @@
 'use strict';
 
+import { onKeyActivity } from '../services/hotkeys.js';
+
 /**
  * Страж локальных данных.
  *
@@ -272,7 +274,7 @@ export function initStorageGuard(opts = {}) {
     if (typeof window !== 'undefined') {
         window.addEventListener('pagehide', flushOutgoing);
         window.addEventListener('pointerdown', markUserInput, { capture: true, passive: true });
-        window.addEventListener('keydown', markUserInput, { capture: true, passive: true });
+        onKeyActivity(markUserInput);
         window.addEventListener('drop', markUserInput, { capture: true, passive: true });
     }
     ensurePersistentStorage().then((granted) => {

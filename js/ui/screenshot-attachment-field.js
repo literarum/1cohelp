@@ -1,5 +1,7 @@
 'use strict';
 
+import { listenKeys } from '../services/hotkeys.js';
+
 /**
  * Единые классы для блока «Скриншоты» в формах редактирования (закладки, шаги алгоритма).
  * Селекторы для обработчиков (.add-bookmark-screenshot-btn, #bookmarkScreenshotThumbnailsContainer,
@@ -60,7 +62,7 @@ export function initScreenshotFieldBehavior() {
         // клик по самой пустой области (не по миниатюре и не по её кнопкам)
         if (zone && e.target === zone) openPicker(zone);
     });
-    document.addEventListener('keydown', (e) => {
+    listenKeys((e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const zone = e.target && e.target.matches && e.target.matches(ZONE_SEL) ? e.target : null;
         if (zone) {

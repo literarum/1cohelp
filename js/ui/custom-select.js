@@ -1,5 +1,7 @@
 'use strict';
 
+import { pushEscape } from '../services/hotkeys.js';
+
 /**
  * Кастомные выпадающие списки поверх нативных <select> (progressive enhancement).
  * Нативный select остаётся источником истины: значение, change/input, form submit, disabled.
@@ -277,15 +279,7 @@ class CustomSelect {
         document.addEventListener('touchstart', this.onDoc, true);
         window.addEventListener('resize', this.onWin);
         window.addEventListener('scroll', this.onWin, true);
-        this.onEsc = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                e.stopImmediatePropagation();
-                this.close(true);
-            }
-        };
-        window.addEventListener('keydown', this.onEsc, true);
+        this.offEsc = pushEscape(() => this.close(true), { element: this.panel, level: 'popup' });
     }
 
     position() {
@@ -331,7 +325,7 @@ class CustomSelect {
         this.wrap.classList.remove('cs-open');
         document.removeEventListener('mousedown', this.onDoc, true);
         document.removeEventListener('touchstart', this.onDoc, true);
-        window.removeEventListener('keydown', this.onEsc, true);
+        this.offEsc?.();
         window.removeEventListener('resize', this.onWin);
         window.removeEventListener('scroll', this.onWin, true);
         this.panel.remove();

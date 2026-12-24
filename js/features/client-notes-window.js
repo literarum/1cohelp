@@ -1,6 +1,7 @@
 'use strict';
 
 import { ui } from '../ui/kit/recipes.js';
+import { listenKeys } from '../services/hotkeys.js';
 
 /**
  * Отдельное перетаскиваемое окно «Информация по обращению».
@@ -306,8 +307,8 @@ function createPanel() {
         typeof createClientNotesInnPreview === 'function' &&
         typeof ensureInnPreviewStyles === 'function'
     ) {
-        document.addEventListener('keydown', onPanelKeydown);
-        document.addEventListener('keyup', onPanelKeyup);
+        listenKeys(onPanelKeydown);
+        listenKeys(onPanelKeyup, { type: 'keyup' });
         panelTextarea.addEventListener('blur', releasePanelInnPreview);
     }
 

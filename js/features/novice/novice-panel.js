@@ -118,6 +118,7 @@ import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
 import { readSetting, writeSetting } from '../../services/settings-store.js';
+import { listenKeys } from '../../services/hotkeys.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
@@ -5242,12 +5243,15 @@ export function openNovicePanel(tab) {
     syncStatus();
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
-    document.addEventListener('keyup', onNotesCaret, true);
+    offCaretKeys = listenKeys(onNotesCaret, { phase: 'capture', type: 'keyup' });
     document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
     if (state.knowledge && signature() !== state.signature) scheduleRevalidate();
     dockWin?.sync();
 }
+
+/** Отписка от перемещений курсора в заметках. */
+let offCaretKeys = null;
 
 export function closeNovicePanel() {
     if (!root || root.hidden) return;
@@ -5260,7 +5264,7 @@ export function closeNovicePanel() {
     const btn = document.getElementById('noviceAssistantBtn');
     btn?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('input', onNotesInput, true);
-    document.removeEventListener('keyup', onNotesCaret, true);
+    offCaretKeys?.();
     document.removeEventListener('mouseup', onNotesCaret, true);
     if (root.contains(document.activeElement)) btn?.focus();
     dockWin?.sync();

@@ -11,6 +11,7 @@ import { executeModalPaletteCommand } from './modal-commands.js';
 import * as ui from './ui.js';
 import { getRecentIds, addRecentId, clearRecentIds, reorderByRecent } from './recent.js';
 import { NavigationSource } from '../contextual-back-navigation.js';
+import { listenKeys, pushEscape } from '../../services/hotkeys.js';
 
 const NAV_FROM_PALETTE = { navigationSource: NavigationSource.PROGRAMMATIC };
 
@@ -150,7 +151,7 @@ function selectResult(result) {
     }
 }
 
-let keydownHandler = null;
+let offKeys = null;
 let inputHandler = null;
 const GLOBAL_SEARCH_DEBOUNCE_MS = 200;
 let globalSearchDebounceTimer = null;
@@ -158,7 +159,7 @@ let globalSearchDebounceTimer = null;
 let paletteSearchGeneration = 0;
 
 export function openCommandPalette() {
-    ui.setUiCallbacks({ selectResult, onClose: closeCommandPalette });
+    ui.setUiCallbacks({ selectResult });
     const modal = ui.getOrCreateModal();
     modal.classList.remove('hidden');
     const inputEl = ui.getInputEl();
@@ -208,9 +209,13 @@ export function openCommandPalette() {
     const initialResults = runSearch('', algorithms);
     const recentIds = getRecentIds();
     ui.renderResults(reorderByRecent(initialResults, recentIds), { recentIds });
-    if (keydownHandler) document.removeEventListener('keydown', keydownHandler, true);
-    keydownHandler = (e) => ui.onKeydown(e);
-    document.addEventListener('keydown', keydownHandler, true);
+    offKeys?.();
+    const offEscape = pushEscape(closeCommandPalette, { element: modal });
+    const offList = listenKeys((e) => ui.onKeydown(e), { phase: 'capture' });
+    offKeys = () => {
+        offEscape();
+        offList();
+    };
     requestAnimationFrame(() => inputEl?.focus());
 }
 
@@ -226,14 +231,12 @@ export function closeCommandPalette() {
     if (typeof getVisibleModals === 'function' && getVisibleModals().length === 0) {
         document.body.classList.remove('modal-open', 'overflow-hidden');
     }
-    if (keydownHandler) {
-        document.removeEventListener('keydown', keydownHandler, true);
-        keydownHandler = null;
-    }
+    offKeys?.();
+    offKeys = null;
 }
 
 export function initCommandPalette() {
-    ui.setUiCallbacks({ selectResult, onClose: closeCommandPalette });
+    ui.setUiCallbacks({ selectResult });
     ui.getOrCreateModal();
     const btn = document.getElementById('openCommandPaletteBtn');
     if (btn && !btn.dataset.commandPaletteBound) {

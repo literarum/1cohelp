@@ -14,7 +14,6 @@ import {
     diagnosticBundleToJsonString,
     suggestDiagnosticFilename,
 } from './diagnostic-bundle.js';
-import { getVisibleModals, getTopmostModal } from '../ui/modals-manager.js';
 import {
     runManualHealthDiagnosticFromCockpit,
     buildManualDiagnosticFailureReport,
@@ -44,6 +43,7 @@ import { getRuntimeTelemetrySupportSnapshot } from './runtime-telemetry-observer
 import { getRuntimeFetchInterceptMeta } from './runtime-fetch-intercept.js';
 import { APP_VERSION } from '../app/app-version.js';
 import { isDebugEnabled } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 /** Буфер можно держать большим: список логов виртуализирован и не рисует всё сразу. */
 const LOG_BUFFER_LIMIT = 3000;
@@ -605,17 +605,7 @@ function bindUi() {
 
     refs.closeBtn.addEventListener('click', closeEngineeringCockpit);
     /* Закрытие кокпита только по кнопке закрытия и Esc — не по клику на оверлей. */
-    const onCockpitDocumentEscape = (event) => {
-        if (event.key !== 'Escape') return;
-        if (!refs.modal || refs.modal.classList.contains('hidden')) return;
-        const visible = getVisibleModals();
-        const top = getTopmostModal(visible);
-        if (!top || top.id !== refs.modal.id) return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeEngineeringCockpit();
-    };
-    document.addEventListener('keydown', onCockpitDocumentEscape, true);
+    pushEscape(closeEngineeringCockpit, { element: refs.modal });
 
     refs.unlockBtn.addEventListener('click', () => {
         void tryUnlock();

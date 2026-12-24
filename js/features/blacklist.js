@@ -27,6 +27,7 @@ import { recordStoreEntityHistoryAfterSave } from '../history/store-record-histo
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { ui } from '../ui/kit/recipes.js';
 import { Spinner } from '../ui/kit/feedback.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setBlacklistDependencies)
@@ -788,9 +789,7 @@ export async function showBlacklistDetailModal(entryId) {
             btn.addEventListener('click', closeModal);
         });
 
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
-        });
+        pushEscape(() => closeModal(), { element: modal });
 
         modal.querySelector('#blacklistDetailEditBtn').addEventListener('click', () => {
             const currentId = parseInt(modal.dataset.currentId, 10);
@@ -1252,12 +1251,7 @@ export function showBlacklistWarning() {
     }
 
     const onKey = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            dismiss();
-            if (prevFocus && prevFocus.isConnected) prevFocus.focus?.({ preventScroll: true });
-        } else if (e.ctrlKey || e.altKey || e.metaKey) {
+        if (e.ctrlKey || e.altKey || e.metaKey) {
             // пока открыт экран предупреждения, горячие клавиши (Ctrl+K и т. п.) не открывают окна под ним
             e.preventDefault();
             e.stopImmediatePropagation();
@@ -1270,7 +1264,8 @@ export function showBlacklistWarning() {
         }
     };
     function dismiss() {
-        document.removeEventListener('keydown', onKey, true);
+        offKeys();
+        offEscape();
         overlay.remove();
         if (State.currentBlacklistWarningOverlay === overlay) State.currentBlacklistWarningOverlay = null;
         if ((deps.getVisibleModals?.() || []).length === 0) {
@@ -1278,7 +1273,14 @@ export function showBlacklistWarning() {
         }
     }
     overlay._dismiss = dismiss;
-    document.addEventListener('keydown', onKey, true);
+    const offKeys = listenKeys(onKey, { phase: 'capture' });
+    const offEscape = pushEscape(
+        () => {
+            dismiss();
+            if (prevFocus && prevFocus.isConnected) prevFocus.focus?.({ preventScroll: true });
+        },
+        { element: overlay },
+    );
 
     overlay.querySelector('#declineBlacklistWarningBtn').addEventListener('click', () => dismiss());
     const acceptBtn = overlay.querySelector('#acceptBlacklistWarningBtn');

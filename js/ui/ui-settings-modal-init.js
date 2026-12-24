@@ -15,6 +15,7 @@ import {
     ensureFullscreenToggleForConfig,
 } from './modals-manager.js';
 import { Spinner } from './kit/feedback.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 let deps = {
     State: null,
@@ -493,22 +494,12 @@ export function initUISettingsModalHandlers() {
             });
             if (!healthReportModal.dataset.escapeAttached) {
                 healthReportModal.dataset.escapeAttached = '1';
-                document.addEventListener(
-                    'keydown',
-                    (e) => {
-                        if (e.key !== 'Escape') return;
-                        if (
-                            healthReportModal &&
-                            !healthReportModal.classList.contains('hidden') &&
-                            healthReportModal.style.display !== 'none'
-                        ) {
-                            healthReportModal.classList.add('hidden');
-                            healthReportModal.style.display = 'none';
-                            e.preventDefault();
-                            e.stopPropagation();
-                        }
+                pushEscape(
+                    () => {
+                        healthReportModal.classList.add('hidden');
+                        healthReportModal.style.display = 'none';
                     },
-                    true,
+                    { element: healthReportModal },
                 );
             }
         }

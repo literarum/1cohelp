@@ -17,6 +17,7 @@
 import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.js';
 import { isReducedMotion } from '../utils/motion-pref.js';
 import { readJsonSetting, removeSetting, writeJsonSetting } from '../services/settings-store.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
 
 /** @typedef {'sure' | 'unsure' | 'guess'} Confidence */
 
@@ -270,7 +271,8 @@ export function openQuizSession(cfg) {
     const counter = /** @type {HTMLElement} */ (modal.querySelector('[data-role="counter"]'));
 
     function close() {
-        document.removeEventListener('keydown', onKey, true);
+        offKeys();
+        offEscape();
         deactivateModalFocus(modal);
         modal.remove();
         if (!document.querySelector('[role="dialog"][aria-modal="true"]:not(.hidden)')) document.body.classList.remove('overflow-hidden', 'modal-open');
@@ -451,12 +453,7 @@ export function openQuizSession(cfg) {
     });
 
     function onKey(e) {
-        if (!document.body.contains(modal)) return document.removeEventListener('keydown', onKey, true);
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            return close();
-        }
+        if (!document.body.contains(modal)) return offKeys();
         const tag = e.target instanceof Element ? e.target.tagName : '';
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         if (isSessionDone(session)) return;
@@ -489,7 +486,8 @@ export function openQuizSession(cfg) {
             e.preventDefault();
         }
     }
-    document.addEventListener('keydown', onKey, true);
+    const offKeys = listenKeys(onKey, { phase: 'capture' });
+    const offEscape = pushEscape(close, { element: modal });
 
     if (isSessionDone(session)) renderSummary();
     else renderQuestion();

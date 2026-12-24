@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { setupHotkeys } from './hotkeys-handler.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 describe('Escape в поле поиска', () => {
     beforeEach(() => {
@@ -25,15 +26,16 @@ describe('Escape в поле поиска', () => {
 
     it('пустое поле: Escape снимает фокус и уходит дальше (закрыть окно впереди)', () => {
         const input = document.getElementById('searchInput');
-        let reachedWindowLevel = false;
-        window.addEventListener('keydown', () => {
-            reachedWindowLevel = true;
+        let windowClosed = false;
+        const off = pushEscape(() => {
+            windowClosed = true;
         });
         input.focus();
         expect(document.activeElement).toBe(input);
         const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
         input.dispatchEvent(ev);
         expect(document.activeElement).not.toBe(input);
-        expect(reachedWindowLevel).toBe(true);
+        expect(windowClosed).toBe(true);
+        off();
     });
 });

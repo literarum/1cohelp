@@ -1,5 +1,7 @@
 'use strict';
 
+import { bindHotkey, listenKeys } from '../../services/hotkeys.js';
+
 /**
  * Режим новичка (настройка «Режим новичка», noviceMode).
  *
@@ -72,9 +74,12 @@ function wire() {
     document.getElementById('noviceAssistantBtn')?.addEventListener('click', () => {
         panelModule().then((m) => m.toggleNovicePanel());
     });
-    document.addEventListener('keydown', onKeydown, true);
+    bindHotkey('assistant.toggle', () => panelModule().then((m) => m.toggleNovicePanel()), {
+        when: () => enabled,
+    });
+    bindHotkey('assistant.polish', polishSelection, { when: () => enabled });
     document.addEventListener('mouseup', scheduleChip, true);
-    document.addEventListener('keyup', onKeyup, true);
+    listenKeys(onKeyup, { phase: 'capture', type: 'keyup' });
     document.addEventListener(
         'focusout',
         () => setTimeout(() => !chip?.matches(':focus-within') && hideChip(), 120),
@@ -87,27 +92,17 @@ function wire() {
     });
 }
 
-function onKeydown(e) {
-    if (!enabled) return;
-    if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.shiftKey) return;
-    if (e.code === 'KeyH') {
-        e.preventDefault();
-        e.stopPropagation();
-        panelModule().then((m) => m.toggleNovicePanel());
-    } else if (e.code === 'KeyP') {
-        const sel = captureSelection();
-        e.preventDefault();
-        e.stopPropagation();
-        if (!sel) {
-            import('../../ui/kit/notify.js').then(({ notify }) =>
-                notify.info(
-                    'Выделите текст в поле ввода и нажмите Ctrl+Alt+P — помощник сделает его деловым.',
-                ),
-            );
-            return;
-        }
-        openPopover(sel);
+function polishSelection() {
+    const sel = captureSelection();
+    if (!sel) {
+        import('../../ui/kit/notify.js').then(({ notify }) =>
+            notify.info(
+                'Выделите текст в поле ввода и нажмите Ctrl+Alt+P — помощник сделает его деловым.',
+            ),
+        );
+        return;
     }
+    openPopover(sel);
 }
 
 function onKeyup(e) {

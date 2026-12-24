@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { formatHotkey, hotkeyHintFor, isMacPlatform } from './hotkey-hints.js';
+import { formatHotkey, isMacPlatform } from '../../services/hotkeys-registry.js';
+import { hotkeyHintFor } from './hotkey-hints.js';
 
 describe('подсказки горячих клавиш в палитре', () => {
     it('Windows/Linux — как записано', () => {

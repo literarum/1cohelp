@@ -18,6 +18,7 @@ import {
     writeSession,
     writeSetting,
 } from '../services/settings-store.js';
+import { bindHotkey, blockKeys, onKeyActivity } from '../services/hotkeys.js';
 
 const LOCK_KEY = 'copilot.lock.v1';
 const PRIVACY_KEY = 'copilot.privacyMode';
@@ -122,6 +123,7 @@ export function togglePrivacyMode() {
 
 // ------------------------------------------------------------------ экран блокировки
 let locked = false;
+let releaseKeys = null;
 let lastInput = Date.now();
 
 export function isLocked() {
@@ -131,6 +133,8 @@ export function isLocked() {
 export function lockNow() {
     if (locked || !readLockConfig()) return false;
     locked = true;
+    // Окно под экраном блокировки не закроется по Esc и не откроется новое.
+    releaseKeys = blockKeys();
     const app = document.getElementById('appContent');
     app?.setAttribute('inert', '');
     document.documentElement.classList.add('app-locked');
@@ -223,6 +227,8 @@ function startPinReset(root) {
 
 function unlock() {
     locked = false;
+    releaseKeys?.();
+    releaseKeys = null;
     lastInput = Date.now();
     document.getElementById('appLockScreen')?.remove();
     document.getElementById('appContent')?.removeAttribute('inert');
@@ -271,25 +277,14 @@ export function initPrivacy() {
     const mark = () => {
         lastInput = Date.now();
     };
-    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((t) =>
+    ['pointerdown', 'wheel', 'touchstart'].forEach((t) =>
         window.addEventListener(t, mark, { capture: true, passive: true }),
     );
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
-            if (e.code === 'KeyP') {
-                e.preventDefault();
-                e.stopPropagation(); // Alt+L/Alt+P без Shift — другие команды приложения
-                togglePrivacyMode();
-            } else if (e.code === 'KeyL') {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!lockNow()) void openLockSettings();
-            }
-        },
-        true,
-    );
+    onKeyActivity(mark);
+    bindHotkey('privacy.demo', togglePrivacyMode);
+    bindHotkey('privacy.lock', () => {
+        if (!lockNow()) void openLockSettings();
+    });
     setInterval(() => {
         const cfg = readLockConfig();
         if (!cfg || locked || !cfg.idleMinutes) return;

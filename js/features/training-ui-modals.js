@@ -10,8 +10,10 @@ import { mountTrainingRichEditor } from './training-rich-editor.js';
 import { animateShake } from '../ui/motion.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import { ui } from '../ui/kit/recipes.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
 
 let activeOverlay = null;
+/** Отписка клавиш открытого окна. */
 let keydownTrap = null;
 /** Есть ли в открытом редакторе несохранённые правки. */
 let isDirty = null;
@@ -25,15 +27,7 @@ function trapFocus(overlay) {
         ]).filter((el) => !el.hasAttribute('disabled') && el.getClientRects().length);
     focusable()[0]?.focus();
 
-    keydownTrap = (e) => {
-        if (e.key === 'Escape') {
-            if (document.querySelector('#appConfirmModal:not(.hidden)')) return;
-            e.preventDefault();
-            // Иначе это же нажатие сразу закроет вопрос о несохранённом.
-            e.stopImmediatePropagation();
-            void requestClose();
-            return;
-        }
+    const onKey = (e) => {
         if (e.key !== 'Tab') return;
         const all = focusable();
         const first = all[0];
@@ -48,7 +42,12 @@ function trapFocus(overlay) {
             first?.focus();
         }
     };
-    document.addEventListener('keydown', keydownTrap, true);
+    const offTrap = listenKeys(onKey, { phase: 'capture' });
+    const offEscape = pushEscape(() => void requestClose(), { element: overlay });
+    keydownTrap = () => {
+        offTrap();
+        offEscape();
+    };
 }
 
 /** Закрыть по просьбе пользователя: если есть несохранённое — сначала спросить. */
@@ -72,7 +71,7 @@ async function requestClose() {
  */
 export function closeTrainingModal() {
     if (keydownTrap) {
-        document.removeEventListener('keydown', keydownTrap, true);
+        keydownTrap();
         keydownTrap = null;
     }
     if (activeOverlay && activeOverlay.parentNode) {

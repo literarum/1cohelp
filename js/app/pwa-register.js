@@ -1,6 +1,7 @@
 'use strict';
 
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
+import { onKeyActivity } from '../services/hotkeys.js';
 
 /** Как часто проверять наличие новой версии, пока вкладка открыта. */
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
@@ -40,7 +41,7 @@ function markInteracted() {
 }
 if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', markInteracted, { capture: true, once: true });
-    window.addEventListener('keydown', markInteracted, { capture: true, once: true });
+    onKeyActivity(markInteracted, { once: true });
 }
 
 function reloadOnce() {
