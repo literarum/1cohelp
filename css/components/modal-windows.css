@@ -787,31 +787,6 @@ div.mw-floating[role='dialog']:not(#mw-none) .mw-panel .grid:is([class~='sm:hidd
         grid-template-columns: minmax(0, 1fr) !important;
     }
 }
-@container mw-win (max-width: 59.9219rem) {
-    div#dbMergeModal.mw-floating[role='dialog']:not(#mw-none) .mw-panel .db-merge-body,
-    #dbMergeModal.mw-floating .db-merge-conflict-panes {
-        flex-direction: column !important;
-    }
-    /* Колонки встали друг под другом: параметры слияния — сверху, со своей прокруткой и не выше
-       двух пятых окна, иначе они забирали всю высоту и рабочая область сжималась до полоски. */
-    #dbMergeModal.mw-floating .db-merge-aside {
-        width: 100% !important;
-        flex: 0 1 auto;
-        max-height: 40%;
-        min-height: 5.5rem;
-        border-right: none;
-        border-bottom: 1px solid var(--color-border);
-    }
-    #dbMergeModal.mw-floating .db-merge-main {
-        flex: 1 1 auto;
-        min-height: 12rem;
-    }
-    #dbMergeModal.mw-floating .db-merge-vertical-splitter,
-    #dbMergeModal.mw-floating .db-merge-step-badges {
-        display: none;
-    }
-}
-
 /* «Внешний ресурс»: окно прокручивается целиком, кнопки были внутри формы — в небольшом окне их
    приходилось докручивать, в большом под ними оставалась пустота. В окне шапка закреплена сверху,
    кнопки — снизу (фон наследуется от окна, поэтому подходит к любой теме). */

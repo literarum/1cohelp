@@ -50,10 +50,6 @@ select:focus-visible {
     box-shadow: none !important;
 }
 
-#dbMergeModal #dbMergeSelectFileBtn:focus-visible {
-    box-shadow: none !important;
-}
-
 .app-toggle input:focus-visible + .app-toggle__track {
     outline: none !important;
 }
