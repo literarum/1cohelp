@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261224-1200"></script>
+        <script src="js/search-startup.js?v=20261224-1238"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261224-1200"></script>
-        <script src="js/vendor-loader.js?v=20261224-1200"></script>
+        <script src="js/vendor-config.js?v=20261224-1238"></script>
+        <script src="js/vendor-loader.js?v=20261224-1238"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261224-1200"
+            href="css/tailwind.generated.css?v=20261224-1238"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261224-1200" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261224-1200" />
+        <link rel="stylesheet" href="css/main.css?v=20261224-1238" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261224-1238" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -3145,6 +3145,7 @@
                             <div class="flex justify-between items-center gap-4">
                                 <h2 class="text-2xl font-bold">Настройки</h2>
                                 <div class="flex items-center gap-3 min-w-0">
+                                    <span class="set-ext-label">Добавочный</span>
                                     <div class="relative min-w-0 flex-1">
                                         <span
                                             id="employeeExtensionDisplay"
@@ -3185,224 +3186,51 @@
 
                         <div class="p-content overflow-y-auto flex-1">
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-content-lg">
-                                <div class="settings-modal-tabs-column">
-                                    <div class="mb-content">
-                                        <label
-                                            class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300"
-                                            >Управление разделами (вкладками)</label
-                                        >
-                                        <div class="space-y-2 mt-2">
-                                            <div id="panelSortContainer" class="space-y-2"></div>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-2"
-                                            >
-                                                * Перетаскивайте элементы для изменения порядка
-                                                вкладок
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div class="settings-modal-extra-actions">
-                                        <button data-ui="btn neutral sm" 
-                                            type="button"
-                                            id="openRecentlyDeletedBtn"
-                                            class="ui-btn ui-btn--neutral ui-btn--sm bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-3 py-1.5 transition rounded-md inline-flex items-center text-sm"
-                                            title="Открыть список недавно удалённых записей"
-                                            aria-label="Недавно удаленные"
-                                        >
-                                            <i class="fas fa-trash text-red-500 dark:text-red-400 mr-2" aria-hidden="true"></i>
-                                            Недавно удаленные
-                                        </button>
-                                        <button data-ui="btn neutral sm" 
-                                            type="button"
-                                            id="restartOnboardingTourBtn"
-                                            class="ui-btn ui-btn--neutral ui-btn--sm bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-3 py-1.5 transition rounded-md inline-flex items-center text-sm"
-                                            title="Повторить онбординг-тур"
-                                            aria-label="Повторить онбординг-тур"
-                                        >
-                                            <i class="fas fa-route mr-2" aria-hidden="true"></i>
-                                            Повторить онбординг-тур
-                                        </button>
-                                        <button data-ui="btn neutral sm" 
-                                            type="button"
-                                            id="openAppCustomizationModalBtn"
-                                            class="ui-btn ui-btn--neutral ui-btn--sm bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-3 py-1.5 transition rounded-md inline-flex items-center text-sm"
-                                            title="Открыть настройки кастомизации (тема, цвета, скругление, отступы, фон)"
-                                            aria-label="Открыть окно кастомизации темы и цветов"
-                                        >
-                                            <i class="fas fa-palette mr-2" aria-hidden="true"></i>
-                                            Кастомизация
-                                        </button>
-                                        <button data-ui="btn neutral sm" 
-                                            type="button"
-                                            id="openNotificationSettingsBtn"
-                                            class="ui-btn ui-btn--neutral ui-btn--sm bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-3 py-1.5 transition rounded-md inline-flex items-center text-sm"
-                                            title="Настройки уведомлений: типы, время показа, расположение, «Не беспокоить»"
-                                            aria-label="Открыть настройки уведомлений"
-                                        >
-                                            <i class="fas fa-bell mr-2" aria-hidden="true"></i>
-                                            Уведомления
-                                        </button>
-                                    </div>
-                                </div>
+                                <section class="set-group settings-modal-tabs-column">
+                                    <h3>Разделы</h3>
+                                    <div id="panelSortContainer" class="set-list"></div>
+                                    <p class="set-note">Перетащите раздел, чтобы поменять порядок вкладок. Глаз — показать или скрыть.</p>
+                                </section>
 
-                                <div>
-                                    <div class="mb-content">
-                                        <label
-                                            class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300"
-                                            >Масштаб</label
-                                        >
-                                        <div class="flex items-center space-x-3 mt-2">
-                                            <button data-ui="btn secondary icon-sm" 
-                                                aria-label="Уменьшить масштаб" id="decreaseFontBtn"
-                                                class="ui-btn ui-btn--secondary ui-btn--icon-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 p-1.5 transition-colors rounded"
-                                            >
-                                                <i class="fas fa-minus"></i>
-                                            </button>
-                                            <span
-                                                id="fontSizeLabel"
-                                                class="text-gray-700 dark:text-gray-300"
-                                                >100%</span
-                                            >
-                                            <button data-ui="btn secondary icon-sm" 
-                                                aria-label="Увеличить масштаб" id="increaseFontBtn"
-                                                class="ui-btn ui-btn--secondary ui-btn--icon-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 p-1.5 transition-colors rounded"
-                                            >
-                                                <i class="fas fa-plus"></i>
-                                            </button>
-                                            <button data-ui="btn link none"
-                                                id="resetFontBtn"
-                                                class="ui-btn ui-btn--link text-primary hover:text-secondary transition-colors rounded-md ml-2 text-xs hover:underline"
-                                            >
-                                                Сбросить (стандарт 80%)
-                                            </button>
+                                <div class="set-column">
+                                    <section class="set-group">
+                                        <h3>Вид</h3>
+                                        <div class="set-list">
+                                        <button type="button" id="openAppCustomizationModalBtn" class="set-row set-row--link">
+                                            <span class="set-icon" style="--set-tone: #a855f7" aria-hidden="true"><i class="fas fa-palette"></i></span>
+                                            <span class="set-text"><b>Оформление</b><small>Тема, цвета, текст, фон и анимации</small></span>
+                                            <i class="fas fa-chevron-right set-chevron" aria-hidden="true"></i>
+                                        </button>
+                                        <div class="set-row" id="uiScaleRow">
+                                            <span class="set-icon" style="--set-tone: #64748b" aria-hidden="true"><i class="fas fa-magnifying-glass"></i></span>
+                                            <span class="set-text"><b>Масштаб</b><button type="button" id="resetFontBtn" class="set-reset">Вернуть обычный — 80%</button></span>
+                                            <span class="set-stepper">
+                                                <button type="button" id="decreaseFontBtn" aria-label="Уменьшить масштаб"><i class="fas fa-minus" aria-hidden="true"></i></button>
+                                                <span id="fontSizeLabel" aria-live="polite">100%</span>
+                                                <button type="button" id="increaseFontBtn" aria-label="Увеличить масштаб"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                                            </span>
                                         </div>
-                                    </div>
-                                    <div
-                                        class="space-y-content-sm border-t border-gray-200 dark:border-gray-600 pt-content-sm mt-content-lg px-content-sm pb-content-sm rounded-b-lg"
-                                        id="additionalSecuritySettingsSection"
-                                    >
-                                        <div>
-                                            <label
-                                                for="toggleBlacklistWarning"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleBlacklistWarning"
-                                                    name="showBlacklistUsageWarning"
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >Всегда показывать предупреждение при входе в
-                                                    раздел ЧС</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                Если эта опция отключена, вы не будете видеть
-                                                страницу с предупреждением каждый раз при переходе в
-                                                раздел "Черный список".
-                                            </p>
-                                        </div>
-
+                                        <label for="toggleStaticHeader" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #3b82f6" aria-hidden="true"><i class="fas fa-thumbtack"></i></span>
+                                            <span class="set-text"><b>Шапка всегда на виду</b><small>Не уезжает при прокрутке страницы</small></span>
+                                            <input type="checkbox" id="toggleStaticHeader" name="staticHeader" class="app-toggle-input" />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
+                                        <label for="toggleHeaderTimer" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #f97316" aria-hidden="true"><i class="fas fa-stopwatch"></i></span>
+                                            <span class="set-text"><b>Таймер в шапке</b><small>Если выключить, отсчёт встанет на паузу</small></span>
+                                            <input type="checkbox" id="toggleHeaderTimer" name="showHeaderTimer" class="app-toggle-input" />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
+                                        <label for="toggleNewYearMode" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #0ea5e9" aria-hidden="true"><i class="fas fa-snowflake"></i></span>
+                                            <span class="set-text"><b>Новогодний режим</b><small>Украшения не мешают работать и не перехватывают клики</small></span>
+                                            <input type="checkbox" id="toggleNewYearMode" name="newYearModeEnabled" class="app-toggle-input" checked />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
                                         <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                            id="uiImportSettingsSection"
-                                        >
-                                            <label
-                                                for="toggleDisableForcedBackup"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleDisableForcedBackup"
-                                                    name="disableForcedBackupOnImport"
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >Отключить принудительный бэкап при импорте
-                                                    базы</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                Если эта опция включена, приложение не будет
-                                                автоматически создавать резервную копию текущей базы
-                                                данных перед импортом новой. Используйте с
-                                                осторожностью.
-                                            </p>
-                                        </div>
-
-                                        <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                            id="uiDbMergeBackupSettingsSection"
-                                        >
-                                            <label
-                                                for="toggleDisableForcedBackupOnDbMerge"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleDisableForcedBackupOnDbMerge"
-                                                    name="disableForcedBackupOnDbMerge"
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >Отключить принудительный бэкап при слиянии
-                                                    баз</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                Если включено, перед запуском слияния не будет
-                                                показываться предложение сделать резервную копию
-                                                (как при отключённом бэкапе для импорта). Используйте
-                                                только при осознанном риске.
-                                            </p>
-                                        </div>
-
-                                        <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                            id="newYearModeSection"
-                                        >
-                                            <label
-                                                for="toggleNewYearMode"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleNewYearMode"
-                                                    name="newYearModeEnabled"
-                                                    checked
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >🎄 Новогодний режим</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                Светящаяся гирлянда, «дождик», падающий снег,
-                                                ёлочные шары и шапочка на логотипе. Не мешает
-                                                работе: украшения не перехватывают клики, снег
-                                                останавливается, когда окно свёрнуто, а при
-                                                режиме «Без анимаций» всё становится неподвижным.
-                                            </p>
-                                            <div
                                                 id="newYearEffectsGroup"
-                                                class="ny-effects-group mt-2 pl-8 flex flex-wrap gap-x-4 gap-y-2"
+                                                class="ny-effects-group set-sub"
                                                 role="group"
                                                 aria-label="Составляющие новогоднего режима"
                                             >
@@ -3412,147 +3240,77 @@
                                                 <label class="app-toggle app-toggle--compact flex items-center gap-1.5 cursor-pointer text-sm text-gray-700 dark:text-gray-300"><input type="checkbox" class="app-toggle-input" name="newYearEffect" value="baubles" /><span class="app-toggle__track"></span>Ёлочные шары</label>
                                             </div>
                                         </div>
-
-                                        <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                        >
-                                            <label
-                                                for="toggleHeaderTimer"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleHeaderTimer"
-                                                    name="showHeaderTimer"
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >Таймер в верхней панели</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                Кнопки и отсчёт таймера в шапке приложения. Когда
-                                                таймер выключен, идущий отсчёт ставится на паузу, а его
-                                                горячие клавиши и пункты меню не действуют.
-                                            </p>
+                                    </section>
+                                    <section class="set-group">
+                                        <h3>Помощь в работе</h3>
+                                        <div class="set-list">
+                                        <label for="toggleNoviceMode" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #10b981" aria-hidden="true"><i class="fas fa-hands-helping"></i></span>
+                                            <span class="set-text"><b>Помощник</b><small>Подсказывает тему, вопросы клиенту и ответ. Открыть — Ctrl+Alt+H, обработать выделенный текст — Ctrl+Alt+P</small></span>
+                                            <input type="checkbox" id="toggleNoviceMode" name="noviceMode" class="app-toggle-input" />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
+                                        <button type="button" id="openNotificationSettingsBtn" class="set-row set-row--link">
+                                            <span class="set-icon" style="--set-tone: #ef4444" aria-hidden="true"><i class="fas fa-bell"></i></span>
+                                            <span class="set-text"><b>Уведомления</b><small>Какие показывать, где и как долго</small></span>
+                                            <i class="fas fa-chevron-right set-chevron" aria-hidden="true"></i>
+                                        </button>
+                                        <button type="button" id="restartOnboardingTourBtn" class="set-row set-row--link">
+                                            <span class="set-icon" style="--set-tone: #6366f1" aria-hidden="true"><i class="fas fa-route"></i></span>
+                                            <span class="set-text"><b>Обзор возможностей</b><small>Пройти знакомство с приложением ещё раз</small></span>
+                                            <i class="fas fa-chevron-right set-chevron" aria-hidden="true"></i>
+                                        </button>
                                         </div>
-
-                                        <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                        >
-                                            <label
-                                                for="toggleNoviceMode"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleNoviceMode"
-                                                    name="noviceMode"
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >Режим новичка</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                Помощник для начинающих сотрудников: по заметкам об
-                                                обращении подсказывает тему, вопросы клиенту, нужные
-                                                алгоритмы и регламенты, прошлые ответы; ведёт
-                                                диагностику и помогает написать ответ. Кнопка
-                                                <i class="fas fa-hands-helping" aria-hidden="true"></i>
-                                                в шапке или Ctrl+Alt+H. Выделите текст в любом поле и
-                                                нажмите Ctrl+Alt+P — текст станет деловым. Работает
-                                                без интернета, учится на всей базе приложения.
-                                            </p>
+                                    </section>
+                                    <section class="set-group" id="additionalSecuritySettingsSection">
+                                        <h3>Данные</h3>
+                                        <div class="set-list">
+                                        <label for="toggleBackupReminder" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #10b981" aria-hidden="true"><i class="fas fa-clock-rotate-left"></i></span>
+                                            <span class="set-text"><b>Напоминать о резервной копии</b><small>Каждые три часа</small></span>
+                                            <input type="checkbox" id="toggleBackupReminder" name="backupReminderEnabled" class="app-toggle-input" />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
+                                        <label for="toggleDisableForcedBackup" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #f59e0b" aria-hidden="true"><i class="fas fa-file-import"></i></span>
+                                            <span class="set-text"><b>Загружать базу без резервной копии</b><small>Быстрее, но прежние данные не вернуть</small></span>
+                                            <input type="checkbox" id="toggleDisableForcedBackup" name="disableForcedBackupOnImport" class="app-toggle-input" />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
+                                        <label for="toggleDisableForcedBackupOnDbMerge" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #f59e0b" aria-hidden="true"><i class="fas fa-code-merge"></i></span>
+                                            <span class="set-text"><b>Объединять базы без резервной копии</b><small>Не предлагать копию перед объединением</small></span>
+                                            <input type="checkbox" id="toggleDisableForcedBackupOnDbMerge" name="disableForcedBackupOnDbMerge" class="app-toggle-input" />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
+                                        <label for="toggleBlacklistWarning" class="set-row app-toggle">
+                                            <span class="set-icon" style="--set-tone: #ef4444" aria-hidden="true"><i class="fas fa-triangle-exclamation"></i></span>
+                                            <span class="set-text"><b>Предупреждать при входе в чёрный список</b><small>Показывать страницу с предупреждением каждый раз</small></span>
+                                            <input type="checkbox" id="toggleBlacklistWarning" name="showBlacklistUsageWarning" class="app-toggle-input" />
+                                            <span class="app-toggle__track"></span>
+                                        </label>
+                                        <button type="button" id="openRecentlyDeletedBtn" class="set-row set-row--link">
+                                            <span class="set-icon" style="--set-tone: #64748b" aria-hidden="true"><i class="fas fa-trash"></i></span>
+                                            <span class="set-text"><b>Недавно удалённые</b><small>Посмотреть и вернуть удалённое</small></span>
+                                            <i class="fas fa-chevron-right set-chevron" aria-hidden="true"></i>
+                                        </button>
                                         </div>
-
-                                        <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                        >
-                                            <label
-                                                for="toggleStaticHeader"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleStaticHeader"
-                                                    name="staticHeader"
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >Статичная панель</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                При включении шапка приложения остаётся закреплённой
-                                                сверху при прокрутке страницы.
-                                            </p>
-                                        </div>
-
-                                        <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                        >
-                                            <label
-                                                for="toggleBackupReminder"
-                                                class="app-toggle flex items-center cursor-pointer"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    id="toggleBackupReminder"
-                                                    name="backupReminderEnabled"
-                                                    class="app-toggle-input"
-                                                />
-                                                <span class="app-toggle__track"></span>
-                                                <span
-                                                    class="ml-3 text-sm text-gray-700 dark:text-gray-300"
-                                                    >Напоминания о резервном копировании базы</span
-                                                >
-                                            </label>
-                                            <p
-                                                class="text-xs text-gray-500 dark:text-gray-400 mt-1 pl-8"
-                                            >
-                                                Каждые три часа показывается напоминание создать
-                                                резервную копию. Отключить можно и из самого
-                                                напоминания; снова включить — здесь.
-                                            </p>
-                                        </div>
-
-                                        <div
-                                            class="pt-content-sm border-t border-gray-200 dark:border-gray-600"
-                                            id="manualHealthRunSection"
-                                        >
-                                            <div class="flex flex-wrap items-center gap-3">
-                                                <button data-ui="btn" 
-                                                    type="button"
-                                                    id="runManualHealthCheckBtn"
-                                                    class="ui-btn ui-btn--primary ui-btn--md bg-primary hover:bg-secondary text-white px-4 py-2 transition rounded-md text-sm"
-                                                >
-                                                    <i class="fas fa-stethoscope mr-2"></i>Запустить
-                                                    проверку систем
-                                                </button>
-                                                <button data-ui="btn surface"
-                                                    type="button"
-                                                    id="openChangelogBtn"
-                                                    class="ui-btn ui-btn--surface ui-btn--md bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-4 py-2 transition rounded-md"
-                                                    title="История всех версий приложения: что добавлено, улучшено и исправлено"
-                                                >
-                                                    <i class="fas fa-clock-rotate-left mr-2" aria-hidden="true"></i>Журнал
-                                                    изменений
-                                                </button>
-                                                <span
-                                                    class="ml-auto inline-flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
+                                    </section>
+                                    <section class="set-group" id="manualHealthRunSection">
+                                        <h3>О приложении</h3>
+                                        <div class="set-list">
+                                        <button type="button" id="openChangelogBtn" class="set-row set-row--link">
+                                            <span class="set-icon" style="--set-tone: #3b82f6" aria-hidden="true"><i class="fas fa-list"></i></span>
+                                            <span class="set-text"><b>Журнал изменений</b><small>Что нового в каждой версии</small></span>
+                                            <i class="fas fa-chevron-right set-chevron" aria-hidden="true"></i>
+                                        </button>
+                                        <button type="button" id="runManualHealthCheckBtn" class="set-row set-row--link">
+                                            <span class="set-icon" style="--set-tone: #10b981" aria-hidden="true"><i class="fas fa-stethoscope"></i></span>
+                                            <span class="set-text"><b>Проверить приложение</b><small>База, хранилище и основные функции</small></span>
+                                            <i class="fas fa-chevron-right set-chevron" aria-hidden="true"></i>
+                                        </button>
+                                        <div class="set-row"><span class="set-icon" style="--set-tone: #64748b" aria-hidden="true"><i class="fas fa-circle-info"></i></span><span
+                                                    class="set-version"
                                                 >
                                                     <span
                                                         id="appVersionLabel"
@@ -3566,11 +3324,9 @@
                                                     >
                                                         Проверить обновление
                                                     </button>
-                                                </span>
-                                            </div>
+                                                </span></div>
                                         </div>
-
-                                    </div>
+                                    </section>
                                 </div>
                             </div>
                         </div>
@@ -3585,13 +3341,13 @@
                                         class="btn-destructive btn-destructive-all settings-modal-btn-critical"
                                     >
                                         <i class="fas fa-skull-crossbones mr-1"></i>
-                                        Очистить все данные
+                                        Удалить все данные
                                     </button>
                                     <button
                                         id="resetUiBtn"
                                         class="btn-secondary btn-destructive settings-modal-btn-critical"
                                     >
-                                        Сбросить настройки интерфейса
+                                        Сбросить настройки
                                     </button>
                                 </div>
                                 <div class="settings-modal-footer-right">
@@ -3635,175 +3391,99 @@
                             <span class="ac-head-icon" aria-hidden="true"><i class="fas fa-palette"></i></span>
                             <div class="ac-head-text">
                                 <h2 id="appCustomizationModalTitle" class="ac-head-title">Оформление</h2>
-                                <p id="appCustomizationModalDesc" class="ac-head-desc">Изменения видны сразу. Нажмите «Сохранить», чтобы применить их окончательно.</p>
+                                <p id="appCustomizationModalDesc" class="sr-only">Изменения видны сразу. Чтобы они остались, нажмите «Сохранить».</p>
+                                <span id="acStatus" class="ac-status" data-state="saved" role="status" aria-live="polite"><i class="fas fa-circle-check" aria-hidden="true"></i><span class="ac-status-text">Сохранено</span></span>
                             </div>
-                            <span id="acStatus" class="ac-status" data-state="saved" role="status" aria-live="polite"><i class="fas fa-circle-check" aria-hidden="true"></i><span class="ac-status-text">Сохранено</span></span>
                             <div class="ac-head-actions">
-                                <button
-                                    type="button"
-                                    id="toggleFullscreenAppCustomizationBtn"
-                                    class="app-customization-icon-btn ac-icon-btn"
-                                    title="Развернуть на весь экран"
-                                    aria-label="Развернуть на весь экран"
-                                    aria-expanded="false"
-                                >
-                                    <i class="fas fa-expand" aria-hidden="true"></i>
-                                </button>
-                                <button
-                                    type="button"
-                                    id="closeAppCustomizationModalBtn"
-                                    class="app-customization-icon-btn ac-icon-btn"
-                                    title="Закрыть"
-                                    aria-label="Закрыть"
-                                >
-                                    <i class="fas fa-times" aria-hidden="true"></i>
-                                </button>
+                                <button type="button" id="acUndoBtn" class="ac-icon-btn" title="Шаг назад (Ctrl+Z)" aria-label="Шаг назад" disabled><i class="fas fa-undo" aria-hidden="true"></i></button>
+                                <button type="button" id="toggleFullscreenAppCustomizationBtn" class="app-customization-icon-btn ac-icon-btn" title="Развернуть на весь экран" aria-label="Развернуть на весь экран" aria-expanded="false"><i class="fas fa-expand" aria-hidden="true"></i></button>
+                                <button type="button" id="closeAppCustomizationModalBtn" class="app-customization-icon-btn ac-icon-btn" title="Закрыть" aria-label="Закрыть"><i class="fas fa-times" aria-hidden="true"></i></button>
                             </div>
                         </div>
                         <div class="ac-body">
                             <nav class="ac-nav" role="tablist" aria-label="Разделы оформления">
-                        <button type="button" role="tab" class="ac-tab" id="ac-tab-look" data-pane="look" aria-controls="ac-pane-look" aria-selected="true" tabindex="0">
-                            <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Облик</span>
-                        </button>
-                        <button type="button" role="tab" class="ac-tab" id="ac-tab-colors" data-pane="colors" aria-controls="ac-pane-colors" aria-selected="false" tabindex="-1">
-                            <i class="fas fa-droplet" aria-hidden="true"></i><span>Цвета</span>
-                        </button>
-                        <button type="button" role="tab" class="ac-tab" id="ac-tab-fonts" data-pane="fonts" aria-controls="ac-pane-fonts" aria-selected="false" tabindex="-1">
-                            <i class="fas fa-font" aria-hidden="true"></i><span>Шрифты</span>
-                        </button>
-                        <button type="button" role="tab" class="ac-tab" id="ac-tab-shape" data-pane="shape" aria-controls="ac-pane-shape" aria-selected="false" tabindex="-1">
-                            <i class="fas fa-shapes" aria-hidden="true"></i><span>Форма</span>
-                        </button>
-                        <button type="button" role="tab" class="ac-tab" id="ac-tab-bg" data-pane="bg" aria-controls="ac-pane-bg" aria-selected="false" tabindex="-1">
-                            <i class="fas fa-image" aria-hidden="true"></i><span>Фон</span>
-                        </button>
-                        <button type="button" role="tab" class="ac-tab" id="ac-tab-motion" data-pane="motion" aria-controls="ac-pane-motion" aria-selected="false" tabindex="-1">
-                            <i class="fas fa-wind" aria-hidden="true"></i><span>Движение</span>
-                        </button>
-                        <button type="button" role="tab" class="ac-tab" id="ac-tab-profiles" data-pane="profiles" aria-controls="ac-pane-profiles" aria-selected="false" tabindex="-1">
-                            <i class="fas fa-box-archive" aria-hidden="true"></i><span>Профили</span>
-                        </button>
+                                <button type="button" role="tab" class="ac-tab" id="ac-tab-look" data-pane="look" aria-controls="ac-pane-look" aria-selected="true" tabindex="0">
+                                    <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Облик</span>
+                                </button>
+                                <button type="button" role="tab" class="ac-tab" id="ac-tab-colors" data-pane="colors" aria-controls="ac-pane-colors" aria-selected="false" tabindex="-1">
+                                    <i class="fas fa-droplet" aria-hidden="true"></i><span>Цвета</span>
+                                </button>
+                                <button type="button" role="tab" class="ac-tab" id="ac-tab-fonts" data-pane="fonts" aria-controls="ac-pane-fonts" aria-selected="false" tabindex="-1">
+                                    <i class="fas fa-font" aria-hidden="true"></i><span>Текст</span>
+                                </button>
+                                <button type="button" role="tab" class="ac-tab" id="ac-tab-shape" data-pane="shape" aria-controls="ac-pane-shape" aria-selected="false" tabindex="-1">
+                                    <i class="fas fa-shapes" aria-hidden="true"></i><span>Форма</span>
+                                </button>
+                                <button type="button" role="tab" class="ac-tab" id="ac-tab-bg" data-pane="bg" aria-controls="ac-pane-bg" aria-selected="false" tabindex="-1">
+                                    <i class="fas fa-image" aria-hidden="true"></i><span>Фон</span>
+                                </button>
+                                <button type="button" role="tab" class="ac-tab" id="ac-tab-motion" data-pane="motion" aria-controls="ac-pane-motion" aria-selected="false" tabindex="-1">
+                                    <i class="fas fa-wind" aria-hidden="true"></i><span>Движение</span>
+                                </button>
                             </nav>
                             <div class="ac-panes app-customization-scroll overflow-y-auto flex-1" id="acPanes">
                                 <section class="ac-pane" role="tabpanel" id="ac-pane-look" aria-labelledby="ac-tab-look" data-pane="look">
                                     <div class="ac-group">
                                         <h3 class="ac-title" id="acm-theme-heading">Тема</h3>
                                         <div class="ac-theme-cards" role="radiogroup" aria-labelledby="acm-theme-heading">
-                                    <label class="ac-theme-card" data-theme-card="light">
+                                            <label class="ac-theme-card" data-theme-card="light">
                                         <input type="radio" name="themeMode" value="light" class="ac-theme-input sr-only" />
                                         <span class="ac-theme-thumb ac-theme-thumb--light" aria-hidden="true"><b></b><i></i><i></i><u></u></span>
                                         <span class="ac-theme-name">Светлая</span>
-                                        <span class="ac-theme-hint">Дневной режим</span>
                                     </label>
                                     <label class="ac-theme-card" data-theme-card="dark">
                                         <input type="radio" name="themeMode" value="dark" class="ac-theme-input sr-only" />
                                         <span class="ac-theme-thumb ac-theme-thumb--dark" aria-hidden="true"><b></b><i></i><i></i><u></u></span>
                                         <span class="ac-theme-name">Тёмная</span>
-                                        <span class="ac-theme-hint">Меньше нагрузки на глаза</span>
                                     </label>
                                     <label class="ac-theme-card" data-theme-card="auto">
                                         <input type="radio" name="themeMode" value="auto" class="ac-theme-input sr-only" />
                                         <span class="ac-theme-thumb ac-theme-thumb--auto" aria-hidden="true"><b></b><i></i><i></i><u></u></span>
                                         <span class="ac-theme-name">Авто</span>
-                                        <span class="ac-theme-hint">Как в системе</span>
                                     </label>
                                         </div>
                                     </div>
-                                    <fieldset class="ac-group ac-material-group">
-                                        <legend class="ac-title">Материал поверхностей</legend>
-                                        <div class="ac-material-options">
-                                            <label><input type="radio" name="surfaceMaterial" value="solid" checked /><span>Обычный</span><small>Непрозрачные поверхности</small></label>
-                                            <label><input type="radio" name="surfaceMaterial" value="glass" /><span>Стекло</span><small>Свет, глубина и мягкие преломления</small></label>
-                                        </div>
-                                        <div id="acGlassControls" class="ac-glass-controls" hidden>
-                                            <label for="glassMatte">Матовость <output id="glassMatteValue" for="glassMatte">65%</output></label>
-                                            <input type="range" class="ac-range" id="glassMatte" min="0" max="100" value="65" />
-                                            <label for="glassRefraction">Преломление <output id="glassRefractionValue" for="glassRefraction">30%</output></label>
-                                            <input type="range" class="ac-range" id="glassRefraction" min="0" max="100" value="30" />
-                                            <p class="ac-hint">Эффект применяется к фону панелей; текст остаётся чётким. В браузерах без SVG-фильтра остаётся матовое стекло.</p>
-                                        </div>
-                                    </fieldset>
                                     <div class="ac-group">
-                                        <h3 class="ac-title" id="acm-accent-heading">Акцентный цвет</h3>
-                                        <p class="ac-hint">Цвет кнопок, ссылок и выделения. Нужен свой оттенок — откройте «Цвета».</p>
+                                        <h3 class="ac-title" id="acm-accent-heading">Цвет кнопок и ссылок</h3>
                                         <div class="ac-swatches" id="acSwatches" role="radiogroup" aria-labelledby="acm-accent-heading"></div>
                                     </div>
                                     <div class="ac-group">
                                         <h3 class="ac-title" id="acm-looks-heading">Готовые образы</h3>
-                                        <p class="ac-hint">Одним нажатием: тема, цвета, шрифты и форма. Можно вернуть кнопкой «Отменить изменения».</p>
                                         <div class="ac-looks" id="acLooks" role="group" aria-labelledby="acm-looks-heading"></div>
                                     </div>
+                                    <div class="ac-group">
+                                        <h3 class="ac-title" id="acm-mylooks-heading">Мои образы</h3>
+                                        <div class="ac-looks" id="acMyLooks" role="group" aria-labelledby="acm-mylooks-heading"></div>
+                                    </div>
+                                    <div class="ac-group" data-ac-mount="profiles"></div>
                                 </section>
                                 <section class="ac-pane" role="tabpanel" id="ac-pane-colors" aria-labelledby="ac-tab-colors" data-pane="colors" hidden>
                                     <div class="ac-group">
-                                        <h3 class="ac-title" id="acm-colors-heading">Что окрашиваем</h3>
-                                        <div
-                                            class="app-customization-segmented app-customization-segmented--triple ac-segmented"
-                                            id="colorTargetSelector"
-                                            role="radiogroup"
-                                            aria-labelledby="acm-colors-heading"
-                                        >
-                                            <label class="app-customization-segment ac-segment"><input type="radio" name="colorTarget" value="elements" class="app-customization-segment-input sr-only" checked /><span class="app-customization-segment-label">Элементы</span></label>
-                                            <label class="app-customization-segment ac-segment"><input type="radio" name="colorTarget" value="background" class="app-customization-segment-input sr-only" /><span class="app-customization-segment-label">Фон</span></label>
-                                            <label class="app-customization-segment ac-segment"><input type="radio" name="colorTarget" value="text" class="app-customization-segment-input sr-only" /><span class="app-customization-segment-label">Текст</span></label>
+                                        <h3 class="sr-only" id="acm-colors-heading">Что окрашиваем</h3>
+                                        <div class="ac-segmented" id="colorTargetSelector" role="radiogroup" aria-labelledby="acm-colors-heading">
+                                            <label class="ac-segment"><input type="radio" name="colorTarget" value="elements" class="sr-only" checked /><span class="ac-segment-label">Кнопки</span></label>
+                                            <label class="ac-segment"><input type="radio" name="colorTarget" value="background" class="sr-only" /><span class="ac-segment-label">Фон</span></label>
+                                            <label class="ac-segment"><input type="radio" name="colorTarget" value="text" class="sr-only" /><span class="ac-segment-label">Текст</span></label>
                                         </div>
                                     </div>
-                                    <div
-                                        class="app-customization-card ac-picker-card"
-                                        id="advancedColorPicker"
-                                    >
-                                        <div class="app-customization-swatch-wrap">
-                                            <div
-                                                id="color-preview-swatch"
-                                                class="app-customization-swatch w-20 h-20 rounded-xl border-2 border-white dark:border-gray-600 shadow-inner ring-1 ring-black/10 dark:ring-white/10"
-                                            ></div>
-                                            <span class="app-customization-swatch-caption">Текущий цвет</span>
+                                    <div class="ac-group ac-card ac-picker-card" id="advancedColorPicker">
+                                        <div class="ac-color-row">
+                                            <div id="color-preview-swatch" class="ac-color-swatch"></div>
+                                            <input
+                                                id="color-hex-input"
+                                                type="text"
+                                                autocomplete="off"
+                                                spellcheck="false"
+                                                maxlength="7"
+                                                aria-label="Код цвета"
+                                                aria-describedby="color-accessibility-hint"
+                                                class="app-customization-hex-input ac-input"
+                                                placeholder="#9933FF"
+                                            />
+                                            <button type="button" id="acEyedropperBtn" class="ac-btn ac-btn--icon" title="Взять цвет с экрана" aria-label="Взять цвет с экрана" hidden><i class="fas fa-eye-dropper" aria-hidden="true"></i></button>
+                                            <button type="button" id="color-hex-copy-btn" class="ac-btn">Копировать</button>
                                         </div>
-                                        <div class="app-customization-hex-tools mt-3 space-y-2">
-                                            <div class="flex flex-wrap items-end gap-2">
-                                                <div class="flex-1 min-w-[9.5rem]">
-                                                    <label
-                                                        for="color-hex-input"
-                                                        class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1"
-                                                    >
-                                                        HEX
-                                                    </label>
-                                                    <input data-ui="field inset compact soft"
-                                                        id="color-hex-input"
-                                                        type="text"
-                                                        inputmode="text"
-                                                        autocomplete="off"
-                                                        spellcheck="false"
-                                                        maxlength="7"
-                                                        aria-label="HEX-код цвета"
-                                                        aria-describedby="color-accessibility-hint"
-                                                        class="ui-field ui-field--inset ui-field--compact ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-900 px-2 py-1.5 rounded-lg app-customization-hex-input w-full font-mono text-sm"
-                                                        placeholder="#9933FF"
-                                                    />
-                                                </div>
-                                                <button data-ui="btn surface sm soft"
-                                                    type="button"
-                                                    id="color-hex-copy-btn"
-                                                    class="ui-btn ui-btn--surface ui-btn--sm ui-btn--soft bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-3 py-1.5 rounded-lg transition shrink-0 text-sm font-medium"
-                                                >
-                                                    Копировать
-                                                </button>
-                                            </div>
-                                            <p
-                                                id="color-accessibility-hint"
-                                                class="app-customization-a11y-hint text-xs leading-snug text-gray-500 dark:text-gray-400 min-h-[2.5rem]"
-                                                role="status"
-                                                aria-live="polite"
-                                            ></p>
-                                        </div>
-                                        <div
-                                            id="color-picker-live-region"
-                                            class="sr-only"
-                                            role="status"
-                                            aria-live="polite"
-                                            aria-atomic="true"
-                                            data-purpose="color-picker-announcements"
-                                        ></div>
+                                        <div id="color-picker-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-purpose="color-picker-announcements"></div>
                                         <div class="space-y-3 mt-4 app-customization-sliders">
                                             <div>
                                                 <div class="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400 mb-1">
@@ -3884,14 +3564,16 @@
                                                 </div>
                                             </div>
                                         </div>
+                                        <p id="color-accessibility-hint" class="ac-hint ac-hint--after" role="status" aria-live="polite"></p>
+                                        <button type="button" class="ac-btn ac-btn--wide" id="acResetColorsBtn" hidden></button>
                                         <div
                                             id="customization-dual-theme-preview"
-                                            class="customization-dual-theme-preview mt-5"
+                                            class="customization-dual-theme-preview mt-4"
                                             role="group"
                                             aria-label="Предпросмотр в светлой и тёмной теме"
                                         >
                                             <p class="customization-dual-theme-preview__title text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">
-                                                Предпросмотр в приложении
+                                                Как это выглядит
                                             </p>
                                             <div class="customization-dual-theme-preview__row grid grid-cols-2 gap-3">
                                                 <div
@@ -3900,7 +3582,7 @@
                                                     data-preview-mode="light"
                                                 >
                                                     <div
-                                                        class="customization-theme-preview-card__tag text-[10px] uppercase tracking-wide px-2 py-1 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+                                                        class="customization-theme-preview-card__tag text-xs px-2 py-1 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
                                                     >
                                                         Светлая тема
                                                     </div>
@@ -3911,7 +3593,7 @@
                                                             aria-hidden="true"
                                                         ></div>
                                                         <p class="customization-theme-preview-card__sample text-xs font-medium leading-tight">
-                                                            Образец текста и кнопки
+                                                            Образец текста
                                                         </p>
                                                     </div>
                                                 </div>
@@ -3921,7 +3603,7 @@
                                                     data-preview-mode="dark"
                                                 >
                                                     <div
-                                                        class="customization-theme-preview-card__tag text-[10px] uppercase tracking-wide px-2 py-1 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+                                                        class="customization-theme-preview-card__tag text-xs px-2 py-1 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"
                                                     >
                                                         Тёмная тема
                                                     </div>
@@ -3932,15 +3614,12 @@
                                                             aria-hidden="true"
                                                         ></div>
                                                         <p class="customization-theme-preview-card__sample text-xs font-medium leading-tight">
-                                                            Образец текста и кнопки
+                                                            Образец текста
                                                         </p>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                    <div class="ac-group ac-group--inline">
-                                        <button type="button" class="ac-btn ac-btn--ghost" id="acResetColorsBtn"><i class="fas fa-rotate-left" aria-hidden="true"></i> Вернуть стандартные цвета</button>
                                     </div>
                                 </section>
                                 <section class="ac-pane" role="tabpanel" id="ac-pane-fonts" aria-labelledby="ac-tab-fonts" data-pane="fonts" hidden>
@@ -3948,138 +3627,104 @@
                                 </section>
                                 <section class="ac-pane" role="tabpanel" id="ac-pane-shape" aria-labelledby="ac-tab-shape" data-pane="shape" hidden>
                                     <div class="ac-group">
-                                        <div class="ac-row"><h3 class="ac-title" id="acm-radius-heading">Скругление углов</h3><output class="ac-value" id="borderRadiusPercentLabel" for="borderRadiusSlider" aria-live="polite">25%</output></div>
-                                        <input type="range" min="0" max="20" value="5" class="ac-range" id="borderRadiusSlider" aria-valuemin="0" aria-valuemax="20" aria-valuetext="25%" aria-labelledby="acm-radius-heading borderRadiusPercentLabel" />
-                                        <div class="ac-range-legend"><span>Острые</span><span>Мягкие</span></div>
-                                        <div class="ac-sample ac-sample--radius" aria-hidden="true">
-                                            <div class="ac-sample-card"><b>Карточка</b><span>Пример блока</span></div>
-                                            <button type="button" class="ac-sample-btn" tabindex="-1">Кнопка</button>
-                                            <span class="ac-sample-input">Поле ввода</span>
+                                        <h3 class="ac-title">Углы и отступы</h3>
+                                        <div class="ac-card">
+                                            <div class="ac-sample" aria-hidden="true">
+                                                <div class="ac-sample-card"><b>Карточка</b><span>Пример блока</span></div>
+                                                <span class="ac-sample-btn">Кнопка</span>
+                                                <span class="ac-sample-input">Поле ввода</span>
+                                            </div>
+                                            <label class="ac-field"><span class="ac-field-head" id="acm-radius-heading">Скругление углов <output id="borderRadiusPercentLabel">25%</output></span>
+                                                <input type="range" min="0" max="20" value="5" class="ac-range" id="borderRadiusSlider" aria-labelledby="acm-radius-heading" /></label>
+                                            <label class="ac-field"><span class="ac-field-head" id="acm-density-heading">Отступы <output id="acDensityLabel">Обычные</output></span>
+                                                <input type="range" min="0" max="6" value="3" class="ac-range" id="densitySlider" aria-labelledby="acm-density-heading" /></label>
                                         </div>
                                     </div>
-                                    <div class="ac-group">
-                                        <div class="ac-row"><h3 class="ac-title" id="acm-density-heading">Плотность интерфейса</h3><output class="ac-value" id="acDensityLabel" for="densitySlider" aria-live="polite">3</output></div>
-                                        <input type="range" min="0" max="6" value="3" class="ac-range" id="densitySlider" aria-labelledby="acm-density-heading acDensityLabel" />
-                                        <div class="ac-range-legend"><span>Компактно</span><span>Просторно</span></div>
-                                        <div class="ac-sample ac-sample--density" aria-hidden="true"><i></i><i></i><i></i></div>
-                                    </div>
+                                    <fieldset class="ac-group ac-material-group">
+                                        <legend class="ac-title">Панели и окна</legend>
+                                        <div class="ac-material-options">
+                                            <label><input type="radio" name="surfaceMaterial" value="solid" checked /><span>Обычные</span><small>Непрозрачные</small></label>
+                                            <label><input type="radio" name="surfaceMaterial" value="glass" /><span>Стекло</span><small>Полупрозрачные</small></label>
+                                        </div>
+                                        <div id="acGlassControls" class="ac-glass-controls" hidden>
+                                            <label for="glassMatte">Матовость <output id="glassMatteValue" for="glassMatte">65%</output></label>
+                                            <input type="range" class="ac-range" id="glassMatte" min="0" max="100" value="65" />
+                                            <label for="glassRefraction">Преломление по краям <output id="glassRefractionValue" for="glassRefraction">30%</output></label>
+                                            <input type="range" class="ac-range" id="glassRefraction" min="0" max="100" value="30" />
+                                            <p class="ac-hint">Эффект применяется к фону панелей; текст остаётся чётким. В браузерах без SVG-фильтра остаётся матовое стекло.</p>
+                                        </div>
+                                    </fieldset>
                                 </section>
                                 <section class="ac-pane" role="tabpanel" id="ac-pane-bg" aria-labelledby="ac-tab-bg" data-pane="bg" hidden>
                                     <div class="ac-group">
-                                        <h3 class="ac-title" id="acm-bg-heading">Фоновое изображение</h3>
-                                        <p class="ac-hint">Необязательный снимок на весь экран за содержимым. Хранится только в этом браузере.</p>
-                                        <div
-                                        class="app-customization-bg-row flex flex-col sm:flex-row sm:items-center gap-4 mt-3"
-                                    >
-                                        <div
-                                            id="backgroundImagePreview"
-                                            class="app-customization-bg-preview rounded-xl bg-gray-200 dark:bg-gray-700/50 border border-gray-300/80 dark:border-gray-600 flex-shrink-0 flex items-center justify-center w-full sm:w-28 h-28 sm:h-24 min-h-[5.5rem] overflow-hidden"
-                                        >
-                                            <span
-                                                id="backgroundImagePreviewText"
-                                                class="text-xs text-gray-500 dark:text-gray-400 p-2 text-center"
-                                                >Нет изображения</span
-                                            >
+                                        <h3 class="ac-title" id="acm-bg-heading">Картинка за содержимым</h3>
+                                        <div class="ac-card">
+                                            <div id="backgroundImagePreview" class="ac-bg-preview"><span id="backgroundImagePreviewText">Картинки нет</span></div>
+                                            <div class="ac-actions">
+                                                <button type="button" id="backgroundImageUploadBtn" class="ac-btn ac-btn--primary"><i class="fas fa-image" aria-hidden="true"></i><span>Выбрать картинку</span></button>
+                                                <button type="button" id="backgroundImageRemoveBtn" class="ac-btn ac-btn--danger hidden"><i class="fas fa-trash" aria-hidden="true"></i><span>Убрать</span></button>
+                                            </div>
+                                            <input type="file" id="backgroundImageInput" class="hidden" accept="image/png, image/jpeg, image/gif, image/webp" />
                                         </div>
-                                        <div class="flex flex-col gap-2 flex-1 min-w-0">
-                                            <button data-ui="btn lg smooth"
-                                                type="button"
-                                                id="backgroundImageUploadBtn"
-                                                class="ui-btn ui-btn--primary ui-btn--lg ui-btn--smooth bg-primary hover:bg-secondary text-white px-4 py-2.5 rounded-xl transition app-customization-btn-primary text-sm font-medium"
-                                            >
-                                                <i class="fas fa-upload mr-2" aria-hidden="true"></i>Загрузить…
-                                            </button>
-                                            <button data-ui="btn danger lg smooth"
-                                                type="button"
-                                                id="backgroundImageRemoveBtn"
-                                                class="ui-btn ui-btn--danger ui-btn--lg ui-btn--smooth bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-xl transition app-customization-btn-danger text-sm font-medium hidden"
-                                            >
-                                                <i class="fas fa-trash mr-2" aria-hidden="true"></i>Удалить
-                                            </button>
-                                            <input
-                                                type="file"
-                                                id="backgroundImageInput"
-                                                class="hidden"
-                                                accept="image/png, image/jpeg, image/gif, image/webp"
-                                            />
-                                        </div>
-                                    </div>
+                                        <p class="ac-hint ac-hint--after">PNG, JPEG, WebP или GIF до 5 МБ. Однотонный фон — на вкладке «Цвета».</p>
                                     </div>
                                 </section>
                                 <section class="ac-pane" role="tabpanel" id="ac-pane-motion" aria-labelledby="ac-tab-motion" data-pane="motion" hidden>
                                     <div class="ac-group">
-                                        <h3 class="ac-title" id="acm-motion-heading">Анимации и движение</h3>
-                                        <p class="ac-hint">Выберите, сколько движения вам комфортно. Действует во всём приложении, включая окна и уведомления.</p>
+                                        <h3 class="ac-title" id="acm-motion-heading">Анимации</h3>
                                         <div class="ac-choice-list" role="radiogroup" aria-labelledby="acm-motion-heading">
-                                    <label class="ac-choice-card" data-motion-card="auto">
-                                        <input type="radio" name="motionMode" value="auto" class="ac-choice-input sr-only" />
-                                        <span class="ac-choice-icon" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></span>
-                                        <span class="ac-choice-text"><b>Как в системе</b><small>Полные плавные анимации. Если в ОС включено «уменьшение движения» — отключаются сами.</small></span>
-                                        <span class="ac-choice-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-                                    </label>
-                                    <label class="ac-choice-card" data-motion-card="calm">
-                                        <input type="radio" name="motionMode" value="calm" class="ac-choice-input sr-only" />
-                                        <span class="ac-choice-icon" aria-hidden="true"><i class="fas fa-feather"></i></span>
-                                        <span class="ac-choice-text"><b>Спокойные</b><small>Только короткие появления и затухания, без бликов, подпрыгиваний и каскадов.</small></span>
-                                        <span class="ac-choice-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-                                    </label>
-                                    <label class="ac-choice-card" data-motion-card="reduce">
-                                        <input type="radio" name="motionMode" value="reduce" class="ac-choice-input sr-only" />
-                                        <span class="ac-choice-icon" aria-hidden="true"><i class="fas fa-ban"></i></span>
-                                        <span class="ac-choice-text"><b>Уменьшить движение</b><small>Анимации и переходы выключены. Лучший вариант при укачивании и на слабых устройствах.</small></span>
-                                        <span class="ac-choice-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-                                    </label>
+                                            <label class="ac-choice-card" data-motion-card="auto">
+                                                <input type="radio" name="motionMode" value="auto" class="ac-choice-input sr-only" />
+                                                <span class="ac-choice-icon" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></span>
+                                                <span class="ac-choice-text"><b>Полные</b><small>Плавные переходы. Отключаются, если так настроено в системе</small></span>
+                                                <span class="ac-choice-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+                                            </label>
+                                            <label class="ac-choice-card" data-motion-card="calm">
+                                                <input type="radio" name="motionMode" value="calm" class="ac-choice-input sr-only" />
+                                                <span class="ac-choice-icon" aria-hidden="true"><i class="fas fa-feather"></i></span>
+                                                <span class="ac-choice-text"><b>Спокойные</b><small>Только короткое появление</small></span>
+                                                <span class="ac-choice-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+                                            </label>
+                                            <label class="ac-choice-card" data-motion-card="reduce">
+                                                <input type="radio" name="motionMode" value="reduce" class="ac-choice-input sr-only" />
+                                                <span class="ac-choice-icon" aria-hidden="true"><i class="fas fa-ban"></i></span>
+                                                <span class="ac-choice-text"><b>Без анимаций</b><small>Всё появляется сразу</small></span>
+                                                <span class="ac-choice-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+                                            </label>
                                         </div>
-                                        <p class="ac-note" id="acMotionState" role="status" aria-live="polite"></p>
-                                    </div>
-                                    <div class="ac-group">
-                                        <h3 class="ac-title">Проверка</h3>
-                                        <div class="ac-motion-demo">
-                                            <button type="button" class="ac-btn ac-btn--primary" id="acMotionDemoBtn"><i class="fas fa-play" aria-hidden="true"></i> Показать пример</button>
-                                            <span class="ac-note" id="acMotionDemoCaption" role="status" aria-live="polite"></span>
-                                        </div>
+                                        <p class="ac-hint ac-hint--after" id="acMotionState" role="status" aria-live="polite"></p>
                                         <div class="ac-motion-stage" id="acMotionStage" aria-hidden="true">
                                             <div class="ac-motion-stage__card" data-demo="card"><b>Карточка</b><span>появляется на странице</span></div>
                                             <div class="ac-motion-stage__toast" data-demo="toast"><i class="fas fa-circle-check"></i> Уведомление</div>
                                             <div class="ac-motion-stage__pop" data-demo="pop">Окно</div>
-                                            <span class="ac-motion-chip" id="acMotionDemoChip">Кнопка наведения</span>
                                         </div>
+                                        <button type="button" class="ac-btn ac-btn--wide" id="acMotionDemoBtn"><i class="fas fa-play" aria-hidden="true"></i><span>Повторить пример</span></button>
                                     </div>
                                     <div class="ac-group" id="acOverlaySettings">
-                                        <h3 class="ac-title" id="acm-overlay-heading">Анимация загрузки</h3>
-                                        <p class="ac-hint">Сохраняется сразу и действует со следующего запуска.</p>
-                                        <div class="ac-overlay-opts" role="group" aria-labelledby="acm-overlay-heading">
-                                            <fieldset><legend>Стиль</legend>
-                                                <label><input type="radio" name="overlayStyle" value="nova"> Сверхновая — свет, вихрь, лучи и взрыв</label>
-                                                <label><input type="radio" name="overlayStyle" value="cosmic"> Космос — «Рождение звезды»</label>
-                                                <label><input type="radio" name="overlayStyle" value="calm"> Спокойный — в стиле приложения</label>
-                                            </fieldset>
-                                            <fieldset class="ac-overlay-cosmic-only"><legend>Длительность</legend>
-                                                <label><input type="radio" name="overlayDuration" value="full"> Полная — сцена целиком (Сверхновая ≈4 с, Космос 7 с)</label>
-                                                <label><input type="radio" name="overlayDuration" value="quick"> Быстрая — сразу после загрузки</label>
-                                            </fieldset>
-                                            <fieldset class="ac-overlay-cosmic-only"><legend>Финал</legend>
-                                                <label><input type="radio" name="overlayFinale" value="explosion"> Взрыв</label>
-                                                <label><input type="radio" name="overlayFinale" value="fade"> Мягкое растворение</label>
-                                            </fieldset>
-                                            <fieldset class="ac-overlay-cosmic-only"><legend>Цвета</legend>
-                                                <label><input type="radio" name="overlayPalette" value="cosmic"> Космос: синий → маджента</label>
-                                                <label><input type="radio" name="overlayPalette" value="accent"> Оттенки акцентного цвета</label>
-                                            </fieldset>
+                                        <h3 class="ac-title" id="acm-overlay-heading">Экран загрузки</h3>
+                                        <div class="ac-card" role="group" aria-labelledby="acm-overlay-heading">
+                                            <fieldset class="ac-opt"><legend>Стиль</legend><div class="ac-opt-seg"><label><input type="radio" name="overlayStyle" value="nova" /><span>Сверхновая</span></label><label><input type="radio" name="overlayStyle" value="cosmic" /><span>Космос</span></label><label><input type="radio" name="overlayStyle" value="calm" /><span>Спокойный</span></label></div></fieldset>
+                                            <fieldset class="ac-opt ac-overlay-cosmic-only"><legend>Длительность</legend><div class="ac-opt-seg"><label><input type="radio" name="overlayDuration" value="full" /><span>Полная</span></label><label><input type="radio" name="overlayDuration" value="quick" /><span>Короткая</span></label></div></fieldset>
+                                            <fieldset class="ac-opt ac-overlay-cosmic-only"><legend>Окончание</legend><div class="ac-opt-seg"><label><input type="radio" name="overlayFinale" value="explosion" /><span>Взрыв</span></label><label><input type="radio" name="overlayFinale" value="fade" /><span>Растворение</span></label></div></fieldset>
+                                            <fieldset class="ac-opt ac-overlay-cosmic-only"><legend>Цвета</legend><div class="ac-opt-seg"><label><input type="radio" name="overlayPalette" value="cosmic" /><span>Космос</span></label><label><input type="radio" name="overlayPalette" value="accent" /><span>Как у кнопок</span></label></div></fieldset>
+                                            <button type="button" class="ac-btn ac-btn--wide" id="acOverlayPreviewBtn"><i class="fas fa-play" aria-hidden="true"></i><span>Посмотреть</span></button>
                                         </div>
-                                        <button type="button" class="ac-btn" id="acOverlayPreviewBtn"><i class="fas fa-play" aria-hidden="true"></i><span>Показать сейчас</span></button>
+                                        <p class="ac-hint ac-hint--after">Экран загрузки сохраняется сразу, без кнопки «Сохранить».</p>
                                     </div>
-                                </section>
-                                <section class="ac-pane" role="tabpanel" id="ac-pane-profiles" aria-labelledby="ac-tab-profiles" data-pane="profiles" hidden>
-                                    <div data-ac-mount="profiles"></div>
                                 </section>
                             </div>
                         </div>
-                        <div class="app-customization-footer ac-foot flex-shrink-0">
-                            <button type="button" id="acResetPaneBtn" class="ac-btn ac-btn--ghost"><i class="fas fa-rotate-left" aria-hidden="true"></i><span>Сбросить раздел</span></button>
+                        <div class="app-customization-footer ac-foot flex-shrink-0" id="acFoot">
+                            <button type="button" id="acResetPaneBtn" class="ac-btn ac-btn--ghost"><span>Сбросить вкладку</span></button>
                             <span class="ac-foot-spacer"></span>
-                            <button type="button" id="appCustomizationCancelBtn" class="ac-btn"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>Отменить изменения</span></button>
+                            <button type="button" id="appCustomizationCancelBtn" class="ac-btn" title="Вернуть всё, как было при открытии окна"><span>Отменить</span></button>
                             <button type="button" id="appCustomizationSaveBtn" class="ac-btn ac-btn--primary"><span>Сохранить</span></button>
+                        </div>
+                        <div class="ac-foot ac-ask flex-shrink-0" id="acAsk" role="alertdialog" aria-labelledby="acAskText" hidden>
+                            <p id="acAskText">Сохранить изменения?</p>
+                            <span class="ac-foot-spacer"></span>
+                            <button type="button" id="acAskDiscardBtn" class="ac-btn"><span>Не сохранять</span></button>
+                            <button type="button" id="acAskSaveBtn" class="ac-btn ac-btn--primary"><span>Сохранить</span></button>
                         </div>
                     </div>
                 </div>
@@ -5959,7 +5604,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261224-1200"></script>
-        <script type="module" src="./js/entry.js?v=20261224-1200"></script>
+        <script type="module" src="./script.js?v=20261224-1238"></script>
+        <script type="module" src="./js/entry.js?v=20261224-1238"></script>
     </body>
 </html>

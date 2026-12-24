@@ -26,7 +26,7 @@ import { setTheme } from '../components/theme.js';
 import {
     beginBackgroundImagePreview, restoreBackgroundImagePreview, endBackgroundImagePreview,
     commitBackgroundImagePreview, acceptBackgroundImagePreview, rollbackBackgroundImageCommit,
-    clearBackgroundImagePreview,
+    getBackgroundImagePreview, setBackgroundImagePreview,
 } from '../features/background-image.js';
 import {
     initColorPicker,
@@ -44,6 +44,10 @@ import {
     commitFontSettingsPreview,
     endFontSettingsPreview,
 } from './font-settings.js';
+import {
+    MAX_MY_LOOKS, cleanLookName, mergeMyLooks, newLookId, nextLookName, readMyLooks, sanitizeMyLooks, writeMyLooks,
+} from './my-looks.js';
+import { escapeHtml } from '../utils/html.js';
 import {
     applyMotionMode,
     sanitizeMotionMode,
@@ -293,6 +297,27 @@ export function applyLookToAppearance(current, look) {
     return pickAppearance({ ...base, ...(look?.appearance || {}) });
 }
 
+/** Свой образ: сохранённое оформление целиком; режим движения и шапка остаются текущими. */
+export function applyMyLook(current, look) {
+    const cur = pickAppearance(current);
+    return pickAppearance({ ...look.appearance, motionMode: cur.motionMode, staticHeader: cur.staticHeader });
+}
+
+/** Цвета миниатюры для любого оформления: фон, поверхность, акцент, текст. */
+export function lookThumb(app) {
+    const dark = app.theme !== 'light';
+    const bg = app.isBackgroundCustom ? app.backgroundColor : dark ? '#12121f' : '#f3f4f6';
+    return [
+        bg,
+        `color-mix(in srgb, ${bg} 82%, ${dark ? '#ffffff' : '#94a3b8'})`,
+        app.primaryColor,
+        app.isTextCustom ? app.customTextColor : dark ? '#f3f4f6' : '#111827',
+    ];
+}
+
+const DENSITY_NAMES = ['Самые узкие', 'Узкие', 'Чуть уже', 'Обычные', 'Чуть шире', 'Широкие', 'Самые широкие'];
+export const densityName = (v) => DENSITY_NAMES[v] || DENSITY_NAMES[3];
+
 /** Подпись процента для ползунка скругления. */
 export function radiusPercent(px) {
     const v = clampBorderRadiusPx(px);
@@ -309,17 +334,17 @@ export function rangeFillPercent(input) {
 }
 
 export const MOTION_NOTES = Object.freeze({
-    full: 'Сейчас: полные анимации.',
+    full: '',
     calm: 'Сейчас: спокойные анимации.',
-    reduce: 'Сейчас: движение уменьшено.',
+    reduce: 'Сейчас: без анимаций.',
 });
 
 /** Текст пояснения под переключателем движения. */
 export function describeMotion(mode, level) {
     if (mode === 'auto' && level === 'reduce') {
-        return 'В системе включено «уменьшение движения» — оно уважается, анимации отключены.';
+        return 'В системе включено «уменьшение движения», поэтому сейчас анимаций нет.';
     }
-    return MOTION_NOTES[level] || MOTION_NOTES.full;
+    return MOTION_NOTES[level] ?? MOTION_NOTES.full;
 }
 
 // ---------------------------------------------------------------------------
@@ -327,7 +352,10 @@ export function describeMotion(mode, level) {
 // ---------------------------------------------------------------------------
 
 const PANE_STORAGE_KEY = 'ac.studio.pane';
-const PANE_IDS = ['look', 'colors', 'fonts', 'shape', 'bg', 'motion', 'profiles'];
+const PANE_IDS = ['look', 'colors', 'fonts', 'shape', 'bg', 'motion'];
+/** Изменения чаще этого промежутка (перетаскивание ползунка) — один шаг истории. */
+const HISTORY_GAP_MS = 400;
+const HISTORY_LIMIT = 40;
 
 let controller = null;
 
@@ -364,6 +392,14 @@ function createController(root) {
     let wasOpen = false;
     let activePane = 'look';
     let offMotion = null;
+    let snapshotBg = null;
+    /** Шаги предпросмотра для «Шага назад» и последнее известное состояние. */
+    let history = [];
+    let last = null;
+    let lastChangeAt = 0;
+    let restoring = false;
+    let myLooks = [];
+    let renamingId = null;
 
     // ----- Состояние ------------------------------------------------------
     function ensureCps() {
@@ -409,7 +445,7 @@ function createController(root) {
         statusEl.dataset.state = state;
         const map = {
             saved: ['Сохранено', 'fa-circle-check'],
-            pending: ['Не сохранено', 'fa-circle'],
+            pending: ['Есть несохранённые изменения', 'fa-circle'],
             error: ['Не сохранилось — нажмите «Сохранить», чтобы повторить', 'fa-triangle-exclamation'],
         };
         const [text, icon] = map[state] || map.saved;
@@ -417,6 +453,11 @@ function createController(root) {
         if (statusIcon) statusIcon.className = `fas ${icon}`;
         statusEl.setAttribute('aria-label', text);
         statusEl.tabIndex = state === 'error' ? 0 : -1;
+        const saveBtn = $('#appCustomizationSaveBtn');
+        if (saveBtn) saveBtn.disabled = state === 'saved';
+        const undoBtn = $('#acUndoBtn');
+        if (undoBtn) undoBtn.disabled = !history.length;
+        if (state === 'saved') hideAsk();
     }
 
     // ----- Применение и сохранение ---------------------------------------
@@ -429,9 +470,95 @@ function createController(root) {
         return applyPreviewSettingsCoalesced(ensureCps());
     }
 
+    function capture() {
+        return { app: readAppearance(), fonts: loadFontSettings(), bg: getBackgroundImagePreview() };
+    }
+
+    function sameState(a, b) {
+        return (
+            appearanceEqual(a.app, b.app) &&
+            a.bg === b.bg &&
+            Object.keys(FONT_DEFAULTS).every((k) => a.fonts[k] === b.fonts[k])
+        );
+    }
+
+    function isDirty() {
+        return !!snapshot && !sameState(capture(), { app: snapshot, fonts: snapshotFonts, bg: snapshotBg });
+    }
+
+    /** Статус по факту: вернули всё как было — сохранять нечего. */
+    function refreshStatus() {
+        const dirty = isDirty();
+        State.isUISettingsDirty = dirty || dirtyBeforeOpen;
+        setStatus(dirty ? 'pending' : 'saved');
+    }
+
     function markChanged() {
-        setStatus('pending');
-        State.isUISettingsDirty = true;
+        if (!wasOpen || restoring) return;
+        const now = Date.now();
+        const cur = capture();
+        if (last && !sameState(cur, last)) {
+            if (!history.length || now - lastChangeAt > HISTORY_GAP_MS) {
+                history.push(last);
+                if (history.length > HISTORY_LIMIT) history.shift();
+            }
+            lastChangeAt = now;
+            last = cur;
+        }
+        refreshStatus();
+    }
+
+    /** Ставит в предпросмотр состояние целиком: цвета, форму, шрифты, картинку. */
+    function restoreState(state) {
+        const prevTheme = readAppearance().theme;
+        restoring = true;
+        cancelPreviewSettingsFrame();
+        writeAppearance(state.app);
+        applyFontSettings(state.fonts);
+        saveFontSettings(state.fonts);
+        remountFontSettings();
+        if (state.bg !== getBackgroundImagePreview()) setBackgroundImagePreview(state.bg);
+        if (state.app.theme !== prevTheme) void withThemeTransition(() => applyNow()).then(() => syncPicker());
+        else applyNow();
+        syncAll();
+        restoring = false;
+    }
+
+    function undo() {
+        const prev = history.pop();
+        if (!prev) return false;
+        restoreState(prev);
+        last = prev;
+        lastChangeAt = 0;
+        refreshStatus();
+        return true;
+    }
+
+    // ----- Вопрос перед закрытием -----------------------------------------
+    const askEl = $('#acAsk');
+    const footEl = $('#acFoot');
+
+    function hideAsk() {
+        if (!askEl || askEl.hidden) return;
+        askEl.hidden = true;
+        if (footEl) footEl.hidden = false;
+    }
+
+    /**
+     * Можно ли закрыть окно. С несохранёнными изменениями сначала спрашивает в подвале окна.
+     * @param {'escape'|'button'} [via] повторный Escape убирает вопрос, повторный ✕ закрывает без сохранения
+     */
+    function requestClose(via = 'button') {
+        if (!wasOpen || !askEl || !isDirty()) return true;
+        if (!askEl.hidden) {
+            if (via !== 'escape') return true;
+            hideAsk();
+            return false;
+        }
+        askEl.hidden = false;
+        if (footEl) footEl.hidden = true;
+        $('#acAskSaveBtn')?.focus();
+        return false;
     }
 
     async function persistNow() {
@@ -479,6 +606,9 @@ function createController(root) {
             syncOriginalAfterSave(app);
             snapshot = app;
             snapshotFonts = loadFontSettings();
+            snapshotBg = getBackgroundImagePreview();
+            history = [];
+            last = capture();
             previewSnapshot = JSON.parse(JSON.stringify(ensureCps()));
             setStatus('saved');
             return true;
@@ -523,9 +653,10 @@ function createController(root) {
         if (density) {
             density.value = String(app.contentDensity);
             syncRangeFill(density);
+            density.setAttribute('aria-valuetext', densityName(app.contentDensity));
         }
         if (radiusLabel) radiusLabel.textContent = radiusPercent(app.borderRadius) + '%';
-        if (densityLabel) densityLabel.textContent = String(app.contentDensity);
+        if (densityLabel) densityLabel.textContent = densityName(app.contentDensity);
     }
 
     function syncAccent(app) {
@@ -574,6 +705,39 @@ function createController(root) {
         } catch (e) {
             console.warn('[customization-studio] picker sync', e);
         }
+        syncColorReset();
+    }
+
+    /** Кнопка сброса под палитрой относится к выбранному цвету и видна, только если он свой. */
+    const COLOR_RESET = {
+        elements: 'Вернуть стандартный цвет кнопок',
+        background: 'Вернуть обычный фон',
+        text: 'Вернуть обычный цвет текста',
+    };
+    function syncColorReset() {
+        const btn = $('#acResetColorsBtn');
+        if (!btn) return;
+        const app = readAppearance();
+        const target = State.uiModalState?.currentColorTarget || 'elements';
+        const custom = {
+            elements: app.primaryColor !== normalizeHexLoose(THEME_DEFAULTS.primary),
+            background: app.isBackgroundCustom,
+            text: app.isTextCustom,
+        }[target];
+        btn.hidden = !custom;
+        btn.textContent = COLOR_RESET[target] || COLOR_RESET.elements;
+    }
+
+    function resetColorTarget() {
+        const target = State.uiModalState?.currentColorTarget || 'elements';
+        const next = { ...readAppearance() };
+        if (target === 'background') next.isBackgroundCustom = false;
+        else if (target === 'text') next.isTextCustom = false;
+        else next.primaryColor = defaultAppearance().primaryColor;
+        writeAppearance(pickAppearance(next));
+        applyNow();
+        syncAll();
+        markChanged();
     }
 
     function syncMaterial(app) {
@@ -611,27 +775,135 @@ function createController(root) {
             `<button type="button" class="ac-swatch ac-swatch--custom" role="radio" aria-checked="false" title="Свой цвет — откроется вкладка «Цвета»" aria-label="Свой цвет"><i class="fas fa-eye-dropper" aria-hidden="true"></i></button>`;
     }
 
+    const lookInner = ([bg, surf, acc, txt], name) =>
+        `<span class="ac-look-thumb" style="--lk-bg:${bg};--lk-surf:${surf};--lk-acc:${acc};--lk-txt:${txt}" aria-hidden="true"><b></b><i></i><u></u></span>
+        <span class="ac-look-name">${escapeHtml(name)}</span>`;
+
     function renderLooks() {
         const host = $('#acLooks');
         if (!host || host.childElementCount) return;
-        host.innerHTML = LOOKS.map((l) => {
-            const [bg, surf, acc, txt] = l.thumb;
-            return `<button type="button" class="ac-look" data-look="${l.id}" title="${l.hint}" style="--lk-bg:${bg};--lk-surf:${surf};--lk-acc:${acc};--lk-txt:${txt}">
-                <span class="ac-look-thumb" aria-hidden="true"><b></b><i></i><u></u></span>
-                <span class="ac-look-name">${l.label}</span>
-                <span class="ac-look-hint">${l.hint}</span>
-            </button>`;
-        }).join('');
+        host.innerHTML = LOOKS.map(
+            (l) =>
+                `<button type="button" class="ac-look" data-look="${l.id}" title="${l.hint}">${lookInner(l.thumb, l.label)}</button>`,
+        ).join('');
+    }
+
+    function renderMyLooks() {
+        const host = $('#acMyLooks');
+        if (!host) return;
+        host.innerHTML =
+            myLooks
+                .map((l) => {
+                    const name = escapeHtml(l.name);
+                    if (l.id === renamingId) {
+                        return `<div class="ac-mylook"><div class="ac-look">${lookInner(lookThumb(l.appearance), '')}
+                            <input type="text" class="ac-input ac-look-input" maxlength="30" value="${name}" data-look-name="${l.id}" aria-label="Название образа"></div></div>`;
+                    }
+                    return `<div class="ac-mylook">
+                        <button type="button" class="ac-look" data-my-look="${l.id}">${lookInner(lookThumb(l.appearance), l.name)}</button>
+                        <span class="ac-mylook-tools">
+                            <button type="button" class="ac-mini-btn" data-rename-look="${l.id}" title="Переименовать" aria-label="Переименовать «${name}»"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                            <button type="button" class="ac-mini-btn" data-delete-look="${l.id}" title="Удалить" aria-label="Удалить «${name}»"><i class="fas fa-trash" aria-hidden="true"></i></button>
+                        </span>
+                    </div>`;
+                })
+                .join('') +
+            (myLooks.length < MAX_MY_LOOKS
+                ? `<button type="button" class="ac-look ac-look--add" data-add-look><i class="fas fa-plus" aria-hidden="true"></i><span class="ac-look-name">Сохранить текущее</span></button>`
+                : '');
+        markActiveLook(readAppearance());
+    }
+
+    /** Записывает список «Моих образов» сразу: они не часть предпросмотра. */
+    async function storeMyLooks(next) {
+        const prev = myLooks;
+        myLooks = next;
+        renderMyLooks();
+        try {
+            await writeMyLooks(next);
+            return true;
+        } catch (e) {
+            console.warn('[customization-studio] my looks', e);
+            myLooks = prev;
+            renamingId = null;
+            renderMyLooks();
+            const { NotificationService } = await import('../services/notification.js');
+            NotificationService.add('Не удалось сохранить образ: база недоступна.', 'error');
+            return false;
+        }
+    }
+
+    async function addMyLook() {
+        const id = newLookId();
+        const name = nextLookName(myLooks);
+        renamingId = id;
+        const ok = await storeMyLooks([...myLooks, { id, name, appearance: readAppearance(), fonts: loadFontSettings() }]);
+        if (ok) focusRename();
+    }
+
+    function focusRename() {
+        const input = $('#acMyLooks .ac-look-input');
+        input?.focus();
+        input?.select();
+    }
+
+    async function finishRename(save) {
+        const input = $('#acMyLooks .ac-look-input');
+        if (!input || !renamingId) return;
+        const id = renamingId;
+        const name = cleanLookName(input.value);
+        renamingId = null;
+        const look = myLooks.find((l) => l.id === id);
+        if (save && name && look && name !== look.name)
+            await storeMyLooks(myLooks.map((l) => (l.id === id ? { ...l, name } : l)));
+        else renderMyLooks();
+    }
+
+    async function deleteMyLook(id) {
+        const look = myLooks.find((l) => l.id === id);
+        if (!look) return;
+        const { showAppConfirm } = await import('./app-confirm-modal.js');
+        const ok = await showAppConfirm({
+            title: `Удалить образ «${look.name}»?`,
+            message: 'Текущее оформление приложения не изменится.',
+            confirmText: 'Удалить',
+            tone: 'danger',
+        });
+        if (ok) await storeMyLooks(myLooks.filter((l) => l.id !== id));
+    }
+
+    /** Образы из файла оформления. @returns {Promise<number>} сколько добавлено */
+    async function addMyLooks(raw) {
+        const { looks, added } = mergeMyLooks(myLooks, sanitizeMyLooks(raw, pickAppearance));
+        if (!added) return 0;
+        return (await storeMyLooks(looks)) ? added : 0;
+    }
+
+    async function loadMyLooks() {
+        try {
+            myLooks = await readMyLooks(pickAppearance);
+        } catch (e) {
+            console.warn('[customization-studio] my looks', e);
+        }
+        if (wasOpen && !renamingId) renderMyLooks();
     }
 
     function markActiveLook(app) {
-        $$('#acLooks .ac-look').forEach((b) => {
-            const look = LOOKS.find((l) => l.id === b.dataset.look);
-            if (!look) return;
-            const expected = applyLookToAppearance(app, look);
-            const same = appearanceEqual({ ...expected, motionMode: app.motionMode, theme: look.appearance.theme || app.theme }, app);
+        const fonts = loadFontSettings();
+        const mark = (b, expected, lookFonts) => {
+            const same =
+                appearanceEqual(expected, app) &&
+                (!lookFonts || Object.keys(FONT_DEFAULTS).every((k) => fonts[k] === lookFonts[k]));
             b.classList.toggle('is-selected', same);
             b.setAttribute('aria-pressed', same ? 'true' : 'false');
+        };
+        $$('#acLooks .ac-look').forEach((b) => {
+            const look = LOOKS.find((l) => l.id === b.dataset.look);
+            if (look) mark(b, applyLookToAppearance(app, look), look.fonts);
+        });
+        $$('#acMyLooks [data-my-look]').forEach((b) => {
+            const look = myLooks.find((l) => l.id === b.dataset.myLook);
+            if (look) mark(b, applyMyLook(app, look), look.fonts);
         });
     }
 
@@ -654,10 +926,11 @@ function createController(root) {
     }
 
     function applyLook(id) {
-        const look = LOOKS.find((l) => l.id === id);
+        const own = myLooks.find((l) => l.id === id);
+        const look = own || LOOKS.find((l) => l.id === id);
         if (!look) return;
         const prev = readAppearance();
-        const next = applyLookToAppearance(prev, look);
+        const next = own ? applyMyLook(prev, own) : applyLookToAppearance(prev, look);
         writeAppearance(next);
         if (next.theme !== prev.theme) void withThemeTransition(() => applyNow()).then(() => syncPicker());
         else applyNow();
@@ -686,7 +959,7 @@ function createController(root) {
             p.hidden = p.dataset.pane !== id;
         });
         const resetBtn = $('#acResetPaneBtn');
-        if (resetBtn) resetBtn.disabled = id === 'profiles';
+        if (resetBtn) resetBtn.title = `Вернуть обычные значения только на вкладке «${$(`#ac-tab-${id}`)?.textContent.trim() || ''}»`;
         const panes = $('#acPanes');
         if (panes) panes.scrollTop = 0;
         try {
@@ -715,13 +988,13 @@ function createController(root) {
         const cur = readAppearance();
         let next = { ...cur };
         if (id === 'look') {
-            next = { ...cur, theme: def.theme, primaryColor: def.primaryColor, ...MATERIAL_DEFAULTS };
+            next = { ...cur, theme: def.theme, primaryColor: def.primaryColor };
         } else if (id === 'colors') {
             next = { ...cur, primaryColor: def.primaryColor, isBackgroundCustom: false, isTextCustom: false };
             delete next.backgroundColor;
             delete next.customTextColor;
         } else if (id === 'shape') {
-            next = { ...cur, borderRadius: def.borderRadius, contentDensity: def.contentDensity };
+            next = { ...cur, borderRadius: def.borderRadius, contentDensity: def.contentDensity, ...MATERIAL_DEFAULTS };
         } else if (id === 'motion') {
             next = { ...cur, motionMode: 'auto' };
         } else if (id === 'fonts') {
@@ -729,9 +1002,12 @@ function createController(root) {
             applyFontSettings(f);
             saveFontSettings(f);
             remountFontSettings();
+            markActiveLook(cur);
+            markChanged();
             return;
         } else if (id === 'bg') {
-            $('#backgroundImageRemoveBtn')?.click();
+            setBackgroundImagePreview(null);
+            markChanged();
             return;
         } else {
             return;
@@ -763,14 +1039,17 @@ function createController(root) {
         }
         restoreBackgroundImagePreview();
         syncAll();
+        history = [];
+        last = capture();
         State.isUISettingsDirty = dirtyBeforeOpen;
         setStatus('saved');
     }
 
-    function applyProfile({ appearance, fonts, replace, sessionToken }) {
+    function applyProfile({ appearance, fonts, replace, background, sessionToken }) {
         if (!wasOpen || (sessionToken != null && sessionToken !== sessionGeneration)) return false;
         writeAppearance(pickAppearance({ ...(replace ? defaultAppearance() : readAppearance()), ...(appearance || {}) }));
-        if (replace && !appearance) clearBackgroundImagePreview();
+        // Оформление заменяется целиком — и картинка фона тоже (в файле её может не быть).
+        if (replace) setBackgroundImagePreview(background || null);
         if (fonts) {
             applyFontSettings(fonts);
             saveFontSettings(fonts);
@@ -782,18 +1061,10 @@ function createController(root) {
         return true;
     }
 
-    const DEMO_CAPTIONS = {
-        full: 'Полные анимации: карточка выезжает, уведомление влетает, окно «всплывает».',
-        calm: 'Спокойный режим: только короткое плавное появление, без движения и масштаба.',
-        reduce: 'Движение отключено: всё появляется мгновенно, без анимации.',
-    };
-
     function playMotionDemo() {
         const stage = $('#acMotionStage');
         if (!stage) return;
         const level = getMotionLevel();
-        const caption = $('#acMotionDemoCaption');
-        if (caption) caption.textContent = DEMO_CAPTIONS[level] || DEMO_CAPTIONS.full;
         stage.dataset.level = level;
         const actors = Array.from(stage.querySelectorAll('[data-demo], .ac-motion-chip'));
         actors.forEach((a) => a.classList.remove('is-playing', 'is-shown'));
@@ -871,9 +1142,25 @@ function createController(root) {
             else setAccent(sw.dataset.hex);
             return;
         }
-        const look = t.closest('.ac-look');
+        if (t.closest('[data-add-look]')) {
+            void addMyLook();
+            return;
+        }
+        const rename = t.closest('[data-rename-look]');
+        if (rename) {
+            renamingId = rename.dataset.renameLook;
+            renderMyLooks();
+            focusRename();
+            return;
+        }
+        const del = t.closest('[data-delete-look]');
+        if (del) {
+            void deleteMyLook(del.dataset.deleteLook);
+            return;
+        }
+        const look = t.closest('[data-look], [data-my-look]');
         if (look) {
-            applyLook(look.dataset.look);
+            applyLook(look.dataset.look || look.dataset.myLook);
             return;
         }
         const tab = t.closest('.ac-tab');
@@ -886,11 +1173,27 @@ function createController(root) {
             return;
         }
         if (t.closest('#acResetColorsBtn')) {
-            resetPane('colors');
+            resetColorTarget();
             return;
         }
         if (t.closest('#appCustomizationCancelBtn')) {
             void revertAll();
+            return;
+        }
+        if (t.closest('#acUndoBtn')) {
+            undo();
+            return;
+        }
+        if (t.closest('#acEyedropperBtn')) {
+            void pickFromScreen();
+            return;
+        }
+        if (t.closest('#acAskDiscardBtn')) {
+            $('#closeAppCustomizationModalBtn')?.click();
+            return;
+        }
+        if (t.closest('#acAskSaveBtn')) {
+            $('#appCustomizationSaveBtn')?.click();
             return;
         }
         if (t.closest('#acMotionDemoBtn')) {
@@ -900,6 +1203,44 @@ function createController(root) {
         if (t.closest('#acStatus') && statusEl?.dataset.state === 'error') {
             $('#appCustomizationSaveBtn')?.focus();
         }
+    }
+
+    /** Цвет с экрана (есть в Chrome и Edge); отмена выбора — не ошибка. */
+    async function pickFromScreen() {
+        try {
+            const { sRGBHex } = await new window.EyeDropper().open();
+            const input = $('#color-hex-input');
+            if (!input) return;
+            input.value = sRGBHex;
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            markChanged();
+        } catch {
+            /* выбор отменён */
+        }
+    }
+
+    const isTyping = (el) =>
+        el instanceof HTMLElement && el.matches('textarea, [contenteditable="true"], input[type="text"], input:not([type])');
+
+    function onKeydown(e) {
+        if (e.target instanceof HTMLElement && e.target.matches('.ac-look-input')) {
+            if (e.key === 'Enter' || e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                void finishRename(e.key === 'Enter');
+            }
+            return;
+        }
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ' && !isTyping(e.target)) {
+            e.preventDefault();
+            undo();
+            return;
+        }
+        onTabKeydown(e);
+    }
+
+    function onFocusOut(e) {
+        if (e.target instanceof HTMLElement && e.target.matches('.ac-look-input')) void finishRename(true);
     }
 
     function onTabKeydown(e) {
@@ -921,6 +1262,7 @@ function createController(root) {
     function onPickerActivity(e) {
         const inPicker = e.target instanceof Element && e.target.closest('#advancedColorPicker, #colorTargetSelector');
         if (!inPicker) return;
+        syncColorReset();
         if (e.type === 'change' && e.target instanceof HTMLInputElement && e.target.name === 'colorTarget') return;
         const app = readAppearance();
         syncAccent(app);
@@ -931,8 +1273,13 @@ function createController(root) {
     root.addEventListener('change', onChange);
     root.addEventListener('input', onInput);
     root.addEventListener('click', onClick);
-    root.addEventListener('keydown', onTabKeydown);
-    root.addEventListener('customization-preview-change', markChanged);
+    root.addEventListener('keydown', onKeydown);
+    root.addEventListener('focusout', onFocusOut);
+    const onPreviewChange = () => {
+        markActiveLook(readAppearance());
+        markChanged();
+    };
+    root.addEventListener('customization-preview-change', onPreviewChange);
     ['pointerup', 'keyup', 'change', 'input'].forEach((ev) => root.addEventListener(ev, onPickerActivity));
 
     // ----- Открытие / закрытие ---------------------------------------------
@@ -949,6 +1296,15 @@ function createController(root) {
         snapshotFonts = loadFontSettings();
         beginFontSettingsPreview();
         beginBackgroundImagePreview();
+        snapshotBg = getBackgroundImagePreview();
+        history = [];
+        last = capture();
+        lastChangeAt = 0;
+        renamingId = null;
+        renderMyLooks();
+        void loadMyLooks();
+        const dropper = $('#acEyedropperBtn');
+        if (dropper) dropper.hidden = !('EyeDropper' in window);
         document.body.classList.add('ac-studio-open');
         let pane = 'look';
         try {
@@ -997,6 +1353,11 @@ function createController(root) {
         persistNow,
         discard: revertAll,
         markChanged,
+        undo,
+        isDirty,
+        requestClose,
+        getMyLooks: () => myLooks,
+        addMyLooks,
         syncAll,
         getActivePane: () => activePane,
         isOpen: () => wasOpen,
@@ -1007,8 +1368,9 @@ function createController(root) {
             root.removeEventListener('change', onChange);
             root.removeEventListener('input', onInput);
             root.removeEventListener('click', onClick);
-            root.removeEventListener('keydown', onTabKeydown);
-            root.removeEventListener('customization-preview-change', markChanged);
+            root.removeEventListener('keydown', onKeydown);
+            root.removeEventListener('focusout', onFocusOut);
+            root.removeEventListener('customization-preview-change', onPreviewChange);
             ['pointerup', 'keyup', 'change', 'input'].forEach((ev) =>
                 root.removeEventListener(ev, onPickerActivity),
             );

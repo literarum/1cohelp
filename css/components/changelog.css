@@ -110,7 +110,7 @@ html.dark .cl-type--new {
     border-color: color-mix(in srgb, var(--color-primary, #9933ff) 25%, transparent);
 }
 html.dark .cl-version--minor {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 45%, #fff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 .cl-area {
@@ -286,7 +286,7 @@ html.dark .cl-mark {
     color: color-mix(in srgb, var(--color-primary, #9933ff) 80%, var(--cl-text));
 }
 html.dark .wn-hero__eyebrow {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 45%, #fff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .wn-hero__title {
     margin: 0.15rem 0 0.4rem;
@@ -785,7 +785,7 @@ html.dark .wn-hero__eyebrow {
     color: color-mix(in srgb, var(--color-primary, #9933ff) 80%, var(--cl-text));
 }
 html.dark .cl-nav__item--major .cl-nav__ver {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 45%, #fff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .cl-nav__title {
     flex: 1;
@@ -970,11 +970,11 @@ html.dark .cl-badge--current {
     color: #6ee7b7;
 }
 .cl-badge--new {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 85%, #000);
+    color: var(--color-primary-ink, var(--color-primary));
     background: var(--cl-accent-soft);
 }
 html.dark .cl-badge--new {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 40%, #fff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .cl-release__tools {
     display: flex;
@@ -1011,13 +1011,13 @@ html.dark .cl-badge--new {
     color: var(--cl-text-3);
 }
 .cl-linkbtn {
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 html.dark .cl-linkbtn {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 45%, #fff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 .cl-footer {

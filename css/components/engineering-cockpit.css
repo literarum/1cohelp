@@ -443,7 +443,7 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
 }
 .cockpit-logrow--boot .cockpit-logrow__lvl {
     background: color-mix(in srgb, var(--color-primary) 22%, transparent);
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 .cockpit-logdetail {

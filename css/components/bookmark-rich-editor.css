@@ -69,7 +69,7 @@
 }
 .bookmark-format-toolbar .bookmark-format-group--capsule > .bookmark-format-button:is(:hover, [aria-pressed='true']) {
     background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-1));
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .bookmark-format-group--capsule > .bookmark-format-button + .bookmark-format-button {
     border-left-color: transparent;
@@ -140,7 +140,7 @@
 }
 .bookmark-format-popover > .bookmark-format-group > .bookmark-format-button:is(:hover, [aria-pressed='true'], [aria-expanded='true']) {
     background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface-1));
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .bookmark-format-popover > .bookmark-format-group > :not(.bookmark-format-button) {
     grid-column: 1 / -1;
@@ -210,7 +210,7 @@
 .bookmark-format-button[aria-expanded='true'] {
     background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-1));
     border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .bookmark-format-button:disabled {
     opacity: var(--ui-disabled-opacity);
@@ -412,7 +412,7 @@
     background: var(--color-surface-2);
 }
 .bookmark-rich-content a {
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
     text-decoration: underline;
     text-underline-offset: 0.15em;
 }

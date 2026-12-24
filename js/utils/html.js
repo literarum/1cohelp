@@ -238,12 +238,12 @@ function linkifyPlain(text) {
 
             if (part.type === 'url') {
                 const safeUrl = escapeHtml(part.content);
-                return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: #3b82f6; text-decoration: underline;">${safeUrl}</a>`;
+                return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: var(--color-link, #3b82f6); text-decoration: underline;">${safeUrl}</a>`;
             }
 
             if (part.type === 'email') {
                 const safeEmail = escapeHtml(part.content);
-                return `<a href="mailto:${safeEmail}" style="color: #3b82f6; text-decoration: underline;">${safeEmail}</a>`;
+                return `<a href="mailto:${safeEmail}" style="color: var(--color-link, #3b82f6); text-decoration: underline;">${safeEmail}</a>`;
             }
             return '';
         })

@@ -47,7 +47,7 @@
     border-radius: 0.25rem;
 }
 .vg-status button:hover {
-    color: var(--color-primary, #2563eb);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .vg-status button:focus-visible {
     outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);

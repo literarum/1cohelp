@@ -175,7 +175,7 @@
 
 .search-hint-semantic button {
     font: inherit;
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
     text-decoration: underline;
     text-underline-offset: 0.15em;
 }
@@ -188,7 +188,7 @@
     border-radius: 999px;
     font-size: 0.75rem;
     line-height: 1.3;
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
     background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-2));
     white-space: normal;
 }

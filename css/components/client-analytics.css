@@ -162,12 +162,12 @@ html.dark #clientAnalyticsContent .client-analytics-files-heading {
     padding: 0.15rem 0.45rem;
     border-radius: 9999px;
     background: color-mix(in srgb, var(--color-primary, #2563eb) 12%, transparent);
-    color: var(--color-primary, #1d4ed8);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 html.dark #clientAnalyticsContent .client-analytics-files-badge {
     background: color-mix(in srgb, var(--color-primary, #60a5fa) 18%, transparent);
-    color: var(--color-primary, #93c5fd);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 #clientAnalyticsContent .client-analytics-files-scroll-hint {
@@ -556,7 +556,7 @@ html.dark .ca-base-menu-item.is-danger i {
     padding: 0;
     border: 0;
     background: none;
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
     font-size: 0.875rem;
     cursor: pointer;
 }
@@ -570,11 +570,11 @@ html.dark .ca-base-menu-item.is-danger i {
 }
 
 html:not(.dark) .ca-base-link {
-    color: color-mix(in srgb, var(--color-primary) 72%, #000);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 html.dark .ca-base-link {
-    color: color-mix(in srgb, var(--color-primary) 55%, #fff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 /* ---------- Карточка клиента ---------- */

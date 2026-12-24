@@ -36,12 +36,23 @@ html.dark {
     --nv-shadow: 0 18px 48px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.3);
 }
 
+/* Свой фон или свой цвет текста: группы строк и помощник берут цвета из палитры темы, а не свои. */
+body:is(.custom-background-active, .custom-text-active) {
+    --nv-text: var(--color-text-primary);
+    --nv-text-2: var(--color-text-secondary);
+    --nv-text-3: var(--color-text-secondary);
+    --nv-surface: var(--color-surface-2);
+    --nv-surface-2: var(--color-surface-1);
+    --nv-seg-bg: var(--color-surface-1);
+    --nv-border: var(--color-border);
+}
+
 /* Кнопка в шапке есть только в режиме новичка. */
 html:not(.novice-on) #noviceAssistantBtn {
     display: none !important;
 }
 html.novice-panel-open #noviceAssistantBtn {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     background: var(--nv-accent-soft);
 }
 
@@ -148,7 +159,7 @@ html.novice-docked .nv-panel.is-docked {
 .nv-status-pct {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-status-bar {
     grid-column: 1 / -1;
@@ -196,7 +207,7 @@ html.novice-docked .nv-panel.is-docked {
     height: 2.25rem;
     border-radius: 0.75rem;
     background: var(--nv-accent-soft);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     flex-shrink: 0;
 }
 .nv-head-text {
@@ -247,7 +258,7 @@ html.novice-docked .nv-panel.is-docked {
 }
 .nv-tab.is-active {
     background: var(--nv-surface);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
 }
 
@@ -322,7 +333,7 @@ html.novice-docked .nv-panel.is-docked {
 }
 .nv-empty > i {
     font-size: 1.75rem;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     opacity: 0.7;
 }
 .nv-spinner {
@@ -393,7 +404,7 @@ html.novice-docked .nv-panel.is-docked {
 }
 .nv-callout > i {
     margin-top: 0.2rem;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 .nv-ask,
@@ -448,7 +459,7 @@ html.novice-docked .nv-panel.is-docked {
 .nv-option:hover,
 .nv-chip:hover {
     border-color: var(--nv-accent);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-chip {
     max-width: 100%;
@@ -512,7 +523,7 @@ html.novice-docked .nv-panel.is-docked {
 .nv-kind--step,
 .nv-kind--algorithm,
 .nv-kind--reglament {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-item-title {
     font-weight: 600;
@@ -547,7 +558,7 @@ html.dark .nv-item-note--warn b {
     color: var(--nv-text-3);
 }
 .nv-related-link {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     text-align: left;
     overflow-wrap: anywhere;
     border-radius: 0.25rem;
@@ -584,10 +595,10 @@ html.dark .nv-item-note--warn b {
 }
 .nv-icon-btn:hover {
     background: var(--nv-accent-soft);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-icon-btn.is-on {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 /* 👍/👎 — оценка подсказки (обучение с подкреплением) */
@@ -954,7 +965,7 @@ html.dark .nv-item-note--warn b {
     font-weight: 500;
 }
 .nv-advice i {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 /* ---------- Обучение ---------- */
@@ -1043,7 +1054,7 @@ html.dark .nv-conflicts summary {
     padding: 0.75rem 1rem 0.5rem;
 }
 .nv-popover-head > i {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-popover-head .nv-seg {
     margin-left: auto;
@@ -1213,7 +1224,7 @@ html.dark .nv-conflicts summary {
 }
 .nv-kind--tip,
 .nv-kind--notice {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 /* Правки «Обработать» по одной: ✕ — не исправлять так (обучение на отменах). */
@@ -1356,7 +1367,7 @@ html.dark .nv-conflicts summary {
     gap: 0.25rem;
     margin-top: 0.25rem;
     padding: 0;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     font: inherit;
     font-size: 0.6875rem;
     text-align: left;
@@ -1504,7 +1515,7 @@ html.dark .nv-conflicts summary {
     font-weight: 600;
 }
 .nv-job-steps .is-active i {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-job-steps .is-pending {
     color: var(--nv-text-3);

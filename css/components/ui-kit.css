@@ -147,7 +147,7 @@ html.dark .ui-btn--danger-outline {
 html.dark .ui-chip--primary {
     background-color: color-mix(in srgb, var(--color-primary, #9933ff) 22%, transparent);
     /* на тонированном фоне чистый акцент не дотягивает до WCAG AA (4.5:1) — осветляем */
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 50%, #fff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 html.dark .ui-chip--warning {
     background-color: rgb(120 53 15 / 0.4);

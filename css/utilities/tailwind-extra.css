@@ -98,3 +98,12 @@ html.dark .dark\:hover\:bg-primary\/25:hover {
 .focus-visible\:ring-primary\/40:focus-visible {
     --tw-ring-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
 }
+
+/* Акцентный текст утилитами — читаемым оттенком акцента (см. --color-primary-ink в theme/variables.css). */
+.text-primary,
+.hover\:text-primary:hover,
+.group:hover .group-hover\:text-primary,
+.dark\:hover\:text-primary:hover:is(.dark *),
+.group:hover .dark\:group-hover\:text-primary:is(.dark *) {
+    color: var(--color-primary-ink, var(--color-primary));
+}

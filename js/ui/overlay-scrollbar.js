@@ -241,12 +241,20 @@ export function initOverlayScrollAreas() {
 
     const areaOf = (node) =>
         node && node.nodeType === 1 ? node.closest(OVERLAY_SCROLL_AREA_SELECTOR) : null;
+    let watch = 0;
     const hide = () => {
         bar.dataset.visible = 'false';
+        clearInterval(watch);
+        watch = 0;
     };
+    /** Область на экране: окно могли закрыть или спрятать под другим, пока указатель стоит на бегунке. */
+    const areaShown = () =>
+        !!area?.isConnected &&
+        (typeof area.checkVisibility !== 'function' ||
+            area.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
     const render = () => {
         raf = 0;
-        const rect = area?.isConnected ? area.getBoundingClientRect() : null;
+        const rect = areaShown() ? area.getBoundingClientRect() : null;
         if (!rect || rect.height < 40 || rect.width < 40) {
             geo = { scrollable: false, size: 0, offset: 0 };
             bar.dataset.scrollable = 'false';
@@ -277,6 +285,12 @@ export function initOverlayScrollAreas() {
     const show = () => {
         if (!geo.scrollable) return;
         bar.dataset.visible = 'true';
+        if (!watch)
+            watch = window.setInterval(() => {
+                if (areaShown()) return;
+                hovering = false;
+                hide();
+            }, 200);
         clearTimeout(hideTimer);
         hideTimer = window.setTimeout(() => {
             if (!hovering && !drag) hide();

@@ -153,7 +153,7 @@ html.birthday-mode--reduced .birthday-garland__bulb {
     white-space: nowrap;
     margin-inline-start: 0;
     /* «1» и «СО» — один знак логотипа: цвет строго от темы, цифры одной высоты с буквами, без зазора */
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
     font-variant-numeric: lining-nums;
     font-kerning: none;
     letter-spacing: 0;
@@ -162,7 +162,7 @@ html.birthday-mode--reduced .birthday-garland__bulb {
     color: inherit !important;
 }
 #appBrandTitle {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 .app-brand-title__digit-one {

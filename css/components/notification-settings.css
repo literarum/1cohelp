@@ -44,7 +44,7 @@
     color: var(--color-text-secondary, #6b7280);
 }
 .ns-section__title i {
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     width: 1.1em;
     text-align: center;
 }
@@ -235,7 +235,7 @@
 .ns-dnd__state {
     display: block;
     font-size: 0.8rem;
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     min-height: 1.1em;
 }
 .ns-time {

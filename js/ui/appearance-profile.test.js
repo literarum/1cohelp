@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildAppearanceProfile, parseAppearanceProfile, PRESETS, PROFILE_FORMAT } from './appearance-profile.js';
+import { buildAppearanceProfile, parseAppearanceProfile, PROFILE_FORMAT } from './appearance-profile.js';
 
 describe('appearance-profile', () => {
     it('экспорт → импорт возвращает те же значения', () => {
@@ -31,12 +31,17 @@ describe('appearance-profile', () => {
         expect(res.fonts.scale).toBe(130);
         expect(res.fixes.length).toBeGreaterThan(0);
     });
-    it('пресеты имеют уникальные id', () => {
-        expect(new Set(PRESETS.map((p) => p.id)).size).toBe(PRESETS.length);
+    it('картинка фона и свои образы переносятся; чужая разметка вместо картинки — нет', () => {
+        const image = 'data:image/png;base64,aW1n';
+        const looks = [{ id: 'a', name: 'Мой', appearance: {}, fonts: {} }];
+        const file = buildAppearanceProfile({ backgroundAnchor: 'dark' }, {}, new Date(), { background: image, looks });
+        const res = parseAppearanceProfile(JSON.stringify(file), {});
+        expect(res).toMatchObject({ ok: true, background: image, looks, appearance: { backgroundAnchor: 'dark' } });
+        for (const background of ['https://example.com/a.png', 'data:image/svg+xml;base64,aW1n', `${image}) ; x:url(y`])
+            expect(parseAppearanceProfile(JSON.stringify({ ...file, background }), {}).background).toBeNull();
+        expect(parseAppearanceProfile(JSON.stringify({ ...file, looks: 'x' }), {}).looks).toEqual([]);
     });
-});
 
-describe('appearance-profile: скругление', () => {
     it('нечисловое скругление заменяется дефолтом', () => {
         const res = parseAppearanceProfile(
             JSON.stringify({ format: PROFILE_FORMAT, version: 1, appearance: { borderRadius: 'x' } }),

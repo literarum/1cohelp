@@ -102,7 +102,7 @@ const MODAL_REGISTRY = [
     {
         key: 'customizeUI',
         label: 'Настройки интерфейса (модальное окно)',
-        subtitle: 'Окно кастомизации UI и темы',
+        subtitle: 'Вид, разделы, данные и помощь в работе',
         score: 0.92,
         keywords: [
             'настройки',
@@ -117,10 +117,10 @@ const MODAL_REGISTRY = [
     },
     {
         key: 'appCustomization',
-        label: 'Кастомизация приложения',
+        label: 'Оформление',
         subtitle: 'Шрифты, фон и внешний вид',
         score: 0.91,
-        keywords: ['кастомизация приложения', 'шрифт', 'фон', 'внешний вид', 'app customization'],
+        keywords: ['кастомизация приложения', 'образ', 'акцент', 'анимации', 'шрифт', 'фон', 'внешний вид', 'app customization'],
         run: () => tryClickIds(['openAppCustomizationModalBtn']),
     },
     {

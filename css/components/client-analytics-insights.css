@@ -1179,7 +1179,7 @@ html.dark .ca-viz {
     border-radius: 0.375rem;
     border: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
     /* акцент затемнён: контраст текста ≥ 4,5:1 (WCAG AA) при любом пользовательском акценте средней яркости */
-    color: color-mix(in srgb, var(--color-primary) 62%, #000);
+    color: var(--color-primary-ink, var(--color-primary));
     background: transparent;
     font-size: 0.875rem;
     font-weight: 500;

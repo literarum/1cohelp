@@ -15,7 +15,7 @@ const DEFAULT_ACTIONS = [
         id: 'action:openSettings',
         type: 'action',
         label: 'Настройки',
-        subtitle: 'Открыть настройки интерфейса и кастомизацию',
+        subtitle: 'Вид, разделы, данные и помощь в работе',
         score: 1,
         payload: { action: 'openSettings' },
     },
