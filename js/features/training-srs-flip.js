@@ -35,7 +35,6 @@ export function buildSrsFlipCardSectionHtml(card) {
     const toggleControlsAttr = safeBackId
         ? ` aria-controls="${escapeTrainingSrsHtml(safeBackId)}"`
         : '';
-    const hintBlock = `<p class="training-srs-flip__hint text-xs text-center text-gray-500 dark:text-gray-400 mt-2 mb-0" aria-hidden="true">Нажмите на карточку или используйте Enter / пробел в фокусе.</p>`;
     return `<div class="training-srs-flip mb-6" data-srs-flip-root role="region" aria-label="Карточка для повторения">
         <div class="training-srs-flip__stage"
             data-srs-flip-hit
@@ -55,7 +54,6 @@ export function buildSrsFlipCardSectionHtml(card) {
                 </div>
             </div>
         </div>
-        ${hintBlock}
     </div>`;
 }
 

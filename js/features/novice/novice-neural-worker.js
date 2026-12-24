@@ -7,8 +7,9 @@
  * Протокол (каждый ответ несёт id запроса):
  *   { op:'init', id, store }               → { type:'status', id, info|null }
  *   { op:'import', id, store, files }      → { type:'progress', id, step } … { type:'status', id, info }
+ *   { op:'builtin', id, store, url }        → { type:'progress', id, loaded, total } … { type:'status', id, info }
  *   { op:'remove', id, store }             → { type:'status', id, info:null }
- *   { op:'embed', id, texts, maxLen }      → { type:'vectors', id, dim, data }
+ *   { op:'embed', id, texts, maxLen, kind } → { type:'vectors', id, dim, data }
  *   ошибка — { type:'error', id, message }.
  * store — { name, modelUrl, vecUrl }: адреса в Cache Storage строит основной поток.
  */
@@ -63,6 +64,39 @@ const handlers = {
         model = test;
         return { type: 'status', info: model.info };
     },
+    /** Встроенная модель: файл приложения → Cache Storage (дальше — без сети). */
+    async builtin(msg) {
+        const res = await fetch(msg.url);
+        if (!res.ok) throw new Error(`Файл модели недоступен (${res.status})`);
+        const total = Number(res.headers.get('content-length')) || 0;
+        const parts = [];
+        let loaded = 0;
+        let shown = 0;
+        const reader = res.body.getReader();
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            parts.push(value);
+            loaded += value.length;
+            if (loaded - shown > 1e6) {
+                shown = loaded;
+                self.postMessage({ type: 'progress', id: msg.id, loaded, total });
+            }
+        }
+        const buf = new Uint8Array(loaded);
+        let o = 0;
+        for (const p of parts) {
+            buf.set(p, o);
+            o += p.length;
+        }
+        const next = loadBert(buf.buffer);
+        if (!next.embed('проверка модели', 128, 'query').every(Number.isFinite))
+            throw new Error('Модель выдаёт неверные числа');
+        // Нет места в хранилище — модель поработает до закрытия вкладки.
+        await writeBuffer(msg.store, msg.store.modelUrl, buf.buffer).catch(() => {});
+        model = next;
+        return { type: 'status', info: model.info };
+    },
     async remove(msg) {
         model = null;
         if (typeof caches !== 'undefined') {
@@ -79,7 +113,8 @@ const handlers = {
         const data = new Float32Array(texts.length * dim);
         for (let i = 0; i < texts.length; i++) {
             const text = String(texts[i] ?? '');
-            if (text.trim()) data.set(model.embed(text, msg.maxLen || 128), i * dim);
+            if (text.trim()) 
+                data.set(model.embed(text, msg.maxLen || 128, msg.kind || 'passage'), i * dim);
         }
         return { type: 'vectors', dim, data, transfer: [data.buffer] };
     },

@@ -1,6 +1,6 @@
 /* Material affects the backdrop, never the text or the complete dialog. */
 @layer app-material {
-html[data-surface-material='glass'] :is(#staticHeaderWrapper, .modal-inner-container, .ext-link-dialog, .ac-studio, #xmlAnalyzerCertModal) {
+html[data-surface-material='glass'] :is(#staticHeaderWrapper.header-sticky::before, .modal-inner-container, .ext-link-dialog, .ac-studio, #xmlAnalyzerCertModal) {
     background: color-mix(in srgb, var(--color-surface-1) var(--glass-tint, 85%), transparent) !important;
     -webkit-backdrop-filter: blur(var(--glass-blur, 23px)) saturate(115%);
     backdrop-filter: blur(var(--glass-blur, 23px)) saturate(115%);
@@ -8,12 +8,12 @@ html[data-surface-material='glass'] :is(#staticHeaderWrapper, .modal-inner-conta
     box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text-primary) 7%, transparent), 0 12px 36px #0002;
 }
 @supports (backdrop-filter: url('#copilot-glass-backdrop')) {
-    html[data-surface-material='glass'] :is(#staticHeaderWrapper, .modal-inner-container, .ext-link-dialog, .ac-studio, #xmlAnalyzerCertModal) {
+    html[data-surface-material='glass'] :is(#staticHeaderWrapper.header-sticky::before, .modal-inner-container, .ext-link-dialog, .ac-studio, #xmlAnalyzerCertModal) {
         backdrop-filter: var(--glass-filter) blur(var(--glass-blur, 23px)) saturate(115%);
     }
 }
 @media (prefers-reduced-transparency: reduce) {
-    html[data-surface-material='glass'] :is(#staticHeaderWrapper, .modal-inner-container, .ext-link-dialog, .ac-studio, #xmlAnalyzerCertModal) {
+    html[data-surface-material='glass'] :is(#staticHeaderWrapper.header-sticky::before, .modal-inner-container, .ext-link-dialog, .ac-studio, #xmlAnalyzerCertModal) {
         background: var(--color-surface-1) !important;
         backdrop-filter: none;
         -webkit-backdrop-filter: none;

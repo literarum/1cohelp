@@ -20,6 +20,11 @@ import {
 
 let State = null;
 
+/** Ключи localStorage, которые создаёт само приложение. */
+const OWN_KEY = /^(?:copilot|mainAlgo|xmlAnalyzer|novice\.|ac\.studio|searchMetrics|extLinksCategory|compatUnknownStores)/i;
+/** Кэш обученных моделей помощника (novice-panel.js, MODEL_CACHE). */
+const ASSISTANT_CACHE = 'copilot-novice-models-v1';
+
 export function setDataClearDependencies(deps) {
     if (deps.State !== undefined) State = deps.State;
 }
@@ -99,12 +104,27 @@ export async function clearAllApplicationData(progressCallback) {
             console.log(`Removed copilot1co-namespaced key from LocalStorage: ${key}`);
         });
 
+        // Всё остальное, что приложение хранит у себя: история поиска, черновики, шрифты, блокировка,
+        // журнал слияний, отчёты XML… Чужие ключи этого же адреса (другие страницы) не трогаем.
+        Object.keys(localStorage)
+            .filter((key) => OWN_KEY.test(key))
+            .forEach((key) => localStorage.removeItem(key));
+
         console.log('LocalStorage очищен.');
     } catch (error) {
         console.error('Error clearing LocalStorage:', error);
         if (progressCallback)
             progressCallback(currentProgress, 'Ошибка очистки локального хранилища!');
         throw error;
+    }
+
+    try {
+        // Модели помощника, обученные на этих данных. Файлы самой программы не удаляются.
+        if (typeof caches !== 'undefined') {
+            await caches.delete(ASSISTANT_CACHE);
+        }
+    } catch (error) {
+        console.warn('Не удалось удалить модели помощника:', error);
     }
 
     try {

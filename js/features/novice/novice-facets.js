@@ -140,19 +140,22 @@ export function codesOf(text) {
     return out;
 }
 
-const matchAll = (list, t) => {
+const matchAll = (list, t, within) => {
     const out = new Set();
-    for (const [id, re] of list) if (re.test(t)) out.add(id);
+    if (within && !within.size) return out;
+    for (const [id, re] of list) if ((!within || within.has(id)) && re.test(t)) out.add(id);
     return out;
 };
 
 /**
  * Все измерения текста (материала или заметок). Значений в измерении может быть несколько.
  * @param {string} text
+ * @param {ReturnType<typeof facetsOf>} [within] измерения текста, частью которого этот является:
+ *   чего нет в целом, того нет и в части
  * @returns {{agency:Set<string>, doc:Set<string>, stage:Set<string>, component:Set<string>,
  *   product:Set<string>, symptom:Set<string>, validity:Set<string>, codes:Set<string>}}
  */
-export function facetsOf(text) {
+export function facetsOf(text, within) {
     const t = String(text ?? '').replace(/\s+/g, ' ');
     const doc = new Set();
     const agency = new Set();
@@ -177,10 +180,10 @@ export function facetsOf(text) {
     return {
         agency,
         doc,
-        stage: matchAll(STAGES, t),
-        component: matchAll(COMPONENTS, t),
-        product: matchAll(PRODUCTS, t),
-        symptom: matchAll(SYMPTOMS, t),
+        stage: matchAll(STAGES, t, within?.stage),
+        component: matchAll(COMPONENTS, t, within?.component),
+        product: matchAll(PRODUCTS, t, within?.product),
+        symptom: matchAll(SYMPTOMS, t, within?.symptom),
         validity: validityOf(t),
         codes: codesOf(t),
     };
@@ -224,7 +227,7 @@ export function materialFacets(m) {
     const title = String(m?.title || '');
     const head = String(m?.text || '').slice(0, 900);
     const all = facetsOf(`${title}\n${head}`);
-    const inTitle = facetsOf(title);
+    const inTitle = facetsOf(title, all);
     return { ...all, title: inTitle };
 }
 

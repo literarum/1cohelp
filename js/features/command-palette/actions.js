@@ -202,7 +202,7 @@ const EXTRA_ACTIONS = [
     {
         id: 'action:openEngineeringCockpit',
         type: 'action',
-        label: 'Машинное отделение (инженерный режим)',
+        label: 'Инженерный режим',
         subtitle: 'Открыть скрытую инженерную диагностику приложения',
         score: 0.95,
         payload: { action: 'openEngineeringCockpit' },

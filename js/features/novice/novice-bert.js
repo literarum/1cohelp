@@ -18,9 +18,12 @@
  * весами: совпадение токенов и векторов до 1e-5 (novice-bert.test.js).
  */
 
+import { loadInt8Bert } from './novice-bert-int8.js';
 import { createSimdKernel } from './novice-bert-simd.js';
 
 export const BERT_FORMAT = 'nvbert-1';
+/** Встроенная модель: 8-битные веса и токенизатор Unigram (novice-bert-int8.js). */
+export const BERT_INT8_FORMAT = 'nvbert-2';
 
 // ---------------------------------------------------------------------------
 // safetensors
@@ -368,6 +371,7 @@ export function loadBert(buf, opts = {}) {
     const header = JSON.parse(
         new TextDecoder().decode(new Uint8Array(buf, 8, headLen)).replace(/\0+$/, ''),
     );
+    if (header.format === BERT_INT8_FORMAT) return loadInt8Bert(header, buf, 8 + headLen, opts);
     if (header.format !== BERT_FORMAT) throw new Error('Неизвестная версия модели');
     const base = 8 + headLen;
     const T = new Map();

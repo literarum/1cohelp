@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261221-0554"></script>
+        <script src="js/search-startup.js?v=20261224-1200"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261221-0554"></script>
-        <script src="js/vendor-loader.js?v=20261221-0554"></script>
+        <script src="js/vendor-config.js?v=20261224-1200"></script>
+        <script src="js/vendor-loader.js?v=20261224-1200"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261221-0554"
+            href="css/tailwind.generated.css?v=20261224-1200"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261221-0554" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261221-0554" />
+        <link rel="stylesheet" href="css/main.css?v=20261224-1200" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261224-1200" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -2143,16 +2143,9 @@
             >
                 <div class="bg-gray-100 dark:bg-gray-800 p-content rounded-lg shadow-md">
                     <div class="client-analytics-section-head">
-                        <div class="flex flex-col gap-2 min-w-0">
-                            <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                                База клиентов и аналитика
-                            </h2>
-                            <span data-ui="chip primary md"
-                                id="clientAnalyticsRecordCount"
-                                class="ui-chip ui-chip--primary ui-chip--md ui-chip--pill inline-flex items-center font-medium text-primary px-2.5 py-1 text-xs rounded-full w-fit font-semibold"
-                            >
-                                Карточек: 0 · обращений: 0
-                            </span>
+                        <div class="min-w-0">
+                            <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100">База клиентов</h2>
+                            <p id="clientAnalyticsRecordCount" class="ca-base-count" role="status"></p>
                         </div>
                         <div class="client-analytics-toolbar">
                             <div
@@ -2177,24 +2170,6 @@
                                     <i class="fas fa-list" aria-hidden="true"></i>
                                 </button>
                             </div>
-                            <label
-                                class="client-analytics-upload-label inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 text-sm font-medium bg-primary hover:bg-secondary text-white rounded-md transition shadow-sm focus-within:outline-none focus-within:ring-2 focus-within:ring-white/50"
-                                title="Загрузить .txt для разбора (ИНН, КПП, телефоны)"
-                                aria-label="Загрузить файл заметок: выберите один или несколько .txt"
-                                role="button"
-                                tabindex="0"
-                                data-file-trigger
-                            >
-                                <i class="fas fa-file-download text-base opacity-95" aria-hidden="true"></i>
-                                <span class="whitespace-nowrap">Загрузить файл заметок</span>
-                                <input
-                                    id="clientAnalyticsFileInput"
-                                    type="file"
-                                    accept=".txt,text/plain"
-                                    multiple
-                                    class="hidden"
-                                />
-                            </label>
                             <button
                                 type="button"
                                 id="clientAnalyticsInsightsBtn"
@@ -2204,107 +2179,81 @@
                                 <i class="fas fa-chart-column" aria-hidden="true"></i>
                                 <span>Аналитика</span>
                             </button>
-                            <button data-ui="btn accent icon round" 
-                                type="button"
-                                id="clientAnalyticsExportBtn"
-                                class="ui-btn ui-btn--accent ui-btn--icon ui-btn--round text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-primary p-2 rounded-full transition-colors"
-                                title="Экспорт раздела в JSON"
-                                aria-label="Экспорт раздела в JSON"
-                            >
-                                <i class="fas fa-upload" aria-hidden="true"></i>
-                            </button>
                             <label
-                                class="p-2 rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-primary transition-colors cursor-pointer inline-flex items-center justify-center"
-                                title="Импорт JSON раздела"
-                                aria-label="Импорт JSON раздела"
+                                class="client-analytics-upload-label inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 text-sm font-medium bg-primary hover:bg-secondary text-white rounded-md transition shadow-sm focus-within:outline-none focus-within:ring-2 focus-within:ring-white/50"
+                                title="Загрузить .txt для разбора (ИНН, КПП, телефоны)"
+                                aria-label="Загрузить файл заметок: выберите один или несколько .txt"
                                 role="button"
                                 tabindex="0"
                                 data-file-trigger
                             >
-                                <i class="fas fa-download" aria-hidden="true"></i>
+                                <i class="fas fa-plus text-base opacity-95" aria-hidden="true"></i>
+                                <span class="whitespace-nowrap">Загрузить</span>
                                 <input
-                                    id="clientAnalyticsImportInput"
+                                    id="clientAnalyticsFileInput"
                                     type="file"
-                                    accept="application/json,.json"
+                                    accept=".txt,text/plain"
+                                    multiple
                                     class="hidden"
                                 />
                             </label>
-                            <button data-ui="btn danger-soft icon round"
-                                type="button"
-                                id="clientAnalyticsClearAllBtn"
-                                class="ui-btn ui-btn--danger-soft ui-btn--icon ui-btn--round text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 p-2 rounded-full transition-colors"
-                                title="Очистить всю базу клиентов (только раздел «База клиентов и аналитика»)"
-                                aria-label="Очистить всю базу клиентов: открыть окно подтверждения"
-                            >
-                                <i class="fas fa-trash-alt" aria-hidden="true"></i>
-                            </button>
+                            <details class="ca-base-menu" id="clientAnalyticsMoreMenu">
+                                <summary aria-label="Ещё действия" title="Ещё действия"><i class="fas fa-ellipsis" aria-hidden="true"></i></summary>
+                                <div class="ca-base-menu-list">
+                                    <button type="button" id="clientAnalyticsManageOrgBtn" class="ca-base-menu-item">
+                                        <i class="fas fa-folder" aria-hidden="true"></i><span>Папки и теги</span>
+                                    </button>
+                                    <button type="button" id="clientAnalyticsExportBtn" class="ca-base-menu-item" title="Экспорт раздела в JSON">
+                                        <i class="fas fa-file-export" aria-hidden="true"></i><span>Сохранить копию раздела</span>
+                                    </button>
+                                    <label class="ca-base-menu-item" role="button" tabindex="0" data-file-trigger title="Импорт раздела из JSON">
+                                        <i class="fas fa-file-import" aria-hidden="true"></i><span>Загрузить копию раздела</span>
+                                        <input id="clientAnalyticsImportInput" type="file" accept="application/json,.json" class="hidden" />
+                                    </label>
+                                    <button type="button" id="clientAnalyticsClearAllBtn" class="ca-base-menu-item is-danger" title="Очистить всю базу клиентов (остальные разделы не меняются)">
+                                        <i class="fas fa-trash-alt" aria-hidden="true"></i><span>Очистить базу…</span>
+                                    </button>
+                                </div>
+                            </details>
                         </div>
                     </div>
-                    <div class="mb-4 flex items-center gap-2">
-                        <label for="clientAnalyticsSearchInput" class="sr-only"
-                            >Поиск по базе клиентов</label
-                        >
-                        <input data-ui="field muted" 
+                    <div class="ca-base-find">
+                        <label for="clientAnalyticsSearchInput" class="sr-only">Поиск по базе клиентов</label>
+                        <div class="ca-base-search">
+                            <input data-ui="field muted" 
                             type="search"
                             id="clientAnalyticsSearchInput"
-                            placeholder="Поиск по ИНН, КПП, телефону, e-mail, вопросу, фрагменту, файлу..."
+                            placeholder="ИНН, телефон, почта или слово из вопроса"
                             class="ui-field ui-field--muted ui-field--regular border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-gray-50 dark:bg-gray-700 px-3 py-2 rounded-md flex-grow text-sm"
                             autocomplete="off"
                         />
-                        <button data-ui="btn ghost-danger icon"
+                            <button data-ui="btn ghost-danger icon"
                             id="clearClientAnalyticsSearchBtn"
                             title="Очистить поиск"
                             class="ui-btn ui-btn--ghost-danger ui-btn--icon text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-red-500 dark:hover:text-red-400 p-2 transition-colors rounded hidden"
                         >
                             <i class="fas fa-times"></i>
                         </button>
-                    </div>
-
-                    <div
-                        id="clientAnalyticsOrgToolbar"
-                        class="mb-4 flex flex-col gap-3 rounded-xl border border-gray-200 dark:border-gray-600 bg-white/60 dark:bg-gray-900/40 px-3 py-3"
-                    >
-                        <div class="flex flex-wrap items-end gap-3">
-                            <div class="flex flex-col gap-1 min-w-[11rem]">
-                                <label
-                                    for="clientAnalyticsSortSelect"
-                                    class="text-xs font-medium text-gray-600 dark:text-gray-400"
-                                    >Сортировка</label
-                                >
-                                <select data-ui="field compact" 
+                        </div>
+                        <select aria-label="Сортировка" data-ui="field compact" 
                                     id="clientAnalyticsSortSelect"
                                     class="ui-field ui-field--plain ui-field--compact border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-2 py-1.5 rounded-md text-sm"
                                 >
                                     <option value="date_desc">Сначала новые</option>
                                     <option value="date_asc">Сначала старые</option>
-                                    <option value="inn_asc">По ИНН (А–Я)</option>
-                                    <option value="appeals_desc">По числу обращений</option>
+                                    <option value="inn_asc">По ИНН</option>
+                                    <option value="appeals_desc">Кто чаще обращается</option>
                                     <option value="file_asc">По имени файла</option>
                                     <option value="question_asc">По тексту вопроса</option>
                                 </select>
-                            </div>
-                            <div class="flex flex-col gap-1 min-w-[11rem]">
-                                <label
-                                    for="clientAnalyticsGroupSelect"
-                                    class="text-xs font-medium text-gray-600 dark:text-gray-400"
-                                    >Группировка</label
-                                >
-                                <select data-ui="field compact" 
-                                    id="clientAnalyticsGroupSelect"
-                                    class="ui-field ui-field--plain ui-field--compact border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-2 py-1.5 rounded-md text-sm"
-                                >
-                                    <option value="none">Без группировки</option>
-                                    <option value="folder">По папкам</option>
-                                    <option value="tag">По тегам</option>
-                                    <option value="source_file">По файлу источника</option>
-                                </select>
-                            </div>
-                            <div class="flex flex-col gap-1 min-w-[11rem] flex-1">
-                                <label
-                                    for="clientAnalyticsFolderFilterSelect"
-                                    class="text-xs font-medium text-gray-600 dark:text-gray-400"
-                                    >Папка</label
-                                >
+                        <button type="button" id="clientAnalyticsFiltersBtn" class="ca-base-filters-btn" aria-expanded="false" aria-controls="clientAnalyticsOrgToolbar">
+                            <i class="fas fa-sliders" aria-hidden="true"></i><span>Фильтры</span><b id="clientAnalyticsFiltersCount" hidden></b>
+                        </button>
+                    </div>
+
+                    <div id="clientAnalyticsOrgToolbar" class="ca-base-filters" hidden>
+                        <div class="ca-base-fields">
+                            <label class="ca-base-field" for="clientAnalyticsFolderFilterSelect"><span>Папка</span>
                                 <select data-ui="field compact" 
                                     id="clientAnalyticsFolderFilterSelect"
                                     class="ui-field ui-field--plain ui-field--compact border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-2 py-1.5 rounded-md text-sm w-full max-w-xs"
@@ -2312,13 +2261,8 @@
                                     <option value="all">Все карточки</option>
                                     <option value="unfiled">Без папки</option>
                                 </select>
-                            </div>
-                            <div class="flex flex-col gap-1 min-w-[9rem]">
-                                <label
-                                    for="clientAnalyticsFrogFilterSelect"
-                                    class="text-xs font-medium text-gray-600 dark:text-gray-400"
-                                    >Жабы</label
-                                >
+                            </label>
+                            <label class="ca-base-field" for="clientAnalyticsFrogFilterSelect"><span>Жабы</span>
                                 <select data-ui="field compact" 
                                     id="clientAnalyticsFrogFilterSelect"
                                     class="ui-field ui-field--plain ui-field--compact border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-2 py-1.5 rounded-md text-sm"
@@ -2328,30 +2272,26 @@
                                     <option value="l3">Только гипержабы</option>
                                     <option value="nonfrogs">Без жаб</option>
                                 </select>
-                            </div>
-                            <div class="flex flex-col gap-1 justify-end">
-                                <span class="text-xs font-medium text-transparent select-none" aria-hidden="true"
-                                    >.</span
+                            </label>
+                            <label class="ca-base-field" for="clientAnalyticsGroupSelect"><span>Группировка</span>
+                                <select data-ui="field compact" 
+                                    id="clientAnalyticsGroupSelect"
+                                    class="ui-field ui-field--plain ui-field--compact border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-2 py-1.5 rounded-md text-sm"
                                 >
-                                <button data-ui="btn surface sm"
-                                    type="button"
-                                    id="clientAnalyticsManageOrgBtn"
-                                    class="ui-btn ui-btn--surface ui-btn--sm bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-3 py-1.5 transition rounded-md inline-flex items-center gap-2 text-sm font-medium"
-                                    title="Создать и удалить папки и теги"
-                                >
-                                    <i class="fas fa-sliders-h" aria-hidden="true"></i>
-                                    Папки и теги
-                                </button>
-                            </div>
+                                    <option value="none">Без группировки</option>
+                                    <option value="folder">По папкам</option>
+                                    <option value="tag">По тегам</option>
+                                    <option value="source_file">По файлу источника</option>
+                                </select>
+                            </label>
                         </div>
                         <div
                             id="clientAnalyticsTagFilterBar"
-                            class="flex flex-wrap gap-2 items-center min-h-[1.75rem]"
+                            class="flex flex-wrap gap-2 items-center"
                             role="toolbar"
                             aria-label="Фильтр по тегам"
-                        >
-                            <span class="text-xs text-gray-500 dark:text-gray-400 mr-1">Теги:</span>
-                        </div>
+                        ></div>
+                        <button type="button" id="clientAnalyticsFiltersReset" class="ca-base-link" hidden>Сбросить фильтры</button>
                     </div>
 
                     <div
@@ -4171,24 +4111,10 @@
                 aria-modal="true"
                 aria-labelledby="dbMergeModalTitle"
             >
-                <div class="db-merge-dialog bg-white dark:bg-gray-900 flex flex-col w-full">
-                    <header class="db-merge-header">
-                        <div class="db-merge-header-inner">
-                            <div class="db-merge-header-icon" aria-hidden="true">
-                                <i class="fas fa-code-merge"></i>
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <h2 id="dbMergeModalTitle" class="db-merge-title">
-                                    Слияние баз данных
-                                </h2>
-                            </div>
-                        </div>
+                <div class="db-merge-dialog dbm-dialog bg-white dark:bg-gray-900 flex flex-col w-full">
+                    <header class="db-merge-header dbm-header">
+                        <h2 id="dbMergeModalTitle" class="dbm-title">Объединить базы</h2>
                         <div class="db-merge-header-actions flex items-center gap-2">
-                            <div id="dbMergeStepBadges" class="db-merge-step-badges hidden sm:flex">
-                                <span class="db-merge-step-badge is-active" data-step="select">1. Файл</span>
-                                <span class="db-merge-step-badge" data-step="analyze">2. Проверка</span>
-                                <span class="db-merge-step-badge" data-step="apply">3. Слияние</span>
-                            </div>
                             <button data-ui="btn ghost icon round" 
                                 type="button"
                                 id="toggleFullscreenDbMergeBtn"
@@ -4207,322 +4133,20 @@
                             </button>
                         </div>
                     </header>
-                    <div
-                        class="db-merge-body db-merge-split-layout js-draggable-split"
-                        data-split-min-left="220"
-                        data-split-min-right="320"
-                        data-split-storage-key="db-merge-main-split-left-width"
-                    >
-                        <aside class="db-merge-aside" data-split-pane="left">
-                            <div class="db-merge-aside-inner">
-                                <h3 class="db-merge-aside-title">
-                                    <span
-                                        class="db-merge-aside-dot h-1.5 w-1.5 rounded-full animate-pulse"
-                                        aria-hidden="true"
-                                    ></span>
-                                    Что объединять
-                                </h3>
-                                <p class="db-merge-aside-desc">
-                                    Снимите флажок, чтобы раздел остался без изменений.
-                                </p>
-                                <div class="db-merge-scope-list">
-                                    <label class="db-merge-scope-item">
-                                        <input
-                                            type="checkbox"
-                                            class="mt-1 db-merge-scope-checkbox"
-                                            value="algorithms"
-                                            checked
-                                        />
-                                        <span
-                                            ><span class="db-merge-scope-label"
-                                                >Алгоритмы</span
-                                            ></span
-                                        >
-                                    </label>
-                                    <label class="db-merge-scope-item">
-                                        <input
-                                            type="checkbox"
-                                            class="mt-1 db-merge-scope-checkbox"
-                                            value="bookmarks"
-                                            checked
-                                        />
-                                        <span
-                                            ><span class="db-merge-scope-label"
-                                                >Закладки и папки</span
-                                            ></span
-                                        >
-                                    </label>
-                                    <label class="db-merge-scope-item">
-                                        <input
-                                            type="checkbox"
-                                            class="mt-1 db-merge-scope-checkbox"
-                                            value="reglaments"
-                                            checked
-                                        />
-                                        <span
-                                            ><span class="db-merge-scope-label"
-                                                >Регламенты</span
-                                            ></span
-                                        >
-                                    </label>
-                                    <label class="db-merge-scope-item">
-                                        <input
-                                            type="checkbox"
-                                            class="mt-1 db-merge-scope-checkbox"
-                                            value="extLinks"
-                                            checked
-                                        />
-                                        <span
-                                            ><span class="db-merge-scope-label"
-                                                >Внешние ресурсы</span
-                                            ></span
-                                        >
-                                    </label>
-                                    <label class="db-merge-scope-item">
-                                        <input
-                                            type="checkbox"
-                                            class="mt-1 db-merge-scope-checkbox"
-                                            value="favorites"
-                                            checked
-                                        />
-                                        <span
-                                            ><span class="db-merge-scope-label"
-                                                >Избранное</span
-                                            ></span
-                                        >
-                                    </label>
-                                    <label class="db-merge-scope-item">
-                                        <input
-                                            type="checkbox"
-                                            class="mt-1 db-merge-scope-checkbox"
-                                            value="reminders"
-                                            checked
-                                        />
-                                        <span
-                                            ><span class="db-merge-scope-label"
-                                                >Напоминания</span
-                                            ></span
-                                        >
-                                    </label>
-                                    <label class="db-merge-scope-item">
-                                        <input
-                                            type="checkbox"
-                                            class="mt-1 db-merge-scope-checkbox"
-                                            value="attachments"
-                                            checked
-                                        />
-                                        <span
-                                            ><span class="db-merge-scope-label"
-                                                >Вложения и скриншоты</span
-                                            ></span
-                                        >
-                                    </label>
-<label class="db-merge-scope-item"><input type="checkbox" class="db-merge-scope-checkbox" value="links" checked/><span class="db-merge-scope-label">Ссылки 1С</span></label>
-<label class="db-merge-scope-item"><input type="checkbox" class="db-merge-scope-checkbox" value="training" checked/><span class="db-merge-scope-label">Обучение и прогресс</span></label>
-<label class="db-merge-scope-item"><input type="checkbox" class="db-merge-scope-checkbox" value="blacklist" checked/><span class="db-merge-scope-label">Чёрный список</span></label>
-<label class="db-merge-scope-item"><input type="checkbox" class="db-merge-scope-checkbox" value="clientData" /><span class="db-merge-scope-label">Клиентские данные</span></label>
-<label class="db-merge-scope-item"><input type="checkbox" class="db-merge-scope-checkbox" value="preferences" /><span class="db-merge-scope-label">Настройки и оформление</span></label>
-<label class="db-merge-scope-item"><input type="checkbox" class="db-merge-scope-checkbox" value="analytics" /><span class="db-merge-scope-label">Клиентская аналитика</span></label>
-                                </div>
-                                <p
-                                    id="dbMergeScopeSummary"
-                                    class="mt-3 text-xs text-gray-600 dark:text-gray-300 leading-relaxed"
-                                ></p>
-                                <div
-                                    id="dbMergeRiskHint"
-                                    class="db-merge-risk-hint db-merge-risk-hint--aside"
-                                >
-                                    <i
-                                        class="fas fa-shield-alt db-merge-risk-hint-icon shrink-0"
-                                        aria-hidden="true"
-                                    ></i>
-                                    <span
-                                        >Перед слиянием будет показано предупреждение с выбором:
-                                        полная резервная копия или отказ по подтверждению — как при
-                                        импорте базы.</span
-                                    >
-                                </div>
-                                <div class="db-merge-history-wrap">
-                                    <button
-                                        type="button"
-                                        id="dbMergeHistoryToggle"
-                                        class="db-merge-history-toggle"
-                                        aria-expanded="false"
-                                        aria-controls="dbMergeHistoryPanel"
-                                    >
-                                        <span class="db-merge-history-toggle-label"
-                                            >Показать историю слияний</span
-                                        >
-                                        <i
-                                            class="fas fa-chevron-down db-merge-history-toggle-chevron"
-                                            aria-hidden="true"
-                                        ></i>
-                                    </button>
-                                    <div
-                                        id="dbMergeHistoryPanel"
-                                        class="db-merge-history-panel hidden"
-                                        role="region"
-                                        aria-label="История слияний баз данных"
-                                    >
-                                        <ul
-                                            id="dbMergeHistoryList"
-                                            class="db-merge-history-list"
-                                        ></ul>
-                                        <p
-                                            id="dbMergeHistoryEmpty"
-                                            class="db-merge-history-empty hidden"
-                                        >
-                                            Пока нет завершённых слияний в этом браузере.
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </aside>
-                        <div
-                            class="db-merge-vertical-splitter js-draggable-splitter"
-                            role="separator"
-                            aria-label="Изменить ширину панелей"
-                            aria-orientation="vertical"
-                            tabindex="0"
-                        ></div>
-                        <main class="db-merge-main" data-split-pane="right">
-                            <div id="dbMergeStepContainer" class="db-merge-step-container">
-                                <div
-                                    id="dbMergeStepSelect"
-                                    class="db-merge-step-select space-y-4"
-                                    data-step-content="select"
-                                >
-                                    <div class="db-merge-dropzone" id="dbMergeDropzone">
-                                        <div class="dbm-drop-icon" aria-hidden="true">
-                                            <i class="fas fa-file-import"></i>
-                                        </div>
-                                        <div class="db-merge-dropzone-text">
-                                            <h3>Перетащите сюда файл резервной копии</h3>
-                                            <p>
-                                                или выберите его вручную. Подойдёт файл, сохранённый
-                                                кнопкой «Экспорт» в Copilot — ваш или коллеги.
-                                            </p>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            id="dbMergeSelectFileBtn"
-                                            class="db-merge-btn-primary inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-                                        >
-                                            Выбрать файл…
-                                        </button>
-                                        <input
-                                            type="file"
-                                            id="dbMergeFileInput"
-                                            accept="application/json,.json"
-                                            class="hidden"
-                                        />
-                                        <ul class="dbm-promise">
-                                            <li><i class="fas fa-shield-alt" aria-hidden="true"></i>Ваши записи не удаляются</li>
-                                            <li><i class="fas fa-clone" aria-hidden="true"></i>Совпадения не дублируются</li>
-                                            <li><i class="fas fa-undo" aria-hidden="true"></i>При сбое всё вернётся как было</li>
-                                        </ul>
-                                    </div>
-                                    <div
-                                        id="dbMergeFileInfo"
-                                        class="db-merge-file-info hidden"
-                                    ></div>
-                                    <p
-                                        id="dbMergeAnalysisPlaceholder"
-                                        class="db-merge-analysis-placeholder"
-                                        aria-live="polite"
-                                    >
-                                        Сначала мы покажем, что изменится. Ничего не запишется, пока
-                                        вы не подтвердите.
-                                    </p>
-                                </div>
-                                <div
-                                    id="dbMergeStepAnalyze"
-                                    class="hidden"
-                                    data-step-content="analyze"
-                                >
-                                    <div class="db-merge-section-head">
-                                        <h3 class="db-merge-section-title">Что изменится</h3>
-                                        <div
-                                            id="dbMergeOverallStats"
-                                            class="db-merge-overall-stats"
-                                        ></div>
-                                    </div>
-                                    <div
-                                        id="dbMergeStoresSummary"
-                                        class="db-merge-stores-grid"
-                                    ></div>
-                                </div>
-                                <div
-                                    id="dbMergeStepResolve"
-                                    class="hidden"
-                                    data-step-content="resolve"
-                                >
-                                    <div class="db-merge-section-head">
-                                        <h3 class="db-merge-section-title">Различия</h3>
-                                        <p class="db-merge-section-sub">
-                                            Эти записи есть и у вас, и в файле, но отличаются.
-                                            Выберите, что оставить.
-                                        </p>
-                                    </div>
-                                    <div id="dbMergeConflictsContainer" class="space-y-2"></div>
-                                </div>
-                                <div id="dbMergeStepApply" class="hidden" data-step-content="apply">
-                                    <h3 class="db-merge-section-title mb-3">Слияние</h3>
-                                    <div class="db-merge-progress-wrap">
-                                        <div class="db-merge-progress-meter">
-                                            <div
-                                                id="dbMergeProgressTrack"
-                                                class="db-merge-progress-track"
-                                                role="progressbar"
-                                                aria-valuemin="0"
-                                                aria-valuemax="100"
-                                                aria-valuenow="0"
-                                                aria-label="Прогресс слияния базы данных"
-                                            >
-                                                <div
-                                                    id="dbMergeProgressBar"
-                                                    class="db-merge-progress-bar"
-                                                    style="width: 0%"
-                                                ></div>
-                                            </div>
-                                            <span
-                                                id="dbMergeProgressPercent"
-                                                class="db-merge-progress-percent"
-                                                aria-hidden="true"
-                                            >0%</span>
-                                        </div>
-                                        <p
-                                            id="dbMergeProgressDetail"
-                                            class="db-merge-progress-detail"
-                                            aria-live="polite"
-                                            aria-atomic="true"
-                                        >
-                                            Готово к запуску слияния.
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                            <footer class="db-merge-footer">
-                                <div class="db-merge-footer-actions">
-                                    <button data-ui="btn surface none"
-                                        type="button"
-                                        id="dbMergeCancelBtn"
-                                        class="ui-btn ui-btn--surface bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors rounded-md db-merge-footer-btn"
-                                    >
-                                        Отмена
-                                    </button>
-                                    <button
-                                        type="button"
-                                        id="dbMergeStartBtn"
-                                        class="db-merge-footer-btn db-merge-btn-primary font-semibold shadow-sm disabled:opacity-60 disabled:cursor-not-allowed border border-transparent"
-                                        disabled
-                                    >
-                                        Запустить слияние
-                                    </button>
-                                </div>
-                            </footer>
-                        </main>
-                    </div>
+                    <!-- Экраны рисует js/features/db-merge-ui.js -->
+                    <div id="dbMergeStepContainer" class="dbm-view custom-scrollbar" data-mw-scroll></div>
+                    <input
+                        type="file"
+                        id="dbMergeFileInput"
+                        accept="application/json,.json"
+                        class="hidden"
+                        aria-label="Файл базы для слияния"
+                    />
+                    <footer class="db-merge-footer dbm-footer hidden">
+                        <p id="dbMergeRiskHint" class="dbm-foot-note"></p>
+                        <button type="button" id="dbMergeCancelBtn" class="dbm-btn">Другой файл</button>
+                        <button type="button" id="dbMergeStartBtn" class="dbm-btn dbm-btn--primary">Объединить</button>
+                    </footer>
                 </div>
             </div>
 
@@ -4585,7 +4209,7 @@
                     <div class="engineering-cockpit-header flex items-center justify-between">
                         <div>
                             <h2 id="engineeringCockpitTitle" class="engineering-cockpit-title">
-                                Машинное отделение
+                                Инженерный режим
                             </h2>
                         </div>
                         <div class="flex items-center gap-2">
@@ -4594,7 +4218,7 @@
                                 type="button"
                                 class="engineering-cockpit-toolbar-btn engineering-cockpit-fullscreen-btn"
                                 title="Развернуть на весь экран"
-                                aria-label="Развернуть машинное отделение на весь экран"
+                                aria-label="Развернуть инженерный режим на весь экран"
                             >
                                 <i class="fas fa-expand" aria-hidden="true"></i>
                             </button>
@@ -4603,305 +4227,278 @@
                                 type="button"
                                 class="engineering-cockpit-close-btn"
                                 title="Закрыть"
-                                aria-label="Закрыть машинное отделение"
+                                aria-label="Закрыть инженерный режим"
                             >
                                 <i class="fas fa-times engineering-cockpit-close-icon" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
-
                     <div id="engineeringCockpitAuth" class="engineering-cockpit-auth">
-                        <div class="engineering-cockpit-auth-row">
-                            <input
-                                id="engineeringCockpitPasswordInput"
-                                type="password"
-                                inputmode="numeric"
-                                autocomplete="new-password"
-                                data-1p-ignore
-                                data-lpignore="true"
-                                data-form-type="other"
-                                class="engineering-cockpit-password-input"
-                                placeholder="Пароль доступа"
-                                title="Введите пароль доступа к машинному отделению"
-                                aria-describedby="engineeringCockpitAuthMessage"
-                            />
-                            <button
-                                id="engineeringCockpitUnlockBtn"
-                                type="button"
-                                class="engineering-cockpit-unlock-btn"
-                                title="Войти в машинное отделение"
-                            >
-                                Войти
-                            </button>
-                        </div>
+                        <span class="eng-lock" aria-hidden="true"><i class="fas fa-lock"></i></span>
+                        <label for="engineeringCockpitPasswordInput" class="eng-auth-title">Введите пароль</label>
+                        <input
+                            id="engineeringCockpitPasswordInput"
+                            type="password"
+                            inputmode="numeric"
+                            autocomplete="new-password"
+                            data-1p-ignore
+                            data-lpignore="true"
+                            data-form-type="other"
+                            class="engineering-cockpit-password-input"
+                            aria-describedby="engineeringCockpitAuthMessage"
+                        />
                         <span
                             id="engineeringCockpitAuthMessage"
                             class="engineering-cockpit-auth-message"
                             aria-live="polite"
                             role="status"
                         ></span>
+                        <button
+                            id="engineeringCockpitUnlockBtn"
+                            type="button"
+                            class="nvl-btn nvl-btn--primary eng-unlock"
+                        >
+                            Войти
+                        </button>
                     </div>
-
                     <div id="engineeringCockpitWorkspace" class="hidden flex flex-col flex-1 min-h-0">
-                        <div class="engineering-cockpit-toolbar">
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn is-active"
-                                data-cockpit-tab="overview"
-                                title="Сводка системы и окружения"
-                            >
-                                Сводка
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="logs"
-                                title="Буфер логов консоли"
-                            >
-                                Логи
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="errors"
-                                title="Журнал ошибок: буфер hub + кокпит, без ложного слияния повторов в разное время"
-                            >
-                                Ошибки
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="db"
-                                title="Сводка по хранилищам IndexedDB"
-                            >
-                                База данных
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="state"
-                                title="Снимок объекта State приложения"
-                            >
-                                State
-                            </button>
-                            <div class="engineering-cockpit-toolbar-actions">
+                        <div class="eng-nav">
+                            <div class="nvl-seg" role="tablist" aria-label="Разделы инженерного режима">
                                 <button
-                                    id="engineeringCockpitRefreshBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Обновить сводку и данные вкладок"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn is-active"
+                                    data-cockpit-tab="overview"
+                                    aria-selected="true"
                                 >
-                                    Обновить
+                                    Обзор
                                 </button>
                                 <button
-                                    id="engineeringCockpitRunManualDiagnosticBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Полный ручной прогон диагностики (как «Запустить проверку систем» в настройках)"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="errors"
+                                    aria-selected="false"
                                 >
-                                    <i class="fas fa-stethoscope mr-1" aria-hidden="true"></i>Ручной прогон
+                                    Ошибки
                                 </button>
                                 <button
-                                    id="engineeringCockpitClearLogsBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Очистить буферы логов и ошибок в отделении"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="logs"
+                                    aria-selected="false"
                                 >
-                                    Очистить логи
+                                    Журнал
                                 </button>
                                 <button
-                                    id="engineeringCockpitCopySnapshotBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Скопировать полный snapshot в буфер обмена"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="db"
+                                    aria-selected="false"
                                 >
-                                    Копировать snapshot
+                                    Данные
                                 </button>
                                 <button
-                                    id="engineeringCockpitExportDiagnosticBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Скачать один JSON-файл: логи, версия схемы, флаги браузера, снимок диагностики и ошибки"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="state"
+                                    aria-selected="false"
                                 >
-                                    Пакет диагностики
+                                    Настройки
                                 </button>
                             </div>
-                        </div>
-
-                        <div class="engineering-cockpit-content">
-                            <section
-                                class="engineering-cockpit-tab is-active"
-                                data-cockpit-tab="overview"
+                            <button
+                                id="engineeringCockpitRefreshBtn"
+                                type="button"
+                                class="eng-icon-btn"
+                                title="Обновить"
+                                aria-label="Обновить данные"
                             >
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
+                                <i class="fas fa-rotate-right" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="engineering-cockpit-content">
+                            <section class="engineering-cockpit-tab is-active" role="tabpanel" data-cockpit-tab="overview">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="overview"></div>
+                                    <section class="nvl-group">
+                                        <h3 class="nvl-h">Действия</h3>
+                                        <div class="nvl-list">
+                                        <div class="nvl-row">
+                                            <div class="nvl-row-head">
+                                                <span class="nvl-row-icon" aria-hidden="true"><i class="fas fa-stethoscope"></i></span>
+                                                <span class="nvl-row-text"><b>Проверить приложение</b><span>Пройдёт по всем системам и покажет отчёт.</span></span>
+                                                <button id="engineeringCockpitRunManualDiagnosticBtn" type="button" class="nvl-btn nvl-btn--primary">Проверить</button>
+                                            </div>
+                                        </div>
+                                        <div class="nvl-row">
+                                            <div class="nvl-row-head">
+                                                <span class="nvl-row-icon" aria-hidden="true"><i class="fas fa-file-export"></i></span>
+                                                <span class="nvl-row-text"><b>Отчёт для разработчика</b><span>Один файл: журнал, ошибки и сведения о системе.</span></span>
+                                                <button id="engineeringCockpitExportDiagnosticBtn" type="button" class="nvl-btn">Сохранить</button>
+                                            </div>
+                                        </div>
+                                        <div class="nvl-row">
+                                            <div class="nvl-row-head">
+                                                <span class="nvl-row-icon" aria-hidden="true"><i class="fas fa-copy"></i></span>
+                                                <span class="nvl-row-text"><b>Снимок состояния</b><span>То же самое коротко — в буфер обмена.</span></span>
+                                                <button id="engineeringCockpitCopySnapshotBtn" type="button" class="nvl-btn">Скопировать</button>
+                                            </div>
+                                        </div>
+                                        </div>
+                                    </section>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
                                         <button
                                             type="button"
-                                            class="engineering-cockpit-icon-btn"
+                                            class="nvl-btn eng-raw-copy"
                                             data-cockpit-copy="engineeringCockpitOverview"
-                                            title="Копировать текст сводки"
-                                            aria-label="Копировать сводку в буфер обмена"
+                                            aria-label="Скопировать технический текст обзора"
                                         >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
+                                            Скопировать
                                         </button>
+                                        <pre id="engineeringCockpitOverview" class="eng-pre"></pre>
                                     </div>
-                                    <pre
-                                        id="engineeringCockpitOverview"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                </details>
                                 </div>
                             </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="logs">
-                                <div class="engineering-cockpit-panel engineering-cockpit-panel--logs">
-                                    <div class="engineering-cockpit-panel-toolbar engineering-cockpit-panel-toolbar--logs">
-                                        <label class="engineering-cockpit-sr-only" for="engineeringCockpitLogLevelFilter"
-                                            >Уровень логов</label
+                            <section class="engineering-cockpit-tab" role="tabpanel" data-cockpit-tab="errors">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="errors"></div>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
+                                        <button
+                                            type="button"
+                                            class="nvl-btn eng-raw-copy"
+                                            data-cockpit-copy="engineeringCockpitErrors"
+                                            aria-label="Скопировать все ошибки"
                                         >
-                                        <select
-                                            id="engineeringCockpitLogLevelFilter"
-                                            class="engineering-cockpit-log-filter engineering-cockpit-log-filter--select"
-                                            title="Показать только выбранный уровень"
-                                            aria-label="Фильтр уровня логов"
-                                        >
-                                            <option value="all">Все уровни</option>
-                                            <option value="log">log</option>
-                                            <option value="info">info</option>
-                                            <option value="warn">warn</option>
-                                            <option value="error">error</option>
-                                            <option value="debug">debug</option>
-                                            <option value="boot">boot</option>
-                                        </select>
-                                        <div
-                                            id="engineeringCockpitLogChips"
-                                            class="cockpit-chips"
-                                            role="group"
-                                            aria-label="Уровни логов (можно выбрать несколько)"
-                                        ></div>
-                                        <label class="cockpit-search">
-                                            <i class="fas fa-search" aria-hidden="true"></i>
-                                            <input
-                                                id="engineeringCockpitLogSearch"
-                                                type="search"
-                                                placeholder="Поиск по логам (или #номер)…"
-                                                aria-label="Поиск по тексту логов"
-                                                autocomplete="off"
-                                            />
-                                        </label>
+                                            Скопировать
+                                        </button>
+                                        <pre id="engineeringCockpitErrors" class="eng-pre"></pre>
                                     </div>
-                                    <div class="engineering-cockpit-panel-toolbar engineering-cockpit-panel-toolbar--logs2">
-                                        <span
-                                            id="engineeringCockpitLogMeta"
-                                            class="engineering-cockpit-log-meta"
-                                            aria-live="polite"
-                                        ></span>
-                                        <label class="cockpit-follow" title="Автоматически прокручивать к новым записям">
+                                </details>
+                                </div>
+                            </section>
+                            <section class="engineering-cockpit-tab eng-log" role="tabpanel" data-cockpit-tab="logs">
+                                <div class="eng-log-bar">
+                                    <label class="cockpit-search">
+                                        <i class="fas fa-search" aria-hidden="true"></i>
+                                        <input
+                                            id="engineeringCockpitLogSearch"
+                                            type="search"
+                                            placeholder="Найти в журнале"
+                                            title="Слово или номер записи, например #120"
+                                            aria-label="Поиск по журналу"
+                                            autocomplete="off"
+                                        />
+                                    </label>
+                                    <label class="cockpit-follow">
+                                        <span>Следить за новыми</span>
+                                        <span class="nvl-switch">
                                             <input id="engineeringCockpitLogFollow" type="checkbox" checked />
-                                            <span>Следить</span>
-                                        </label>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitLogsScrollEndBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Прокрутить к последним записям"
-                                        >
-                                            В конец
-                                        </button>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitCopyLogsBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Скопировать все отфильтрованные записи (не только видимые)"
-                                        >
-                                            <i class="far fa-copy" aria-hidden="true"></i> Копировать
-                                        </button>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitExportLogsBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Сохранить отфильтрованные логи в текстовый файл"
-                                        >
-                                            .txt
-                                        </button>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitExportLogsJsonBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Сохранить отфильтрованные логи как NDJSON (одна запись JSON на строку)"
-                                        >
-                                            .ndjson
-                                        </button>
-                                    </div>
+                                            <span aria-hidden="true"></span>
+                                        </span>
+                                    </label>
+                                </div>
+                                <div
+                                    id="engineeringCockpitLogChips"
+                                    class="cockpit-chips"
+                                    role="group"
+                                    aria-label="Какие записи показывать (можно несколько)"
+                                ></div>
+                                <div class="eng-log-card">
                                     <div id="engineeringCockpitLogs"></div>
                                     <div id="engineeringCockpitLogDetail" class="cockpit-logdetail" hidden>
                                         <div class="cockpit-logdetail__bar">
-                                            <strong>Подробности записи</strong>
-                                            <button
-                                                type="button"
-                                                id="engineeringCockpitLogDetailCopy"
-                                                class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            >
-                                                Копировать запись
+                                            <strong>Запись целиком</strong>
+                                            <button type="button" id="engineeringCockpitLogDetailCopy" class="nvl-btn">
+                                                Скопировать
                                             </button>
                                         </div>
-                                        <pre id="engineeringCockpitLogDetailText" class="engineering-cockpit-pre"></pre>
+                                        <pre id="engineeringCockpitLogDetailText" class="eng-pre"></pre>
                                     </div>
                                 </div>
-                            </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="errors">
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
-                                        <button
-                                            type="button"
-                                            class="engineering-cockpit-icon-btn"
-                                            data-cockpit-copy="engineeringCockpitErrors"
-                                            title="Копировать все ошибки раздела"
-                                            aria-label="Копировать ошибки в буфер обмена"
-                                        >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
-                                    <pre
-                                        id="engineeringCockpitErrors"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                <div class="eng-log-foot">
+                                    <span id="engineeringCockpitLogMeta" class="eng-log-meta" aria-live="polite"></span>
+                                    <button type="button" id="engineeringCockpitLogsScrollEndBtn" class="nvl-btn">
+                                        К последним
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitCopyLogsBtn"
+                                        class="nvl-btn"
+                                        title="Все найденные записи, не только видимые"
+                                    >
+                                        Скопировать
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitExportLogsBtn"
+                                        class="nvl-btn"
+                                        title="Обычный текстовый файл"
+                                    >
+                                        Файл .txt
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitExportLogsJsonBtn"
+                                        class="nvl-btn"
+                                        title="Для программ: одна запись JSON на строку"
+                                    >
+                                        Файл .ndjson
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitClearLogsBtn"
+                                        class="nvl-btn nvl-btn--danger"
+                                        title="Стереть журнал и список ошибок"
+                                    >
+                                        Очистить
+                                    </button>
                                 </div>
                             </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="db">
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
+                            <section class="engineering-cockpit-tab" role="tabpanel" data-cockpit-tab="db">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="db"></div>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
                                         <button
                                             type="button"
-                                            class="engineering-cockpit-icon-btn"
+                                            class="nvl-btn eng-raw-copy"
                                             data-cockpit-copy="engineeringCockpitDb"
-                                            title="Копировать сводку по базам"
-                                            aria-label="Копировать сводку базы данных в буфер обмена"
+                                            aria-label="Скопировать сводку по базе"
                                         >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
+                                            Скопировать
                                         </button>
+                                        <pre id="engineeringCockpitDb" class="eng-pre"></pre>
                                     </div>
-                                    <pre
-                                        id="engineeringCockpitDb"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                </details>
                                 </div>
                             </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="state">
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
+                            <section class="engineering-cockpit-tab" role="tabpanel" data-cockpit-tab="state">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="state"></div>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
                                         <button
                                             type="button"
-                                            class="engineering-cockpit-icon-btn"
+                                            class="nvl-btn eng-raw-copy"
                                             data-cockpit-copy="engineeringCockpitState"
-                                            title="Копировать текст State"
-                                            aria-label="Копировать State в буфер обмена"
+                                            aria-label="Скопировать состояние приложения"
                                         >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
+                                            Скопировать
                                         </button>
+                                        <pre id="engineeringCockpitState" class="eng-pre"></pre>
                                     </div>
-                                    <pre
-                                        id="engineeringCockpitState"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                </details>
                                 </div>
                             </section>
                         </div>
@@ -4915,7 +4512,7 @@
                                 id="engineeringCockpitScrollUpBtn"
                                 class="ui-btn ui-btn--floating ui-btn--icon-lg ui-btn--round bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 shadow-lg p-2.5 rounded-full transition-colors"
                                 title="Прокрутить вверх"
-                                aria-label="Прокрутить содержимое машинного отделения вверх"
+                                aria-label="Прокрутить содержимое инженерного режима вверх"
                             >
                                 <i class="fas fa-chevron-up" aria-hidden="true"></i>
                             </button>
@@ -4924,7 +4521,7 @@
                                 id="engineeringCockpitScrollDownBtn"
                                 class="ui-btn ui-btn--floating ui-btn--icon-lg ui-btn--round bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 shadow-lg p-2.5 rounded-full transition-colors"
                                 title="Прокрутить вниз"
-                                aria-label="Прокрутить содержимое машинного отделения вниз"
+                                aria-label="Прокрутить содержимое инженерного режима вниз"
                             >
                                 <i class="fas fa-chevron-down" aria-hidden="true"></i>
                             </button>
@@ -6362,7 +5959,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261221-0554"></script>
-        <script type="module" src="./js/entry.js?v=20261221-0554"></script>
+        <script type="module" src="./script.js?v=20261224-1200"></script>
+        <script type="module" src="./js/entry.js?v=20261224-1200"></script>
     </body>
 </html>

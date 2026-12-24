@@ -101,15 +101,15 @@ describe('сводка плана и отчёт слияния', () => {
             backupOutcome: 'skipped_by_user',
         });
         expect(text).toContain('x.json');
-        expect(text).toContain('добавлено 3, обновлено 1');
+        expect(text).toContain('добавлено 3, дополнено 1');
         expect(text).toContain('пропущена пользователем');
     });
 });
 
 import { mergeFieldLabel } from './db-merge.js';
 describe('mergeFieldLabel', () => {
-    it('переводит известные поля и сохраняет неизвестные', () => {
+    it('называет поля словами, а внутренние не показывает', () => {
         expect(mergeFieldLabel('title')).toBe('Название');
-        expect(mergeFieldLabel('customField')).toBe('customField');
+        expect(mergeFieldLabel('customField')).toBe('');
     });
 });

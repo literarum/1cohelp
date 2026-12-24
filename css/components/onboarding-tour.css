@@ -27,7 +27,7 @@
     line-height: 1.35;
     font-size: var(--tour-popover-title-size);
     margin: 0;
-    padding: 0 calc(var(--tour-popover-close-size) + 12px) 0 0;
+    padding: 0 calc(var(--tour-popover-close-size) + 0.9375rem) 0 0;
     min-height: var(--tour-popover-close-size);
     background: transparent !important;
     text-shadow: none !important;
@@ -41,7 +41,7 @@
 .driver-popover.onboarding-tour-popover .driver-popover-description {
     color: var(--color-text-secondary);
     line-height: 1.45;
-    margin: 8px 0 0;
+    margin: 0.625rem 0 0;
     padding: 0;
 }
 
@@ -109,7 +109,7 @@
 .driver-popover.onboarding-tour-popover .driver-popover-navigation-btns {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.625rem;
 }
 
 .driver-popover.onboarding-tour-popover .driver-popover-navigation-btns button + button {

@@ -70,10 +70,6 @@ html:not(.dark) .vg-status {
 html:not(.dark) .folder-chip {
     color: color-mix(in srgb, var(--fc) 52%, #000);
 }
-/* Мелкий акцентный текст на светлом фоне — на тон глубже. */
-html:not(.dark) #clientAnalyticsRecordCount {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 62%, #000) !important;
-}
 
 /* ------------------------------------------------------------------ */
 /* 2. Поверхности: волосяные границы и спокойная глубина                 */

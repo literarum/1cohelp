@@ -289,9 +289,24 @@ export function initUISettingsModalHandlers() {
             appCustomizationSaveBtn.addEventListener('click', () => void requestCloseAppCustomization(true));
         }
 
-        const FONT_MIN = 80;
+        const FONT_MIN = 50;
         const FONT_MAX = 150;
         const FONT_STEP = 10;
+        /** На границе кнопка неактивна: видно, что дальше масштаб не меняется. */
+        const syncFontControls = () => {
+            const v = parseInt(fontSizeLabel?.textContent, 10) || 80;
+            if (decreaseFontBtn) decreaseFontBtn.disabled = v <= FONT_MIN;
+            if (increaseFontBtn) increaseFontBtn.disabled = v >= FONT_MAX;
+        };
+        if (fontSizeLabel && typeof MutationObserver === 'function') {
+            // Подпись меняют и другие места (открытие окна, сброс, импорт профиля).
+            new MutationObserver(syncFontControls).observe(fontSizeLabel, {
+                childList: true,
+                characterData: true,
+                subtree: true,
+            });
+        }
+        syncFontControls();
         const updateFontLabelAndPreview = () => {
             if (fontSizeLabel && typeof deps.updatePreviewSettingsFromModal === 'function') {
                 deps.updatePreviewSettingsFromModal();
@@ -305,7 +320,7 @@ export function initUISettingsModalHandlers() {
             decreaseFontBtn.addEventListener('click', () => {
                 const v = Math.max(
                     FONT_MIN,
-                    (parseInt(fontSizeLabel.textContent, 10) || 100) - FONT_STEP,
+                    (parseInt(fontSizeLabel.textContent, 10) || 80) - FONT_STEP,
                 );
                 fontSizeLabel.textContent = v + '%';
                 updateFontLabelAndPreview();
@@ -315,7 +330,7 @@ export function initUISettingsModalHandlers() {
             increaseFontBtn.addEventListener('click', () => {
                 const v = Math.min(
                     FONT_MAX,
-                    (parseInt(fontSizeLabel.textContent, 10) || 100) + FONT_STEP,
+                    (parseInt(fontSizeLabel.textContent, 10) || 80) + FONT_STEP,
                 );
                 fontSizeLabel.textContent = v + '%';
                 updateFontLabelAndPreview();

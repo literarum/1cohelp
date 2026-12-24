@@ -83,20 +83,6 @@
     }
 }
 
-/* ---------- База клиентов: фильтры ровной сеткой ---------- */
-/* Колонки равной ширины вместо «как поместится»: поля не обрезаются («Все ка…»)
-   и стоят ровными рядами на любой ширине. */
-@media (max-width: 899.98px) {
-    #clientAnalyticsOrgToolbar > div.flex.flex-wrap.items-end {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
-        align-items: end;
-    }
-    #clientAnalyticsOrgToolbar > div.flex.flex-wrap.items-end > * {
-        min-width: 0;
-    }
-}
-
 /* ---------- Таблица типов СЭДО: код типа не разрывается по цифрам ---------- */
 #sedoTypesContent table td:first-child,
 #sedoTypesContent table th:first-child {

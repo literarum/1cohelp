@@ -72,7 +72,7 @@ export function sanitizeUserPreferences(prefs, defaults) {
     const material = sanitizeMaterial(out);
     Object.keys(material).forEach((key) => { if (typeof out[key] !== 'undefined' || typeof def[key] !== 'undefined') fix(key, material[key]); });
     if (typeof out.motionMode !== 'undefined') fix('motionMode', MOTION_MODES.has(out.motionMode) ? out.motionMode : 'auto');
-    fix('fontSize', clampNumber(out.fontSize, 40, 250, def.fontSize ?? 80));
+    fix('fontSize', clampNumber(out.fontSize, 50, 150, def.fontSize ?? 80));
     fix('contentDensity', clampNumber(out.contentDensity, 0, 6, def.contentDensity ?? 3, true));
     fix('clientNotesFontSize', clampNumber(out.clientNotesFontSize, 70, 200, def.clientNotesFontSize ?? 100));
     if (typeof out.borderRadius !== 'undefined') fix('borderRadius', clampNumber(out.borderRadius, 0, 40, def.borderRadius ?? 8));

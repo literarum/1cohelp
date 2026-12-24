@@ -269,7 +269,7 @@ const MODAL_REGISTRY = [
     },
     {
         key: 'engineeringCockpit',
-        label: 'Машинное отделение (инженерный режим)',
+        label: 'Инженерный режим',
         subtitle: 'Скрытая диагностика приложения',
         score: 0.88,
         keywords: ['машин', 'инженер', 'cockpit', 'debug'],

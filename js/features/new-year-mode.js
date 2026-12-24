@@ -494,6 +494,19 @@ function el(tag, cls, attrs = {}) {
     return node;
 }
 
+const TINSEL_GROUPS = 3;
+
+/** Вырез в форме нитей: полоски шириной 1,5px, соединённые по верхнему краю линией нулевой толщины. */
+export function tinselClipPath(bars, w = 1.5) {
+    const pts = [];
+    for (const { x, len } of bars) {
+        const l = x.toFixed(1);
+        const r = (x + w).toFixed(1);
+        pts.push(`${l}px 0px`, `${l}px ${len}px`, `${r}px ${len}px`, `${r}px 0px`);
+    }
+    return `polygon(${pts.join(', ')})`;
+}
+
 /** Перерисовывает гирлянду и дождик по текущей ширине окна. */
 export function layoutGarland(layer = document.getElementById(NEW_YEAR_LAYER_ID)) {
     if (!layer) return;
@@ -530,17 +543,29 @@ export function layoutGarland(layer = document.getElementById(NEW_YEAR_LAYER_ID)
         // «Дождик» свисает пучками из точек крепления фестонов.
         const frag = document.createDocumentFragment();
         geo.anchors.forEach((x, ai) => {
+            // Нити одного тона качаются и блестят вместе: три анимированных слоя на пучок вместо
+            // девяти пар. Каждая бесконечная анимация пересчитывает стили на каждый кадр любой
+            // работы приложения, и по нити на анимацию это втрое удорожало смену вкладок.
             const strands = 9;
-            for (let s = 0; s < strands; s++) {
-                const strand = el('span', 'ny-tinsel__strand');
-                const spread = (s - (strands - 1) / 2) * 2.2;
-                strand.style.left = `${Math.min(width - 2, Math.max(1, x + spread)).toFixed(1)}px`;
-                const len = 28 + ((ai * 31 + s * 17) % 42);
-                strand.style.height = `${len}px`;
-                strand.style.setProperty('--ny-sway-delay', `${((s * 0.37 + ai * 0.53) % 3).toFixed(2)}s`);
-                strand.style.setProperty('--ny-shimmer-delay', `${((s * 0.21 + ai * 0.4) % 2.4).toFixed(2)}s`);
-                strand.dataset.tone = (s + ai) % 3 === 0 ? 'gold' : 'silver';
-                frag.appendChild(strand);
+            for (let g = 0; g < TINSEL_GROUPS; g++) {
+                const group = el('span', 'ny-tinsel__strand');
+                const bars = [];
+                let height = 0;
+                for (let s = g; s < strands; s += TINSEL_GROUPS) {
+                    const left = Math.min(width - 2, Math.max(1, x + (s - (strands - 1) / 2) * 2.2));
+                    const len = 28 + ((ai * 31 + s * 17) % 42);
+                    height = Math.max(height, len);
+                    bars.push({ left, len });
+                }
+                const x0 = bars[0].left;
+                group.style.left = `${x0.toFixed(1)}px`;
+                group.style.width = `${(bars[bars.length - 1].left - x0 + 1.5).toFixed(1)}px`;
+                group.style.height = `${height}px`;
+                group.style.clipPath = tinselClipPath(bars.map((b) => ({ x: b.left - x0, len: b.len })));
+                group.style.setProperty('--ny-sway-delay', `${((g * 0.9 + ai * 0.53) % 3).toFixed(2)}s`);
+                group.style.setProperty('--ny-shimmer-delay', `${((g * 0.7 + ai * 0.4) % 2.4).toFixed(2)}s`);
+                group.dataset.tone = (g + ai) % 3 === 0 ? 'gold' : 'silver';
+                frag.appendChild(group);
             }
         });
         tinsel.replaceChildren(frag);

@@ -121,7 +121,7 @@ export function inferDomZoneLabel(id) {
     if (id.startsWith('clientNotes') || id.startsWith('clientData') || id === 'mainAlgoCard') {
         return 'Главная / клиент';
     }
-    if (id.startsWith('engineering')) return 'Машинное отделение';
+    if (id.startsWith('engineering')) return 'Инженерный режим';
     if (id.startsWith('dbMerge')) return 'Слияние баз (модалка)';
     if (id.startsWith('healthReport') || id === 'health-report-modal-inline') {
         return 'Отчёт о здоровье';

@@ -1,1964 +1,663 @@
-/* =================================================================== */
-/*    МОДАЛЬНОЕ ОКНО «СЛИЯНИЕ БАЗ ДАННЫХ» (DB Merge Modal)             */
-/* =================================================================== */
-/* Премиум-оформление: типографика, отступы, без лишних переносов.     */
-
-#dbMergeModal {
-    overflow-y: auto;
-    overflow-x: hidden;
-}
-
-/* В не-fullscreen отключаем скролл модалки, чтобы браузер не забирал жест ресайза сплиттера */
-#dbMergeModal:not(.is-fullscreen) {
-    overflow: hidden;
-}
-
-#dbMergeModal .db-merge-dialog {
-    max-width: min(
-        56rem,
-        calc(
-            100vw - var(--safe-area-left) - var(--safe-area-right) - 2 * var(--modal-margin-inline)
-        )
-    );
-    width: 100%;
-    height: min(90dvh, 58rem);
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border-radius: calc(var(--border-radius, 8px) * 2);
-    box-shadow:
-        0 25px 50px -12px rgba(0, 0, 0, 0.25),
-        0 0 0 1px rgba(0, 0, 0, 0.05);
-    border: 1px solid var(--color-border);
-}
-
-#dbMergeModal.is-fullscreen .db-merge-dialog {
-    width: 100vw;
-    max-width: none;
-    height: 100vh;
-    max-height: none;
-    border-radius: 0;
-    margin: 0;
-}
-
-#dbMergeModal.is-fullscreen .db-merge-main,
-#dbMergeModal.is-fullscreen .db-merge-step-container {
-    height: 100%;
-    max-height: none;
-}
-
-#dbMergeModal.is-fullscreen .db-merge-step-select {
-    max-width: none;
-    width: 100%;
-}
-
-#dbMergeModal.is-fullscreen .db-merge-dropzone {
-    width: 100%;
-    box-sizing: border-box;
-}
-
-html.dark #dbMergeModal .db-merge-dialog {
-    box-shadow:
-        0 25px 50px -12px rgba(0, 0, 0, 0.5),
-        0 0 0 1px var(--color-border);
-    border-color: var(--color-border);
-}
-
-/* ----- Шапка ----- */
-#dbMergeModal .db-merge-header {
-    flex-shrink: 0;
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-surface-1);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-}
-
-html.dark #dbMergeModal .db-merge-header {
-    border-bottom-color: var(--color-border);
-    background: var(--color-surface-1);
-}
-
-#dbMergeModal .db-merge-header-inner {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    min-width: 0;
-}
-
-#dbMergeModal .db-merge-header-icon {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    background: color-mix(in srgb, var(--color-primary) 15%, transparent);
-    color: var(--color-primary);
-}
-
-html.dark #dbMergeModal .db-merge-header-icon {
-    background: color-mix(in srgb, var(--color-primary) 25%, transparent);
-    color: var(--color-primary);
-}
-
-#dbMergeModal .db-merge-title {
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-    margin: 0;
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-html.dark #dbMergeModal .db-merge-title {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-subtitle {
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    margin: 0.125rem 0 0 0;
-    line-height: 1.35;
-}
-
-html.dark #dbMergeModal .db-merge-subtitle {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-step-badges {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    flex-shrink: 0;
-}
-
-#dbMergeModal .db-merge-step-badge {
-    padding: 0.25rem 0.5rem;
-    border-radius: 9999px;
-    font-size: 0.75rem;
-    font-weight: 500;
-    white-space: nowrap;
-    border: 1px solid transparent;
-}
-
-#dbMergeModal .db-merge-step-badge.is-active {
-    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
-    border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
-}
-
-html.dark #dbMergeModal .db-merge-step-badge.is-active {
-    color: var(--color-primary);
-    border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
-}
-
-#dbMergeModal .db-merge-step-badge:not(.is-active) {
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
-    border-color: var(--color-border);
-}
-
-html.dark #dbMergeModal .db-merge-step-badge:not(.is-active) {
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
-    border-color: var(--color-border);
-}
-
-#dbMergeModal .db-merge-close-btn {
-    flex-shrink: 0;
-}
-
-/* ----- Основной layout: сайдбар + контент ----- */
-#dbMergeModal .db-merge-body {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: row;
-    position: relative;
-}
-
-body.is-col-resizing {
-    cursor: col-resize !important;
-    user-select: none;
-}
-
-#dbMergeModal .db-merge-split-layout.is-resizing * {
-    user-select: none !important;
-}
-
-#dbMergeModal .db-merge-aside {
-    width: 16rem;
-    flex-shrink: 0;
-    position: relative;
-    z-index: 0;
-    background: var(--color-surface-1);
-    overflow-y: auto;
-}
-
-#dbMergeModal .db-merge-vertical-splitter {
-    width: 1px;
-    flex: 0 0 1px;
-    cursor: col-resize;
-    position: relative;
-    z-index: 10;
-    background: transparent;
-    touch-action: none;
-    pointer-events: auto;
-}
-
-#dbMergeModal .db-merge-vertical-splitter::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    border-radius: 0;
-    background: var(--color-border);
-    transition: background-color var(--motion-fast) var(--ease-standard);
-}
-
-#dbMergeModal .db-merge-vertical-splitter::after {
-    content: '';
-    position: absolute;
-    left: -20px;
-    right: -20px;
-    top: 0;
-    bottom: 0;
-    pointer-events: auto;
-}
-
-#dbMergeModal .db-merge-vertical-splitter:hover::before,
-#dbMergeModal .db-merge-split-layout.is-resizing .db-merge-vertical-splitter::before {
-    background: var(--color-primary);
-}
-
-html.dark #dbMergeModal .db-merge-vertical-splitter::before {
-    background: var(--color-border);
-}
-
-html.dark #dbMergeModal .db-merge-vertical-splitter:hover::before,
-html.dark #dbMergeModal .db-merge-split-layout.is-resizing .db-merge-vertical-splitter::before {
-    background: var(--color-primary);
-}
-
-html.dark #dbMergeModal .db-merge-aside {
-    background: var(--color-surface-1);
-}
-
-#dbMergeModal .db-merge-aside-inner {
-    padding: 1rem 1.25rem;
-}
-
-#dbMergeModal .db-merge-aside-dot {
-    background: var(--color-primary);
-}
-
-#dbMergeModal .db-merge-risk-hint-icon {
-    color: var(--color-primary);
-}
-
-#dbMergeModal .db-merge-aside-title {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-    margin: 0 0 0.25rem 0;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-html.dark #dbMergeModal .db-merge-aside-title {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-aside-desc {
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    margin: 0 0 0.75rem 0;
-    line-height: 1.4;
-}
-
-html.dark #dbMergeModal .db-merge-aside-desc {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-scope-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-#dbMergeModal .db-merge-scope-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    cursor: pointer;
-}
-
-#dbMergeModal .db-merge-scope-item .db-merge-scope-label {
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--color-text-primary);
-}
-
-html.dark #dbMergeModal .db-merge-scope-item .db-merge-scope-label {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-scope-item .db-merge-scope-meta {
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-    display: block;
-    margin-top: 0.125rem;
-}
-
-html.dark #dbMergeModal .db-merge-scope-item .db-merge-scope-meta {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-aside-hint {
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--color-border);
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-    display: flex;
-    align-items: flex-start;
-    gap: 0.375rem;
-}
-
-html.dark #dbMergeModal .db-merge-aside-hint {
-    border-top-color: var(--color-border);
-    color: var(--color-text-secondary);
-}
-
-/* ----- Область шагов (контент) ----- */
-#dbMergeModal .db-merge-main {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 0;
-    position: relative;
-    z-index: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-#dbMergeModal .db-merge-step-container {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 1.25rem 1.5rem;
-}
-
-#dbMergeModal .db-merge-step-select {
-    max-width: 36rem;
-}
-
-#dbMergeModal .db-merge-dropzone {
-    padding: 1.5rem 1.75rem;
-    border-radius: 1rem;
-    border: 2px dashed color-mix(in srgb, var(--color-primary) 50%, transparent);
-    background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface-1));
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-}
-
-html.dark #dbMergeModal .db-merge-dropzone {
-    border-color: color-mix(in srgb, var(--color-primary) 40%, transparent);
-    background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-1));
-}
-
-#dbMergeModal .db-merge-dropzone-text h3 {
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-    margin: 0 0 0.25rem 0;
-}
-
-html.dark #dbMergeModal .db-merge-dropzone-text h3 {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-dropzone-text p {
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    margin: 0;
-    line-height: 1.4;
-}
-
-html.dark #dbMergeModal .db-merge-dropzone-text p {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-file-info {
-    font-size: 0.8125rem;
-    color: var(--color-text-primary);
-}
-
-html.dark #dbMergeModal .db-merge-file-info {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-analysis-placeholder {
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    margin-top: 0.5rem;
-}
-
-html.dark #dbMergeModal .db-merge-analysis-placeholder {
-    color: var(--color-text-secondary);
-}
-
-/* ----- Блок «Результаты анализа» ----- */
-#dbMergeModal .db-merge-section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-#dbMergeModal .db-merge-section-title {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-html.dark #dbMergeModal .db-merge-section-title {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-section-title-icon {
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.75rem;
-    flex-shrink: 0;
-}
-
-#dbMergeModal .db-merge-section-title-icon.icon-primary {
-    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
-}
-
-#dbMergeModal .db-merge-overall-stats {
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    white-space: nowrap;
-}
-
-html.dark #dbMergeModal .db-merge-overall-stats {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-stores-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-    gap: 0.75rem;
-}
-
-#dbMergeModal .db-merge-store-card {
-    padding: 0.75rem 1rem;
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-1);
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-}
-
-html.dark #dbMergeModal .db-merge-store-card {
-    border-color: var(--color-border);
-    background: var(--color-surface-1);
-}
-
-#dbMergeModal .db-merge-store-card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-#dbMergeModal .db-merge-store-name {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-}
-
-html.dark #dbMergeModal .db-merge-store-name {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-store-badges {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    flex-shrink: 0;
-}
-
-#dbMergeModal .db-merge-store-badge {
-    padding: 0.125rem 0.375rem;
-    border-radius: 9999px;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-#dbMergeModal .db-merge-store-badge.added {
-    background: color-mix(in srgb, var(--color-primary) 20%, transparent);
-    color: var(--color-primary);
-}
-
-html.dark #dbMergeModal .db-merge-store-badge.added {
-    color: var(--color-primary);
-}
-
-#dbMergeModal .db-merge-store-badge.same {
-    background: color-mix(in srgb, var(--color-text-secondary) 20%, transparent);
-    color: var(--color-text-secondary);
-}
-
-html.dark #dbMergeModal .db-merge-store-badge.same {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-store-badge.conflict {
-    background: rgba(245, 158, 11, 0.2);
-    color: #b45309;
-}
-
-html.dark #dbMergeModal .db-merge-store-badge.conflict {
-    color: #fcd34d;
-}
-
-#dbMergeModal .db-merge-store-meta {
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.25rem 0.5rem;
-}
-
-html.dark #dbMergeModal .db-merge-store-meta {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-store-meta-sep {
-    width: 0.25rem;
-    height: 0.25rem;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.6;
-}
-
-/* ----- Блок «Разрешение конфликтов» ----- */
-#dbMergeModal .db-merge-conflict-group {
-    border-radius: 0.75rem;
-    border: 1px solid rgba(245, 158, 11, 0.4);
-    background: rgba(245, 158, 11, 0.06);
-    overflow: hidden;
-    margin-bottom: 0.75rem;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-group {
-    border-color: rgba(251, 191, 36, 0.35);
-    background: rgba(245, 158, 11, 0.08);
-}
-
-#dbMergeModal .db-merge-conflict-group summary {
-    padding: 0.75rem 1rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: #92400e;
-    cursor: pointer;
-    list-style: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-#dbMergeModal .db-merge-conflict-group summary::-webkit-details-marker {
-    display: none;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-group summary {
-    color: #fcd34d;
-}
-
-#dbMergeModal .db-merge-conflict-group-count {
-    font-size: 0.75rem;
-    font-weight: 500;
-    opacity: 0.9;
-}
-
-#dbMergeModal .db-merge-conflict-list {
-    padding: 0.5rem 1rem 1rem;
-    max-height: 18rem;
-    overflow-y: auto;
-}
-
-#dbMergeModal .db-merge-conflict-row {
-    padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-2);
-    margin-bottom: 0.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-#dbMergeModal .db-merge-conflict-row:last-child {
-    margin-bottom: 0;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-row {
-    border-color: var(--color-border);
-    background: var(--color-surface-2);
-}
-
-#dbMergeModal .db-merge-conflict-row-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: nowrap;
-}
-
-#dbMergeModal .db-merge-conflict-row-title {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-row-title {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-choice-btns {
-    display: inline-flex;
-    border-radius: 0.375rem;
-    overflow: hidden;
-    border: 1px solid var(--color-border);
-    flex-shrink: 0;
-}
-
-html.dark #dbMergeModal .db-merge-choice-btns {
-    border-color: var(--color-border);
-}
-
-#dbMergeModal .db-merge-choice-btn {
-    padding: 0.375rem 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-    white-space: nowrap;
-    border: none;
-    cursor: pointer;
-    transition:
-        background var(--motion-fast),
-        color var(--motion-fast);
-}
-
-#dbMergeModal .db-merge-choice-btn:not(.is-selected) {
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
-}
-
-html.dark #dbMergeModal .db-merge-choice-btn:not(.is-selected) {
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-choice-btn.is-selected {
-    background: var(--color-primary);
-    color: var(--color-text-on-primary);
-}
-
-html.dark #dbMergeModal .db-merge-choice-btn.is-selected {
-    background: var(--color-primary);
-    color: var(--color-text-on-primary);
-}
-
-#dbMergeModal .db-merge-conflict-panes {
-    display: flex;
-    align-items: stretch;
-    min-height: 11rem;
-    gap: 0;
-}
-
-#dbMergeModal .db-merge-conflict-pane {
-    border-radius: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    min-height: 8rem;
-    max-height: 14rem;
-    overflow: auto;
-    min-width: 0;
-}
-
-#dbMergeModal .db-merge-conflict-pane.local {
-    background: var(--color-surface-1);
-    border: 1px solid var(--color-border);
-    border-right-width: 0;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-pane.local {
-    background: var(--color-surface-1);
-    border-color: var(--color-border);
-}
-
-#dbMergeModal .db-merge-conflict-pane.import {
-    background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-1));
-    border: 1px solid color-mix(in srgb, var(--color-primary) 20%, transparent);
-    border-left-width: 0;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-pane.import {
-    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface-1));
-    border-color: color-mix(in srgb, var(--color-primary) 25%, transparent);
-}
-
-#dbMergeModal .db-merge-conflict-pane-label {
-    font-size: 0.6875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin-bottom: 0.25rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-#dbMergeModal .db-merge-conflict-diff-count {
-    font-size: 0.625rem;
-    letter-spacing: 0;
-    text-transform: none;
-    opacity: 0.8;
-}
-
-#dbMergeModal .db-merge-conflict-pane.local .db-merge-conflict-pane-label {
-    color: var(--color-text-secondary);
-}
-
-html.dark #dbMergeModal .db-merge-conflict-pane.local .db-merge-conflict-pane-label {
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-conflict-pane.import .db-merge-conflict-pane-label {
-    color: var(--color-primary);
-}
-
-html.dark #dbMergeModal .db-merge-conflict-pane.import .db-merge-conflict-pane-label {
-    color: var(--color-primary);
-}
-
-#dbMergeModal .db-merge-conflict-pane pre {
-    font-size: 0.6875rem;
-    line-height: 1.4;
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-conflict-field-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-}
-
-#dbMergeModal .db-merge-conflict-field-row {
-    border-radius: 0.375rem;
-    padding: 0.375rem 0.5rem;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-2);
-}
-
-html.dark #dbMergeModal .db-merge-conflict-field-row {
-    border-color: var(--color-border);
-    background: var(--color-surface-2);
-}
-
-#dbMergeModal .db-merge-conflict-field-row.is-different {
-    border-color: rgba(220, 38, 38, 0.45);
-    background: rgba(254, 242, 242, 0.88);
-}
-
-html.dark #dbMergeModal .db-merge-conflict-field-row.is-different {
-    border-color: rgba(248, 113, 113, 0.48);
-    background: rgba(69, 10, 10, 0.45);
-}
-
-#dbMergeModal .db-merge-conflict-field-row.is-empty {
-    opacity: 0.75;
-}
-
-#dbMergeModal .db-merge-conflict-field-name {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    color: #b91c1c;
-    margin-bottom: 0.125rem;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-field-name {
-    color: #fca5a5;
-}
-
-#dbMergeModal .db-merge-conflict-field-value {
-    font-size: 0.75rem;
-    line-height: 1.35;
-    color: var(--color-text-primary);
-    word-break: break-word;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-field-value {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-conflict-duplicate-block {
-    border-radius: 0.5rem;
-    border: 1px solid color-mix(in srgb, var(--color-primary) 25%, transparent);
-    background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface-1));
-    padding: 0.5rem 0.625rem;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-duplicate-block {
-    border-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
-    background: color-mix(in srgb, var(--color-primary) 13%, var(--color-surface-1));
-}
-
-#dbMergeModal .db-merge-conflict-duplicate-title {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--color-primary);
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    margin-bottom: 0.375rem;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-duplicate-title {
-    color: var(--color-primary);
-}
-
-#dbMergeModal .db-merge-conflict-duplicate-fields {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-}
-
-#dbMergeModal .db-merge-duplicate-chip {
-    display: inline-flex;
-    align-items: center;
-    border-radius: 9999px;
-    padding: 0.125rem 0.5rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    color: var(--color-primary);
-    border: 1px solid color-mix(in srgb, var(--color-primary) 28%, transparent);
-    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface-2));
-}
-
-html.dark #dbMergeModal .db-merge-duplicate-chip {
-    color: var(--color-primary);
-    border-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
-    background: color-mix(in srgb, var(--color-primary) 15%, var(--color-surface-2));
-}
-
-#dbMergeModal .db-merge-duplicate-chip.is-empty {
-    opacity: 0.75;
-}
-
-#dbMergeModal .db-merge-vertical-splitter--inner {
-    width: 1px;
-    flex-basis: 1px;
-}
-
-#dbMergeModal .db-merge-vertical-splitter--inner::before {
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    transform: none;
-}
-
-html.dark #dbMergeModal .db-merge-conflict-pane pre {
-    color: var(--color-text-primary);
-}
-
-/* ----- Шаг «Выполнение слияния» ----- */
-#dbMergeModal .db-merge-progress-wrap {
-    margin-top: 0.5rem;
-}
-
-#dbMergeModal .db-merge-progress-meter {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-}
-
-#dbMergeModal .db-merge-progress-track {
-    flex: 1;
-    min-width: 0;
-    height: 0.5rem;
-    border-radius: 9999px;
-    background: var(--color-surface-1);
-    overflow: hidden;
-}
-
-html.dark #dbMergeModal .db-merge-progress-track {
-    background: var(--color-surface-1);
-}
-
-#dbMergeModal .db-merge-progress-bar {
-    height: 100%;
-    border-radius: 9999px;
-    background: var(--color-primary);
-    transition: width var(--motion-base) var(--ease-out);
-}
-
-#dbMergeModal .db-merge-progress-percent {
-    flex-shrink: 0;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text-primary);
-    min-width: 2.75rem;
-    text-align: right;
-}
-
-html.dark #dbMergeModal .db-merge-progress-percent {
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-progress-detail {
-    font-size: 0.8125rem;
-    line-height: 1.4;
-    color: var(--color-text-secondary);
-    margin-top: 0.5rem;
-    word-break: break-word;
-}
-
-html.dark #dbMergeModal .db-merge-progress-detail {
-    color: var(--color-text-secondary);
-}
-
-/* ----- Футер ----- */
-#dbMergeModal .db-merge-footer {
-    flex-shrink: 0;
-    padding: 0.75rem 1.25rem 1rem;
-    border-top: 1px solid var(--color-border);
-    background: var(--color-surface-1);
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 1rem;
-}
-
-html.dark #dbMergeModal .db-merge-footer {
-    border-top-color: var(--color-border);
-    background: var(--color-surface-1);
-}
-
-#dbMergeModal .db-merge-risk-hint {
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-    display: flex;
-    align-items: flex-start;
-    gap: 0.375rem;
-}
-
-#dbMergeModal .db-merge-risk-hint--aside {
-    margin-top: 0.75rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--color-border);
-}
-
-html.dark #dbMergeModal .db-merge-risk-hint {
-    color: var(--color-text-secondary);
-}
-
-html.dark #dbMergeModal .db-merge-risk-hint--aside {
-    border-top-color: var(--color-border);
-}
-
-/* ----- История слияний (боковая панель) ----- */
-#dbMergeModal .db-merge-history-wrap {
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--color-border);
-}
-
-html.dark #dbMergeModal .db-merge-history-wrap {
-    border-top-color: var(--color-border);
-}
-
-#dbMergeModal .db-merge-history-toggle {
-    width: 100%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.5rem 0.65rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-1);
-    color: var(--color-text-primary);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    line-height: 1.3;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast),
-        border-color var(--motion-fast),
-        box-shadow var(--motion-fast);
-}
-
-#dbMergeModal .db-merge-history-toggle:hover {
-    border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
-    background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface-1));
-}
-
-#dbMergeModal .db-merge-history-toggle:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 45%, transparent);
-}
-
-#dbMergeModal .db-merge-history-toggle-label {
-    text-align: left;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-#dbMergeModal .db-merge-history-toggle-chevron {
-    flex: 0 0 auto;
-    font-size: 0.7rem;
-    opacity: 0.75;
-    transition: transform var(--motion-base) var(--ease-standard);
-}
-
-#dbMergeModal .db-merge-history-toggle.is-expanded .db-merge-history-toggle-chevron {
-    transform: rotate(-180deg);
-}
-
-html.dark #dbMergeModal .db-merge-history-toggle {
-    background: var(--color-surface-1);
-    border-color: var(--color-border);
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-history-panel {
-    margin-top: 0.5rem;
-    max-height: 14rem;
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding-right: 0.125rem;
-}
-
-#dbMergeModal .db-merge-history-panel.hidden {
-    display: none;
-}
-
-#dbMergeModal .db-merge-history-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-}
-
-#dbMergeModal .db-merge-history-item {
-    padding: 0.5rem 0.55rem;
-    border-radius: 0.45rem;
-    border: 1px solid var(--color-border);
-    background: color-mix(in srgb, var(--color-surface-1) 92%, transparent);
-    font-size: 0.75rem;
-    line-height: 1.35;
-    color: var(--color-text-secondary);
-}
-
-html.dark #dbMergeModal .db-merge-history-item {
-    border-color: var(--color-border);
-    background: color-mix(in srgb, var(--color-surface-1) 88%, transparent);
-}
-
-#dbMergeModal .db-merge-history-item-head {
-    margin-bottom: 0.2rem;
-}
-
-#dbMergeModal .db-merge-history-item-time {
-    font-weight: 600;
-    color: var(--color-text-primary);
-    font-size: 0.78rem;
-}
-
-#dbMergeModal .db-merge-history-item-file {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.35rem;
-    margin-bottom: 0.25rem;
-    color: var(--color-text-primary);
-}
-
-#dbMergeModal .db-merge-history-item-file .fa-database {
-    margin-top: 0.1rem;
-    opacity: 0.7;
-    flex-shrink: 0;
-}
-
-#dbMergeModal .db-merge-history-item-file-name {
-    word-break: break-word;
-    min-width: 0;
-}
-
-#dbMergeModal .db-merge-history-item-metrics,
-#dbMergeModal .db-merge-history-item-meta,
-#dbMergeModal .db-merge-history-item-schema,
-#dbMergeModal .db-merge-history-item-alg {
-    font-size: 0.72rem;
-}
-
-#dbMergeModal .db-merge-history-item-sep {
-    opacity: 0.45;
-    padding: 0 0.15rem;
-}
-
-#dbMergeModal .db-merge-history-empty {
-    margin: 0.25rem 0 0;
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-}
-
-#dbMergeModal .db-merge-footer-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-left: auto;
-}
-
-/* Длительная операция слияния: контейнер aria-busy (MDN) + курсор ожидания на заблокированной кнопке */
-#dbMergeModal[aria-busy='true'] #dbMergeStartBtn:disabled {
-    cursor: wait;
-}
-
-#dbMergeModal .db-merge-footer-btn {
-    width: 11rem;
-    flex: 0 0 11rem;
-    height: 2.5rem;
-    padding: 0.375rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    border-radius: 0.375rem;
-    transition:
-        background-color var(--motion-fast),
-        color var(--motion-fast),
-        border-color var(--motion-fast);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-#dbMergeModal .db-merge-footer-btn.db-merge-btn-primary,
-#dbMergeModal #dbMergeSelectFileBtn {
-    background: var(--color-primary);
-    color: var(--color-text-on-primary);
-    border-color: transparent;
-}
-
-#dbMergeModal .db-merge-footer-btn.db-merge-btn-primary:hover:not(:disabled),
-#dbMergeModal #dbMergeSelectFileBtn:hover {
-    background: var(--color-primary);
-    color: var(--color-text-on-primary);
-    opacity: 0.92;
-}
-
-/* Утилита: не переносить текст */
-#dbMergeModal .db-merge-nowrap {
-    white-space: nowrap;
-}
-
-/* Адаптив: на узких экранах сайдбар сверху, диалог вписан в viewport */
-@media (max-width: 767px) {
-    #dbMergeModal .db-merge-dialog {
-        max-width: calc(100vw - 32px);
-        max-height: calc(100vh - 32px);
-    }
-    #dbMergeModal .db-merge-body {
-        flex-direction: column;
-    }
-
-    #dbMergeModal .db-merge-aside {
-        width: 100% !important;
-        flex: 0 1 auto;
-        max-height: 40%;
-        min-height: 5.5rem;
-        border-right: none;
-        border-bottom: 1px solid var(--color-border);
-    }
-    #dbMergeModal .db-merge-main {
-        flex: 1 1 auto;
-        min-height: 12rem;
-    }
-
-    #dbMergeModal .db-merge-vertical-splitter {
-        display: none;
-    }
-
-    html.dark #dbMergeModal .db-merge-aside {
-        border-bottom-color: var(--color-border);
-    }
-
-    #dbMergeModal .db-merge-step-badges {
-        display: none;
-    }
-
-    #dbMergeModal .db-merge-conflict-panes {
-        flex-direction: column;
-    }
-}
-
-/* Массовый выбор по разделу и прогресс решений */
-#dbMergeModal .db-merge-bulk-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.4rem 0.75rem;
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .db-merge-bulk-btn {
-    padding: 0.25rem 0.6rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    border-radius: 0.5rem;
-    border: 1px solid rgba(139, 92, 246, 0.4);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-    transition: background-color var(--motion-fast);
-}
-#dbMergeModal .db-merge-bulk-btn:hover {
-    background: rgba(139, 92, 246, 0.14);
-}
-#dbMergeModal .db-merge-conflict-progress {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    margin-bottom: 0.5rem;
-    padding: 0.45rem 0.75rem;
-    font-size: 0.8rem;
-    border-radius: 0.6rem;
-    background: rgba(139, 92, 246, 0.12);
-    border: 1px solid rgba(139, 92, 246, 0.3);
-    backdrop-filter: blur(6px);
-}
-#dbMergeModal .db-merge-conflict-progress.is-done {
-    background: rgba(34, 197, 94, 0.12);
-    border-color: rgba(34, 197, 94, 0.4);
-}
-
-/* Match the application surfaces and allow content to shrink inside the split. */
-#dbMergeModal .db-merge-dialog {
-    background: var(--color-surface-1);
-    color: var(--color-text-primary);
-    max-width: min(72rem, calc(100vw - 2 * var(--modal-margin-inline)));
-}
-#dbMergeModal :is(.db-merge-main, .db-merge-step-container, .db-merge-conflict-pane) {
-    min-width: 0;
-    min-height: 0;
-}
-#dbMergeModal .db-merge-scope-list {
-    display: grid;
-    gap: 0.5rem;
-}
-#dbMergeModal .db-merge-scope-item {
-    padding: 0.65rem 0.75rem;
-    border: 1px solid var(--color-border);
-    border-radius: var(--border-radius, 8px);
-    background: var(--color-surface-2);
-}
-#dbMergeModal .db-merge-scope-item:has(:checked) {
-    background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-2));
-    border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
-}
-#dbMergeModal .db-merge-scope-item input {
-    accent-color: var(--color-primary);
-}
-#dbMergeModal .db-merge-bulk-btn {
-    border-color: var(--color-border);
-}
-#dbMergeModal .db-merge-bulk-btn:hover {
-    background: var(--color-hover-subtle);
-}
-#dbMergeModal .db-merge-conflict-progress {
-    background: var(--color-surface-2);
-    border-color: var(--color-border);
-    backdrop-filter: none;
-}
-
-/* =================================================================== */
-/*    Слияние 2.0: одна понятная страница «Файл → Проверка → Готово»    */
-/* =================================================================== */
-#dbMergeModal .db-merge-step-select {
-    max-width: 40rem;
-    margin: 0 auto;
-    width: 100%;
-}
-#dbMergeModal .db-merge-dropzone {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 0.85rem;
-    padding: 2.25rem 1.5rem 1.75rem;
-    border: 1.5px dashed color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
+/* Окно «Объединить базы» (js/features/db-merge-ui.js): одна колонка, крупные понятные строки,
+   одна главная кнопка. Все размеры — в rem, цвета — из темы. */
+
+.dbm-dialog {
+    max-width: 46rem;
+    max-height: min(52rem, calc(100dvh - 6rem));
     border-radius: 1.25rem;
-    background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface-1));
-    transition:
-        background-color var(--motion-fast) var(--ease-standard),
-        border-color var(--motion-fast) var(--ease-standard),
-        transform var(--motion-fast) var(--ease-standard);
+    overflow: hidden;
+    color: var(--color-text-primary);
+    background-color: var(--color-surface-1) !important;
+    box-shadow: 0 2rem 5rem -1.5rem rgb(0 0 0 / 0.45);
 }
-#dbMergeModal .db-merge-dropzone.is-dragover {
-    border-style: solid;
-    border-color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface-1));
-    transform: scale(1.01);
+#dbMergeModal.is-fullscreen .dbm-dialog {
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    border-radius: 0;
 }
-#dbMergeModal .dbm-drop-icon {
-    width: 3.5rem;
-    height: 3.5rem;
-    border-radius: 1rem;
-    display: grid;
-    place-items: center;
-    font-size: 1.5rem;
-    color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+.dbm-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.75rem;
+    padding: 0.625rem 0.875rem 0.625rem 1.5rem;
+    border-bottom: 1px solid var(--color-border);
 }
-#dbMergeModal .db-merge-dropzone-text h3 {
+.dbm-title {
+    margin: 0;
     font-size: 1.125rem;
     font-weight: 650;
-    margin: 0 0 0.3rem;
-    color: var(--color-text-primary);
+    letter-spacing: -0.01em;
 }
-#dbMergeModal .db-merge-dropzone-text p {
-    margin: 0 auto;
-    max-width: 28rem;
+.dbm-view {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1.75rem 1.5rem;
+}
+.dbm-view > section {
+    max-width: 40rem;
+    margin-inline: auto;
+}
+.dbm-h {
+    margin: 0;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-align: center;
+    text-wrap: balance;
+}
+.dbm-lead {
+    margin: 0.625rem auto 0;
+    max-width: 34rem;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+    text-align: center;
+    text-wrap: pretty;
+}
+
+/* ---------- Кнопки ---------- */
+.dbm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.25rem;
+    border: 0;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        opacity var(--motion-fast) var(--ease-standard);
+}
+.dbm-btn:hover {
+    background: color-mix(in srgb, var(--color-text-primary) 15%, transparent);
+}
+.dbm-btn--primary {
+    color: var(--color-text-on-primary, #fff);
+    background: var(--color-primary);
+}
+.dbm-btn--primary:hover {
+    background: color-mix(in srgb, var(--color-primary) 88%, #000);
+}
+.dbm-btn--lg {
+    min-height: 3.25rem;
+    padding-inline: 2.25rem;
+    font-size: 1.0625rem;
+}
+.dbm-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.dbm-dialog :is(button, summary, input):focus-visible,
+.dbm-switch input:focus-visible + span {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+.dbm-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    border-radius: 0.5rem;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--color-primary);
+    background: none;
+    cursor: pointer;
+}
+.dbm-link:hover {
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+
+/* ---------- Первый экран ---------- */
+.dbm-merge-art {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 1.25rem;
+}
+.dbm-base {
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 1.375rem;
+    font-size: 1.75rem;
+    color: var(--color-text-on-primary, #fff);
+    background: linear-gradient(
+        160deg,
+        color-mix(in srgb, var(--color-primary) 78%, #fff),
+        var(--color-primary)
+    );
+    box-shadow: 0 0.75rem 1.5rem -0.75rem color-mix(in srgb, var(--color-primary) 70%, transparent);
+}
+.dbm-base--b {
+    margin-left: -1.25rem;
+    margin-top: 0.75rem;
+    background: linear-gradient(160deg, #5ac8fa, #0a84ff);
+    border: 0.1875rem solid var(--color-surface-1);
+    box-shadow: none;
+}
+.dbm-drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    padding: 1.75rem 1rem;
+    border: 0.125rem dashed color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+    border-radius: 1rem;
+    transition:
+        border-color var(--motion-fast) var(--ease-standard),
+        background-color var(--motion-fast) var(--ease-standard);
+}
+.dbm-drop-hint {
+    font-size: 0.9375rem;
+    color: var(--color-text-secondary);
+}
+#dbMergeModal.is-dragover .dbm-drop,
+#dbMergeModal.is-dragover .dbm-equation {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.dbm-facts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+.dbm-facts li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     font-size: 0.875rem;
     line-height: 1.45;
     color: var(--color-text-secondary);
 }
-#dbMergeModal .dbm-promise {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.4rem 1.1rem;
-    margin: 0.4rem 0 0;
-    padding: 0;
-    list-style: none;
-    font-size: 0.78rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .dbm-promise i {
-    margin-right: 0.35rem;
+.dbm-facts i {
+    font-size: 1.125rem;
     color: var(--color-primary);
-    opacity: 0.85;
 }
-#dbMergeModal .db-merge-analysis-placeholder {
-    text-align: center;
-    font-size: 0.85rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .db-merge-file-info {
-    text-align: center;
-    font-size: 0.8rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal.is-analyzing .db-merge-analysis-placeholder::before {
-    content: '';
-    display: inline-block;
-    width: 0.85em;
-    height: 0.85em;
-    margin-right: 0.5em;
-    vertical-align: -0.1em;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: dbm-spin 0.8s linear infinite;
-}
-@keyframes dbm-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    #dbMergeModal.is-analyzing .db-merge-analysis-placeholder::before {
-        animation: none;
-    }
-}
-
-#dbMergeModal .db-merge-section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-}
-#dbMergeModal .db-merge-section-title {
-    font-size: 1rem;
-    font-weight: 650;
-    margin: 0;
-    color: var(--color-text-primary);
-}
-#dbMergeModal .db-merge-section-sub {
-    flex-basis: 100%;
-    margin: 0;
-    font-size: 0.82rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .db-merge-overall-stats {
-    font-size: 0.78rem;
-    color: var(--color-text-secondary);
-    max-width: 50%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-#dbMergeModal .db-merge-stores-grid {
+.dbm-facts b {
     display: block;
-}
-#dbMergeModal .dbm-stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-    gap: 0.6rem;
-    margin-bottom: 0.9rem;
-}
-#dbMergeModal .dbm-stat {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    padding: 0.8rem 0.95rem;
-    border-radius: 0.9rem;
-    background: var(--color-surface-2);
-    border: 1px solid var(--color-border);
-}
-#dbMergeModal .dbm-stat-value {
-    font-size: 1.6rem;
-    font-weight: 700;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
+    margin-bottom: 0.125rem;
+    font-size: 0.9375rem;
     color: var(--color-text-primary);
 }
-#dbMergeModal .dbm-stat-title {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-}
-#dbMergeModal .dbm-stat-sub {
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .dbm-stat--add:not(.is-zero) .dbm-stat-value {
-    color: #16a34a;
-}
-#dbMergeModal .dbm-stat--diff:not(.is-zero) .dbm-stat-value {
-    color: #d97706;
-}
-#dbMergeModal .dbm-stat--skip .dbm-stat-value {
-    color: var(--color-text-secondary);
-}
-html.dark #dbMergeModal .dbm-stat--add:not(.is-zero) .dbm-stat-value {
-    color: #4ade80;
-}
-html.dark #dbMergeModal .dbm-stat--diff:not(.is-zero) .dbm-stat-value {
-    color: #fbbf24;
-}
-#dbMergeModal .dbm-stat.is-zero {
-    opacity: 0.72;
-}
-
-#dbMergeModal .dbm-notes {
-    list-style: none;
-    margin: 0 0 0.9rem;
-    padding: 0;
-    display: grid;
-    gap: 0.4rem;
-}
-#dbMergeModal .dbm-note {
+.dbm-alert,
+.dbm-ok {
     display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 0.75rem;
-    border-radius: 0.7rem;
-    font-size: 0.82rem;
-    line-height: 1.4;
-    background: var(--color-surface-2);
-    border: 1px solid var(--color-border);
-    color: var(--color-text-primary);
-}
-#dbMergeModal .dbm-note > span {
-    flex: 1;
-    min-width: 0;
-}
-#dbMergeModal .dbm-note--warn {
-    border-color: rgba(217, 119, 6, 0.45);
-    background: rgba(217, 119, 6, 0.08);
-}
-#dbMergeModal .dbm-note--warn i {
-    color: #d97706;
-}
-#dbMergeModal .dbm-note--info i {
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .dbm-note-action {
-    flex-shrink: 0;
-    padding: 0.25rem 0.7rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    border: 1px solid var(--color-primary);
-    color: var(--color-primary);
-    background: transparent;
-    transition: background-color var(--motion-fast) var(--ease-standard);
-}
-#dbMergeModal .dbm-note-action:hover {
-    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-}
-
-#dbMergeModal .dbm-sections {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border: 1px solid var(--color-border);
-    border-radius: 0.9rem;
-    overflow: hidden;
-    background: var(--color-surface-2);
-}
-#dbMergeModal .dbm-section {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: flex-start;
     gap: 0.75rem;
-    padding: 0.6rem 0.9rem;
-    flex-wrap: wrap;
+    margin: 1rem 0 0;
+    padding: 0.875rem 1rem;
+    border-radius: 0.875rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
 }
-#dbMergeModal .dbm-section + .dbm-section {
+.dbm-alert > i,
+.dbm-ok > i {
+    margin-top: 0.2rem;
+}
+.dbm-alert {
+    background: color-mix(in srgb, #ff453a 14%, transparent);
+}
+.dbm-alert > i {
+    color: #ff453a;
+}
+.dbm-ok {
+    background: color-mix(in srgb, #30d158 14%, transparent);
+}
+.dbm-ok > i {
+    color: #30b454;
+}
+.dbm-ok--info {
+    background: color-mix(in srgb, var(--color-primary) 11%, transparent);
+}
+.dbm-ok--info > i {
+    color: var(--color-primary);
+}
+.dbm-history {
+    margin-top: 1.75rem;
     border-top: 1px solid var(--color-border);
+    padding-top: 1rem;
+    font-size: 0.9375rem;
 }
-#dbMergeModal .dbm-section-name {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--color-text-primary);
-}
-#dbMergeModal .dbm-section-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-}
-#dbMergeModal .dbm-chip {
-    font-size: 0.74rem;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
-    white-space: nowrap;
-}
-#dbMergeModal .dbm-chip--add {
-    background: rgba(22, 163, 74, 0.12);
-    color: #15803d;
-}
-#dbMergeModal .dbm-chip--diff {
-    background: rgba(217, 119, 6, 0.14);
-    color: #b45309;
-}
-html.dark #dbMergeModal .dbm-chip--add {
-    color: #4ade80;
-}
-html.dark #dbMergeModal .dbm-chip--diff {
-    color: #fbbf24;
-}
-#dbMergeModal .dbm-unchanged,
-#dbMergeModal .dbm-all-same {
-    margin: 0.6rem 0.2rem 0;
-    font-size: 0.78rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .dbm-all-same {
-    font-size: 0.9rem;
-    padding: 1rem;
-    text-align: center;
-}
-#dbMergeModal .dbm-all-same i {
-    color: #16a34a;
-    margin-right: 0.4rem;
-}
-
-/* Счётчики разделов слева */
-#dbMergeModal .db-merge-scope-item {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.5rem 0.7rem;
-}
-#dbMergeModal .db-merge-scope-item input {
-    margin: 0;
-    flex-shrink: 0;
-}
-#dbMergeModal .db-merge-scope-item > span:not(.db-merge-scope-count) {
-    flex: 1;
-    min-width: 0;
-}
-#dbMergeModal .db-merge-scope-list {
-    gap: 0.35rem;
-}
-#dbMergeModal .db-merge-scope-count {
-    flex-shrink: 0;
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: rgba(22, 163, 74, 0.14);
-    color: #15803d;
-    font-variant-numeric: tabular-nums;
-}
-#dbMergeModal .db-merge-scope-count.is-conflict {
-    background: rgba(217, 119, 6, 0.16);
-    color: #b45309;
-}
-#dbMergeModal .db-merge-scope-count.is-empty {
-    background: transparent;
-    color: var(--color-text-secondary);
-}
-html.dark #dbMergeModal .db-merge-scope-count {
-    color: #4ade80;
-}
-html.dark #dbMergeModal .db-merge-scope-count.is-conflict {
-    color: #fbbf24;
-}
-html.dark #dbMergeModal .db-merge-scope-count.is-empty {
-    color: var(--color-text-secondary);
-}
-#dbMergeModal #dbMergeScopeSummary.is-warning {
-    color: #d97706;
-}
-
-/* Различия */
-#dbMergeModal #dbMergeStepResolve {
-    margin-top: 1.4rem;
-}
-#dbMergeModal #dbMergeConflictsContainer {
-    display: grid;
-    gap: 0.6rem;
-}
-#dbMergeModal .db-merge-conflict-progress {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 0.75rem;
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.8rem;
-    font-size: 0.8rem;
-}
-#dbMergeModal .db-merge-conflict-progress.is-done .dbm-progress-text::before {
-    content: '✓ ';
-    color: #16a34a;
-    font-weight: 700;
-}
-#dbMergeModal .dbm-bulk {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-}
-#dbMergeModal .dbm-bulk-label {
-    color: var(--color-text-secondary);
-    margin-right: 0.15rem;
-}
-#dbMergeModal .db-merge-bulk-btn {
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
-    font-size: 0.76rem;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-1);
-    color: var(--color-text-primary);
+.dbm-history summary {
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-standard);
-}
-#dbMergeModal .dbm-conflict {
-    padding: 0.8rem 0.95rem;
-    border-radius: 0.9rem;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-2);
-    transition: border-color var(--motion-fast) var(--ease-standard);
-}
-#dbMergeModal .dbm-conflict.is-pending {
-    border-color: rgba(217, 119, 6, 0.55);
-    box-shadow: inset 3px 0 0 #d97706;
-}
-#dbMergeModal .dbm-conflict-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 0.9rem;
-    flex-wrap: wrap;
-}
-#dbMergeModal .dbm-conflict-title {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1 1 12rem;
-}
-#dbMergeModal .dbm-conflict-title strong {
-    font-size: 0.9rem;
-    color: var(--color-text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-#dbMergeModal .dbm-conflict-section {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-weight: 500;
     color: var(--color-text-secondary);
 }
-#dbMergeModal .dbm-seg {
-    display: inline-flex;
-    padding: 2px;
-    gap: 2px;
-    border-radius: 0.6rem;
-    background: var(--color-surface-1);
-    border: 1px solid var(--color-border);
-    flex-shrink: 0;
-}
-#dbMergeModal .dbm-seg .db-merge-choice-btn {
-    border: 0;
-    margin: 0;
-    padding: 0.3rem 0.8rem;
-    border-radius: 0.45rem;
-    font-size: 0.8rem;
-    font-weight: 600;
-    line-height: 1.2;
-    background: transparent;
-    color: var(--color-text-secondary);
-    cursor: pointer;
-    min-width: 0;
-    transition:
-        background-color var(--motion-fast) var(--ease-standard),
-        color var(--motion-fast) var(--ease-standard);
-}
-#dbMergeModal .dbm-seg .db-merge-choice-btn:hover:not(:disabled):not(.is-selected) {
-    color: var(--color-text-primary);
-    background: var(--color-hover-subtle);
-}
-#dbMergeModal .dbm-seg .db-merge-choice-btn.is-selected {
-    background: var(--color-primary);
-    color: var(--color-text-on-primary, #fff);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-}
-#dbMergeModal .dbm-seg .db-merge-choice-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-}
-#dbMergeModal .dbm-seg .db-merge-choice-btn:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 1px;
-}
-#dbMergeModal .dbm-choice-hint {
-    margin: 0.45rem 0 0;
-    font-size: 0.78rem;
-    color: var(--color-text-secondary);
-    min-height: 1.1em;
-}
-#dbMergeModal .dbm-conflict.is-pending .dbm-choice-hint {
-    color: #b45309;
-}
-html.dark #dbMergeModal .dbm-conflict.is-pending .dbm-choice-hint {
-    color: #fbbf24;
-}
-#dbMergeModal .dbm-diff {
-    margin-top: 0.6rem;
-    border: 1px solid var(--color-border);
-    border-radius: 0.65rem;
-    overflow: hidden;
-    font-size: 0.8rem;
-}
-#dbMergeModal .dbm-diff-row {
-    display: grid;
-    grid-template-columns: minmax(6rem, 0.7fr) 1fr 1fr;
-}
-#dbMergeModal .dbm-diff-row > span {
-    padding: 0.4rem 0.6rem;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--color-text-primary);
-}
-#dbMergeModal .dbm-diff-row + .dbm-diff-row {
-    border-top: 1px solid var(--color-border);
-}
-#dbMergeModal .dbm-diff-row--head > span {
-    font-size: 0.7rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--color-text-secondary);
-    background: var(--color-surface-1);
-}
-#dbMergeModal .dbm-diff-key {
-    color: var(--color-text-secondary) !important;
-}
-#dbMergeModal .dbm-diff-val--import {
-    background: color-mix(in srgb, var(--color-primary) 6%, transparent);
-}
-#dbMergeModal .dbm-diff-more {
-    margin: 0.4rem 0 0;
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-}
-@media (max-width: 640px) {
-    #dbMergeModal .dbm-diff-row {
-        grid-template-columns: 1fr 1fr;
-    }
-    #dbMergeModal .dbm-diff-key {
-        grid-column: 1 / -1;
-        padding-bottom: 0 !important;
-    }
-    #dbMergeModal .dbm-diff-row--head > span:first-child {
-        display: none;
-    }
-    #dbMergeModal .dbm-seg {
-        width: 100%;
-    }
-    #dbMergeModal .dbm-seg .db-merge-choice-btn {
-        flex: 1;
-    }
-}
-
-/* Готово */
-#dbMergeModal .dbm-done {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 0.5rem;
-    padding: 1.5rem 1rem;
-}
-#dbMergeModal .dbm-done-icon {
-    width: 3.5rem;
-    height: 3.5rem;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    font-size: 1.5rem;
-    color: #fff;
-    background: #16a34a;
-    box-shadow: 0 8px 24px rgba(22, 163, 74, 0.35);
-}
-#dbMergeModal .dbm-done-title {
-    margin: 0.4rem 0 0;
-    font-size: 1.2rem;
-    font-weight: 700;
-    color: var(--color-text-primary);
-}
-#dbMergeModal .dbm-done-sub {
-    margin: 0;
-    font-size: 0.9rem;
-    color: var(--color-text-secondary);
-}
-#dbMergeModal .dbm-done-list {
-    list-style: none;
-    margin: 0.5rem 0 0;
+.dbm-history ul {
+    margin: 0.75rem 0 0;
     padding: 0;
-    width: min(100%, 24rem);
-    border: 1px solid var(--color-border);
-    border-radius: 0.8rem;
-    background: var(--color-surface-2);
-    text-align: left;
+    list-style: none;
 }
-#dbMergeModal .dbm-done-list li {
+.dbm-history li {
     display: flex;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.45rem 0.8rem;
-    font-size: 0.82rem;
-    color: var(--color-text-primary);
+    padding: 0.5rem 0;
 }
-#dbMergeModal .dbm-done-list li + li {
-    border-top: 1px solid var(--color-border);
+.dbm-history li span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
-#dbMergeModal .dbm-done-list li span:last-child {
+.dbm-history small {
+    flex: 0 0 auto;
+    font-size: 0.875rem;
     color: var(--color-text-secondary);
-    font-variant-numeric: tabular-nums;
-}
-#dbMergeModal .dbm-link-btn {
-    margin-top: 0.5rem;
-    padding: 0.4rem 0.9rem;
-    border-radius: 999px;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    border: 1px solid var(--color-border);
-    background: transparent;
-    color: var(--color-primary);
-    transition: background-color var(--motion-fast) var(--ease-standard);
-}
-#dbMergeModal .dbm-link-btn:hover {
-    background: var(--color-hover-subtle);
 }
 
-/* Подтверждение (окно app-confirm) */
-.dbm-confirm-h {
-    margin: 0 0 0.3rem;
+/* ---------- Что получится ---------- */
+.dbm-equation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    border-radius: 1rem;
+}
+.dbm-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1.125rem 0.75rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+    font-size: 0.875rem;
+    color: var(--color-text-secondary);
+}
+.dbm-card-label {
+    font-size: 0.9375rem;
+    font-weight: 500;
+}
+.dbm-card b {
+    font-size: 2rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-primary);
+}
+.dbm-card--new {
+    background: color-mix(in srgb, var(--color-primary) 13%, transparent);
+}
+.dbm-card--new b {
+    color: color-mix(in srgb, var(--color-primary) 70%, var(--color-text-primary));
+}
+.dbm-op {
+    color: var(--color-text-secondary);
+}
+.dbm-file {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0.75rem 0 0;
+    font-size: 0.875rem;
+    color: var(--color-text-secondary);
+}
+.dbm-file span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.dbm-file small {
+    flex: 0 0 auto;
+    font-size: inherit;
+    opacity: 0.8;
+}
+.dbm-notes {
+    margin: 0.75rem 0 0;
+    padding: 0 1rem;
+    list-style: none;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+}
+.dbm-notes li {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.25rem 0;
+}
+.dbm-notes i {
+    margin-top: 0.2rem;
+}
+.dbm-group {
+    margin: 1.5rem 0 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+.dbm-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: 1rem;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+}
+.dbm-row + .dbm-row::before {
+    content: '';
+    display: block;
+    height: 1px;
+    margin-left: 4.25rem;
+    background: var(--color-border);
+}
+.dbm-row-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding-right: 1rem;
+}
+.dbm-row-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    min-height: 4rem;
+    padding: 0.625rem 0 0.625rem 1rem;
+    border: 0;
+    text-align: left;
+    color: inherit;
+    background: none;
+}
+button.dbm-row-main {
+    cursor: pointer;
+}
+.dbm-row-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 2.375rem;
+    height: 2.375rem;
+    border-radius: 0.625rem;
+    font-size: 1rem;
+    color: var(--color-text-on-primary, #fff);
+    background: var(--color-primary);
+}
+.dbm-row-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--color-text-secondary);
+}
+.dbm-row-text b {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+.dbm-row-chevron {
+    flex: 0 0 auto;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary);
+    opacity: 0.7;
+    transition: transform var(--motion-fast) var(--ease-standard);
+}
+.dbm-row.is-open .dbm-row-chevron {
+    transform: rotate(90deg);
+}
+.dbm-row.is-off :is(.dbm-row-icon, .dbm-row-text) {
+    opacity: 0.5;
+}
+.dbm-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 3rem;
+    height: 1.8125rem;
+    cursor: pointer;
+}
+.dbm-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.dbm-switch span {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+    pointer-events: none;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.dbm-switch span::after {
+    content: '';
+    position: absolute;
+    top: 0.15625rem;
+    left: 0.15625rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+    transition: transform var(--motion-fast) var(--ease-standard);
+}
+.dbm-switch input:checked + span {
+    background: #30d158;
+}
+.dbm-switch input:checked + span::after {
+    transform: translateX(1.1875rem);
+}
+
+/* ---------- Подробности раздела ---------- */
+.dbm-details {
+    padding: 0 1rem 1rem 4.25rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+}
+.dbm-sub {
+    margin: 0.5rem 0 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+.dbm-names {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.dbm-names li {
+    padding: 0.1875rem 0;
+    overflow-wrap: anywhere;
+}
+.dbm-more,
+.dbm-names small {
+    color: var(--color-text-secondary);
+}
+.dbm-pair {
+    margin-top: 0.625rem;
+    padding: 0.875rem;
+    border-radius: 0.875rem;
+    background: var(--color-surface-1);
+}
+.dbm-pair-title {
+    display: block;
+    overflow-wrap: anywhere;
+}
+.dbm-compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    margin-top: 0.625rem;
+    font-size: 0.875rem;
+}
+.dbm-compare > div {
+    overflow-wrap: anywhere;
+}
+.dbm-compare small,
+.dbm-compare-head {
+    display: block;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary);
+}
+.dbm-compare-head {
     font-weight: 600;
 }
-.dbm-confirm-list {
-    list-style: none;
-    margin: 0 0 0.75rem;
-    padding: 0;
+.dbm-seg {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.125rem;
+    margin-top: 0.875rem;
+    padding: 0.1875rem;
+    border-radius: 0.6875rem;
+    background: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
 }
-.dbm-confirm-list li {
+.dbm-seg button {
+    min-height: 2.125rem;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-text-primary);
+    background: none;
+    cursor: pointer;
+}
+.dbm-seg button.is-selected {
+    font-weight: 600;
+    background: var(--color-surface-2);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.22);
+}
+.dbm-hint {
+    margin: 0.5rem 0 0;
+    font-size: 0.875rem;
+    color: var(--color-text-secondary);
+}
+
+/* ---------- Ход и итог ---------- */
+.dbm-wait {
     display: flex;
-    justify-content: space-between;
-    gap: 1.5rem;
-    padding: 0.15rem 0;
+    flex-direction: column;
+    align-items: center;
+    padding: 3.5rem 0;
+    text-align: center;
 }
-.dbm-confirm-list b {
-    font-variant-numeric: tabular-nums;
+.dbm-spinner {
+    width: 3rem;
+    height: 3rem;
+    margin-bottom: 1.5rem;
+    border-radius: 50%;
+    border: 0.25rem solid color-mix(in srgb, var(--color-primary) 22%, transparent);
+    border-top-color: var(--color-primary);
+    animation: dbm-spin 0.9s linear infinite;
 }
-.dbm-confirm-note {
-    margin: 0.4rem 0 0;
-    opacity: 0.75;
-    font-size: 0.9em;
+@keyframes dbm-spin {
+    to {
+        transform: rotate(1turn);
+    }
+}
+.dbm-progress {
+    width: min(20rem, 100%);
+    height: 0.375rem;
+    margin-top: 1.5rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+}
+.dbm-progress span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    transition: width var(--motion-base) var(--ease-out);
+}
+.dbm-check {
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-bottom: 1.25rem;
+    border-radius: 50%;
+    font-size: 2rem;
+    color: #fff;
+    background: #30d158;
+}
+
+/* ---------- Низ окна ---------- */
+.dbm-footer {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding: 0.875rem 1.5rem;
+    border-top: 1px solid var(--color-border);
+}
+.dbm-foot-note {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--color-text-secondary);
+}
+
+@media (max-width: 640px) {
+    .dbm-view {
+        padding: 1.25rem 1rem;
+    }
+    .dbm-facts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .dbm-facts li {
+        flex-direction: row;
+        gap: 0.875rem;
+    }
+    .dbm-facts i {
+        width: 1.5rem;
+        margin-top: 0.125rem;
+        text-align: center;
+    }
+    .dbm-details {
+        padding-left: 1rem;
+    }
+    .dbm-footer {
+        flex-wrap: wrap;
+        padding: 0.75rem 1rem;
+    }
+    .dbm-foot-note {
+        flex-basis: 100%;
+        text-align: center;
+    }
+    .dbm-footer .dbm-btn {
+        flex: 1 1 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dbm-spinner {
+        animation-duration: 2.4s;
+    }
+}
+.dbm-dialog .hidden {
+    display: none;
+}
+html.dark .dbm-seg button.is-selected {
+    background: color-mix(in srgb, var(--color-text-primary) 26%, var(--color-surface-1));
 }

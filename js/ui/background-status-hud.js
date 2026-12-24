@@ -57,9 +57,9 @@ export function initBackgroundStatusHUD() {
         const css = `
     #bg-status-hud {
       /* Левый нижний угол: справа сверху HUD закрывал кнопки шапки (настройки и др.) и перехватывал клики. */
-      position: fixed; left: 16px; bottom: 16px; z-index: 45; /* ниже модалок (z>=50), чтобы не перекрывать диалоги */
-      width: min(440px, calc(100vw - 32px));
-      max-width: calc(100vw - 32px);
+      position: fixed; left: 1.25rem; bottom: 1.25rem; z-index: 45; /* ниже модалок (z>=50), чтобы не перекрывать диалоги */
+      width: min(34.375rem, calc(100vw - 2.5rem));
+      max-width: calc(100vw - 2.5rem);
       font-family: inherit;
       color: var(--color-text-primary, #111);
     }
@@ -67,19 +67,19 @@ export function initBackgroundStatusHUD() {
       background: var(--color-surface-2, #fff);
       border: 1px solid var(--color-border, rgba(0,0,0,.12));
       border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
-      padding: 12px 14px; backdrop-filter: saturate(1.1) blur(2px);
+      padding: 0.9375rem 1.0938rem; backdrop-filter: saturate(1.1) blur(2px);
       position: relative;
       transition: transform var(--motion-slow, 320ms) var(--ease-out, ease-out);
     }
-    #bg-status-hud .hud-title { display:flex; align-items:center; gap:8px; flex-wrap: nowrap;
-      font-weight:600; font-size:14px; margin-bottom:8px; padding-right: 36px; }
+    #bg-status-hud .hud-title { display:flex; align-items:center; gap:0.625rem; flex-wrap: nowrap;
+      font-weight:600; font-size:1.0938rem; margin-bottom:0.625rem; padding-right: 2.8125rem; }
     #bg-status-hud .hud-title #bg-hud-main-heading {
       flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    #bg-status-hud .hud-title .dot { width:8px; height:8px; border-radius:9999px;
+    #bg-status-hud .hud-title .dot { width:0.625rem; height:0.625rem; border-radius:9999px;
       background: var(--color-primary, #2563eb); box-shadow:0 0 0 3px color-mix(in srgb, var(--color-primary, #2563eb) 30%, transparent); }
-    #bg-status-hud .hud-sub { font-size:12px; opacity:.8; margin-bottom:8px; }
-    #bg-status-hud .hud-progress { width:100%; height:10px; border-radius:9999px;
+    #bg-status-hud .hud-sub { font-size:0.9375rem; opacity:.8; margin-bottom:0.625rem; }
+    #bg-status-hud .hud-progress { width:100%; height:0.7812rem; border-radius:9999px;
       background: color-mix(in srgb, var(--color-surface-2, #fff) 60%, var(--color-text-primary, #111) 10%);
       overflow:hidden; border:1px solid var(--color-border, rgba(0,0,0,.12));
     }
@@ -98,20 +98,20 @@ export function initBackgroundStatusHUD() {
       background: var(--color-primary, #2563eb) !important;
       background-size: auto !important;
     }
-    #bg-status-hud .hud-footer { display:flex; justify-content:flex-start; align-items:center; margin-top:8px; font-size:12px; opacity:.9; gap:8px; }
+    #bg-status-hud .hud-footer { display:flex; justify-content:flex-start; align-items:center; margin-top:0.625rem; font-size:0.9375rem; opacity:.9; gap:0.625rem; }
     #bg-status-hud .hud-watchdog {
-      margin-top: 8px;
-      font-size: 12px;
+      margin-top: 0.625rem;
+      font-size: 0.9375rem;
       opacity: .92;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 0.4688rem;
     }
     #bg-status-hud .hud-watchdog-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 0.625rem;
     }
     #bg-status-hud .hud-watchdog-info {
       color: var(--color-text-primary, #111);
@@ -119,14 +119,14 @@ export function initBackgroundStatusHUD() {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 4px;
+      gap: 0.3125rem;
       max-width: 100%;
     }
     #bg-status-hud .hud-watchdog-line--status {
       display: flex;
       flex-wrap: nowrap;
       align-items: center;
-      gap: 6px;
+      gap: 0.4688rem;
       min-width: 0;
       width: 100%;
       white-space: nowrap;
@@ -134,7 +134,7 @@ export function initBackgroundStatusHUD() {
       scrollbar-width: thin;
     }
     #bg-status-hud .hud-watchdog-line--meta {
-      font-size: 11px;
+      font-size: 0.8594rem;
       opacity: .92;
       white-space: nowrap;
       overflow-x: auto;
@@ -152,14 +152,14 @@ export function initBackgroundStatusHUD() {
     #bg-status-hud .hud-watchdog-status {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      margin-right: 6px;
+      gap: 0.4688rem;
+      margin-right: 0.4688rem;
       font-weight: 600;
       flex-shrink: 0;
     }
     #bg-status-hud .hud-watchdog-dot {
-      width: 8px;
-      height: 8px;
+      width: 0.625rem;
+      height: 0.625rem;
       border-radius: 9999px;
       display: inline-block;
       box-shadow: 0 0 0 3px rgba(0,0,0,0.08);
@@ -172,9 +172,9 @@ export function initBackgroundStatusHUD() {
       border: 1px solid var(--color-border, rgba(0,0,0,.12));
       background: color-mix(in srgb, var(--color-surface-2, #fff) 85%, var(--color-text-primary, #111) 5%);
       color: var(--color-text-primary, #111);
-      padding: 4px 8px;
+      padding: 0.3125rem 0.625rem;
       border-radius: 8px;
-      font-size: 12px;
+      font-size: 0.9375rem;
       cursor: pointer;
       opacity: .9;
     }
@@ -184,17 +184,17 @@ export function initBackgroundStatusHUD() {
       border: 1px solid var(--color-border, rgba(0,0,0,.12));
       background: color-mix(in srgb, var(--color-surface-2, #fff) 85%, var(--color-text-primary, #111) 5%);
       color: var(--color-text-primary, #111);
-      padding: 4px 8px;
+      padding: 0.3125rem 0.625rem;
       border-radius: 8px;
-      font-size: 12px;
+      font-size: 0.9375rem;
       cursor: pointer;
       opacity: 0.9;
     }
     #bg-status-hud .hud-details:hover { opacity: 1; }
     #bg-status-hud .hud-details.hidden { display: none; }
     #bg-status-hud .hud-close {
-      position: absolute; top: 8px; right: 8px;
-      width: 28px; height: 28px; border-radius: 8px;
+      position: absolute; top: 0.625rem; right: 0.625rem;
+      width: 2.1875rem; height: 2.1875rem; border-radius: 8px;
       border: 1px solid var(--color-border, rgba(0,0,0,.12));
       background: color-mix(in srgb, var(--color-surface-2, #fff) 85%, var(--color-text-primary, #111) 5%);
       color: var(--color-text-primary, #111);
@@ -204,19 +204,19 @@ export function initBackgroundStatusHUD() {
     #bg-status-hud .hud-close:hover { opacity: 1; }
     #bg-status-hud .hud-close:focus { outline: 2px solid color-mix(in srgb, var(--color-primary, #2563eb) 60%, transparent); outline-offset: 2px; }
     #bg-status-hud #bg-hud-percent { display: none !important; }
-    #bg-status-hud { display: flex; flex-direction: column; gap: 10px; }
+    #bg-status-hud { display: flex; flex-direction: column; gap: 0.7812rem; }
     #bg-status-hud .hud-completion-card {
       background: var(--color-surface-2, #fff);
       border: 1px solid var(--color-border, rgba(0,0,0,.12));
       border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
-      padding: 12px 14px; backdrop-filter: saturate(1.1) blur(2px);
+      padding: 0.9375rem 1.0938rem; backdrop-filter: saturate(1.1) blur(2px);
       position: relative;
       transition: transform var(--motion-slow, 320ms) var(--ease-out, ease-out);
-      display: flex; align-items: center; gap: 10px;
+      display: flex; align-items: center; gap: 0.7812rem;
       color: var(--color-text-primary, #111);
     }
-    #bg-status-hud .hud-completion-card .hud-completion-icon { color: var(--color-success, #16a34a); font-size: 18px; }
-    #bg-status-hud .hud-completion-card .hud-completion-text { font-size: 14px; font-weight: 600; }
+    #bg-status-hud .hud-completion-card .hud-completion-icon { color: var(--color-success, #16a34a); font-size: 1.4062rem; }
+    #bg-status-hud .hud-completion-card .hud-completion-text { font-size: 1.0938rem; font-weight: 600; }
     @keyframes hud-stripes{ 0%{ background-position: 0 0; } 100%{ background-position: 24px 0; } }
     #bg-hud-details-modal {
       position: fixed; z-index: 9999; display: none;

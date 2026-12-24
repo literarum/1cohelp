@@ -3,7 +3,7 @@
 .cs-wrap--block { display: block; width: 100%; }
 .cs-native { position: absolute !important; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; z-index: -1; }
 .cs-trigger {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.625rem; width: 100%; min-width: 0;
     padding: 0.5rem 0.75rem; font: inherit; color: inherit; text-align: left; cursor: pointer;
     background: var(--cs-bg, #fff); border: 1px solid var(--cs-border, #d1d5db); border-radius: var(--cs-radius, 0.5rem);
     transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
@@ -14,7 +14,7 @@
 .cs-trigger.cs-invalid { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18); }
 .cs-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .cs-value.cs-placeholder { opacity: 0.6; }
-.cs-caret { width: 16px; height: 16px; flex: none; opacity: 0.7; transition: transform var(--motion-base) var(--ease-standard); }
+.cs-caret { width: 1.25rem; height: 1.25rem; flex: none; opacity: 0.7; transition: transform var(--motion-base) var(--ease-standard); }
 .cs-wrap.cs-open .cs-caret { transform: rotate(180deg); }
 .cs-panel {
     position: fixed; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
@@ -27,11 +27,11 @@
 .cs-panel[hidden] { display: none; }
 .cs-panel--up { transform-origin: bottom center; transform: translateY(4px) scale(0.98); }
 .cs-panel--in { opacity: 1; transform: none; }
-.cs-search-wrap { padding: 8px; border-bottom: 1px solid var(--cs-border, #e5e7eb); }
+.cs-search-wrap { padding: 0.625rem; border-bottom: 1px solid var(--cs-border, #e5e7eb); }
 .cs-search { width: 100%; box-sizing: border-box; padding: 0.4rem 0.6rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--cs-border, #d1d5db); border-radius: 0.5rem; }
 .cs-search:focus { outline: none; box-shadow: none; border-color: var(--color-primary, #8b5cf6); }
-.cs-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-primary, #8b5cf6) 45%, transparent) transparent; }
-.cs-list::-webkit-scrollbar { width: 6px; }
+.cs-list { list-style: none; margin: 0; padding: 0.3125rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-primary, #8b5cf6) 45%, transparent) transparent; }
+.cs-list::-webkit-scrollbar { width: 0.4688rem; }
 .cs-list::-webkit-scrollbar-track { background: transparent; }
 .cs-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--color-primary, #8b5cf6) 45%, transparent); border-radius: 3px; }
 .cs-option { padding: 0.45rem 0.65rem; padding-right: 2rem; overflow-wrap: anywhere; border-radius: 0.5rem; cursor: pointer; line-height: 1.35; position: relative; }
@@ -41,7 +41,7 @@
 .cs-option[aria-disabled='true'] { opacity: var(--ui-disabled-opacity); cursor: not-allowed; }
 .cs-group { padding: 0.5rem 0.65rem 0.2rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
 .cs-empty { padding: 0.7rem; text-align: center; opacity: 0.6; }
-.cs-panel--sheet { left: 8px !important; right: 8px; bottom: 8px !important; top: auto !important; width: auto !important; min-width: 0 !important; max-height: 70vh !important; border-radius: 1rem; transform: translateY(16px); }
+.cs-panel--sheet { left: 0.625rem !important; right: 0.625rem; bottom: 0.625rem !important; top: auto !important; width: auto !important; min-width: 0 !important; max-height: 70vh !important; border-radius: 1rem; transform: translateY(16px); }
 .cs-panel--sheet.cs-panel--in { transform: none; }
 .dark .cs-trigger, html.dark .cs-trigger { --cs-bg: #374151; --cs-border: #4b5563; --cs-border-hover: #8b5cf6; color: #f3f4f6; }
 .dark .cs-panel { --cs-panel-bg: #1f2937; --cs-panel-fg: #f3f4f6; --cs-border: #4b5563; }

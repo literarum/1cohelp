@@ -60,7 +60,7 @@ html.novice-panel-open.novice-docked #mwDock {
     left: calc((100% - var(--nv-dock-w, 24rem)) / 2);
 }
 html.novice-panel-open.novice-docked #notification-container.app-toast-stack {
-    right: calc(var(--nv-dock-w, 24rem) + 8px) !important;
+    right: calc(var(--nv-dock-w, 24rem) + 0.625rem) !important;
 }
 html.novice-docked .nv-panel.is-docked {
     top: 0;
@@ -278,7 +278,6 @@ html.novice-docked .nv-panel.is-docked {
 .nv-body .nv-section > .nv-h + * {
     margin-top: 0;
 }
-.nv-body .nv-section > .nv-sources,
 .nv-body .nv-section > .nv-qcard {
     margin-top: 0.75rem;
 }
@@ -630,44 +629,6 @@ html.dark .nv-item-note--warn b {
     border-left-color: var(--nv-text-3);
 }
 /* «Что понял из переписок»: частые проблемы */
-.nv-problems {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-.nv-problems li + li {
-    border-top: 1px solid var(--nv-border);
-}
-.nv-problems details {
-    padding: 0.375rem 0;
-}
-.nv-problems summary {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    cursor: pointer;
-    list-style: none;
-}
-.nv-problems summary::-webkit-details-marker {
-    display: none;
-}
-.nv-problem-label {
-    flex: 1;
-    min-width: 0;
-}
-.nv-problem-count {
-    flex-shrink: 0;
-    padding: 0 0.375rem;
-    border-radius: 999px;
-    background: var(--nv-accent-soft);
-    color: var(--nv-accent);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1.5;
-}
-.nv-problems details > p {
-    margin: 0.375rem 0 0;
-}
 
 /* Отметка «помогло на практике» (исход совета в переписке) */
 .nv-ok-badge {
@@ -728,28 +689,6 @@ html.dark .nv-item-note--warn b {
 .nv-weak i {
     padding-top: 0.15rem;
     color: #d97706;
-}
-.nv-passport {
-    margin-top: 0.625rem;
-}
-.nv-passport-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.375rem;
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--nv-text-2);
-}
-.nv-passport-head i {
-    padding-top: 0.2rem;
-    font-size: 0.75rem;
-    color: #16a34a;
-}
-.nv-passport-head--warn i {
-    color: #d97706;
-}
-.nv-passport-list {
-    margin-top: 0.375rem;
 }
 .nv-cause-tried {
     display: flex;
@@ -1020,57 +959,13 @@ html.dark .nv-item-note--warn b {
 
 /* ---------- Обучение ---------- */
 
-.nv-stats {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0.25rem 1rem;
-    margin: 0 0 0.5rem;
-    font-size: 0.8125rem;
-}
-.nv-stats dt {
-    color: var(--nv-text-2);
-}
-.nv-stats dd {
-    margin: 0;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-}
 /* Строки с текстом, а не числом (версии и свежесть знаний). */
-.nv-stats--text {
-    grid-template-columns: minmax(7rem, max-content) 1fr;
-}
-.nv-stats--text dd {
-    text-align: left;
-    font-weight: 500;
-    overflow-wrap: anywhere;
-}
 .nv-file {
     position: absolute;
     width: 1px;
     height: 1px;
     opacity: 0;
     pointer-events: none;
-}
-.nv-file-label {
-    margin-top: 0.5rem;
-}
-.nv-file:focus-visible + .nv-file-label,
-.nv-file-label:focus-within {
-    outline: 2px solid var(--nv-accent);
-    outline-offset: 2px;
-}
-.nv-sources {
-    list-style: none;
-    margin: 0.75rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: 0.375rem;
-    font-size: 0.8125rem;
-}
-.nv-sources li {
-    display: flex;
-    flex-direction: column;
 }
 .nv-conflicts {
     margin-top: 0.25rem;
@@ -1201,7 +1096,7 @@ html.dark .nv-conflicts summary {
 .nv-grip--s {
     left: 0.75rem;
     right: 0.75rem;
-    height: 6px;
+    height: 0.4688rem;
     cursor: ns-resize;
 }
 .nv-grip--n {
@@ -1214,7 +1109,7 @@ html.dark .nv-conflicts summary {
 .nv-grip--w {
     top: 0.75rem;
     bottom: 0.75rem;
-    width: 6px;
+    width: 0.4688rem;
     cursor: ew-resize;
 }
 .nv-grip--e {
@@ -1227,8 +1122,8 @@ html.dark .nv-conflicts summary {
 .nv-grip--nw,
 .nv-grip--se,
 .nv-grip--sw {
-    width: 14px;
-    height: 14px;
+    width: 1.0938rem;
+    height: 1.0938rem;
 }
 .nv-grip--ne {
     top: -3px;
@@ -1301,24 +1196,6 @@ html.dark .nv-conflicts summary {
 }
 
 /* Памятка наставника и памятки из рабочих чатов */
-.nv-rules {
-    margin: 0.375rem 0 0;
-    padding-left: 1.125rem;
-    list-style: disc;
-    font-size: 0.75rem;
-    color: var(--nv-text-2);
-}
-.nv-rules li + li {
-    margin-top: 0.25rem;
-}
-.nv-more {
-    margin-top: 0.375rem;
-    font-size: 0.75rem;
-}
-.nv-more > summary {
-    cursor: pointer;
-    color: var(--nv-accent);
-}
 .nv-qcard + .nv-qcard {
     margin-top: 0.5rem;
 }
@@ -1656,9 +1533,6 @@ html.dark .nv-conflicts summary {
     border-style: dashed;
     color: var(--nv-text-3);
 }
-.nv-stats-empty {
-    margin-top: 0.375rem;
-}
 
 /* Массовая проблема: всплеск похожих обращений (novice-trends.js). */
 .nv-callout--warn {
@@ -1702,4 +1576,9 @@ html.dark .nv-conflicts summary {
     font-size: 0.75rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* Ход обучения уже виден в карточке состояния: полоса под шапкой его не повторяет. */
+#noviceAssistantPanel:has(.nvl-hero--busy) .nv-status {
+    display: none;
 }

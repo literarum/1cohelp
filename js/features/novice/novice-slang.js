@@ -163,6 +163,17 @@ export function expandSlang(text, learned = null, senses = null) {
     return add.length ? `${s}\n${add.join(' ')}` : s;
 }
 
+/**
+ * Сокращения заменены полными формами на месте («серт рукля» → «сертификат руководителя»): так
+ * текст читает нейросеть — она училась на обычном языке, а не на заметках специалистов.
+ * @param {string} text
+ */
+export const spellOutSlang = (text) =>
+    String(text ?? '').replace(
+        /[\p{L}\d.]+/gu,
+        (w) => SLANG[w.toLowerCase().replace(/ё/g, 'е')] ?? w,
+    );
+
 /** Частоты слов, соседи и длинные слова по префиксам — общая часть обучения сокращений. */
 function abbrStats(texts, max) {
     return runSync(abbrStatSteps(texts, max));

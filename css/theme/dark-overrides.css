@@ -17,7 +17,7 @@ html.dark #dbMergeModal .db-merge-dialog {
     background-color: var(--color-surface-2) !important;
 }
 html.dark header {
-    background-color: var(--color-background) !important;
+    background-color: transparent !important;
 }
 html.dark header h1:not(.text-primary) {
     color: var(--color-text-primary) !important;

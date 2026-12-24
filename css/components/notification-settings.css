@@ -24,19 +24,19 @@
 .notif-settings .ns-body {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 1.0938rem;
 }
 .ns-section {
     border: 1px solid var(--color-border, #e5e7eb);
     border-radius: var(--border-radius, 12px);
-    padding: 12px 16px 14px;
+    padding: 0.9375rem 1.25rem 1.0938rem;
     background: color-mix(in srgb, var(--color-surface-1, #fff) 60%, transparent);
 }
 .ns-section__title {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 0 0 6px;
+    gap: 0.7812rem;
+    margin: 0 0 0.4688rem;
     font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -51,9 +51,9 @@
 .ns-row {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 10px 0;
-    min-height: 48px;
+    gap: 1.0938rem;
+    padding: 0.7812rem 0;
+    min-height: 3.75rem;
 }
 .ns-row + .ns-row {
     border-top: 1px solid color-mix(in srgb, var(--color-border, #e5e7eb) 70%, transparent);
@@ -92,8 +92,8 @@
 .ns-range {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    width: min(280px, 46vw);
+    gap: 0.3125rem;
+    width: min(21.875rem, 46vw);
 }
 .ns-range input[type='range'] {
     width: 100%;
@@ -106,7 +106,7 @@
 .ns-stepper {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.4688rem;
 }
 .ns-stepper__val {
     min-width: 2ch;
@@ -118,9 +118,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 6px 14px;
+    gap: 0.4688rem;
+    min-height: 2.8125rem;
+    padding: 0.4688rem 1.0938rem;
     border-radius: var(--border-radius, 10px);
     border: 1px solid var(--color-border, #d1d5db);
     background: var(--color-surface-1, #f3f4f6);
@@ -147,17 +147,17 @@
     color: var(--color-text-on-primary, #fff);
 }
 .ns-btn--icon {
-    width: 36px;
+    width: 2.8125rem;
     padding: 0;
     font-size: 1.1rem;
 }
 .ns-btn--small {
-    min-height: 30px;
-    padding: 3px 10px;
+    min-height: 2.3438rem;
+    padding: 3px 0.7812rem;
     font-size: 0.8rem;
 }
 .ns-note {
-    margin: 8px 0 0;
+    margin: 0.625rem 0 0;
     font-size: 0.8rem;
     line-height: 1.4;
     color: var(--color-text-secondary, #6b7280);
@@ -167,15 +167,15 @@
 .ns-pos-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 8px;
+    gap: 0.7812rem;
+    margin-top: 0.625rem;
 }
 .ns-pos {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    padding: 8px 6px;
+    gap: 0.4688rem;
+    padding: 0.625rem 0.4688rem;
     border-radius: var(--border-radius, 10px);
     border: 1.5px solid var(--color-border, #d1d5db);
     background: transparent;
@@ -200,21 +200,21 @@
 .ns-pos__mini {
     position: relative;
     width: 100%;
-    height: 38px;
+    height: 2.9688rem;
     border-radius: 6px;
     background: color-mix(in srgb, var(--color-text-secondary, #6b7280) 14%, transparent);
 }
 .ns-pos__mini i {
     position: absolute;
     width: 44%;
-    height: 10px;
+    height: 0.7812rem;
     border-radius: 3px;
     background: var(--color-primary, #9933ff);
 }
-.ns-pos__mini--top-right i { top: 5px; right: 5px; }
-.ns-pos__mini--top-left i { top: 5px; left: 5px; }
-.ns-pos__mini--bottom-right i { bottom: 5px; right: 5px; }
-.ns-pos__mini--bottom-left i { bottom: 5px; left: 5px; }
+.ns-pos__mini--top-right i { top: 0.3906rem; right: 0.3906rem; }
+.ns-pos__mini--top-left i { top: 0.3906rem; left: 0.3906rem; }
+.ns-pos__mini--bottom-right i { bottom: 0.3906rem; right: 0.3906rem; }
+.ns-pos__mini--bottom-left i { bottom: 0.3906rem; left: 0.3906rem; }
 .ns-pos__label {
     text-align: center;
     line-height: 1.2;
@@ -225,7 +225,7 @@
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 0.625rem;
     justify-content: flex-end;
 }
 .ns-dnd__sep {
@@ -239,8 +239,8 @@
     min-height: 1.1em;
 }
 .ns-time {
-    min-height: 36px;
-    padding: 4px 8px;
+    min-height: 2.8125rem;
+    padding: 0.3125rem 0.625rem;
     border-radius: var(--border-radius, 10px);
     border: 1px solid var(--color-border, #d1d5db);
     background: var(--color-surface-1, #fff);
@@ -255,17 +255,17 @@
 /* Скрытые */
 .ns-muted {
     list-style: none;
-    margin: 4px 0 10px;
+    margin: 0.3125rem 0 0.7812rem;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 0.4688rem;
 }
 .ns-muted__item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 10px;
+    gap: 0.7812rem;
+    padding: 0.4688rem 0.7812rem;
     border-radius: var(--border-radius, 10px);
     background: color-mix(in srgb, var(--color-text-secondary, #6b7280) 8%, transparent);
 }
@@ -296,8 +296,8 @@
 /* ---------- Подключение к Google Docs (окно настроек) ---------- */
 .gs-url-input {
     width: 100%;
-    min-height: 38px;
-    padding: 6px 10px;
+    min-height: 2.9688rem;
+    padding: 0.4688rem 0.7812rem;
     border-radius: var(--border-radius, 10px);
     border: 1px solid var(--color-border, #d1d5db);
     background: var(--color-surface-1, #fff);
@@ -312,9 +312,9 @@
 .gs-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-height: 34px;
-    padding: 4px 12px;
+    gap: 0.4688rem;
+    min-height: 2.6562rem;
+    padding: 0.3125rem 0.9375rem;
     border-radius: var(--border-radius, 10px);
     border: 1px solid var(--color-border, #d1d5db);
     background: var(--color-surface-1, #f3f4f6);
@@ -333,8 +333,8 @@
 }
 .gs-status:empty { display: none; }
 .gs-status {
-    margin-top: 8px;
-    padding: 8px 10px;
+    margin-top: 0.625rem;
+    padding: 0.625rem 0.7812rem;
     border-radius: var(--border-radius, 10px);
     background: color-mix(in srgb, var(--color-text-secondary, #6b7280) 8%, transparent);
     font-size: 0.8125rem;
@@ -347,7 +347,7 @@
     align-items: center;
 }
 .ns-range {
-    width: min(260px, 42vw);
+    width: min(20.3125rem, 42vw);
 }
 .ns-range__val {
     text-align: right;
@@ -355,24 +355,24 @@
     white-space: nowrap;
 }
 .ns-stepper .ns-btn--icon {
-    width: 32px;
-    min-height: 32px;
+    width: 2.5rem;
+    min-height: 2.5rem;
 }
 .ns-stepper__val {
     min-width: 2.5ch;
 }
 .ns-dnd {
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 0.4688rem;
 }
 .ns-dnd .app-toggle {
-    margin-right: 6px;
+    margin-right: 0.4688rem;
 }
 .ns-time {
-    min-height: 32px;
+    min-height: 2.5rem;
     width: auto;
     min-width: 6.5rem;
-    padding: 3px 8px;
+    padding: 3px 0.625rem;
     font-size: 0.85rem;
     background: var(--color-input-bg, var(--color-surface-1, #fff));
 }
@@ -384,7 +384,7 @@
     display: none;
 }
 .ns-section > .ns-row:first-of-type {
-    padding-top: 4px;
+    padding-top: 0.3125rem;
 }
 @media (max-width: 640px) {
     .ns-dnd {

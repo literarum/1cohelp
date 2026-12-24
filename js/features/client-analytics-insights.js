@@ -120,13 +120,64 @@ export function effectiveDate(r) {
     return { ymd, time: null, source: ymd ? 'upload' : null };
 }
 
+/**
+ * Копии одного обращения: тот же клиент, текст и дата, но другой файл — выгрузку загрузили дважды.
+ * Повтор внутри одного файла копией не считается: клиент мог обратиться в этот день ещё раз.
+ * @param {object[]} records
+ * @returns {{ list: object[], copies: Map<number|string, Array<number|string>> }} copies: оставленная → копии
+ */
+export function excludeCopies(records) {
+    const first = new Map();
+    const copies = new Map();
+    const list = (records || []).filter((r) => {
+        const who = `${r.inn || ''}|${(r.phones || []).join()}`;
+        if (who === '|') return true; // не к кому привязать — одинаковый короткий текст ещё не копия
+        const { ymd, source } = effectiveDate(r);
+        const text = normalizeForAnalysis(r.question || '').replace(/[^\p{L}\d]+/gu, ' ').trim();
+        const key = `${who}|${source === 'upload' ? '' : ymd}|${text}`;
+        const kept = first.get(key);
+        if (!kept) first.set(key, r);
+        if (!kept || kept.sourceFileId === r.sourceFileId) return true;
+        if (!copies.has(kept.id)) copies.set(kept.id, []);
+        copies.get(kept.id).push(r.id);
+        return false;
+    });
+    return { list, copies };
+}
+
+/** Даты загрузки годятся для динамики, только если своих дат у большинства записей нет. */
+export function needsUploadDates(records) {
+    const undated = records.filter((r) => effectiveDate(r).source === 'upload').length;
+    return undated > records.length / 2;
+}
+
+/** Файл прочитан в неверной кодировке: вместо букв — знаки замены, восстановить их нельзя. */
+const UNREADABLE_RE = /\uFFFD/;
+
+/** Текст вопроса для показа: без номера пункта и приписанных реквизитов. */
+export function displayQuestion(text) {
+    return String(text || '')
+        .replace(/^\s*\d{1,3}[.)]\s+/, '')
+        .replace(/\s*(?:ИНН|КПП)\s*:?\s*\d{9,12}\b/giu, '')
+        .trim();
+}
+
+/** Первая уверенная дата: редкие записи до большого перерыва (опечатки, старый файл) в ряд не входят. */
+function seriesStart(days) {
+    const sorted = [...days].sort((a, b) => a - b);
+    let start = sorted[0];
+    for (let i = 1; i <= sorted.length * 0.01; i++) if (sorted[i] - sorted[i - 1] >= 30) start = sorted[i];
+    return start;
+}
+
 // ---------------------------------------------------------------------------
 // Основной расчёт
 // ---------------------------------------------------------------------------
 /**
  * @param {object[]} records записи clientAnalyticsRecords
  * @param {{ files?: object[], onProgress?: (phase: string, pct: number) => void, now?: number,
- *   blacklistInns?: string[], maxTermsIndexed?: number }} [opts]
+ *   blacklistInns?: string[], maxTermsIndexed?: number, uploadDates?: boolean }} [opts]
+ *   uploadDates — считать ли дату загрузки датой обращения (по умолчанию решается по выборке)
  */
 export function computeInsights(records, opts = {}) {
     const t0 = Date.now();
@@ -153,6 +204,7 @@ export function computeInsights(records, opts = {}) {
     let totalTokens = 0;
     let totalContent = 0;
     const recInfo = new Array(n);
+    const uploadDates = opts.uploadDates ?? needsUploadDates(list);
 
     if (opts.customTopics) setCustomTopics(opts.customTopics);
     const TOPICS = activeTopics();
@@ -215,7 +267,7 @@ export function computeInsights(records, opts = {}) {
         const ed = effectiveDate(r);
         recInfo[i] = {
             id: r.id,
-            day: ed.ymd ? ymdToDayNum(ed.ymd) : null,
+            day: ed.ymd && (uploadDates || ed.source !== 'upload') ? ymdToDayNum(ed.ymd) : null,
             time: ed.time,
             dateSource: ed.source,
             topics: cls.topics,
@@ -278,8 +330,15 @@ export function computeInsights(records, opts = {}) {
         innRecs.get(inn).push(i);
     }
     const days = recInfo.map((x) => x.day).filter((d) => d != null);
-    const minDay = days.length ? Math.min(...days) : null;
-    const maxDay = days.length ? Math.max(...days) : null;
+    const minDay = days.length ? seriesStart(days) : null;
+    const maxDay = days.reduce((a, b) => Math.max(a, b), days[0] ?? null);
+    let early = 0;
+    for (const x of recInfo) {
+        if (x.day != null && x.day < minDay) {
+            x.day = null;
+            early++;
+        }
+    }
     const dateSources = { block: 0, 'file-header': 0, 'file-name': 0, upload: 0, none: 0 };
     for (const x of recInfo) dateSources[x.dateSource || 'none']++;
     const dateReliable = n ? (dateSources.block + dateSources['file-header'] + dateSources['file-name']) / n : 0;
@@ -473,6 +532,8 @@ export function computeInsights(records, opts = {}) {
         appealsPerClient: describe([...innCounts.values()]),
         dateSources,
         dateReliable,
+        uploadDates,
+        early,
         topTopic: topics.list[0] || null,
         topIntent: topics.intents[0] || null,
         urgent: urgentIds.length,
@@ -719,6 +780,7 @@ function computeQuality(list, recInfo, innCounts, now) {
         caps: [],
         exactDuplicate: [],
         legacyParser: [],
+        unreadable: [],
     };
     const seen = new Map();
     const todayDay = Math.floor(now / DAY_MS) + 1;
@@ -727,6 +789,7 @@ function computeQuality(list, recInfo, innCounts, now) {
         const x = recInfo[i];
         const inn = String(r.inn || '').replace(/\D/g, '');
         const q = String(r.question || '').trim();
+        if (UNREADABLE_RE.test(q)) idx.unreadable.push(r.id);
         if (!inn) idx.noInn.push(r.id);
         else if (innConfidence(inn) !== 'high') idx.innInvalid.push(r.id);
         if (!(r.phones && r.phones.length) && !(r.emails && r.emails.length)) idx.noContacts.push(r.id);
@@ -768,11 +831,12 @@ function computeQuality(list, recInfo, innCounts, now) {
         ipWithKpp: ['ИНН физлица/ИП (12 цифр) вместе с КПП', 'warning', 'У ИП нет КПП — вероятна ошибка в реквизитах.'],
         kppRegionMismatch: ['Регион КПП ≠ регион ИНН', 'info', 'Обычно переезд или обособленное подразделение; не ошибка.'],
         multiInn: ['Несколько ИНН в одном обращении', 'warning', 'Запись привязана к первому ИНН с верной контрольной суммой.'],
-        noAppealDate: ['Нет даты обращения в тексте/файле', 'info', 'Для динамики взята дата загрузки файла.'],
+        noAppealDate: ['Нет даты обращения в тексте/файле', 'info', 'В динамике такие записи не участвуют, если у большинства остальных дата есть.'],
         futureDate: ['Дата обращения в будущем', 'serious', 'Ошибка в дате в тексте.'],
         mixedScript: ['Смешение латиницы и кириллицы в словах', 'info', 'Например «1C» латиницей; для анализа исправляется.'],
         caps: ['Текст в основном ЗАГЛАВНЫМИ', 'info', 'Признак эмоционального обращения.'],
         exactDuplicate: ['Точные дубликаты (тот же ИНН и текст)', 'warning', 'Одно обращение загружено несколько раз.'],
+        unreadable: ['Текст не читается', 'serious', 'Файл загружен в неверной кодировке. Удалите его и загрузите снова — новая версия определяет кодировку сама.'],
         legacyParser: ['Записи разобраны старой версией', 'info', 'Нажмите «Переобработать», чтобы обновить поля.'],
     };
     const checks = Object.entries(idx).map(([key, ids]) => {
@@ -792,7 +856,9 @@ function computeQuality(list, recInfo, innCounts, now) {
         question: nTotal ? 1 - idx.emptyQuestion.length / nTotal : 0,
         date: nTotal ? 1 - idx.noAppealDate.length / nTotal : 0,
     };
-    return { checks, completeness: nTotal ? complete / nTotal : 0, fieldFill, index: idx, clientsWithInn: innCounts.size };
+    const unreadable = new Set(idx.unreadable);
+    const unreadableFiles = new Set(list.filter((r) => unreadable.has(r.id)).map((r) => r.sourceFileId)).size;
+    return { checks, unreadableFiles, completeness: nTotal ? complete / nTotal : 0, fieldFill, index: idx, clientsWithInn: innCounts.size };
 }
 
 // ---------------------------------------------------------------------------
@@ -1338,9 +1404,11 @@ function computeDuplicates(list, docTokens) {
     }
     const templates = [...exact.values()]
         .filter((g) => g.length >= 3)
-        .sort((a, b) => b.length - a.length)
+        // Сколько разных дней: сто одинаковых записей из одного файла — не сто вопросов, а один список
+        .map((g) => ({ g, days: new Set(g.map((i) => effectiveDate(list[i]).ymd || list[i].sourceFileId)).size }))
+        .sort((a, b) => b.days - a.days || b.g.length - a.g.length)
         .slice(0, 25)
-        .map((g) => ({ count: g.length, text: String(list[g[0]].question || '').slice(0, 240), ids: g.map((i) => list[i].id), clients: new Set(g.map((i) => list[i].inn).filter(Boolean)).size }));
+        .map(({ g, days }) => ({ count: g.length, days, text: String(list[g[0]].question || '').slice(0, 240), ids: g.map((i) => list[i].id), clients: new Set(g.map((i) => list[i].inn).filter(Boolean)).size }));
     // 2) почти-дубликаты: MinHash по биграммам стеммов, 16 полос × 4 строки (порог S-кривой ≈ 0.5),
     //    проверка кандидатов точным Жаккаром ≥ 0.6. Представители точных групп — по одному.
     const reps = [];

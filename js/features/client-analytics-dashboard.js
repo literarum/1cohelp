@@ -8,7 +8,15 @@
  * каждый необычный символ (кодовая точка), темы, намерение, срочность, разбор ИНН/КПП.
  */
 
-import { computeInsights, comparePeriods, effectiveDate, xrayRecord } from './client-analytics-insights.js';
+import {
+    comparePeriods,
+    computeInsights,
+    displayQuestion,
+    effectiveDate,
+    excludeCopies,
+    needsUploadDates,
+    xrayRecord,
+} from './client-analytics-insights.js';
 import { tokenizeDetailed, activeTopics, setCustomTopics, compileTopicKeywords, normalizeForAnalysis } from './client-analytics-text.js';
 import {
     barsH,
@@ -44,7 +52,7 @@ const TABS = [
     ['compare', 'Сравнение периодов', 'more'],
     ['dups', 'Повторы', 'more'],
     ['quality', 'Качество данных', 'more'],
-    ['method', 'Методика', 'more'],
+    ['method', 'Методика', 'expert'],
 ];
 const EXPERT_KEY = 'copilot.clientAnalytics.expert.v1';
 const PERIODS = [
@@ -75,6 +83,8 @@ const st = {
     tab: 'overview',
     grain: 'week',
     filter: { period: 'all', from: '', to: '', innOnly: false, query: '', frog: 'all' },
+    copies: [],
+    uploadDates: false,
     frogEntries: [],
     customTopics: [],
     frogIndex: null,
@@ -203,8 +213,14 @@ async function doCompare() {
     st.compareRange = { A, B };
     const out = document.getElementById('caInsCompareOut');
     if (out) out.innerHTML = '<p class="ca-viz-muted">Сравнение…</p>';
-    st.compare = await runCompare(st.filtered, A, B);
+    st.compare = await runCompare(st.filtered.filter((r) => appealDate(r).ymd), A, B);
     if (st.tab === 'compare') renderTab();
+}
+
+/** Дата обращения для периодов и графиков; дата загрузки — только если других дат почти нет. */
+function appealDate(r) {
+    const d = effectiveDate(r);
+    return d.source === 'upload' && !st.uploadDates ? { ...d, ymd: null } : d;
 }
 
 function applyFilter(records, f) {
@@ -217,7 +233,7 @@ function applyFilter(records, f) {
         // «последние N дней» — относительно самой поздней даты в базе, а не сегодняшнего дня
         let max = null;
         for (const r of records) {
-            const d = effectiveDate(r).ymd;
+            const d = appealDate(r).ymd;
             if (d && (!max || d > max)) max = d;
         }
         if (max) {
@@ -238,7 +254,7 @@ function applyFilter(records, f) {
             if (f.frog === 'frogs' ? !isFrog : isFrog) return false;
         }
         if (from || to) {
-            const d = effectiveDate(r).ymd;
+            const d = appealDate(r).ymd;
             if (!d || (from && d < from) || (to && d > to)) return false;
         }
         if (q) {
@@ -259,7 +275,7 @@ async function recompute() {
         prog.querySelector('[data-role="phase"]').textContent = 'Подготовка…';
         prog.querySelector('[data-role="bar"]').style.width = '2%';
     }
-    const result = await runInsights(st.filtered, { blacklistEntries: st.frogEntries, customTopics: st.customTopics, now: Date.now() }, (phase, pct) => {
+    const result = await runInsights(st.filtered, { blacklistEntries: st.frogEntries, customTopics: st.customTopics, uploadDates: st.uploadDates, now: Date.now() }, (phase, pct) => {
         if (!prog || token !== st.seq) return;
         prog.querySelector('[data-role="phase"]').textContent = phase;
         prog.querySelector('[data-role="bar"]').style.width = `${Math.max(2, pct)}%`;
@@ -270,7 +286,15 @@ async function recompute() {
     if (prog) prog.hidden = true;
     const meta = document.getElementById('caInsMeta');
     if (meta) {
-        meta.textContent = `${fmt.int(result.overview.records)} из ${fmt.int(st.all.length)} обращений · расчёт ${fmt.num1(result.computeMs / 1000)} с · ${new Date(result.computedAt).toLocaleString('ru-RU')}`;
+        const shown = result.overview.records;
+        meta.textContent = [
+            shown < st.all.length
+                ? `Показано ${fmt.int(shown)} из ${fmt.int(st.all.length)} обращений`
+                : fmt.plural(shown, ['обращение', 'обращения', 'обращений']),
+            st.copies.length ? `без ${fmt.plural(st.copies.length, ['копии', 'копий', 'копий'])}` : '',
+        ]
+            .filter(Boolean)
+            .join(' · ');
     }
     if (body) renderTab();
 }
@@ -621,6 +645,8 @@ function syncExpertUi() {
         b.hidden = !tabVisible(b.getAttribute('data-ins-tab'), b.getAttribute('data-tier'));
     });
     const wrap = modal.querySelector('[data-role="more-wrap"]');
+    // «Методика» есть только в экспертном режиме
+    if (!st.expert && TABS.find((t) => t[0] === st.tab)?.[2] === 'expert') st.tab = 'overview';
     if (wrap) wrap.hidden = st.expert;
     modal.querySelectorAll('[data-ins-more-tab]').forEach((b) => b.setAttribute('aria-current', String(b.getAttribute('data-ins-more-tab') === st.tab)));
     const moreTab = TABS.find((t) => t[0] === st.tab && t[2] === 'more');
@@ -699,6 +725,11 @@ async function reload() {
     }
     setCustomTopics(st.customTopics);
     st.byId = new Map(st.all.map((r) => [r.id, r]));
+    // Дважды загруженная выгрузка не должна удваивать обращения.
+    const { list, copies } = excludeCopies(st.all);
+    st.all = list;
+    st.copies = [...copies.values()].flat();
+    st.uploadDates = needsUploadDates(list);
     syncExpertUi();
     closeDrawer();
     await recompute();
@@ -732,8 +763,14 @@ export function closeClientAnalyticsInsights() {
 // ---------------------------------------------------------------------------
 // Вкладки
 // ---------------------------------------------------------------------------
-function section(title, inner, { note = '', wide = false, id = '' } = {}) {
-    return `<section class="ca-ins-card${wide ? ' is-wide' : ''}"${id ? ` id="${id}"` : ''}><h3 class="ca-ins-card-title">${escapeHtml(title)}</h3>${note ? `<p class="ca-ins-card-note">${note}</p>` : ''}${inner}</section>`;
+/**
+ * Карточка раздела. expert — только для экспертного режима; note — пояснение методики (тоже только
+ * там), hint — короткая подсказка обычным языком для всех.
+ */
+function section(title, inner, { note = '', hint = '', wide = false, id = '', expert = false } = {}) {
+    if (expert && !st.expert) return '';
+    const text = (st.expert && note) || hint;
+    return `<section class="ca-ins-card${wide ? ' is-wide' : ''}"${id ? ` id="${id}"` : ''}><h3 class="ca-ins-card-title">${escapeHtml(title)}</h3>${text ? `<p class="ca-ins-card-note">${escapeHtml(text)}</p>` : ''}${inner}</section>`;
 }
 
 function pval(p) {
@@ -800,9 +837,9 @@ function conclusions(I) {
     const rising = I.topics.list.filter((t) => t.significant && t.deltaPp > 0).sort((a, b) => b.deltaPp - a.deltaPp);
     if (rising.length) out.push(['warning', `Растущие темы за последние 30 дней: ${rising.slice(0, 3).map((t) => `«${t.label}» (+${fmt.num1(t.deltaPp)} п.п.)`).join(', ')}.`]);
     if (I.text.emerging && I.text.emerging.rising.length) out.push(['info', `Новые/учащающиеся слова (G² Даннинга): ${I.text.emerging.rising.slice(0, 6).map((x) => x.word).join(', ')}.`]);
-    if (I.duplicates.templates.length) out.push(['info', `Самый частый повторяющийся вопрос встречается ${fmt.int(I.duplicates.templates[0].count)} раз — кандидат в шаблон ответа/статью базы знаний.`]);
+    if (I.duplicates.templates.length) out.push(['info', `Самый частый повторяющийся вопрос встречается ${fmt.int(I.duplicates.templates[0].count)} раз в ${fmt.int(I.duplicates.templates[0].days)} разных дн. — кандидат в шаблон ответа/статью базы знаний.`]);
     const qBad = I.quality.checks.filter((x) => x.level === 'serious' && x.count > 0);
-    if (qBad.length) out.push(['serious', `Проблемы данных: ${qBad.map((x) => `${x.label.toLowerCase()} — ${fmt.int(x.count)}`).join('; ')}.`]);
+    if (qBad.length) out.push(['serious', `Проблемы данных: ${qBad.map((x) => `${lowerFirst(x.label)} — ${fmt.int(x.count)}`).join('; ')}.`]);
     const F = I.frogs;
     if (F && !F.insufficient) {
         out.push(['info', `Жабы: ${fmt.int(F.summary.appeals)} обращений (${fmt.pct(F.summary.appealsShare)}) от ${fmt.int(F.summary.clients)} клиентов; из ${fmt.int(F.entries.total)} записей списка в базе найдено ${fmt.int(F.entries.matched)}.`]);
@@ -889,6 +926,9 @@ function periodCaption(o) {
     return `За всё время · ${range}`;
 }
 
+/** Первая буква строчная, но «ИНН» остаётся «ИНН». */
+const lowerFirst = (s) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
 /** Выводы обычным языком: без p-значений и названий тестов; каждый можно открыть. */
 export function plainInsights(I) {
     const out = [];
@@ -904,21 +944,21 @@ export function plainInsights(I) {
     }
     if (T.anomalies && T.anomalies.length) {
         const a = [...T.anomalies].sort((x, y) => y.count - x.count)[0];
-        out.push({ tone: 'warning', icon: 'fa-bolt', text: `Пиковый день — ${fmt.date(a.date)}: ${fmt.plural(a.count, ['обращение', 'обращения', 'обращений'])}, намного больше обычного.`, drill: `day:${a.date}` });
+        out.push({ tone: 'warning', icon: 'fa-bolt', text: `Пиковый день — ${fmt.date(a.date)}: ${fmt.plural(a.count, ['обращение', 'обращения', 'обращений'])}${Number.isFinite(a.base) ? ` вместо обычных ${fmt.int(a.base)}` : ', намного больше обычного'}.`, drill: `day:${a.date}` });
     }
     const DE = T.deadlineEffect;
     if (DE && !DE.insufficient && DE.significant && DE.farMean && DE.nearMean > DE.farMean) {
         out.push({ tone: 'warning', icon: 'fa-calendar-day', text: `Перед сроками сдачи отчётности (около 25-го числа) обращений в ${fmt.num1(DE.nearMean / DE.farMean)} раза больше, чем в обычные рабочие дни.`, tab: 'time' });
     }
-    if (I.fcr && !I.fcr.insufficient && I.fcr.topics.length) {
-        const w = I.fcr.topics[0];
-        out.push({ tone: 'info', icon: 'fa-rotate-left', text: `Чаще всего возвращаются с темой «${w.label}»: с первого раза решается ${fmt.pct(w.fcr, 0)} таких вопросов.`, drill: w.id && w.id !== '__none' ? `topic:${w.id}` : '' });
+    const back = I.fcr && !I.fcr.insufficient && I.fcr.topics.find((t) => t.id !== '__none' && t.repeats >= 5);
+    if (back) {
+        out.push({ tone: 'info', icon: 'fa-rotate-left', text: `Чаще всего возвращаются с темой «${back.label}»: ${fmt.plural(back.repeats, ['раз', 'раза', 'раз'])} за неделю после обращения.`, drill: `topic:${back.id}` });
     }
     const rising = I.topics.list.filter((t) => t.significant && t.deltaPp > 0).sort((a, b) => b.deltaPp - a.deltaPp);
     if (rising.length) out.push({ tone: 'warning', icon: 'fa-fire', text: `В последний месяц чаще спрашивают про ${rising.slice(0, 2).map((t) => `«${t.label}»`).join(' и ')}.`, drill: `topic:${rising[0].id}` });
     if (I.time.dips && I.time.dips.length) out.push({ tone: 'warning', icon: 'fa-file-circle-question', text: `В ${fmt.plural(I.time.dips.length, ['рабочий день', 'рабочих дня', 'рабочих дней'])} обращений подозрительно мало — проверьте, все ли файлы загружены.`, tab: 'time' });
     const qBad = I.quality.checks.filter((x) => x.level === 'serious' && x.count > 0);
-    if (qBad.length) out.push({ tone: 'serious', icon: 'fa-triangle-exclamation', text: `Есть ошибки в данных: ${qBad.map((x) => x.label.toLowerCase()).join(', ')}.`, tab: 'quality' });
+    if (qBad.length) out.push({ tone: 'serious', icon: 'fa-triangle-exclamation', text: `Есть ошибки в данных: ${qBad.map((x) => `${lowerFirst(x.label)} — ${fmt.int(x.count)}`).join(', ')}.`, tab: 'quality' });
     const F = I.frogs;
     if (F && !F.insufficient && F.summary.appeals) {
         out.push({ tone: 'info', icon: 'fa-user-slash', text: `Клиенты из чёрного списка написали ${fmt.plural(F.summary.appeals, ['раз', 'раза', 'раз'])} (${fmt.pct(F.summary.appealsShare, 0)} всех обращений).`, tab: 'frogs' });
@@ -930,9 +970,14 @@ export function plainInsights(I) {
 /** Что можно сделать: 2–4 конкретных шага. */
 export function suggestedActions(I) {
     const out = [];
+    const broken = I.quality.unreadableFiles;
+    if (broken) {
+        out.push({ icon: 'fa-file-circle-exclamation', title: `Загрузить заново ${fmt.plural(broken, ['файл', 'файла', 'файлов'])}`, text: 'Текст в них не читается: файлы сохранены в другой кодировке. Удалите их в «Загруженных файлах» и загрузите снова.', drill: 'quality:unreadable' });
+    }
     const tpl = I.duplicates.templates[0];
-    if (tpl && tpl.count >= 5) {
-        const short = tpl.text.length > 90 ? `${tpl.text.slice(0, 88)}…` : tpl.text;
+    if (tpl && tpl.days >= 3 && tpl.count >= 5) {
+        const full = displayQuestion(tpl.text);
+        const short = full.length > 90 ? `${full.slice(0, 88)}…` : full;
         out.push({ icon: 'fa-file-lines', title: 'Подготовить шаблон ответа', text: `«${short}» — спросили ${fmt.plural(tpl.count, ['раз', 'раза', 'раз'])}.`, drill: 'template:0' });
     }
     if (I.fcr && !I.fcr.insufficient && I.fcr.topics.length && I.fcr.topics[0].fcr < 0.6) {
@@ -961,10 +1006,10 @@ function actionCard(a) {
     return `<button type="button" class="ca-sum-action"${target}><span class="ca-sum-action-ico"><i class="fas ${a.icon}" aria-hidden="true"></i></span><span class="ca-sum-action-title">${escapeHtml(a.title)}</span><span class="ca-sum-action-text">${escapeHtml(a.text)}</span></button>`;
 }
 
-function kpi(label, value, note, { tab = '', tip = '' } = {}) {
-    const attrs = tab ? ` data-ins-action="goto-tab" data-tab="${tab}"` : '';
-    const tag = tab ? 'button type="button"' : 'div';
-    const close = tab ? 'button' : 'div';
+function kpi(label, value, note, { tab = '', tip = '', drill = '' } = {}) {
+    const attrs = tab ? ` data-ins-action="goto-tab" data-tab="${tab}"` : drill ? ` data-ca-drill="${escapeHtml(drill)}"` : '';
+    const tag = attrs ? 'button type="button"' : 'div';
+    const close = attrs ? 'button' : 'div';
     return `<${tag} class="ca-sum-kpi"${attrs}${tip ? ` data-tip="${escapeHtml(tip)}"` : ''}><span class="ca-sum-kpi-label">${escapeHtml(label)}</span><span class="ca-sum-kpi-value">${escapeHtml(value)}</span><span class="ca-sum-kpi-note">${escapeHtml(note)}</span></${close}>`;
 }
 
@@ -985,7 +1030,7 @@ function renderSummary(I) {
     const kpis = [
         kpi('Клиентов', fmt.int(o.clients), o.noInn ? `ещё ${fmt.int(o.noInn)} обращ. без ИНН` : 'у всех обращений есть ИНН', { tab: 'clients' }),
         kpi('Обращаются повторно', fmt.pct(o.repeatRate, 0), `${fmt.plural(o.repeatClients, ['клиент', 'клиента', 'клиентов'])} писали 2+ раза`, { tab: 'clients' }),
-        kpi('Решено с первого раза', fcrOk ? fmt.pct(I.fcr.w7.fcr, 0) : '—', fcrOk ? 'не вернулись с тем же за неделю' : 'пока мало данных', { tip: 'Оценка: клиент не обратился снова по той же теме в течение 7 дней' }),
+        kpi('Вернулись с тем же', fcrOk ? fmt.int(I.fcr.w7.repeats) : '—', fcrOk ? 'в течение недели, по вашим записям' : 'пока мало данных', { drill: fcrOk ? 'repeat7' : '', tip: 'Клиент снова обратился по той же теме за 7 дней. Обращения, которых нет в загруженных файлах, здесь не видны.' }),
         kpi('Обычно в день', o.perActiveDay ? fmt.num1(o.perActiveDay.median) : '—', o.perActiveDay ? `максимум — ${fmt.int(o.perActiveDay.max)}` : '', { tab: 'time' }),
     ].join('');
     const ins = plainInsights(I);
@@ -1008,7 +1053,7 @@ function renderSummary(I) {
         acts.length ? section('Что можно сделать', `<div class="ca-sum-actions">${acts.map(actionCard).join('')}</div>`) : section('Что можно сделать', '<p class="ca-viz-empty">Явных узких мест не видно — так держать.</p>'),
         section('Нагрузка по неделям', timeSeries(weekly, { height: 190, ariaLabel: 'Обращения по неделям', width: chartWidth('half') }), { id: 'caSumWeekly' }),
         section('О чём спрашивают чаще всего', `${topicsHtml}<button type="button" class="ca-ins-link ca-sum-more" data-ins-action="goto-tab" data-tab="topics">Все темы</button>`),
-        `<p class="ca-sum-foot is-wide"><i class="fas fa-hand-pointer" aria-hidden="true"></i> Нажмите на строку, число или столбик — откроется список обращений. Тесты значимости, доверительные интервалы и редкие разделы — <button type="button" class="ca-ins-link" data-ins-action="toggle-expert">в экспертном режиме</button>.</p>`,
+        `<p class="ca-sum-foot is-wide"><i class="fas fa-hand-pointer" aria-hidden="true"></i> Нажмите на строку, число или столбик — откроется список обращений.</p>`,
     ].join('');
 }
 
@@ -1080,43 +1125,79 @@ function renderTime(I) {
     );
     const wd = columns(T.weekday.map((v, i) => ({ label: WEEKDAYS[i], value: v, drill: `wd:${i}` })), { height: 170, ariaLabel: 'Обращения по дням недели' });
     const parts = [
-        section('Динамика обращений', `<div class="ca-ins-seggroup" role="group" aria-label="Шаг графика">${grainBtns}</div>${chart}`, { wide: true, note: I.overview.dateReliable < 0.5 ? '⚠ Большинство записей без даты обращения: ряд построен по датам загрузки файлов.' : `Дата обращения из текста/файла у ${fmt.pct(I.overview.dateReliable, 0)} записей.` }),
-        section('Прогноз на 14 дней', forecastHtml(T.forecast, I), { wide: true }),
-        section('Статистика ряда', stats, { wide: true }),
+        section('Обращения', `<div class="ca-ins-seggroup" role="group" aria-label="Шаг графика">${grainBtns}</div>${chart}`, { wide: true, hint: timeNote(I) }),
+        section('Прогноз', st.expert ? forecastHtml(T.forecast, I) : plainForecast(T), { wide: true }),
+        section('Статистика ряда', stats, { wide: true, expert: true }),
         section('По дням недели', wd),
     ];
     if (T.hasTime) {
         parts.push(section('По часам', columns(T.hourly.map((v, h) => ({ label: String(h), value: v, drill: `hour:${h}` })), { height: 170, labelEvery: 2, ariaLabel: 'Обращения по часам' }), { note: `Время указано у ${fmt.int(T.withTime)} записей.` }));
-        parts.push(section('День недели × час', heatmap(T.heat, WEEKDAYS, Array.from({ length: 24 }, (_, h) => String(h)), { drillFmt: (r, c) => `heat:${r}:${c}`, ariaLabel: 'Тепловая карта по дням недели и часам' }), { wide: true }));
+        parts.push(section('День недели × час', heatmap(T.heat, WEEKDAYS, Array.from({ length: 24 }, (_, h) => String(h)), { drillFmt: (r, c) => `heat:${r}:${c}`, ariaLabel: 'Тепловая карта по дням недели и часам' }), { wide: true, expert: true }));
     } else {
-        parts.push(section('По часам', '<p class="ca-viz-empty">НЕТ ДАННЫХ ДЛЯ НАДЁЖНОГО ВЫВОДА: время обращения указано менее чем у 20 записей.</p>'));
+        parts.push(section('По часам', '<p class="ca-viz-empty">НЕТ ДАННЫХ ДЛЯ НАДЁЖНОГО ВЫВОДА: время обращения указано менее чем у 20 записей.</p>', { expert: true }));
     }
     const DK = { workday: 'рабочий', weekend: 'выходной', holiday: 'праздник', workingSaturday: 'рабочая суббота' };
     const anomTable = (rows) =>
         table(
-            ['Дата', 'День', 'Обращений', 'Робастный z', 'Рядом срок (≤ 3 раб. дн.)'],
-            rows.map((a) => ({ cells: [fmt.date(a.date), `${DK[a.dk] || ''}${a.hol ? ` · ${a.hol}` : ''}`, fmt.int(a.count), fmt.num1(a.z), a.deadline ? `${fmt.date(a.deadlineDate)}: ${a.deadline}` : a.payment ? 'срок уплаты ЕНП' : '—'], drill: `day:${a.date}` })),
-            { numeric: [2, 3] },
+            ['Дата', 'День', 'Обращений', 'Обычно', ...(st.expert ? ['Робастный z'] : []), 'Рядом срок отчётности'],
+            (st.expert ? rows : rows.slice(0, 5)).map((a) => ({
+                cells: [
+                    fmt.date(a.date),
+                    `${DK[a.dk] || ''}${a.hol ? ` · ${a.hol}` : ''}`,
+                    fmt.int(a.count),
+                    fmt.int(a.base),
+                    ...(st.expert ? [fmt.num1(a.z)] : []),
+                    a.deadline ? `${fmt.date(a.deadlineDate)}: ${a.deadline}` : a.payment ? 'срок уплаты ЕНП' : '—',
+                ],
+                drill: `day:${a.date}`,
+            })),
+            { numeric: st.expert ? [2, 3, 4] : [2, 3] },
         );
-    if (T.anomalies && T.anomalies.length) parts.push(section('Всплески', anomTable(T.anomalies), { wide: true, note: 'z считается отдельно для рабочих и нерабочих дней (производственный календарь РФ).' }));
-    if (T.dips && T.dips.length) parts.push(section('Провалы в рабочие дни', anomTable(T.dips), { wide: true, note: 'Рабочий день с аномально малым числом обращений: z < −3,5 или меньше четверти обычного уровня соседних рабочих дней. Возможно, обращения за этот день не попали в выгрузку.' }));
-    if (T.deadlineProfile && T.deadlineProfile.length) {
+    if (T.anomalies && T.anomalies.length) parts.push(section('Необычно много обращений', anomTable(T.anomalies), { wide: true, note: 'z считается отдельно для рабочих и нерабочих дней (производственный календарь РФ).' }));
+    if (T.dips && T.dips.length) parts.push(section('Рабочие дни почти без обращений', anomTable(T.dips), { wide: true, hint: 'Проверьте, все ли файлы за эти дни загружены.', note: 'Рабочий день с аномально малым числом обращений: z < −3,5 или меньше четверти обычного уровня соседних рабочих дней. Возможно, обращения за этот день не попали в выгрузку.' }));
+    // Без заметной связи со сроками график в простом режиме только отвлекает
+    if (T.deadlineProfile && T.deadlineProfile.length && (st.expert || (T.deadlineEffect && T.deadlineEffect.significant))) {
         const E = T.deadlineEffect;
         const S = T.spikesNearDeadline;
         const effect = E.insufficient
             ? '<p class="ca-viz-empty">НЕТ ДАННЫХ ДЛЯ НАДЁЖНОГО ВЫВОДА: мало рабочих дней рядом со сроками.</p>'
             : `<div class="ca-ins-tiles">${statTile('За 0–2 раб. дня до срока', fmt.num1(E.nearMean), `в среднем за рабочий день (${E.nearDays} дн.)`)}${statTile('В остальные рабочие дни', fmt.num1(E.farMean), `${E.farDays} дн.`)}${statTile('Различие', E.farMean ? `×${fmt.num2(E.nearMean / E.farMean)}` : '—', `U-тест: ${pval(E.p)}${E.significant ? ' · значимо' : ' · незначимо'}`, { tone: E.significant && E.nearMean > E.farMean ? 'warning' : '' })}${S.spikes ? statTile('Всплески у сроков', `${S.hits} из ${S.spikes}`, `ожидалось бы ${fmt.pct(S.baseShare, 0)} случайно · ${pval(S.p)}`) : ''}</div>`;
+        const plainEffect =
+            E.insufficient || !E.significant || !E.farMean
+                ? '<p class="ca-ins-card-note">Заметной связи со сроками отчётности не видно.</p>'
+                : `<p class="ca-ins-card-note">За 0–2 рабочих дня до срока — в среднем ${fmt.num1(E.nearMean)} в день, в остальные рабочие дни — ${fmt.num1(E.farMean)}.</p>`;
         const prof = columns(
             T.deadlineProfile.map((g) => ({ label: g.gap >= 10 ? '10+' : String(g.gap), value: Math.round(g.mean * 10) / 10, tip: `${g.gap >= 10 ? '10 и более' : g.gap} раб. дн. до срока отчётности: в среднем ${fmt.num1(g.mean)} (×${fmt.num2(g.ratio)} к среднему рабочему дню; ${g.days} дн.)` })),
             { height: 170, valueFmt: fmt.num1, ariaLabel: 'Среднее число обращений за рабочий день по числу рабочих дней до срока отчётности' },
         );
-        parts.push(section('Нагрузка и сроки отчётности', `${effect}<h4 class="ca-ins-subtitle">Среднее обращений за рабочий день по числу рабочих дней до ближайшего срока (25-е, с переносом)</h4>${prof}`, { wide: true, note: 'Сроки: уведомления и отчётность — 25-е, уплата ЕНП — 28-е, квартальная отчётность (НДС, РСВ, 6-НДФЛ, ЕФС-1) — 25-е месяца после квартала; перенос на ближайший рабочий день по производственному календарю.' }));
+        parts.push(section('Нагрузка и сроки отчётности', `${st.expert ? effect : plainEffect}<h4 class="ca-ins-subtitle">Среднее обращений за рабочий день по числу рабочих дней до ближайшего срока (25-е, с переносом)</h4>${prof}`, { wide: true, note: 'Сроки: уведомления и отчётность — 25-е, уплата ЕНП — 28-е, квартальная отчётность (НДС, РСВ, 6-НДФЛ, ЕФС-1) — 25-е месяца после квартала; перенос на ближайший рабочий день по производственному календарю.' }));
     }
     if (T.holidayStats) {
         const H = T.holidayStats;
-        parts.push(section('Рабочие и нерабочие дни', table(['Тип дня', 'Дней', 'Среднее обращений'], [['Рабочий', 'workday'], ['Рабочая суббота', 'workingSaturday'], ['Выходной', 'weekend'], ['Праздник / перенесённый выходной', 'holiday']].filter(([, k]) => H[k].days).map(([l, k]) => ({ cells: [l, fmt.int(H[k].days), H[k].mean != null ? fmt.num1(H[k].mean) : '—'] })), { numeric: [1, 2] }), { note: T.calendarKnownShare < 1 ? `Производственный календарь известен для 2024–2027 гг.; для остальных дат (${fmt.pct(1 - T.calendarKnownShare, 0)} ряда) праздники не учитываются.` : 'Производственный календарь РФ 2024–2027 (постановления о переносе выходных).' }));
+        parts.push(section('Рабочие и нерабочие дни', table(['Тип дня', 'Дней', 'Среднее обращений'], [['Рабочий', 'workday'], ['Рабочая суббота', 'workingSaturday'], ['Выходной', 'weekend'], ['Праздник / перенесённый выходной', 'holiday']].filter(([, k]) => H[k].days).map(([l, k]) => ({ cells: [l, fmt.int(H[k].days), H[k].mean != null ? fmt.num1(H[k].mean) : '—'] })), { numeric: [1, 2] }), { expert: true, note: T.calendarKnownShare < 1 ? `Производственный календарь известен для 2024–2027 гг.; для остальных дат (${fmt.pct(1 - T.calendarKnownShare, 0)} ряда) праздники не учитываются.` : 'Производственный календарь РФ 2024–2027 (постановления о переносе выходных).' }));
     }
     return parts.join('');
+}
+
+function timeNote(I) {
+    const o = I.overview;
+    const undated = o.uploadDates ? 0 : o.dateSources.upload + o.dateSources.none;
+    return [
+        o.uploadDates ? 'У большинства обращений нет своей даты — график построен по датам загрузки файлов.' : '',
+        undated ? `Без даты и не показаны здесь: ${fmt.int(undated)}.` : '',
+        o.early ? `Отдельные обращения раньше ${fmt.date(o.from)} не показаны: ${fmt.int(o.early)}.` : '',
+    ]
+        .filter(Boolean)
+        .join(' ');
+}
+
+/** Прогноз обычным языком; если он не точнее простого «как на прошлой неделе» — так и сказано. */
+function plainForecast(T) {
+    const F = T.forecast;
+    if (!F || F.insufficient) return '<p class="ca-viz-empty">Для прогноза пока мало данных.</p>';
+    const w = F.nextWeek;
+    const weak = !(F.mase < 1);
+    return `<div class="ca-ins-tiles">${statTile('На следующей неделе', `≈ ${fmt.int(w.value)}`, `скорее всего от ${fmt.int(w.lo80)} до ${fmt.int(w.hi80)}`)}</div>${weak ? '<p class="ca-ins-card-note">Число ориентировочное: обращения приходят неравномерно, и на прошлых неделях такой расчёт ошибался не меньше, чем простое «будет как на прошлой неделе».</p>' : ''}`;
 }
 
 function forecastHtml(F, I) {
@@ -1144,6 +1225,13 @@ ${F.calendar ? `<p class="ca-ins-card-note">Учтён производстве�
 
 function renderClients(I) {
     const C = I.clients;
+    const o = I.overview;
+    const plainTiles = [
+        statTile('Клиентов', fmt.int(o.clients), `юрлиц ${fmt.int(C.kinds['ЮЛ'])}, ИП и физлиц ${fmt.int(C.kinds['ФЛ/ИП'])}`),
+        statTile('Обращались повторно', fmt.int(o.repeatClients), `${fmt.pct(o.repeatRate, 0)} клиентов`),
+        statTile('Обычно возвращаются', C.gapsCount ? `через ${fmt.num1(C.gaps.median)} дн.` : '—', C.gapsCount ? `в течение недели — ${fmt.pct(C.returnWithin7, 0)}` : ''),
+        statTile('С общими контактами', fmt.int(C.linkedClients), 'один телефон или почта на нескольких'),
+    ].join('');
     const tiles = [
         statTile('Коэффициент Джини', fmt.num2(C.gini), '0 — поровну, 1 — всё у одного'),
         statTile('Индекс HHI', fmt.num2(C.hhi * 10000), '< 1500 — низкая концентрация'),
@@ -1180,16 +1268,16 @@ function renderClients(I) {
         ? `<p class="ca-ins-card-note">Контакты, встречающиеся у 30+ клиентов (номер поддержки, крупная бухфирма), в связи не учитываются: ${C.hubContacts.map((h) => `${escapeHtml(h.kind === 'phone' ? formatRussianPhoneForDisplay(h.contact) : h.contact)} (${fmt.int(h.clients)})`).join(', ')}.</p>`
         : '';
     return [
-        `<div class="ca-ins-tiles is-wide">${tiles}</div>`,
-        section('Кривая Лоренца', lorenzChart(C.lorenz, C.gini), { note: 'Чем дальше кривая от диагонали, тем сильнее обращения сосредоточены у немногих клиентов.' }),
+        `<div class="ca-ins-tiles is-wide">${st.expert ? tiles : plainTiles}</div>`,
+        section('Кривая Лоренца', lorenzChart(C.lorenz, C.gini), { expert: true, note: 'Чем дальше кривая от диагонали, тем сильнее обращения сосредоточены у немногих клиентов.' }),
         section('Сколько раз обращались клиенты', columns(C.repeatBuckets.map((b, i) => ({ label: b.label, value: b.clients, drill: `repeat:${i}`, tip: `${b.label} обращ.: ${fmt.int(b.clients)} клиентов` })), { height: 200, ariaLabel: 'Распределение клиентов по числу обращений' })),
         section('Регион по ИНН', barsH(C.regions.slice(0, 15).map((r) => ({ label: r.name, value: r.count, drill: `region:${r.name}` })), { showShare: C.total }), { note: 'Регион, где присвоен ИНН (при переезде ИНН не меняется).' }),
-        section('Телефоны: типы номеров', barsH(C.phoneKinds.map((k) => ({ label: k.name, value: k.count })), { showShare: C.phonesTotal || 1, empty: 'Телефонов нет' }), { note: `Уникальных номеров: ${fmt.int(C.phonesTotal)}. «+7 6xx/7xx» — Казахстан (общая зона +7). Номера 8-800 — горячие линии: в связях клиентов и сверке с жабами не используются.` }),
-        section('Регион и причина по КПП', `${barsH(C.kppRegions.slice(0, 8).map((r) => ({ label: r.name, value: r.count })))}<h4 class="ca-ins-subtitle">Причина постановки на учёт (5–6 знаки КПП)</h4>${barsH(C.kppReasons.map((r) => ({ label: r.name, value: r.count })))}`),
+        section('Телефоны: типы номеров', barsH(C.phoneKinds.map((k) => ({ label: k.name, value: k.count })), { showShare: C.phonesTotal || 1, empty: 'Телефонов нет' }), { expert: true, note: `Уникальных номеров: ${fmt.int(C.phonesTotal)}. «+7 6xx/7xx» — Казахстан (общая зона +7). Номера 8-800 — горячие линии: в связях клиентов и сверке с жабами не используются.` }),
+        section('Регион и причина по КПП', `${barsH(C.kppRegions.slice(0, 8).map((r) => ({ label: r.name, value: r.count })))}<h4 class="ca-ins-subtitle">Причина постановки на учёт (5–6 знаки КПП)</h4>${barsH(C.kppReasons.map((r) => ({ label: r.name, value: r.count })))}`, { expert: true }),
         section('Самые активные клиенты', top, { wide: true }),
-        section('Цепочки повторных обращений', I.fcr && I.fcr.chains.length
+        section('Обращаются раз за разом', I.fcr && I.fcr.chains.length
             ? table(['Клиент', 'Обращений подряд', 'Период', 'Главная тема'], I.fcr.chains.map((c, n) => ({ cells: [c.byInn ? { html: `<button type="button" class="ca-ins-link" data-ins-action="open-inn" data-inn="${escapeHtml(c.client)}">ИНН ${escapeHtml(c.client)}</button>` } : formatRussianPhoneForDisplay(c.client), fmt.int(c.length), `${fmt.date(c.from)} — ${fmt.date(c.to)}`, c.topic], drill: `chain:${n}` })), { numeric: [1] })
-            : '<p class="ca-viz-empty">Цепочек из 3+ обращений с разрывом ≤ 7 дней нет.</p>', { wide: true, note: `Клиент обращается снова и снова с разрывом не больше 7 дней — вероятно, вопрос не решается. Всего цепочек: ${fmt.int(I.fcr ? I.fcr.chainsTotal : 0)}.` }),
+            : '<p class="ca-viz-empty">Таких клиентов нет.</p>', { wide: true, hint: 'Три и больше обращений подряд с перерывом не дольше недели — возможно, вопрос не решается.', note: `Клиент обращается снова и снова с разрывом не больше 7 дней — вероятно, вопрос не решается. Всего цепочек: ${fmt.int(I.fcr ? I.fcr.chainsTotal : 0)}.` }),
         section('Клиенты с общими контактами', groups + hubs, { wide: true, note: 'Компоненты связности графа «ИНН — телефон/почта» (система непересекающихся множеств).' }),
     ].join('');
 }
@@ -1226,6 +1314,16 @@ function renderFrogs(I) {
         statTile('Соседи жаб', fmt.int(F.neighborsTotal), 'другие ИНН с общим контактом'),
         statTile('Только упоминания', fmt.int(S.weakOnly), 'название в тексте, без ИНН/тел.'),
     ].join('');
+    const plainTiles = [
+        statTile('В списке', fmt.int(E.total), `обращались: ${fmt.int(E.matched)}`),
+        statTile('Обращений от них', fmt.int(S.appeals), `${fmt.pct(S.appealsShare)} всех`),
+        statTile('Клиентов', fmt.int(S.clients), 'из списка с ИНН'),
+        statTile('Связаны контактами', fmt.int(F.neighborsTotal), 'другие ИНН с тем же телефоном или почтой'),
+    ].join('');
+    const typical = F.topics.filter((t) => !t.empty && t.significant && t.or > 1);
+    const plainTopics = typical.length
+        ? barsH(typical.map((t) => ({ label: t.label, value: t.frogShare * 100, note: `у остальных ${fmt.pct(t.otherShare, 0)}`, drill: `frogtopic:${t.id}` })), { valueFmt: (v) => `${fmt.num1(v)}%` })
+        : '<p class="ca-viz-empty">Темы те же, что и у остальных клиентов.</p>';
     const via = barsH(
         Object.entries(S.byVia)
             .filter(([, v]) => v > 0)
@@ -1353,17 +1451,17 @@ function renderFrogs(I) {
           )
         : '<p class="ca-viz-empty">Проблем в списке не найдено.</p>';
     return [
-        `<div class="ca-ins-tiles is-wide">${tiles}</div>`,
-        section('Как найдены совпадения', via, { note: 'ИНН, телефон и данные из примечания — сильные совпадения (дают уровень). Название организации в тексте — слабое, только подсказка.' }),
+        `<div class="ca-ins-tiles is-wide">${st.expert ? tiles : plainTiles}</div>`,
+        section('Как найдены совпадения', via, { expert: true, note: 'ИНН, телефон и данные из примечания — сильные совпадения (дают уровень). Название организации в тексте — слабое, только подсказка.' }),
         section('Обращения жаб по уровням', levels),
-        section('Чем жабы отличаются от остальных клиентов', cmp, { wide: true, note: 'U-тест Манна — Уитни по клиентам; r — ранго-бисериальная корреляция (> 0 — у жаб больше). * — значимо после поправки Бенджамини — Хохберга (q < 0,05).' }),
-        section('Признаки обращений: жабы против остальных', props, { wide: true, note: 'z-тест разности долей; отношение шансов с поправкой Холдейна и 95% ДИ по Вульфу. * — q < 0,05 (Бенджамини — Хохберг).' }),
-        section('Темы, характерные для жаб', topics, { wide: true, note: 'Отношение шансов > 1 — тема у жаб встречается чаще. * — различие значимо после поправки Бенджамини — Хохберга на число тем (q < 0,05).' }),
-        section('Слова, характерные для жаб', words, { note: 'G² Даннинга по сравнению с остальными обращениями; оставлены слова с q < 0,01 после поправки Бенджамини — Хохберга на число проверенных слов.' }),
+        section('Чем жабы отличаются от остальных клиентов', cmp, { expert: true, wide: true, note: 'U-тест Манна — Уитни по клиентам; r — ранго-бисериальная корреляция (> 0 — у жаб больше). * — значимо после поправки Бенджамини — Хохберга (q < 0,05).' }),
+        section('Признаки обращений: жабы против остальных', props, { expert: true, wide: true, note: 'z-тест разности долей; отношение шансов с поправкой Холдейна и 95% ДИ по Вульфу. * — q < 0,05 (Бенджамини — Хохберг).' }),
+        section('О чём жабы спрашивают чаще других', st.expert ? topics : plainTopics, { wide: true, note: 'Отношение шансов > 1 — тема у жаб встречается чаще. * — различие значимо после поправки Бенджамини — Хохберга на число тем (q < 0,05).' }),
+        section('Слова, характерные для жаб', words, { expert: true, note: 'G² Даннинга по сравнению с остальными обращениями; оставлены слова с q < 0,01 после поправки Бенджамини — Хохберга на число проверенных слов.' }),
         section('Доля обращений жаб по месяцам, %', monthly),
-        section('Градиент по уровню жабы', grad, { wide: true, note: 'Связь уровня (0 — не в списке … 3 — гипержаба) с поведением клиента.' }),
+        section('Связь с уровнем жабы', grad, { expert: true, wide: true, note: 'Связь уровня (0 — не в списке … 3 — гипержаба) с поведением клиента.' }),
         section('До и после внесения в список', ba, { wide: true, note: 'Сравнение темпа обращений жаб до и после даты добавления в чёрный список (только жабы, внесённые внутри периода базы).' }),
-        section('Похожие на жаб клиенты (модель)', model, { wide: true }),
+        section('Похожие на жаб клиенты (модель)', model, { expert: true, wide: true }),
         section('Соседи жаб: тот же телефон или e-mail', neighbors, { wide: true, note: 'Другие ИНН, у которых в обращениях тот же контакт, что у клиента-жабы (контакты у 30+ клиентов не учитываются).' }),
         section('Записи чёрного списка и их обращения', entries, { wide: true }),
         section('Проверка самого чёрного списка', hygiene, { wide: true }),
@@ -1472,6 +1570,7 @@ function renderTopics(I) {
         ],
         drill: `topic:${t.id}`,
     }));
+    const plainRows = trendRows.map((t) => ({ ...t, cells: [t.cells[0], t.cells[1], t.cells[3], t.cells[4]] }));
     const clusters = I.clusters.insufficient
         ? '<p class="ca-viz-empty">НЕТ ДАННЫХ ДЛЯ НАДЁЖНОГО ВЫВОДА: для кластеризации нужно не меньше 30 обращений с содержательным текстом.</p>'
         : `<div class="ca-ins-clusters">${I.clusters.list
@@ -1487,15 +1586,15 @@ function renderTopics(I) {
         : '<p class="ca-viz-empty">Темы почти не пересекаются.</p>';
     const urg = columns(['0 — обычное', '1', '2', '3', '4+ — критично'].map((l, i) => ({ label: l, value: T.urgencyDist[i] })), { height: 160, ariaLabel: 'Распределение срочности' });
     return [
-        section('Свои темы', customTopicsHtml(I), { wide: true, note: 'Добавьте тему со своими ключевыми словами — она сразу участвует во всей аналитике (доли, тренды, жабы, CSV). Слово совпадает с началом слов текста: «сверк» найдёт «сверка», «сверки». Фраза — слова подряд, «*» — любые буквы.' }),
         section('Темы обращений', topicBars(I), { note: `Рубрикатор по словарю предметной области; одно обращение может относиться к нескольким темам. Без темы: ${fmt.int(T.untagged)} (${fmt.pct(T.untaggedShare)}). Разнообразие тем (норм. энтропия): ${fmt.num2(T.diversity)}.` }),
         section('Намерения', barsH(T.intents.map((t) => ({ label: t.label, value: t.count, drill: `intent:${t.id}` })), { showShare: I.overview.records })),
-        section('Решение с первого обращения по темам', fcrTopicsHtml(I), { wide: true, note: 'Повтор — тот же клиент (ИНН, иначе телефон) обратился снова по той же теме в течение 7 дней; дословные дубли не считаются. Внутренний расчёт по повторам обычно завышает FCR на 10–20 п.п. относительно опросов клиентов — используйте для сравнения тем между собой.' }),
-        section('Изменение долей тем: 30 дней против предыдущих 30', table(['Тема', 'Всего', 'Доля (95% ДИ Уилсона)', 'Доля: было → стало', 'Изменение'], trendRows, { numeric: [1] }) + '<p class="ca-ins-card-note">* — изменение значимо после поправки Бенджамини — Хохберга на число тем (q < 0,05; G² Даннинга; в каждом окне ≥ 20 обращений).</p>', { wide: true }),
-        section(`Смысловые группы (k-means, k = ${I.clusters.k || '—'})`, clusters, { wide: true, note: I.clusters.insufficient ? '' : `Сферический k-means по TF-IDF основ слов (${fmt.int(I.clusters.vocabulary)} признаков), k выбран по силуэту (${fmt.num2(I.clusters.silhouette)}). Вне групп (мало слов): ${fmt.int(I.clusters.unclustered)}.` }),
-        section('Срочность', urg, { note: `Срочных (≥ 2 баллов): ${fmt.int(T.urgent)}. Негативная окраска: ${fmt.int(T.negative)}.` }),
-        section('Совместная встречаемость тем', co),
-        section('Матрица тем', heatmap(T.matrix, T.matrixLabels.map((l) => l.split(/[,(]/)[0].trim()), T.matrixLabels.map((_, i) => String(i + 1)), { cellLabel: false, tipFmt: (r, c, v) => `${T.matrixLabels[r]} × ${T.matrixLabels[c]}: ${fmt.int(v)}`, drillFmt: (r, c) => `topicpair:${activeTopics()[r].id}:${activeTopics()[c].id}`, ariaLabel: 'Матрица совместной встречаемости тем' }), { wide: true, note: 'Столбцы пронумерованы в том же порядке, что и строки; диагональ — число обращений темы.' }),
+        section('Решение с первого обращения по темам', fcrTopicsHtml(I), { expert: true, wide: true, note: 'Повтор — тот же клиент (ИНН, иначе телефон) обратился снова по той же теме в течение 7 дней; дословные дубли не считаются. Внутренний расчёт по повторам обычно завышает FCR на 10–20 п.п. относительно опросов клиентов — используйте для сравнения тем между собой.' }),
+        section('Что изменилось за месяц', (st.expert ? table(['Тема', 'Всего', 'Доля (95% ДИ Уилсона)', 'Доля: было → стало', 'Изменение'], trendRows, { numeric: [1] }) : table(['Тема', 'Всего', 'Доля: было → стало', 'Изменение'], plainRows, { numeric: [1] })) + '<p class="ca-ins-card-note">* — изменение значимо после поправки Бенджамини — Хохберга на число тем (q < 0,05; G² Даннинга; в каждом окне ≥ 20 обращений).</p>', { wide: true }),
+        section(`Смысловые группы (k-means, k = ${I.clusters.k || '—'})`, clusters, { expert: true, wide: true, note: I.clusters.insufficient ? '' : `Сферический k-means по TF-IDF основ слов (${fmt.int(I.clusters.vocabulary)} признаков), k выбран по силуэту (${fmt.num2(I.clusters.silhouette)}). Вне групп (мало слов): ${fmt.int(I.clusters.unclustered)}.` }),
+        section('Срочность', urg, { expert: true, note: `Срочных (≥ 2 баллов): ${fmt.int(T.urgent)}. Негативная окраска: ${fmt.int(T.negative)}.` }),
+        section('Совместная встречаемость тем', co, { expert: true }),
+        section('Матрица тем', heatmap(T.matrix, T.matrixLabels.map((l) => l.split(/[,(]/)[0].trim()), T.matrixLabels.map((_, i) => String(i + 1)), { cellLabel: false, tipFmt: (r, c, v) => `${T.matrixLabels[r]} × ${T.matrixLabels[c]}: ${fmt.int(v)}`, drillFmt: (r, c) => `topicpair:${activeTopics()[r].id}:${activeTopics()[c].id}`, ariaLabel: 'Матрица совместной встречаемости тем' }), { expert: true, wide: true, note: 'Столбцы пронумерованы в том же порядке, что и строки; диагональ — число обращений темы.' }),
+        section('Свои темы', customTopicsHtml(I), { wide: true, hint: 'Добавьте тему со своими ключевыми словами — она сразу участвует во всей аналитике (доли, тренды, жабы, CSV). Слово совпадает с началом слов текста: «сверк» найдёт «сверка», «сверки». Фраза — слова подряд, «*» — любые буквы.' }),
     ].join('');
 }
 
@@ -1524,7 +1623,12 @@ function renderText(I) {
     const terms = barsH(X.topTerms.slice(0, 25).map((t) => ({ label: t.word, value: t.df, drill: `term:${t.stem}`, tip: `«${t.word}»: в ${fmt.int(t.df)} обращениях (${fmt.pct(t.share)}), всего ${fmt.int(t.tf)} раз, IDF ${fmt.num2(t.idf)}` })), { showShare: I.overview.records });
     const tfidf = `<div class="ca-ins-cloud">${X.tfidfTerms.map((t, i) => `<button type="button" class="ca-ins-term w${Math.max(1, 4 - Math.floor(i / 8))}" data-ca-drill="term:${escapeHtml(t.stem)}" data-tip="${escapeHtml(`TF-IDF ${fmt.num1(t.score)} · в ${fmt.int(t.df)} обращениях`)}">${escapeHtml(t.word)}</button>`).join('')}</div>`;
     const coll = table(['Словосочетание', 'Частота', 't-score', 'PMI'], X.collocations.map((c) => ({ cells: [c.phrase, fmt.int(c.f), fmt.num1(c.t), fmt.num2(c.pmi)], drill: `bigram:${c.key}` })), { numeric: [1, 2, 3] });
+    const plainColl = table(['Словосочетание', 'Обращений'], X.collocations.map((c) => ({ cells: [c.phrase, fmt.int(c.f)], drill: `bigram:${c.key}` })), { numeric: [1] });
     const em = X.emerging;
+    const changed = (rows, title) => table([title, 'сейчас', 'раньше'], rows.map((e) => ({ cells: [e.word, fmt.int(e.recent), fmt.int(e.before)], drill: `term:${e.stem}` })), { numeric: [1, 2] });
+    const plainEmerging = em.insufficient
+        ? '<p class="ca-viz-empty">Пока мало текста, чтобы сравнить.</p>'
+        : `<div class="ca-ins-two">${changed(em.rising, 'Чаще')}${changed(em.falling, 'Реже')}</div>`;
     const emerging = em.insufficient
         ? '<p class="ca-viz-empty">НЕТ ДАННЫХ ДЛЯ НАДЁЖНОГО ВЫВОДА: нужно ≥ 200 слов и в последних 30 днях, и до них.</p>'
         : `<div class="ca-ins-two">${table(['Учащается', 'сейчас', 'раньше', 'G²'], em.rising.map((e) => ({ cells: [e.word, fmt.int(e.recent), fmt.int(e.before), fmt.num1(e.g2)], drill: `term:${e.stem}` })), { numeric: [1, 2, 3] })}${table(['Уходит', 'сейчас', 'раньше', 'G²'], em.falling.map((e) => ({ cells: [e.word, fmt.int(e.recent), fmt.int(e.before), fmt.num1(e.g2)], drill: `term:${e.stem}` })), { numeric: [1, 2, 3] })}</div>`;
@@ -1546,18 +1650,18 @@ function renderText(I) {
         ? table(['Слово', 'раз', 'Вероятно', 'раз'], X.typos.map((t) => ({ cells: [t.word, fmt.int(t.count), t.likely, fmt.int(t.likelyCount)] })), { numeric: [1, 3] })
         : '<p class="ca-viz-empty">Кандидатов в опечатки не найдено.</p>';
     return [
-        `<div class="ca-ins-tiles is-wide">${tiles}</div>`,
-        section('Длина вопросов (слов)', hist),
-        section('Распределение длины', lenTable),
+        st.expert ? `<div class="ca-ins-tiles is-wide">${tiles}</div>` : '',
+        section('Длина вопросов (слов)', hist, { expert: true }),
+        section('Распределение длины', lenTable, { expert: true }),
         section('Самые частые слова', terms, { note: 'Доля — в скольких обращениях встречается основа (стоп-слова и вежливые формулы исключены).' }),
-        section('Ключевые слова (TF-IDF)', tfidf, { note: 'Частые, но не повсеместные слова: характерная лексика базы.' }),
-        section('Устойчивые словосочетания', coll, { note: 't-score > 2,6 — неслучайное сочетание; PMI — сила связи слов.' }),
-        section('Новые и уходящие слова (30 дней)', emerging, { note: 'Логарифмическое правдоподобие G² Даннинга: |G²| > 10,83 и q < 0,01 после поправки Бенджамини — Хохберга на число проверенных слов.' }),
-        section('Буквенный профиль', letters, { note: `Расстояние Йенсена — Шеннона до эталона русского языка: ${fmt.num2(X.letterJsd)} (0 — совпадение; > 0,2 — много аббревиатур, сокращений или проблемы кодировки). Всего букв: ${fmt.int(X.lettersTotal)}.` }),
-        section('Классы символов', chars),
-        section('Смешанная письменность', mixed),
+        section('Характерные слова', tfidf, { note: 'Частые, но не повсеместные слова: характерная лексика базы.' }),
+        section('Частые словосочетания', st.expert ? coll : plainColl, { note: 't-score > 2,6 — неслучайное сочетание; PMI — сила связи слов.' }),
+        section('Что изменилось за месяц', st.expert ? emerging : plainEmerging, { note: 'Логарифмическое правдоподобие G² Даннинга: |G²| > 10,83 и q < 0,01 после поправки Бенджамини — Хохберга на число проверенных слов.' }),
+        section('Буквенный профиль', letters, { expert: true, note: `Расстояние Йенсена — Шеннона до эталона русского языка: ${fmt.num2(X.letterJsd)} (0 — совпадение; > 0,2 — много аббревиатур, сокращений или проблемы кодировки). Всего букв: ${fmt.int(X.lettersTotal)}.` }),
+        section('Классы символов', chars, { expert: true }),
+        section('Смешанная письменность', mixed, { expert: true }),
         section('Возможные опечатки', typos, { note: 'Редкое слово (≤ 2 раз) на расстоянии одной правки (Дамерау — Левенштейн) от частого слова (≥ 10× чаще).' }),
-        section('Закон Ципфа (лог-лог)', zipfChart(X.zipf.points, X.zipf), { note: 'Точки — частоты основ по рангу; линия — регрессия.' }),
+        section('Закон Ципфа (лог-лог)', zipfChart(X.zipf.points, X.zipf), { expert: true, note: 'Точки — частоты основ по рангу; линия — регрессия.' }),
     ].join('');
 }
 
@@ -1565,8 +1669,8 @@ function renderCompare(I) {
     const R = st.compareRange || defaultCompareRange(I);
     if (!R) return section('Сравнение периодов', '<p class="ca-viz-empty">Нет дат.</p>', { wide: true });
     const form = `<form class="ca-ins-filters ca-ins-compareform" id="caInsCompareForm" onsubmit="return false">
-  <fieldset class="ca-ins-period"><legend>Период A (было)</legend><label class="ca-ins-field"><span>с</span><input type="date" name="aFrom" value="${escapeHtml(R.A.from)}"></label><label class="ca-ins-field"><span>по</span><input type="date" name="aTo" value="${escapeHtml(R.A.to)}"></label></fieldset>
-  <fieldset class="ca-ins-period"><legend>Период B (стало)</legend><label class="ca-ins-field"><span>с</span><input type="date" name="bFrom" value="${escapeHtml(R.B.from)}"></label><label class="ca-ins-field"><span>по</span><input type="date" name="bTo" value="${escapeHtml(R.B.to)}"></label></fieldset>
+  <fieldset class="ca-ins-period"><legend>Было</legend><label class="ca-ins-field"><span>с</span><input type="date" name="aFrom" value="${escapeHtml(R.A.from)}"></label><label class="ca-ins-field"><span>по</span><input type="date" name="aTo" value="${escapeHtml(R.A.to)}"></label></fieldset>
+  <fieldset class="ca-ins-period"><legend>Стало</legend><label class="ca-ins-field"><span>с</span><input type="date" name="bFrom" value="${escapeHtml(R.B.from)}"></label><label class="ca-ins-field"><span>по</span><input type="date" name="bTo" value="${escapeHtml(R.B.to)}"></label></fieldset>
   <button type="button" class="ca-ins-btn ca-ins-btn-primary" data-ins-action="compare-run">Сравнить</button>
 </form>`;
     const C = st.compare;
@@ -1577,17 +1681,19 @@ function renderCompare(I) {
         } else {
             const sig = (x) => (x.significant ? { html: `<span class="${x.deltaPp > 0 ? 'ca-ins-up' : 'ca-ins-down'}">${x.deltaPp > 0 ? '▲ +' : '▼ '}${fmt.num1(x.deltaPp)} п.п. *</span>` } : `${x.deltaPp > 0 ? '+' : ''}${fmt.num1(x.deltaPp)} п.п.`);
             const shareTable = (rows, first) =>
-                table([first, 'A', 'B', 'Изменение', 'p / q', 'OR (95% ДИ)'], rows.map((x) => ({ cells: [x.label, `${fmt.pct(x.shareA)} (${fmt.int(x.a)})`, `${fmt.pct(x.shareB)} (${fmt.int(x.b)})`, sig(x), `${pval(x.p)} / q = ${x.q != null ? fmt.num2(x.q) : '—'}`, x.or ? `${fmt.num2(x.or.or)} (${fmt.num2(x.or.lo)}–${fmt.num2(x.or.hi)})` : '—'] })), { numeric: [1, 2] });
+                !st.expert
+                    ? table([first, 'Было', 'Стало', 'Изменение'], rows.map((x) => ({ cells: [x.label, `${fmt.pct(x.shareA)} (${fmt.int(x.a)})`, `${fmt.pct(x.shareB)} (${fmt.int(x.b)})`, sig(x)] })), { numeric: [1, 2] })
+                    : table([first, 'A', 'B', 'Изменение', 'p / q', 'OR (95% ДИ)'], rows.map((x) => ({ cells: [x.label, `${fmt.pct(x.shareA)} (${fmt.int(x.a)})`, `${fmt.pct(x.shareB)} (${fmt.int(x.b)})`, sig(x), `${pval(x.p)} / q = ${x.q != null ? fmt.num2(x.q) : '—'}`, x.or ? `${fmt.num2(x.or.or)} (${fmt.num2(x.or.lo)}–${fmt.num2(x.or.hi)})` : '—'] })), { numeric: [1, 2] });
             const wordsTbl = (rows, head) =>
-                rows.length ? table([head, 'A', 'B', 'G²'], rows.map((w) => ({ cells: [w.word, fmt.int(w.a), fmt.int(w.b), fmt.num1(w.g2)] })), { numeric: [1, 2, 3] }) : '<p class="ca-viz-empty">Значимых изменений нет.</p>';
+                !rows.length ? '<p class="ca-viz-empty">Заметных изменений нет.</p>' : !st.expert ? table([head, 'Было', 'Стало'], rows.map((w) => ({ cells: [w.word, fmt.int(w.a), fmt.int(w.b)] })), { numeric: [1, 2] }) : table([head, 'A', 'B', 'G²'], rows.map((w) => ({ cells: [w.word, fmt.int(w.a), fmt.int(w.b), fmt.num1(w.g2)] })), { numeric: [1, 2, 3] });
             const rateSig = C.rate.p < 0.05;
             body = `<div id="caInsCompareOut" class="ca-ins-grid">
-<div class="ca-ins-tiles is-wide">${statTile('Обращений в день', `${fmt.num1(C.rate.a)} → ${fmt.num1(C.rate.b)}`, `${C.rate.ratio != null ? `×${fmt.num2(C.rate.ratio)}` : ''} · ${pval(C.rate.p)}${rateSig ? ' · значимо' : ' · незначимо'} · дисперсия φ = ${fmt.num1(C.rate.phi)}`, { tone: rateSig && C.rate.ratio > 1 ? 'warning' : '' })}${statTile('Обращений', `${fmt.int(C.A.n)} → ${fmt.int(C.B.n)}`, `${C.A.days} и ${C.B.days} дн.`)}${statTile('Клиентов', `${fmt.int(C.clients.a)} → ${fmt.int(C.clients.b)}`, `новых в B: ${fmt.int(C.clients.newInB)} · ушли: ${fmt.int(C.clients.lostFromA)} · в обоих: ${fmt.int(C.clients.both)}`)}</div>
+<div class="ca-ins-tiles is-wide">${statTile('Обращений в день', `${fmt.num1(C.rate.a)} → ${fmt.num1(C.rate.b)}`, st.expert ? `${C.rate.ratio != null ? `×${fmt.num2(C.rate.ratio)}` : ''} · ${pval(C.rate.p)}${rateSig ? ' · значимо' : ' · незначимо'} · дисперсия φ = ${fmt.num1(C.rate.phi)}` : rateSig ? 'заметная разница' : 'в пределах обычных колебаний', { tone: rateSig && C.rate.ratio > 1 ? 'warning' : '' })}${statTile('Обращений', `${fmt.int(C.A.n)} → ${fmt.int(C.B.n)}`, `${C.A.days} и ${C.B.days} дн.`)}${statTile('Клиентов', `${fmt.int(C.clients.a)} → ${fmt.int(C.clients.b)}`, `новых в B: ${fmt.int(C.clients.newInB)} · ушли: ${fmt.int(C.clients.lostFromA)} · в обоих: ${fmt.int(C.clients.both)}`)}</div>
 ${section('Сигналы', shareTable(C.signals, 'Признак'), { wide: true })}
 ${section('Темы', shareTable(C.topics, 'Тема'), { wide: true, note: '* — z-тест разности долей с поправкой Бенджамини — Хохберга на все темы и намерения (q < 0,05) при ≥ 20 обращениях в каждом периоде. Без поправки при ~25 проверках 1–2 «значимых» различия появлялись бы случайно.' })}
 ${section('Намерения', shareTable(C.intents, 'Намерение'), { wide: true })}
-${section('Слова, которые учащаются в B', wordsTbl(C.rising, 'Слово'), { note: 'G² Даннинга: |G²| > 10,83 и q < 0,01 (Бенджамини — Хохберг).' })}
-${section('Слова, которые уходят в B', wordsTbl(C.falling, 'Слово'))}
+${section('Слова, которые стали чаще', wordsTbl(C.rising, 'Слово'), { note: 'G² Даннинга: |G²| > 10,83 и q < 0,01 (Бенджамини — Хохберг).' })}
+${section('Слова, которые стали реже', wordsTbl(C.falling, 'Слово'))}
 </div>`;
         }
     }
@@ -1597,15 +1703,15 @@ ${section('Слова, которые уходят в B', wordsTbl(C.falling, '�
 function renderDups(I) {
     const D = I.duplicates;
     const tpl = D.templates.length
-        ? table(['Повторов', 'Клиентов', 'Текст'], D.templates.map((t, i) => ({ cells: [fmt.int(t.count), fmt.int(t.clients), t.text], drill: `template:${i}` })), { numeric: [0, 1] })
+        ? table(['Разных дней', 'Повторов', 'Клиентов', 'Текст'], D.templates.map((t, i) => ({ cells: [fmt.int(t.days), fmt.int(t.count), fmt.int(t.clients), displayQuestion(t.text)], drill: `template:${i}` })), { numeric: [0, 1, 2] })
         : '<p class="ca-viz-empty">Вопросов, повторяющихся дословно 3+ раз, нет.</p>';
     const near = D.nearGroups.length
-        ? table(['Вариантов', 'Обращений', 'Клиентов', 'Пример'], D.nearGroups.map((g, i) => ({ cells: [fmt.int(g.variants), fmt.int(g.count), fmt.int(g.clients), g.text], drill: `near:${i}` })), { numeric: [0, 1, 2] })
+        ? table(['Вариантов', 'Обращений', 'Клиентов', 'Пример'], D.nearGroups.map((g, i) => ({ cells: [fmt.int(g.variants), fmt.int(g.count), fmt.int(g.clients), displayQuestion(g.text)], drill: `near:${i}` })), { numeric: [0, 1, 2] })
         : '<p class="ca-viz-empty">Почти-дубликатов не найдено.</p>';
     return [
-        `<div class="ca-ins-tiles is-wide">${statTile('Уникальных формулировок', fmt.int(D.uniqueTexts))}${statTile('Доля повторов', fmt.pct(D.repeatedTextsShare))}${statTile('Пар-кандидатов LSH', fmt.int(D.candidatePairs))}${statTile('Подтверждено пар', fmt.int(D.verifiedPairs))}</div>`,
-        section('Дословно повторяющиеся вопросы', tpl, { wide: true, note: 'Совпадение после нормализации (регистр, ё/е, словоформы, стоп-слова). Кандидаты в шаблоны ответов и статьи базы знаний.' }),
-        section('Похожие формулировки (почти-дубликаты)', near, { wide: true, note: escapeHtml(D.method) }),
+        `<div class="ca-ins-tiles is-wide">${statTile('Уникальных формулировок', fmt.int(D.uniqueTexts))}${statTile('Доля повторов', fmt.pct(D.repeatedTextsShare))}${st.expert ? statTile('Пар-кандидатов LSH', fmt.int(D.candidatePairs)) + statTile('Подтверждено пар', fmt.int(D.verifiedPairs)) : ''}</div>`,
+        section('Одинаковые вопросы', tpl, { wide: true, hint: 'Для них удобно держать готовый ответ.', note: 'Совпадение после нормализации (регистр, ё/е, словоформы, стоп-слова). Кандидаты в шаблоны ответов и статьи базы знаний.' }),
+        section('Похожие вопросы', near, { wide: true, note: D.method }),
     ].join('');
 }
 
@@ -1625,12 +1731,12 @@ function renderQuality(I) {
         { max: 100, valueFmt: (v) => `${fmt.num1(v)}%` },
     );
     const checks = table(
-        ['Проверка', 'Уровень', 'Записей', 'Доля (95% ДИ)', 'Пояснение'],
+        ['Проверка', 'Уровень', 'Записей', st.expert ? 'Доля (95% ДИ)' : 'Доля', 'Пояснение'],
         Q.checks
             .filter((c) => c.count > 0)
             .sort((a, b) => ({ serious: 0, warning: 1, info: 2 })[a.level] - ({ serious: 0, warning: 1, info: 2 })[b.level] || b.count - a.count)
             .map((c) => ({
-                cells: [c.label, { html: `<span class="ca-ins-badge lvl-${c.level}"><i class="fas ${LEVEL_ICON[c.level] || LEVEL_ICON.info}" aria-hidden="true"></i> ${LEVEL_TEXT[c.level] || c.level}</span>` }, fmt.int(c.count), `${fmt.pct(c.share)} (${fmt.pct(c.lo)}–${fmt.pct(c.hi)})`, c.hint],
+                cells: [c.label, { html: `<span class="ca-ins-badge lvl-${c.level}"><i class="fas ${LEVEL_ICON[c.level] || LEVEL_ICON.info}" aria-hidden="true"></i> ${LEVEL_TEXT[c.level] || c.level}</span>` }, fmt.int(c.count), st.expert ? `${fmt.pct(c.share)} (${fmt.pct(c.lo)}–${fmt.pct(c.hi)})` : fmt.pct(c.share), c.hint],
                 drill: `quality:${c.key}`,
             })),
         { numeric: [2] },
@@ -1638,10 +1744,10 @@ function renderQuality(I) {
     const legacy = Q.index.legacyParser.length;
     const reprocess = `<div class="ca-ins-reprocess"><p class="m-0 text-sm">Переобработка заново разбирает исходный текст каждого загруженного файла новой версией разборщика: дата обращения, очистка вопроса от телефонов/почты, ОГРН, все ИНН блока, исходный текст обращения. Папки и теги карточек сохраняются (они привязаны к ИНН).${legacy ? ` Записей старой версии: <b>${fmt.int(legacy)}</b>.` : ''}</p><button type="button" class="ca-ins-btn ca-ins-btn-primary" data-ins-action="reprocess"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Переобработать базу</span></button></div>`;
     return [
-        `<div class="ca-ins-tiles is-wide">${statTile('Полнота записей', fmt.pct(Q.completeness, 0), 'есть верный ИНН, вопрос, контакт и дата')}${statTile('Проблем «важно»', fmt.int(Q.checks.filter((c) => c.level === 'serious').reduce((s, c) => s + c.count, 0)))}${statTile('Записей старой версии', fmt.int(legacy))}</div>`,
+        `<div class="ca-ins-tiles is-wide">${statTile('Полнота записей', fmt.pct(Q.completeness, 0), 'есть верный ИНН, вопрос, контакт и дата')}${statTile('Проблем «важно»', fmt.int(Q.checks.filter((c) => c.level === 'serious').reduce((s, c) => s + c.count, 0)))}${statTile('Копий не учтено', fmt.int(st.copies.length), 'те же обращения из повторно загруженных файлов')}${legacy ? statTile('Записей старой версии', fmt.int(legacy)) : ''}</div>`,
         section('Заполненность полей', fill),
         section('Переобработка', reprocess),
-        section('Проверки записей', checks || '<p class="ca-viz-empty">Проблем не найдено.</p>', { wide: true, note: 'Нажмите строку, чтобы увидеть записи. Интервал — доверительный интервал Уилсона.' }),
+        section('Проверки записей', checks || '<p class="ca-viz-empty">Проблем не найдено.</p>', { wide: true, hint: 'Нажмите строку, чтобы увидеть записи.', note: 'Нажмите строку, чтобы увидеть записи. Интервал — доверительный интервал Уилсона.' }),
     ].join('');
 }
 
@@ -1689,8 +1795,8 @@ function resolveDrill(key) {
     const arg = rest.join(':');
     const recs = st.filtered;
     const byDate = (pred) => recs.filter((r) => {
-        const d = effectiveDate(r);
-        return d.ymd && pred(d);
+        const d = appealDate(r);
+        return d.ymd && d.ymd >= I.overview.from && pred(d);
     }).map((r) => r.id);
     let ids = [];
     let highlight = null;

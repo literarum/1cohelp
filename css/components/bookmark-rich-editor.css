@@ -107,10 +107,10 @@
 .bookmark-format-popover::before {
     content: '';
     position: absolute;
-    top: -7px;
+    top: -0.5469rem;
     right: var(--bf-arrow-right, 1rem);
-    width: 12px;
-    height: 12px;
+    width: 0.9375rem;
+    height: 0.9375rem;
     transform: rotate(45deg);
     background: inherit;
     border-left: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);

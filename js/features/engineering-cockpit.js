@@ -22,10 +22,11 @@ import {
 import { getPwaCockpitBlock } from '../app/pwa-register.js';
 import { isEngineeringPassword } from './engineering-access.js';
 import {
-    buildOverviewCardsHtml,
-    buildDbTableHtml,
-    buildErrorGroupsHtml,
-    buildStateCardsHtml,
+    buildData,
+    buildErrors,
+    buildOverview,
+    buildSettings,
+    groupErrorEntries,
 } from './engineering-cockpit-dashboard.js';
 import {
     buildCockpitLoggingCrosscheck,
@@ -33,23 +34,21 @@ import {
     formatCockpitLogDetail,
     formatCockpitLogNdjson,
     formatCockpitLogText,
-    isValidCockpitLogFilterLevel,
     COCKPIT_LOG_FILTER_LEVELS,
+    COCKPIT_LOG_LEVEL_LABELS,
     queryCockpitLogEntries,
 } from './engineering-cockpit-logging.js';
 import { createVirtualLogView } from './engineering-cockpit-logview.js';
 import { bindEngineeringCockpitScrollNav } from './engineering-cockpit-scroll-nav.js';
 import { getRuntimeTelemetrySupportSnapshot } from './runtime-telemetry-observers.js';
 import { getRuntimeFetchInterceptMeta } from './runtime-fetch-intercept.js';
-import { Spinner } from '../ui/kit/feedback.js';
+import { APP_VERSION } from '../app/app-version.js';
 
 /** Буфер можно держать большим: список логов виртуализирован и не рисует всё сразу. */
 const LOG_BUFFER_LIMIT = 3000;
 const UNLOCK_MAX_ATTEMPTS = 5;
 const UNLOCK_LOCK_MS = 30000;
 const LIVE_RENDER_THROTTLE_MS = 300;
-const MANUAL_DIAGNOSTIC_BTN_DEFAULT_HTML =
-    '<i class="fas fa-stethoscope mr-1" aria-hidden="true"></i>Ручной прогон';
 
 function pickNative(methodName) {
     if (typeof window !== 'undefined') {
@@ -74,8 +73,6 @@ const state = {
     errors: [],
     dbSummary: [],
     currentTab: 'overview',
-    /** @type {string} */
-    logFilter: 'all',
     /** Выбранные уровни (пусто = все). */
     logLevels: new Set(),
     logQuery: '',
@@ -278,13 +275,31 @@ function getDbStoreNames() {
     return [];
 }
 
+/** Число записей без чтения их самих; null — посчитать напрямую нельзя. */
+function countStore(storeName) {
+    const db = deps.State?.db;
+    if (typeof db?.transaction !== 'function') return Promise.resolve(null);
+    return new Promise((resolve) => {
+        try {
+            const req = db.transaction(storeName, 'readonly').objectStore(storeName).count();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+        } catch {
+            resolve(null);
+        }
+    });
+}
+
 async function refreshDbSummary() {
     const storeNames = getDbStoreNames();
     const rows = [];
 
     for (const storeName of storeNames) {
         const row = { store: storeName, count: null, status: 'ok' };
-        if (typeof deps.getAllFromIndexedDB === 'function') {
+        const direct = await countStore(storeName);
+        if (direct !== null) {
+            row.count = direct;
+        } else if (typeof deps.getAllFromIndexedDB === 'function') {
             try {
                 const items = await deps.getAllFromIndexedDB(storeName);
                 row.count = Array.isArray(items) ? items.length : 0;
@@ -377,7 +392,7 @@ function renderLogChips(counts) {
         return `<button type="button" class="cockpit-chip cockpit-chip--${id}${active ? ' is-active' : ''}" data-cockpit-level="${id}" aria-pressed="${active}"><span>${label}</span><b>${counts[id] ?? 0}</b></button>`;
     };
     refs.logChips.innerHTML = COCKPIT_LOG_FILTER_LEVELS.map((id) =>
-        mk(id, id === 'all' ? 'Все' : id),
+        mk(id, COCKPIT_LOG_LEVEL_LABELS[id]),
     ).join('');
 }
 
@@ -386,18 +401,17 @@ function renderLogsPanel() {
     if (!refs) return;
     const counts = countCockpitLogLevels(state.logs);
     renderLogChips(counts);
-    if (refs.logLevelFilter) {
-        refs.logLevelFilter.value = state.logLevels.size === 1 ? [...state.logLevels][0] : 'all';
-    }
     const filtered = currentLogEntries();
     if (refs.logMeta) {
         refs.logMeta.textContent = !state.logs.length
-            ? 'Буфер пуст'
-            : `Показано ${filtered.length} из ${state.logs.length} · буфер до ${LOG_BUFFER_LIMIT}`;
+            ? ''
+            : filtered.length === state.logs.length
+              ? `Записей: ${filtered.length}`
+              : `Найдено ${filtered.length} из ${state.logs.length}`;
     }
     const emptyText = !state.logs.length
-        ? 'Логи пока отсутствуют.'
-        : 'Нет записей по выбранным условиям. Смените уровни или очистите поиск.';
+        ? 'Журнал пуст.'
+        : 'Ничего не нашлось. Измените поиск или выберите «Все».';
     if (!logView && refs.logs) {
         logView = createVirtualLogView({
             viewport: refs.logs,
@@ -418,18 +432,12 @@ function renderLogsPanel() {
 /** @type {ReturnType<typeof createVirtualLogView> | null} */
 let logView = null;
 
-/** Вставляет наглядный блок прямо перед <pre>; создаёт контейнер один раз. */
-function setDashboardHtml(preEl, html, cls) {
-    if (!preEl || !preEl.parentElement) return;
-    let box = preEl.previousElementSibling;
-    if (!box || !box.classList.contains('ec-dash')) {
-        box = document.createElement('div');
-        box.className = `ec-dash ${cls}`;
-        preEl.parentElement.insertBefore(box, preEl);
-    }
-    box.hidden = !html;
-    box.innerHTML = html;
+/** Наглядная часть вкладки; технический текст рядом, в свёрнутом <pre>. */
+function setView(tab, nodes) {
+    refs.views[tab]?.replaceChildren(...nodes.filter(Boolean));
 }
+
+const errorGroups = () => groupErrorEntries(getRuntimeHubFaultEntries(2000), state.errors);
 
 async function renderActiveTab() {
     if (!refs) return;
@@ -445,19 +453,22 @@ async function renderActiveTab() {
         }
         if (state.currentTab === 'overview') {
             refs.overview.textContent = safeSerialize(overviewData, 200000);
-            setDashboardHtml(refs.overview, buildOverviewCardsHtml(overviewData, state.dbSummary), 'ec-cards');
+            setView(
+                'overview',
+                buildOverview(overviewData, {
+                    dbRows: state.dbSummary,
+                    errorKinds: errorGroups().length,
+                    version: APP_VERSION,
+                }),
+            );
         }
     } else if (tab === 'logs') {
         renderLogsPanel();
     } else if (tab === 'errors') {
-        setDashboardHtml(
-            refs.errors,
-            buildErrorGroupsHtml(getRuntimeHubFaultEntries(2000), state.errors),
-            'ec-errors',
-        );
+        setView('errors', buildErrors(errorGroups()));
         refs.errors.textContent = buildMergedErrorsText() || 'Ошибок не зафиксировано.';
     } else if (tab === 'db') {
-        setDashboardHtml(refs.db, buildDbTableHtml(state.dbSummary), 'ec-table-wrap');
+        setView('db', buildData(state.dbSummary));
         refs.db.textContent = state.dbSummary.length
             ? state.dbSummary
                   .map((row) =>
@@ -469,7 +480,7 @@ async function renderActiveTab() {
             : 'Сводка БД пока не собрана.';
     } else if (tab === 'state') {
         const snap = getStateSnapshot();
-        setDashboardHtml(refs.state, buildStateCardsHtml(snap), 'ec-state');
+        setView('state', buildSettings(snap));
         refs.state.textContent = safeSerialize(snap, 200000);
     }
     cockpitScrollNavUi?.requestUpdate?.();
@@ -478,11 +489,15 @@ async function renderActiveTab() {
 function activateTab(tabId) {
     state.currentTab = tabId;
     refs.tabButtons.forEach((btn) => {
-        btn.classList.toggle('is-active', btn.dataset.cockpitTab === tabId);
+        const on = btn.dataset.cockpitTab === tabId;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', String(on));
+        btn.tabIndex = on ? 0 : -1;
     });
     refs.tabSections.forEach((section) => {
         section.classList.toggle('is-active', section.dataset.cockpitTab === tabId);
     });
+    if (refs.cockpitContent) refs.cockpitContent.scrollTop = 0;
     void renderActiveTab();
 }
 
@@ -522,11 +537,11 @@ async function tryUnlock() {
         if (state.unlockFailures >= UNLOCK_MAX_ATTEMPTS) {
             state.unlockFailures = 0;
             state.unlockLockedUntil = now + UNLOCK_LOCK_MS;
-            refs.authMessage.textContent = 'Слишком много попыток. Доступ заблокирован на 30 с.';
+            refs.authMessage.textContent = 'Слишком много попыток. Подождите 30 с.';
         } else {
-            refs.authMessage.textContent = `Неверный пароль доступа (${state.unlockFailures}/${UNLOCK_MAX_ATTEMPTS}).`;
+            refs.authMessage.textContent = `Неверный пароль. Осталось попыток: ${UNLOCK_MAX_ATTEMPTS - state.unlockFailures}.`;
         }
-        addRuntimeError('engineering.auth', 'invalid password');
+        addLog('warn', ['Инженерный режим: неверный пароль']);
         return;
     }
     state.unlockFailures = 0;
@@ -562,9 +577,14 @@ function bindUi() {
         tabSections: Array.from(
             document.querySelectorAll('.engineering-cockpit-tab[data-cockpit-tab]'),
         ),
+        views: Object.fromEntries(
+            Array.from(document.querySelectorAll('[data-cockpit-view]')).map((el) => [
+                el.getAttribute('data-cockpit-view'),
+                el,
+            ]),
+        ),
         overview: document.getElementById('engineeringCockpitOverview'),
         logs: document.getElementById('engineeringCockpitLogs'),
-        logLevelFilter: document.getElementById('engineeringCockpitLogLevelFilter'),
         logChips: document.getElementById('engineeringCockpitLogChips'),
         logSearch: document.getElementById('engineeringCockpitLogSearch'),
         logFollow: document.getElementById('engineeringCockpitLogFollow'),
@@ -615,15 +635,6 @@ function bindUi() {
         if (state.currentTab === 'logs') renderLogsPanel();
     };
 
-    if (refs.logLevelFilter) {
-        refs.logLevelFilter.addEventListener('change', () => {
-            const v = refs.logLevelFilter.value;
-            state.logLevels = new Set(v !== 'all' && isValidCockpitLogFilterLevel(v) ? [v] : []);
-            state.logFilter = v;
-            rerenderLogs();
-        });
-    }
-
     refs.logChips?.addEventListener('click', (event) => {
         const btn = event.target instanceof Element ? event.target.closest('[data-cockpit-level]') : null;
         if (!btn) return;
@@ -631,7 +642,6 @@ function bindUi() {
         if (id === 'all') state.logLevels.clear();
         else if (state.logLevels.has(id)) state.logLevels.delete(id);
         else state.logLevels.add(id);
-        state.logFilter = state.logLevels.size === 1 ? [...state.logLevels][0] : 'all';
         rerenderLogs();
     });
 
@@ -691,14 +701,14 @@ function bindUi() {
     refs.exportLogsBtn?.addEventListener('click', () => {
         const filtered = currentLogEntries();
         const label = describeLogFilter();
-        const header = `Copilot 1СО — машинное отделение · логи\nфильтр: ${label}\nзаписей: ${filtered.length}\nсформировано: ${nowIso()}\n---\n`;
+        const header = `Copilot 1СО — инженерный режим · журнал\nфильтр: ${label}\nзаписей: ${filtered.length}\nсформировано: ${nowIso()}\n---\n`;
         const text = filtered.length ? header + formatCockpitLogText(filtered) : header + '(пусто)';
         try {
             saveBlob(text, 'text/plain;charset=utf-8', `copilot-cockpit-logs-${Date.now()}.txt`);
-            deps.showNotification?.(`Файл логов сохранён (${filtered.length}).`, 'success');
+            deps.showNotification?.(`Файл журнала сохранён, записей: ${filtered.length}.`, 'success');
         } catch (err) {
             nativeConsole.error('[engineering-cockpit] log export failed', err);
-            deps.showNotification?.('Не удалось сохранить логи.', 'error');
+            deps.showNotification?.('Не удалось сохранить журнал.', 'error');
         }
     });
 
@@ -710,10 +720,10 @@ function bindUi() {
                 'application/x-ndjson;charset=utf-8',
                 `copilot-cockpit-logs-${Date.now()}.ndjson`,
             );
-            deps.showNotification?.(`NDJSON сохранён (${filtered.length}).`, 'success');
+            deps.showNotification?.(`Файл журнала сохранён, записей: ${filtered.length}.`, 'success');
         } catch (err) {
             nativeConsole.error('[engineering-cockpit] ndjson export failed', err);
-            deps.showNotification?.('Не удалось сохранить NDJSON.', 'error');
+            deps.showNotification?.('Не удалось сохранить журнал.', 'error');
         }
     });
 
@@ -726,8 +736,7 @@ function bindUi() {
             const btn = refs.runManualDiagnosticBtn;
             if (!btn || btn.disabled) return;
             btn.disabled = true;
-            btn.innerHTML =
-                `${Spinner.html({ class: 'mr-1' })}Прогон...`;
+            btn.textContent = 'Проверяю…';
             try {
                 if (
                     typeof window !== 'undefined' &&
@@ -753,22 +762,22 @@ function bindUi() {
                 }
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = MANUAL_DIAGNOSTIC_BTN_DEFAULT_HTML;
+                btn.textContent = 'Проверить';
             }
         })();
     });
 
     refs.clearLogsBtn?.addEventListener('click', async () => {
         const ok = await confirmCriticalDeletion({
-            title: 'Очистить логи и ошибки?',
-            what: 'Будут удалены накопленные в памяти логи и список ошибок инженерной панели.',
+            title: 'Очистить журнал и ошибки?',
+            what: 'Будут удалены журнал текущего запуска и список ошибок.',
             consequences: [
-                'Диагностическая история текущей сессии пропадёт — её не получится выгрузить в отчёт.',
+                'В отчёт для разработчика эти записи уже не попадут.',
                 'Данные приложения (закладки, заметки, настройки) не затрагиваются.',
             ],
-            hint: 'Если нужен отчёт для разработчика — сначала сформируйте его.',
-            confirmLabel: 'Да, очистить логи',
-            ackText: 'Я понимаю, что логи и ошибки будут удалены безвозвратно.',
+            hint: 'Если нужен отчёт для разработчика — сначала сохраните его.',
+            confirmLabel: 'Да, очистить',
+            ackText: 'Я понимаю, что журнал и ошибки будут удалены безвозвратно.',
         });
         if (!ok) return;
         state.logs = [];
@@ -805,14 +814,14 @@ function bindUi() {
             if (navigator.clipboard?.writeText) {
                 await navigator.clipboard.writeText(text);
                 deps.showNotification?.(
-                    'Engineering snapshot скопирован в буфер обмена.',
+                    'Снимок состояния скопирован.',
                     'success',
                 );
             } else {
                 throw new Error('Clipboard API unavailable');
             }
         } catch {
-            deps.showNotification?.('Не удалось скопировать snapshot.', 'error');
+            deps.showNotification?.('Не удалось скопировать снимок состояния.', 'error');
         }
     });
 
@@ -851,11 +860,11 @@ function bindUi() {
                     const revokeHref = url;
                     setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
                 }
-                deps.showNotification?.('Пакет диагностики сохранён в файл.', 'success');
+                deps.showNotification?.('Отчёт для разработчика сохранён.', 'success');
             } catch (err) {
                 nativeConsole.error('[engineering-cockpit] diagnostic export failed', err);
                 deps.showNotification?.(
-                    `Не удалось сформировать пакет: ${err?.message || err}`,
+                    `Не удалось собрать отчёт: ${err?.message || err}`,
                     'error',
                 );
             }
@@ -876,7 +885,7 @@ function bindUi() {
             try {
                 if (navigator.clipboard?.writeText) {
                     await navigator.clipboard.writeText(text);
-                    deps.showNotification?.('Содержимое раздела скопировано.', 'success');
+                    deps.showNotification?.('Скопировано.', 'success');
                 } else {
                     throw new Error('Clipboard API unavailable');
                 }
@@ -886,8 +895,17 @@ function bindUi() {
         });
     });
 
-    refs.tabButtons.forEach((btn) => {
+    refs.tabButtons.forEach((btn, i) => {
         btn.addEventListener('click', () => activateTab(btn.dataset.cockpitTab || 'overview'));
+        btn.addEventListener('keydown', (event) => {
+            const count = refs.tabButtons.length;
+            const step = { ArrowRight: 1, ArrowLeft: count - 1 }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            const next = refs.tabButtons[(i + step) % count];
+            next.focus();
+            next.click();
+        });
     });
 
     cockpitScrollNavUi?.detach();
@@ -944,5 +962,5 @@ export function initEngineeringCockpit() {
     setRuntimeHubCockpitMirror((source, errorLike, extra) => {
         pushCockpitRuntimeError(source, errorLike, extra);
     });
-    addLog('info', ['Engineering cockpit initialized']);
+    addLog('info', ['Инженерный режим готов']);
 }

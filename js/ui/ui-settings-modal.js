@@ -198,7 +198,7 @@ export function populateModalControls(settings) {
     }
 
     const fontSizeLabel = modal.querySelector('#fontSizeLabel');
-    if (fontSizeLabel) fontSizeLabel.textContent = (settings.fontSize ?? 100) + '%';
+    if (fontSizeLabel) fontSizeLabel.textContent = (settings.fontSize ?? 80) + '%';
 
     const panelSortContainer = document.getElementById('panelSortContainer');
     if (panelSortContainer) {
@@ -304,7 +304,7 @@ export function getSettingsFromModal() {
         isBackgroundCustom: isBackgroundCustom,
         customTextColor: customTextColor,
         isTextCustom: isTextCustom,
-        fontSize: parseInt(modal.querySelector('#fontSizeLabel')?.textContent) || 100,
+        fontSize: parseInt(modal.querySelector('#fontSizeLabel')?.textContent) || 80,
         borderRadius:
             fromRadiusSlider !== null
                 ? fromRadiusSlider

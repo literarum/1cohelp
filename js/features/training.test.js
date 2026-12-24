@@ -20,7 +20,7 @@ import {
     getStepById,
     TRAINING_TRACKS,
 } from './training-curriculum.js';
-import { sortUserTracksForDisplay, isTrackFullyComplete, applyQuizRetake } from './training.js';
+import { sortUserTracksForDisplay, isTrackFullyComplete } from './training.js';
 
 describe('training-srs', () => {
     it('gradeToQuality maps to SM-2 quality', () => {
@@ -211,33 +211,6 @@ describe('training user track order', () => {
             steps: [{ id: 1, title: 's', bodyHtml: '<p>x</p>' }],
         };
         expect(isTrackFullyComplete(progress, track)).toBe(true);
-    });
-});
-
-describe('applyQuizRetake', () => {
-    it('clears quizPassed and quizFeedbackByStep for the step', () => {
-        const progress = normalizeTrainingProgress({
-            trackProgress: {
-                tr1: {
-                    acknowledged: { st: true },
-                    quizPassed: { st: true, other: true },
-                    quizRuns: { st: 2 },
-                    quizFeedbackByStep: { st: [0], other: [1] },
-                },
-            },
-        });
-        applyQuizRetake(progress, 'tr1', 'st');
-        const tp = progress.trackProgress.tr1;
-        expect(tp.quizPassed.st).toBeUndefined();
-        expect(tp.quizPassed.other).toBe(true);
-        expect(tp.quizFeedbackByStep.st).toBeUndefined();
-        expect(tp.quizFeedbackByStep.other).toEqual([1]);
-    });
-
-    it('creates track bucket if missing', () => {
-        const progress = normalizeTrainingProgress({ trackProgress: {} });
-        applyQuizRetake(progress, 'new', 's1');
-        expect(progress.trackProgress.new).toBeDefined();
     });
 });
 

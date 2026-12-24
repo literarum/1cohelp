@@ -1,10 +1,80 @@
 /**
- * Наглядные панели режима инженера: карточки метрик и таблица хранилищ.
- * Чистые функции (строка HTML на выходе) — легко тестируются; сырой текст остаётся ниже для копирования.
+ * Экраны инженерного режима: состояние приложения, ошибки, данные и настройки человеческим языком.
+ * Чистые функции: данные на входе — узлы на выходе. Технический текст живёт отдельно, в <pre>.
  */
 
-const esc = (v) =>
-    String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+import { tabsConfig } from '../config.js';
+import { pluralRu } from '../utils/plural.js';
+import { h } from '../ui/kit/dom.js';
+import { facts, group, hero, num, row } from '../ui/kit/rows.js';
+
+/** Названия хранилищ для людей; системное имя показывается рядом мелким шрифтом. */
+const STORE_LABELS = {
+    algorithms: 'Алгоритмы',
+    links: 'Ссылки 1С',
+    bookmarks: 'Закладки',
+    bookmarkFolders: 'Папки закладок',
+    reglaments: 'Регламенты',
+    clientData: 'Информация по обращению',
+    appealArchive: 'Архив обращений',
+    preferences: 'Настройки',
+    extLinks: 'Внешние ресурсы',
+    extLinkCategories: 'Категории ресурсов',
+    searchIndex: 'Поисковый указатель',
+    screenshots: 'Снимки экрана',
+    pdfFiles: 'Файлы PDF',
+    blacklistedClients: 'Чёрный список',
+    favorites: 'Избранное',
+    recentlyDeleted: 'Недавно удалённые',
+    entityEditHistory: 'История правок',
+    reminders: 'Напоминания',
+    contextLookup: 'Контекстный справочник',
+    trainingProgress: 'Обучение: прогресс',
+    trainingSrsCards: 'Обучение: карточки',
+    trainingWeakSpots: 'Обучение: слабые места',
+    trainingUserCurriculum: 'Обучение: свои модули',
+    trainingBuiltinCurriculum: 'Обучение: стандартные модули',
+    mentorQuizPackages: 'Обучение: тесты наставника',
+    clientAnalyticsFiles: 'База клиентов: файлы',
+    clientAnalyticsRecords: 'База клиентов: обращения',
+    clientAnalyticsFolders: 'База клиентов: папки',
+    clientAnalyticsTags: 'База клиентов: теги',
+    clientAnalyticsCardMeta: 'База клиентов: пометки',
+};
+
+const PREF_LABELS = {
+    theme: 'Тема',
+    primaryColor: 'Основной цвет',
+    backgroundColor: 'Цвет фона',
+    customTextColor: 'Цвет текста',
+    isBackgroundCustom: 'Свой цвет фона',
+    isTextCustom: 'Свой цвет текста',
+    fontSize: 'Масштаб, %',
+    clientNotesFontSize: 'Размер текста заметок, %',
+    borderRadius: 'Скругление углов',
+    contentDensity: 'Плотность',
+    mainLayout: 'Расположение блоков',
+    motionMode: 'Анимации',
+    staticHeader: 'Закреплённая шапка',
+    showHeaderTimer: 'Таймер в шапке',
+    newYearModeEnabled: 'Новогоднее оформление',
+    birthdayModeEnabled: 'Оформление «День рождения»',
+    noviceMode: 'Режим новичка',
+    employeeExtension: 'Добавочный номер',
+    showBlacklistUsageWarning: 'Предупреждение о чёрном списке',
+    backupReminderEnabled: 'Напоминание о копии',
+    disableForcedBackupOnImport: 'Загрузка базы без копии',
+    disableForcedBackupOnDbMerge: 'Слияние баз без копии',
+    onboardingTourCompleted: 'Обзор приложения пройден',
+    onboardingTourAutoPromptConsumed: 'Обзор приложения предложен',
+    welcomeTextShownInitially: 'Приветствие показано',
+};
+
+const PREF_VALUES = {
+    theme: { auto: 'как в системе', dark: 'тёмная', light: 'светлая' },
+    motionMode: { auto: 'как в системе', full: 'все', reduced: 'меньше', off: 'выключены' },
+    mainLayout: { horizontal: 'рядом', vertical: 'друг под другом' },
+};
 
 export function formatBytes(n) {
     const v = Number(n);
@@ -15,69 +85,130 @@ export function formatBytes(n) {
     return `${(v / 1024 ** 3).toFixed(2)} ГБ`;
 }
 
-function card(label, value, tone = 'neutral', hint = '') {
-    return `<div class="ec-card ec-card--${tone}"><span class="ec-card__label">${esc(label)}</span><strong class="ec-card__value">${esc(value)}</strong>${
-        hint ? `<span class="ec-card__hint">${esc(hint)}</span>` : ''
-    }</div>`;
+export function formatUptime(ms) {
+    const sec = Math.round((Number(ms) || 0) / 1000);
+    if (sec < 60) return `${sec} с`;
+    const min = Math.floor(sec / 60);
+    return min < 60 ? `${min} мин` : `${Math.floor(min / 60)} ч ${min % 60} мин`;
 }
 
-/** Статус Service Worker в человекочитаемом виде. */
+/** Готова ли работа без интернета (Service Worker). */
 export function describePwa(pwa) {
-    if (!pwa || pwa.error) return { text: 'ошибка чтения', tone: 'bad' };
-    if (pwa.supported === false) return { text: 'не поддерживается', tone: 'warn' };
+    if (!pwa || pwa.error) return { text: 'Не удалось проверить', tone: 'bad' };
+    if (pwa.supported === false) return { text: 'Браузер не умеет', tone: 'warn' };
     const active = pwa.registration?.active;
-    if (active) return { text: active.state === 'activated' ? 'активен' : active.state, tone: 'ok' };
-    if (pwa.registration?.installing || pwa.registration?.waiting) return { text: 'устанавливается', tone: 'warn' };
-    return { text: 'не зарегистрирован', tone: 'warn' };
+    if (active) {
+        return active.state === 'activated'
+            ? { text: 'Готова', tone: 'ok' }
+            : { text: 'Включается', tone: 'warn' };
+    }
+    if (pwa.registration?.installing || pwa.registration?.waiting)
+        return { text: 'Готовится', tone: 'warn' };
+    return { text: 'Не включена', tone: 'warn' };
 }
 
-/** Карточки для вкладки «Сводка». */
-export function buildOverviewCardsHtml(o, dbRows = []) {
-    if (!o || typeof o !== 'object') return '';
-    const errCount = Number(o.runtime?.runtimeErrorsBuffered) || 0;
+/** «Обзор»: одна карточка с выводом и группа главных показателей. */
+export function buildOverview(o, { dbRows = [], errorKinds = 0, version = '' } = {}) {
+    if (!o || typeof o !== 'object') return [];
+    const rows = Array.isArray(dbRows) ? dbRows : [];
+    const broken = rows.filter((r) => r?.status !== 'ok').length;
+    const offline = o.app?.online === false;
     const mem = o.performance?.memory;
-    const heapPct =
-        mem && typeof mem === 'object' && mem.jsHeapSizeLimit
-            ? Math.round((mem.usedJSHeapSize / mem.jsHeapSizeLimit) * 100)
-            : null;
+    const used = mem && typeof mem === 'object' ? mem.usedJSHeapSize : null;
+    const heap = used && mem.jsHeapSizeLimit ? used / mem.jsHeapSizeLimit : 0;
     const sw = describePwa(o.pwa);
-    const total = (Array.isArray(dbRows) ? dbRows : []).reduce(
-        (s, r) => s + (r && r.status === 'ok' ? Number(r.count) || 0 : 0),
-        0,
-    );
-    const upSec = Math.round((Number(o.performance?.now) || 0) / 1000);
-    const upText = upSec >= 3600 ? `${Math.floor(upSec / 3600)} ч ${Math.floor((upSec % 3600) / 60)} мин` : `${Math.floor(upSec / 60)} мин ${upSec % 60} с`;
+    const total = rows.reduce((s, r) => s + (r?.status === 'ok' ? Number(r.count) || 0 : 0), 0);
+
+    const problems = [
+        errorKinds
+            ? `${num(errorKinds)} ${pluralRu(errorKinds, ['ошибка', 'ошибки', 'ошибок'])} с момента запуска — подробности на странице «Ошибки».`
+            : '',
+        broken
+            ? `Не читается ${num(broken)} ${pluralRu(broken, ['раздел', 'раздела', 'разделов'])} базы — смотрите «Данные».`
+            : '',
+        heap > 0.8 ? 'Память почти заполнена — обновите страницу.' : '',
+    ].filter(Boolean);
     return [
-        card('Сеть', o.app?.online === false ? 'офлайн' : 'онлайн', o.app?.online === false ? 'warn' : 'ok'),
-        card('Service Worker', sw.text, sw.tone),
-        card('Ошибки в сессии', errCount, errCount ? 'bad' : 'ok'),
-        card('Записей в логе', o.runtime?.logsBuffered ?? 0, 'neutral', `всего ${o.logging?.entriesTotal ?? '—'}`),
-        card('Записей в БД', total.toLocaleString('ru-RU'), 'neutral', `${dbRows.length} хранилищ`),
-        card('Память JS', heapPct == null ? 'н/д' : `${heapPct}%`, heapPct != null && heapPct > 80 ? 'warn' : 'neutral', mem && mem.usedJSHeapSize ? formatBytes(mem.usedJSHeapSize) : ''),
-        card('Окно', o.app?.viewport ? `${o.app.viewport.width}×${o.app.viewport.height}` : '—'),
-        card('Время сессии', upText),
-    ].join('');
+        problems.length
+            ? hero({ tone: 'warn', title: 'Есть на что взглянуть', text: problems.join(' ') })
+            : hero({
+                  title: 'Всё в порядке',
+                  text: 'Ошибок с момента запуска нет, данные читаются.',
+              }),
+        group('Приложение', [
+            version ? row({ ic: 'fa-tag', title: 'Версия', value: version }) : null,
+            row({
+                ic: 'fa-wifi',
+                title: 'Интернет',
+                value: offline ? 'Нет связи' : 'Подключён',
+            }),
+            row({ ic: 'fa-cloud-arrow-down', title: 'Работа без интернета', value: sw.text }),
+            row({
+                ic: 'fa-database',
+                title: 'Записей в базе',
+                value: rows.length ? num(total) : 'считаю…',
+            }),
+            row({
+                ic: 'fa-memory',
+                title: 'Память',
+                value: used ? formatBytes(used) : 'нет данных',
+            }),
+            row({
+                ic: 'fa-clock',
+                title: 'Работает без перезапуска',
+                value: formatUptime(o.performance?.now),
+            }),
+        ]),
+    ];
 }
 
-/** Таблица хранилищ IndexedDB с долями записей. */
-export function buildDbTableHtml(rows) {
-    if (!Array.isArray(rows) || !rows.length) return '';
-    const sorted = rows.slice().sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0));
-    const max = Math.max(1, ...sorted.map((r) => (r.status === 'ok' ? Number(r.count) || 0 : 0)));
-    const body = sorted
-        .map((r) => {
-            if (r.status !== 'ok') {
-                return `<tr class="is-bad"><th scope="row">${esc(r.store)}</th><td colspan="2">${esc(r.status)}${r.error ? ` — ${esc(r.error)}` : ''}</td></tr>`;
-            }
-            const c = Number(r.count) || 0;
-            const w = c ? Math.max(3, Math.round((c / max) * 100)) : 0;
-            return `<tr${c ? '' : ' class="is-empty"'}><th scope="row">${esc(r.store)}</th><td class="ec-num">${c.toLocaleString('ru-RU')}</td><td class="ec-bar"><span style="width:${w}%"></span></td></tr>`;
-        })
-        .join('');
-    return `<table class="ec-table"><thead><tr><th>Хранилище</th><th>Записей</th><th></th></tr></thead><tbody>${body}</tbody></table>`;
+/** «Данные»: разделы базы с числом записей; пустые свёрнуты. */
+export function buildData(dbRows) {
+    const rows = Array.isArray(dbRows) ? dbRows.filter(Boolean) : [];
+    if (!rows.length) return [hero({ tone: 'busy', title: 'Считаю записи…' })];
+    const count = (r) => Number(r.count) || 0;
+    const label = (r) => STORE_LABELS[r.store] || r.store;
+    const good = rows.filter((r) => r.status === 'ok');
+    const bad = rows.filter((r) => r.status !== 'ok');
+    const full = good.filter(count).sort((a, b) => count(b) - count(a));
+    const empty = good.filter((r) => !count(r)).map(label);
+    const line = (r) =>
+        row({
+            title: label(r),
+            text: STORE_LABELS[r.store] ? r.store : null,
+            value: num(count(r)),
+        });
+    return [
+        group(
+            'Не читаются',
+            bad.map((r) =>
+                row({
+                    ic: 'fa-triangle-exclamation',
+                    tone: 'danger',
+                    title: label(r),
+                    text: r.error || r.status,
+                }),
+            ),
+        ),
+        group('Что хранится', [
+            ...full.map(line),
+            empty.length
+                ? row({
+                      title: 'Пустые разделы',
+                      value: num(empty.length),
+                      key: 'eng-empty-stores',
+                      details: h('p', { class: 'nvl-text' }, empty.sort().join(' · ')),
+                  })
+                : null,
+        ]),
+    ];
 }
 
-const firstLine = (s) => String(s ?? '').split('\n')[0].trim().slice(0, 160);
+const firstLine = (s) =>
+    String(s ?? '')
+        .split('\n')[0]
+        .trim()
+        .slice(0, 160);
 
 function fmtTime(iso) {
     const d = new Date(iso);
@@ -85,61 +216,110 @@ function fmtTime(iso) {
 }
 
 /**
- * Группы повторяющихся ошибок: источник + первая строка сообщения, число повторов и время последнего.
- * @param {Array<{tsIso?:string,ts?:string,source?:string,title?:string,message?:string}>} hubEntries
+ * Группы повторяющихся ошибок: источник + первая строка сообщения, число повторов, время последней.
+ * Оба буфера записывают одно и то же событие, поэтому счёт — наибольший из двух, а не сумма.
+ * @param {Array<{tsIso?:string,source?:string,title?:string,message?:string}>} hubEntries
  * @param {Array<{ts?:string,source?:string,message?:string}>} cockpitEntries
  */
 export function groupErrorEntries(hubEntries = [], cockpitEntries = []) {
     const map = new Map();
-    const add = (ts, source, message, title) => {
-        const msg = firstLine(message) || firstLine(title) || '(без текста)';
+    const add = (side, ts, source, message, title) => {
+        const msg = firstLine(message) || firstLine(title) || 'Без текста';
         const src = String(source || 'unknown');
         const key = `${src}\0${msg}`;
-        const g = map.get(key) || { source: src, message: msg, count: 0, firstTs: ts, lastTs: ts };
-        g.count += 1;
+        const g = map.get(key) || {
+            source: src,
+            message: msg,
+            hub: 0,
+            own: 0,
+            firstTs: ts,
+            lastTs: ts,
+            text: String(message || title || ''),
+        };
+        g[side] += 1;
         if (ts && (!g.lastTs || ts > g.lastTs)) g.lastTs = ts;
         if (ts && (!g.firstTs || ts < g.firstTs)) g.firstTs = ts;
         map.set(key, g);
     };
-    for (const e of Array.isArray(hubEntries) ? hubEntries : []) add(e?.tsIso, e?.source, e?.message, e?.title);
-    for (const e of Array.isArray(cockpitEntries) ? cockpitEntries : []) add(e?.ts, e?.source, e?.message);
-    return [...map.values()].sort((a, b) => b.count - a.count || String(b.lastTs).localeCompare(String(a.lastTs)));
+    for (const e of Array.isArray(hubEntries) ? hubEntries : [])
+        add('hub', e?.tsIso, e?.source, e?.message, e?.title);
+    for (const e of Array.isArray(cockpitEntries) ? cockpitEntries : [])
+        add('own', e?.ts, e?.source, e?.message);
+    return [...map.values()]
+        .map(({ hub, own, ...g }) => ({ ...g, count: Math.max(hub, own) }))
+        .sort((a, b) => String(b.lastTs).localeCompare(String(a.lastTs)) || b.count - a.count);
 }
 
-export function buildErrorGroupsHtml(hubEntries, cockpitEntries, limit = 30) {
-    const groups = groupErrorEntries(hubEntries, cockpitEntries);
+/** «Ошибки»: последние сверху, полный текст — внутри строки. */
+export function buildErrors(groups, limit = 30) {
     if (!groups.length) {
-        return '<div class="ec-okbox"><i class="fas fa-circle-check" aria-hidden="true"></i> Ошибок в этой сессии не зафиксировано</div>';
+        return [hero({ title: 'Ошибок нет', text: 'С момента запуска ничего не сломалось.' })];
     }
-    const total = groups.reduce((n, g) => n + g.count, 0);
-    const rows = groups
-        .slice(0, limit)
-        .map(
-            (g) => `<li class="ec-err"><span class="ec-err__count" title="Повторов">${g.count}×</span><div class="ec-err__main"><strong>${esc(g.message)}</strong><span>${esc(g.source)} · последняя в ${esc(fmtTime(g.lastTs))}</span></div></li>`,
-        )
-        .join('');
-    return `<div class="ec-err-head">Уникальных ошибок: <b>${groups.length}</b>, всего срабатываний: <b>${total}</b>${groups.length > limit ? ` · показаны первые ${limit}` : ''}</div><ul class="ec-err-list">${rows}</ul>`;
+    return [
+        group(
+            'С момента запуска',
+            groups.slice(0, limit).map((g) =>
+                row({
+                    ic: 'fa-bug',
+                    tone: 'danger',
+                    title: g.message,
+                    text: `${fmtTime(g.lastTs)} · ${g.source}`,
+                    value:
+                        g.count > 1
+                            ? `${num(g.count)} ${pluralRu(g.count, ['раз', 'раза', 'раз'])}`
+                            : null,
+                    key: `eng-err-${g.source}-${g.message}`,
+                    details: h('pre', { class: 'eng-pre' }, g.text || g.message),
+                }),
+            ),
+            groups.length > limit
+                ? `Показаны последние ${limit} из ${num(groups.length)}. Остальные — в полном тексте ниже.`
+                : null,
+        ),
+    ];
 }
 
-/** Карточки вкладки State + таблица простых настроек. */
-export function buildStateCardsHtml(snapshot) {
-    if (!snapshot || typeof snapshot !== 'object') return '';
-    const prefs = snapshot.userPreferences && typeof snapshot.userPreferences === 'object' ? snapshot.userPreferences : null;
-    const cards = [
-        card('Раздел', snapshot.currentSection ?? '—'),
-        card('Загрузка', snapshot.isLoading ? 'идёт' : 'завершена', snapshot.isLoading ? 'warn' : 'ok'),
-        card('База данных', snapshot.dbAvailable ? 'подключена' : 'нет', snapshot.dbAvailable ? 'ok' : 'bad'),
-        card('Ключей в State', Array.isArray(snapshot.keys) ? snapshot.keys.length : '—'),
-        card('Настроек', prefs ? Object.keys(prefs).length : 0),
-    ].join('');
-    let table = '';
-    if (prefs) {
-        const rows = Object.entries(prefs)
-            .filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(String(v).slice(0, 80))}</td></tr>`)
-            .join('');
-        if (rows) table = `<table class="ec-table ec-table--prefs"><thead><tr><th>Настройка</th><th>Значение</th></tr></thead><tbody>${rows}</tbody></table>`;
-    }
-    return `<div class="ec-cards">${cards}</div>${table}`;
+const sectionName = (id) => tabsConfig.find((t) => t.id === id)?.name || id || '—';
+
+const prefValue = (key, v) => {
+    if (v === true) return 'да';
+    if (v === false) return 'нет';
+    if (v === null || v === '') return '—';
+    return PREF_VALUES[key]?.[v] || String(v).slice(0, 80);
+};
+
+/** «Настройки»: чем сейчас занято приложение и какие настройки сохранены. */
+export function buildSettings(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return [];
+    const prefs =
+        snapshot.userPreferences && typeof snapshot.userPreferences === 'object'
+            ? Object.entries(snapshot.userPreferences).filter(
+                  ([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v),
+              )
+            : [];
+    const known = prefs
+        .filter(([k]) => PREF_LABELS[k])
+        .sort(([a], [b]) => PREF_LABELS[a].localeCompare(PREF_LABELS[b], 'ru'));
+    const other = prefs.filter(([k]) => !PREF_LABELS[k]).sort(([a], [b]) => a.localeCompare(b));
+    return [
+        group('Сейчас', [
+            row({ title: 'Открытый раздел', value: sectionName(snapshot.currentSection) }),
+            row({ title: 'Загрузка', value: snapshot.isLoading ? 'Идёт' : 'Завершена' }),
+            row({
+                title: 'База данных',
+                value: snapshot.dbAvailable ? 'Подключена' : 'Недоступна',
+            }),
+        ]),
+        group('Настройки', [
+            ...known.map(([k, v]) => row({ title: PREF_LABELS[k], value: prefValue(k, v) })),
+            other.length
+                ? row({
+                      title: 'Служебные настройки',
+                      value: num(other.length),
+                      key: 'eng-other-prefs',
+                      details: facts(other.map(([k, v]) => [k, prefValue(k, v)])),
+                  })
+                : null,
+        ]),
+    ];
 }

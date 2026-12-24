@@ -26,7 +26,6 @@ describe('training-srs-flip', () => {
         expect(html).toContain('data-srs-flip-hit');
         expect(html).toContain('tabindex="0"');
         expect(html).not.toContain('data-srs-flip-toggle');
-        expect(html).toContain('training-srs-flip__hint');
         expect(html).toContain('data-srs-flip-front');
         expect(html).toContain('data-srs-flip-back');
         expect(html).toContain('id="training-srs-flip-back-42"');

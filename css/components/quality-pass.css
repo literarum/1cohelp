@@ -412,22 +412,22 @@ html.dark .notes-inn-ctx .is-blacklisted {
     z-index: 2;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 10px;
+    gap: 0.4688rem;
+    padding: 0.625rem 0.7812rem;
     background: var(--color-surface-2, #fff);
     border-bottom: 1px solid var(--refine-hairline, rgba(0, 0, 0, 0.08));
 }
 #searchResults .search-filter-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
+    gap: 0.4688rem;
+    padding: 3px 0.7812rem;
     border-radius: 999px;
     border: 1px solid var(--refine-hairline-strong, rgba(0, 0, 0, 0.16));
     background: transparent;
     color: var(--color-text-secondary, #555);
-    font-size: 12px;
-    line-height: 18px;
+    font-size: 0.9375rem;
+    line-height: 1.4062rem;
     cursor: pointer;
 }
 #searchResults .search-filter-chip:hover {
@@ -449,8 +449,8 @@ html.dark .notes-inn-ctx .is-blacklisted {
 
 /* Палитра команд: заголовки групп и подсказки горячих клавиш */
 .command-palette-heading {
-    padding: 8px 16px 4px;
-    font-size: 11px;
+    padding: 0.625rem 1.25rem 0.3125rem;
+    font-size: 0.8594rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -458,7 +458,7 @@ html.dark .notes-inn-ctx .is-blacklisted {
 }
 .command-palette-kbd {
     flex-shrink: 0;
-    padding: 1px 6px;
+    padding: 1px 0.4688rem;
     border-radius: 5px;
     border: 1px solid var(--refine-hairline-strong, rgba(0, 0, 0, 0.16));
     background: var(--color-surface-2, transparent);
@@ -474,13 +474,13 @@ html.dark .notes-inn-ctx .is-blacklisted {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
-    column-gap: 12px;
+    column-gap: 0.9375rem;
     row-gap: 0;
 }
 #clientNotesPanel .client-notes-head > h2 {
     min-width: 0;
     line-height: 1.25;
-    padding-top: 4px;
+    padding-top: 0.3125rem;
 }
 #clientNotesPanel .client-notes-head > h2 .client-notes-save-status {
     display: block;
@@ -491,16 +491,16 @@ html.dark .notes-inn-ctx .is-blacklisted {
     flex-wrap: wrap;
     justify-content: flex-end;
     align-content: flex-start;
-    gap: 4px;
+    gap: 0.3125rem;
     max-width: 100%;
 }
 #clientNotesActions > button {
-    width: 30px;
-    height: 30px;
+    width: 2.3438rem;
+    height: 2.3438rem;
 }
 @media (max-width: 420px) {
     #clientNotesPanel .client-notes-head {
         grid-template-columns: 1fr;
-        row-gap: 8px;
+        row-gap: 0.625rem;
     }
 }

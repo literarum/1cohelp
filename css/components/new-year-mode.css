@@ -218,8 +218,7 @@ html.new-year-mode:not(.ny-fx-tinsel) .ny-tinsel {
 .ny-tinsel__strand {
     position: absolute;
     top: 2px;
-    width: 1.5px;
-    border-radius: 1px;
+    /* Группа из трёх нитей: ширина и вырез (clip-path) задаются в new-year-mode.js. */
     transform-origin: 50% 0;
     /* Блеск — сдвиг слоя ::before через transform (композитор), а не background-position:
        та анимация перерисовывала все нити каждый кадр (~20% главного потока в простое). */

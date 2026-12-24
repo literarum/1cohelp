@@ -22,6 +22,15 @@ function firstLine(entry) {
     return line.length > 400 ? `${line.slice(0, 400)}…` : line;
 }
 
+const LEVEL_NAMES = {
+    error: 'ошибка',
+    warn: 'внимание',
+    info: 'сообщение',
+    log: 'запись',
+    debug: 'отладка',
+    boot: 'запуск',
+};
+
 /**
  * Виртуализированный список логов: в DOM только видимые строки (+ запас), поэтому
  * буфер на тысячи записей не тормозит прокрутку и фильтрацию.
@@ -87,7 +96,7 @@ export function createVirtualLogView({ viewport, onSelect, onFollowChange }) {
             t.textContent = formatLogClock(e.ts);
             const l = document.createElement('span');
             l.className = 'cockpit-logrow__lvl';
-            l.textContent = lvl;
+            l.textContent = LEVEL_NAMES[lvl] || lvl;
             const q = document.createElement('span');
             q.className = 'cockpit-logrow__seq';
             q.textContent = `#${e.seq ?? '—'}`;
@@ -156,7 +165,7 @@ export function createVirtualLogView({ viewport, onSelect, onFollowChange }) {
     return {
         ROW_HEIGHT,
         /** Заменяет список записей; при включённом «следить» прокручивает к концу. */
-        setEntries(list, { emptyText = 'Логи пока отсутствуют.' } = {}) {
+        setEntries(list, { emptyText = 'Журнал пуст.' } = {}) {
             entries = Array.isArray(list) ? list : [];
             empty.hidden = entries.length > 0;
             empty.textContent = entries.length ? '' : emptyText;

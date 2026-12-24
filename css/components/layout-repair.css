@@ -94,7 +94,12 @@
 #customizeUIModal:not(.is-fullscreen) .modal-inner-container {
     width: 100%;
     max-width: min(76rem, calc(100vw - 2 * var(--modal-margin-inline)));
-    max-height: calc(100dvh - 3rem);
+    /* 3rem сверху — место для панели управления окном (.mw-bar) над ним. */
+    max-height: calc(100dvh - 6rem);
+}
+/* Высокое окно на крупном масштабе: сжимается содержимое, а не ряд кнопок. */
+#customizeUIModal .settings-modal-footer {
+    flex: 0 0 auto;
 }
 #customizeUIModal .settings-modal-footer-actions {
     grid-template-columns: minmax(0, 1fr) auto;

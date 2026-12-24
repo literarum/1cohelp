@@ -11,9 +11,7 @@ import {
     CONFLICT_KIND,
     CONTENT_STORES,
     runDbMergeBackupPreflight,
-    __dbMergeConflictUiInternals,
     __dbMergeScopeInternals,
-    __dbMergeUiInternals,
     summarizeMergeAnalysisStats,
     summarizeMergePlanForHistory,
     buildMergeHistoryEntry,
@@ -506,53 +504,6 @@ describe('db-merge identity and diff logic', () => {
     });
 });
 
-describe('db-merge conflict UI helpers', () => {
-    it('formats nested values into readable text for UI', () => {
-        const { formatConflictValueForUi } = __dbMergeConflictUiInternals;
-        expect(formatConflictValueForUi(['one', 'two'])).toContain('one');
-        expect(formatConflictValueForUi({ title: 'Документ', tags: ['a', 'b'] })).toContain(
-            'title',
-        );
-        expect(formatConflictValueForUi(null)).toBe('—');
-    });
-
-    it('builds field-level diff with separate same/different buckets', () => {
-        const { buildConflictDiffView } = __dbMergeConflictUiInternals;
-        const diff = buildConflictDiffView(
-            {
-                id: 1,
-                title: 'Инструкция',
-                url: 'https://example.com/v1',
-                description: 'Описание',
-            },
-            {
-                id: 10,
-                title: 'Инструкция',
-                url: 'https://example.com/v2',
-                description: 'Описание (новое)',
-            },
-        );
-
-        expect(diff.sameFields.map((item) => item.key)).toContain('title');
-        expect(diff.differentFields.map((item) => item.key)).toContain('url');
-        expect(diff.differentFields.map((item) => item.key)).toContain('description');
-        expect(diff.sameFields.map((item) => item.key)).not.toContain('id');
-    });
-
-    it('builds stable human label for conflict cards', () => {
-        const { getConflictRecordLabel } = __dbMergeConflictUiInternals;
-        expect(
-            getConflictRecordLabel(
-                'bookmarks',
-                { id: 1, title: 'Руководство', url: 'https://example.com' },
-                { id: 2, title: 'Руководство', url: 'https://example.com/new' },
-            ),
-        ).toContain('Руководство');
-
-        expect(getConflictRecordLabel('favorites', { id: 1 }, { id: 2 })).toContain('favorites');
-    });
-});
-
 describe('db-merge scope mapping', () => {
     it('maps selected scopes to indexeddb stores for analysis', () => {
         const { resolveStoresFromSelectedScopes } = __dbMergeScopeInternals;
@@ -596,67 +547,6 @@ describe('db-merge scope mapping', () => {
         expect(stores).toEqual(['bookmarkFolders', 'bookmarks', 'pdfFiles', 'screenshots']);
     });
 
-    it('builds summary counters for selected scopes', () => {
-        const { buildScopeSelectionSummary } = __dbMergeScopeInternals;
-        const summary = buildScopeSelectionSummary([
-            'algorithms',
-            'bookmarks',
-            'bookmarks',
-            'unknown',
-        ]);
-        expect(summary.scopeCount).toBe(2);
-        expect(summary.storeCount).toBe(3);
-        expect(summary.stores).toEqual(['algorithms', 'bookmarkFolders', 'bookmarks']);
-    });
-});
-
-describe('db-merge ui internals', () => {
-    it('shows footer actions only after user selected file for analysis', () => {
-        const { shouldShowFooterActions } = __dbMergeUiInternals;
-
-        expect(shouldShowFooterActions({ hasSelectedFileForAnalysis: false })).toBe(false);
-        expect(shouldShowFooterActions({ hasSelectedFileForAnalysis: true })).toBe(true);
-    });
-
-    it('computeDbMergePrimaryDisabled: блокирует кнопку при активном потоке слияния', () => {
-        const { computeDbMergePrimaryDisabled } = __dbMergeUiInternals;
-
-        expect(
-            computeDbMergePrimaryDisabled({
-                footerCompleted: false,
-                mergeFlowInProgress: true,
-                hasAnalysis: true,
-            }),
-        ).toBe(true);
-
-        expect(
-            computeDbMergePrimaryDisabled({
-                footerCompleted: false,
-                mergeFlowInProgress: false,
-                hasAnalysis: true,
-            }),
-        ).toBe(false);
-
-        expect(
-            computeDbMergePrimaryDisabled({
-                footerCompleted: false,
-                mergeFlowInProgress: false,
-                hasAnalysis: false,
-            }),
-        ).toBe(true);
-    });
-
-    it('computeDbMergePrimaryDisabled: после успешного слияния кнопка «Закрыть» доступна', () => {
-        const { computeDbMergePrimaryDisabled } = __dbMergeUiInternals;
-
-        expect(
-            computeDbMergePrimaryDisabled({
-                footerCompleted: true,
-                mergeFlowInProgress: true,
-                hasAnalysis: true,
-            }),
-        ).toBe(false);
-    });
 });
 
 describe('runDbMergeBackupPreflight', () => {

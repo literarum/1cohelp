@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createQuizSession, answerQuestion, nextQuestion, isSessionDone, summarizeQuizSession, missedQuestions, shuffledIndices, currentQuestionIndex } from './training-quiz-session.js';
+import { createQuizSession, answerQuestion, nextQuestion, isSessionDone, summarizeQuizSession, missedQuestions, shuffledIndices, currentQuestionIndex, saveQuizSession, restoreQuizSession, clearQuizSession, answeredInSaved } from './training-quiz-session.js';
 import { normalizeQuizItem } from './training-user-curriculum.js';
 
 const Q = [
@@ -78,5 +78,21 @@ describe('тренажёр теста', () => {
     it('пояснение к ответу сохраняется при нормализации, пустое — отбрасывается', () => {
         expect(normalizeQuizItem({ question: 'x', options: ['1', '2'], correctIndex: 1, explanation: '  так  ' }).explanation).toBe('так');
         expect('explanation' in normalizeQuizItem({ question: 'x', options: ['1', '2'], correctIndex: 1, explanation: '' })).toBe(false);
+    });
+});
+
+describe('незаконченный тест', () => {
+    it('продолжается с того же вопроса; изменённые вопросы и законченный тест — с начала', () => {
+        localStorage.clear();
+        const s = createQuizSession(Q);
+        reply(s, true, 'sure');
+        saveQuizSession('t', s);
+        expect(answeredInSaved('t', Q)).toBe(1);
+        const back = restoreQuizSession('t', Q);
+        expect(currentQuestionIndex(back)).toBe(currentQuestionIndex(s));
+        expect(back.optionOrder).toEqual(s.optionOrder);
+        expect(restoreQuizSession('t', Q.slice(1))).toBeNull();
+        clearQuizSession('t');
+        expect(answeredInSaved('t', Q)).toBe(0);
     });
 });
