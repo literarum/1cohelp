@@ -278,7 +278,6 @@ html.novice-docked .nv-panel.is-docked {
 .nv-body .nv-section > .nv-h + * {
     margin-top: 0;
 }
-.nv-body .nv-section > .nv-sources,
 .nv-body .nv-section > .nv-qcard {
     margin-top: 0.75rem;
 }
@@ -630,44 +629,6 @@ html.dark .nv-item-note--warn b {
     border-left-color: var(--nv-text-3);
 }
 /* «Что понял из переписок»: частые проблемы */
-.nv-problems {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-.nv-problems li + li {
-    border-top: 1px solid var(--nv-border);
-}
-.nv-problems details {
-    padding: 0.375rem 0;
-}
-.nv-problems summary {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-    cursor: pointer;
-    list-style: none;
-}
-.nv-problems summary::-webkit-details-marker {
-    display: none;
-}
-.nv-problem-label {
-    flex: 1;
-    min-width: 0;
-}
-.nv-problem-count {
-    flex-shrink: 0;
-    padding: 0 0.375rem;
-    border-radius: 999px;
-    background: var(--nv-accent-soft);
-    color: var(--nv-accent);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1.5;
-}
-.nv-problems details > p {
-    margin: 0.375rem 0 0;
-}
 
 /* Отметка «помогло на практике» (исход совета в переписке) */
 .nv-ok-badge {
@@ -728,28 +689,6 @@ html.dark .nv-item-note--warn b {
 .nv-weak i {
     padding-top: 0.15rem;
     color: #d97706;
-}
-.nv-passport {
-    margin-top: 0.625rem;
-}
-.nv-passport-head {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.375rem;
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--nv-text-2);
-}
-.nv-passport-head i {
-    padding-top: 0.2rem;
-    font-size: 0.75rem;
-    color: #16a34a;
-}
-.nv-passport-head--warn i {
-    color: #d97706;
-}
-.nv-passport-list {
-    margin-top: 0.375rem;
 }
 .nv-cause-tried {
     display: flex;
@@ -1020,57 +959,13 @@ html.dark .nv-item-note--warn b {
 
 /* ---------- Обучение ---------- */
 
-.nv-stats {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0.25rem 1rem;
-    margin: 0 0 0.5rem;
-    font-size: 0.8125rem;
-}
-.nv-stats dt {
-    color: var(--nv-text-2);
-}
-.nv-stats dd {
-    margin: 0;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-}
 /* Строки с текстом, а не числом (версии и свежесть знаний). */
-.nv-stats--text {
-    grid-template-columns: minmax(7rem, max-content) 1fr;
-}
-.nv-stats--text dd {
-    text-align: left;
-    font-weight: 500;
-    overflow-wrap: anywhere;
-}
 .nv-file {
     position: absolute;
     width: 1px;
     height: 1px;
     opacity: 0;
     pointer-events: none;
-}
-.nv-file-label {
-    margin-top: 0.5rem;
-}
-.nv-file:focus-visible + .nv-file-label,
-.nv-file-label:focus-within {
-    outline: 2px solid var(--nv-accent);
-    outline-offset: 2px;
-}
-.nv-sources {
-    list-style: none;
-    margin: 0.75rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: 0.375rem;
-    font-size: 0.8125rem;
-}
-.nv-sources li {
-    display: flex;
-    flex-direction: column;
 }
 .nv-conflicts {
     margin-top: 0.25rem;
@@ -1301,24 +1196,6 @@ html.dark .nv-conflicts summary {
 }
 
 /* Памятка наставника и памятки из рабочих чатов */
-.nv-rules {
-    margin: 0.375rem 0 0;
-    padding-left: 1.125rem;
-    list-style: disc;
-    font-size: 0.75rem;
-    color: var(--nv-text-2);
-}
-.nv-rules li + li {
-    margin-top: 0.25rem;
-}
-.nv-more {
-    margin-top: 0.375rem;
-    font-size: 0.75rem;
-}
-.nv-more > summary {
-    cursor: pointer;
-    color: var(--nv-accent);
-}
 .nv-qcard + .nv-qcard {
     margin-top: 0.5rem;
 }
@@ -1656,9 +1533,6 @@ html.dark .nv-conflicts summary {
     border-style: dashed;
     color: var(--nv-text-3);
 }
-.nv-stats-empty {
-    margin-top: 0.375rem;
-}
 
 /* Массовая проблема: всплеск похожих обращений (novice-trends.js). */
 .nv-callout--warn {
@@ -1702,4 +1576,397 @@ html.dark .nv-conflicts summary {
     font-size: 0.75rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* =========================================================================
+   Вкладка «Обучение» (js/features/novice/novice-learn-view.js)
+   Группы одинаковых строк: значок — текст — значение или кнопка по одной вертикали.
+   ========================================================================= */
+.nvl,
+.nvl-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+.nvl {
+    max-width: 44rem;
+    margin-inline: auto;
+}
+.nvl-page[hidden],
+.nvl [hidden] {
+    display: none;
+}
+.nvl :is(p, h3, dl, dd, ul, ol) {
+    margin: 0;
+}
+
+/* Состояние */
+.nvl-hero {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 0.875rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--nvl-tone, #30d158) 13%, transparent);
+}
+.nvl-hero--busy {
+    --nvl-tone: var(--nv-accent);
+}
+.nvl-hero--warn {
+    --nvl-tone: #ff9f0a;
+}
+.nvl-hero-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    font-size: 1.125rem;
+    color: #fff;
+    background: var(--nvl-tone, #30b454);
+}
+.nvl-hero-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.nvl-hero b {
+    font-size: 1rem;
+    font-weight: 650;
+}
+.nvl-hero p {
+    margin-top: 0.125rem;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--nv-text-2);
+}
+.nvl-bar {
+    height: 0.3125rem;
+    margin-top: 0.625rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--nv-text) 14%, transparent);
+}
+.nvl-bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--nv-accent);
+    transition: width var(--motion-base) var(--ease-standard);
+}
+
+/* Переключатель страниц и выбор из двух */
+.nvl-seg {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--nv-text) 8%, transparent);
+}
+.nvl-seg-btn {
+    min-height: 2.125rem;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: 0.5625rem;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    color: var(--nv-text-2);
+    background: none;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.nvl-seg-btn:is([aria-selected='true'], [aria-checked='true']) {
+    font-weight: 650;
+    color: var(--nv-text);
+    background: var(--nv-surface);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+}
+html.dark .nvl-seg-btn:is([aria-selected='true'], [aria-checked='true']) {
+    background: color-mix(in srgb, var(--nv-text) 20%, var(--nv-surface));
+}
+
+/* Группа и строка */
+.nvl-h {
+    margin: 0 0 0.4375rem 0.875rem !important;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--nv-text-3);
+}
+.nvl-list {
+    border: 1px solid var(--nv-border);
+    border-radius: 0.875rem;
+    background: var(--nv-surface-2);
+    overflow: hidden;
+}
+.nvl-note {
+    margin: 0.4375rem 0.875rem 0 !important;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--nv-text-3);
+}
+.nvl-row + .nvl-row {
+    border-top: 1px solid var(--nv-border);
+}
+.nvl-row-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.375rem;
+    padding: 0.5rem 0.875rem;
+    list-style: none;
+}
+summary.nvl-row-head {
+    cursor: pointer;
+}
+summary.nvl-row-head::-webkit-details-marker {
+    display: none;
+}
+summary.nvl-row-head:hover {
+    background: color-mix(in srgb, var(--nv-text) 4%, transparent);
+}
+.nvl :is(summary, button, input):focus-visible,
+.nvl-file input:focus-visible + label,
+.nvl-switch input:focus-visible + span {
+    outline: 2px solid var(--nv-accent);
+    outline-offset: -2px;
+}
+.nvl-row-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    color: #fff;
+    background: var(--nv-accent);
+}
+.nvl-row-icon--plain {
+    color: var(--nv-text-2);
+    background: color-mix(in srgb, var(--nv-text) 12%, transparent);
+}
+.nvl-row-icon--danger {
+    color: var(--nv-del);
+    background: var(--nv-del-bg);
+}
+.nvl-row-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.0625rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--nv-text-3);
+    overflow-wrap: anywhere;
+}
+.nvl-row-text b {
+    font-size: 0.875rem;
+    line-height: 1.35;
+    font-weight: 550;
+    color: var(--nv-text);
+}
+.nvl-value {
+    flex: 0 0 auto;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: pre;
+    color: var(--nv-text-2);
+}
+.nvl-chevron {
+    flex: 0 0 auto;
+    width: 0.625rem;
+    font-size: 0.6875rem;
+    text-align: center;
+    color: var(--nv-text-3);
+    transition: transform var(--motion-fast) var(--ease-standard);
+}
+details[open] > summary > .nvl-chevron {
+    transform: rotate(90deg);
+}
+.nvl-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.125rem 0.875rem 0.875rem;
+}
+.nvl-row:has(> summary .nvl-row-icon) > .nvl-details {
+    padding-left: 3.5rem;
+}
+.nvl-text {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--nv-text-2);
+    overflow-wrap: anywhere;
+}
+.nvl-facts {
+    display: grid;
+    gap: 0.4375rem;
+    font-size: 0.8125rem;
+}
+.nvl-facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.nvl-facts dt {
+    color: var(--nv-text-2);
+}
+.nvl-facts dd {
+    font-weight: 600;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.nvl-facts--stacked > div {
+    flex-direction: column;
+    gap: 0.0625rem;
+}
+.nvl-facts--stacked dt {
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nvl-facts--stacked dd {
+    font-weight: 500;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.nvl-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    padding: 0;
+    list-style: none;
+}
+.nvl-chips li {
+    padding: 0.1875rem 0.5625rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--nv-text-2);
+    background: color-mix(in srgb, var(--nv-text) 8%, transparent);
+}
+.nvl-bullets {
+    display: grid;
+    gap: 0.375rem;
+    padding-left: 1.125rem;
+    list-style: disc;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--nv-text-2);
+    overflow-wrap: anywhere;
+}
+.nvl-bullets--num {
+    list-style: decimal;
+}
+.nvl-sublist {
+    margin: 0 -0.875rem -0.875rem;
+    border-top: 1px solid var(--nv-border);
+}
+.nvl-draft,
+.nvl-bench {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.875rem;
+}
+.nvl-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+/* Кнопки, выбор файла, переключатель */
+.nvl-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 5.75rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.75rem;
+    border: 0;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--nv-accent) 45%, var(--nv-text));
+    background: color-mix(in srgb, var(--nv-accent) 18%, transparent);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        opacity var(--motion-fast) var(--ease-standard);
+}
+.nvl-btn:hover {
+    background: color-mix(in srgb, var(--nv-accent) 26%, transparent);
+}
+.nvl-btn--primary {
+    color: var(--color-text-on-primary, #fff);
+    background: var(--nv-accent);
+}
+.nvl-btn--primary:hover {
+    background: color-mix(in srgb, var(--nv-accent) 88%, #000);
+}
+.nvl-btn--danger {
+    color: var(--nv-del);
+    background: var(--nv-del-bg);
+}
+.nvl-btn--danger:hover {
+    background: color-mix(in srgb, var(--nv-del) 22%, transparent);
+}
+.nvl-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.nvl-file {
+    position: relative;
+    flex: 0 0 auto;
+}
+.nvl-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 2.75rem;
+    height: 1.6875rem;
+    cursor: pointer;
+}
+.nvl-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.nvl-switch span {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--nv-text) 24%, transparent);
+    pointer-events: none;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.nvl-switch span::after {
+    content: '';
+    position: absolute;
+    top: 0.15625rem;
+    left: 0.15625rem;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+    transition: transform var(--motion-fast) var(--ease-standard);
+}
+.nvl-switch input:checked + span {
+    background: #30d158;
+}
+.nvl-switch input:checked + span::after {
+    transform: translateX(1.0625rem);
+}
+/* Ход обучения уже виден в карточке состояния: полоса под шапкой его не повторяет. */
+#noviceAssistantPanel:has(.nvl-hero--busy) .nv-status {
+    display: none;
 }

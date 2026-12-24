@@ -13,6 +13,8 @@
  */
 
 import { h, icon } from '../../ui/kit/dom.js';
+import * as V from './novice-learn-view.js';
+import { showAppConfirm } from '../../ui/app-confirm-modal.js';
 import { ui } from '../../ui/kit/recipes.js';
 import { notify } from '../../ui/kit/notify.js';
 import {
@@ -105,7 +107,7 @@ import {
 import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
-import { feedbackSummary, FEEDBACK_KINDS, rejectedItems, trustedItems } from './novice-feedback.js';
+import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
@@ -453,11 +455,11 @@ function deepCall(msg, onProgress) {
 }
 
 const DEEP_STEPS = [
-    ['tokens', 'Читаю все тексты: каждое слово'],
-    ['pairs', 'Считаю связи слов в контексте'],
-    ['svd', 'Строю векторы смысла'],
-    ['salience', 'Учу, какие слова важны в вопросах'],
-    ['jargon', 'Учу сленг и обращение на «Вы»'],
+    ['tokens', 'Читаю все тексты'],
+    ['pairs', 'Замечаю, какие слова встречаются рядом'],
+    ['svd', 'Запоминаю, что близко по смыслу'],
+    ['salience', 'Отделяю важное от вежливости'],
+    ['jargon', 'Учу рабочий сленг и обращение на «Вы»'],
 ];
 
 /** Глубокое обучение: в фоне, с прогрессом во вкладке «Обучение». */
@@ -512,148 +514,7 @@ async function trainDeepModel(input, manual = false) {
 }
 
 function renderDeepProgress() {
-    const el = body?.querySelector('.nv-deep-progress');
-    if (!el) return renderLearn();
-    el.replaceWith(deepProgressView());
-}
-
-function deepProgressView() {
-    const j = state.deepJob;
-    const idx = DEEP_STEPS.findIndex(([id]) => id === j.step);
-    const pct = j.total ? Math.min(100, Math.round((j.done / j.total) * 100)) : null;
-    return h(
-        'div',
-        { class: 'nv-deep-progress', role: 'status', 'aria-live': 'polite' },
-        h(
-            'ol',
-            { class: 'nv-job-steps' },
-            DEEP_STEPS.map(([id, label], i) =>
-                h(
-                    'li',
-                    { class: i < idx ? 'is-done' : i === idx ? 'is-current' : '' },
-                    icon(
-                        i < idx
-                            ? 'fas fa-circle-check'
-                            : i === idx
-                              ? 'fas fa-circle-notch fa-spin'
-                              : 'far fa-circle',
-                    ),
-                    h(
-                        'span',
-                        null,
-                        label,
-                        i === idx && pct !== null && j.step === 'tokens'
-                            ? ` — ${j.done.toLocaleString('ru-RU')} из ${j.total.toLocaleString('ru-RU')}`
-                            : '',
-                    ),
-                ),
-            ),
-        ),
-        j.detail ? h('p', { class: 'nv-muted nv-small' }, j.detail) : null,
-        h(
-            'p',
-            { class: 'nv-muted nv-small' },
-            'Идёт в фоне: помощником можно пользоваться, подсказки улучшатся, когда обучение закончится.',
-        ),
-    );
-}
-
-/** Раздел «Глубокое обучение» во вкладке «Обучение». */
-function deepView(dialogs) {
-    const d = state.deep;
-    const st = d?.stats || {};
-    const n = (x) => (x || 0).toLocaleString('ru-RU');
-    const corpus = state.corpusMeta;
-    const children = [
-        h(
-            'p',
-            { class: 'nv-small' },
-            'Помощник прочитывает все тексты целиком — каждое сообщение переписок, каждое обращение, каждую статью и материал базы — и учит, какие слова встречаются в одних и тех же ситуациях («серт» — «сертификат», «рукль» — «директор»), какие слова в вопросе важны, а какие — просто вежливость. Так подсказки находятся по смыслу, даже когда слова не совпадают.',
-        ),
-    ];
-    if (d?.fromProfile === 'language')
-        children.push(
-            h(
-                'p',
-                { class: 'nv-small nv-muted' },
-                'Сейчас работает язык из загруженного профиля обучения: своя модель пока меньше его словаря (или ещё не обучена). Она обучается как обычно и заменит язык профиля, когда станет больше.',
-            ),
-        );
-    if (state.deepJob) children.push(deepProgressView());
-    else if (d) {
-        children.push(
-            h(
-                'dl',
-                { class: 'nv-stats' },
-                [
-                    ['Текстов прочитано', n(st.texts)],
-                    ['Из них переписок и обращений', n(st.chatTexts)],
-                    ['Материалов базы', n(st.baseTexts)],
-                    ['Слов обработано', n(st.tokens)],
-                    ['Основ слов в словаре', n(st.vocab)],
-                    ['Связей между словами', n(st.links)],
-                    ['Пар «вопрос → ответ»', n(st.pairs)],
-                    [
-                        'Ответов коллег, пригодных для подсказок',
-                        n(state.knowledge?.answers?.keys.length),
-                    ],
-                    ['Сленг → термин базы', n(d.jargon.length)],
-                    ['Обращения «ты» → «Вы»', n(d.imperatives.length)],
-                ].map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
-            ),
-            d.examples?.length
-                ? h(
-                      'p',
-                      { class: 'nv-small nv-muted' },
-                      `Примеры выученных связей: ${d.examples
-                          .slice(0, 6)
-                          .map((x) => `${x.word} → ${x.near.slice(0, 3).join(', ')}`)
-                          .join('; ')}.`,
-                  )
-                : null,
-            h(
-                'p',
-                { class: 'nv-muted nv-small' },
-                `Обучено: ${st.trainedAt ? new Date(st.trainedAt).toLocaleString('ru-RU') : '—'} за ${((st.ms || 0) / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} с. Переобучается само после загрузки переписок и заметных изменений в базе.`,
-            ),
-        );
-    } else
-        children.push(
-            h(
-                'p',
-                { class: 'nv-small nv-muted' },
-                state.deepError
-                    ? `Пока не обучено: ${state.deepError}.`
-                    : 'Модель ещё не обучена — обучение начнётся само через несколько секунд.',
-            ),
-        );
-    if (!corpus?.texts && dialogs?.sources?.length)
-        children.push(
-            h(
-                'p',
-                { class: 'nv-small nv-muted' },
-                'Переписки, загруженные до этой версии, сохранены только парами «вопрос → ответ». Загрузите выгрузки чатов ещё раз — помощник выучит их целиком (повторы не задвоятся).',
-            ),
-        );
-    else if (corpus?.texts)
-        children.push(
-            h(
-                'p',
-                { class: 'nv-small nv-muted' },
-                `Корпус переписок: ${n(corpus.texts)} сообщений, ${n(corpus.pairs)} пар «сообщение → ответ». Хранится обезличенно (без имён, дат и авторов) только на этом компьютере и не попадает в резервную копию.`,
-            ),
-        );
-    children.push(
-        h(
-            'div',
-            { class: 'nv-actions' },
-            textButton(state.deepJob ? 'Обучение идёт…' : 'Обучить заново', 'fa-brain', () => {
-                const k = state.knowledge;
-                if (k && !state.deepJob) trainDeepModel(deepInput(k), true);
-            }),
-        ),
-    );
-    return section('Глубокое обучение', ...children);
+    refreshLearnHero();
 }
 
 // ---------------------------------------------------------------------------
@@ -804,85 +665,6 @@ function profileUse(p) {
         ]);
     }
     return rows;
-}
-
-/** Раздел «Профиль обучения» во вкладке «Обучение». */
-function profileView() {
-    const file = h('input', {
-        type: 'file',
-        accept: '.json',
-        class: 'nv-file',
-        id: 'noviceProfileFile',
-    });
-    file.addEventListener('change', () =>
-        importProfile(file.files?.[0]).finally(() => (file.value = '')),
-    );
-    const p = state.profile;
-    const dl = (rows) =>
-        h(
-            'dl',
-            { class: 'nv-stats' },
-            rows.map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
-        );
-    return section(
-        'Профиль обучения',
-        h(
-            'p',
-            { class: 'nv-small' },
-            'Один файл с тем, чему помощник научился на вашей базе, — без самой базы: язык предметной области (связи слов, сленг → термины, обращение на «Вы»), веса порядка выдачи, частоты тем, дообученный слой нейросети и описание, как всё это обучалось и с каким качеством. Другое приложение загружает файл и с первого дня работает как обученное, а дальше проверяет каждую часть на своих данных и учится само.',
-        ),
-        h(
-            'p',
-            { class: 'nv-muted nv-small' },
-            'В файл не попадают тексты статей, обращений и переписок, названия и адреса материалов, отметки «помогло» и «не подходит», имена, фамилии, номера и ссылки. В словарь идут только основы слов, которые встречаются хотя бы в 10 текстах; слова только из переписок — лишь как выученный сленг.',
-        ),
-        h(
-            'div',
-            { class: 'nv-actions' },
-            textButton(
-                'Выгрузить профиль обучения',
-                'fa-file-export',
-                () =>
-                    exportProfile().catch((e) =>
-                        notify.error(`Профиль не выгружен: ${String(e?.message || e)}`),
-                    ),
-                true,
-            ),
-            h(
-                'label',
-                { class: 'nv-btn nv-file-label', for: 'noviceProfileFile' },
-                icon('fas fa-file-import'),
-                h('span', null, 'Загрузить профиль'),
-            ),
-            file,
-        ),
-        p ? h('p', { class: 'nv-small' }, h('strong', null, 'Загруженный профиль')) : null,
-        p ? dl(profileSummary(p)) : null,
-        p ? h('p', { class: 'nv-small' }, h('strong', null, 'Что из него работает')) : null,
-        p ? dl(profileUse(p)) : null,
-        p && state.profileWarnings.length
-            ? h(
-                  'p',
-                  { class: 'nv-muted nv-small' },
-                  `Не загружено: ${state.profileWarnings.join('; ')}.`,
-              )
-            : null,
-        p
-            ? h(
-                  'div',
-                  { class: 'nv-actions' },
-                  textButton('Убрать профиль', 'fa-trash-can', async () => {
-                      if (
-                          !window.confirm(
-                              'Убрать загруженный профиль обучения? Своё обучение останется.',
-                          )
-                      )
-                          return;
-                      await removeProfile();
-                  }),
-              )
-            : null,
-    );
 }
 
 /** Забыть корпус и модель (вместе с перепиской). */
@@ -1430,110 +1212,8 @@ function requestNeuralQuery() {
 const mb = (bytes) =>
     `${(bytes / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
 
-/** Строка прогресса векторизации базы (обновляется без перерисовки вкладки). */
-function neuralProgressText() {
-    const p = state.neuralProgress;
-    if (!p) return '';
-    return `Читаю базу нейросетью: ${p.step} — ${p.done.toLocaleString('ru-RU')} из ${p.total.toLocaleString('ru-RU')}. Подсказки работают и сейчас; по смыслу станут точнее, когда чтение закончится.`;
-}
-
 function updateNeuralProgress() {
-    const el = root?.querySelector('.nv-neural-progress');
-    if (el) el.textContent = neuralProgressText();
-    else if (state.neuralProgress) renderLearn();
-}
-
-/** Вкладка «Обучение»: модель смысла предложений — состояние, загрузка, удаление. */
-function neuralView() {
-    const eng = neural();
-    const info = eng.info;
-    const k = state.knowledge;
-    const file = h('input', {
-        type: 'file',
-        accept: '.safetensors,.txt,.json',
-        multiple: true,
-        class: 'nv-file',
-        id: 'noviceNeuralFiles',
-    });
-    file.addEventListener('change', () => importNeural([...file.files]));
-    const children = [
-        h(
-            'p',
-            { class: 'nv-small' },
-            'Нейросеть, обученная на миллионах русских текстов, понимает смысл фразы целиком: «компьютер не находит флешку с подписью» и «ключевой носитель не обнаружен» для неё — одно и то же, хотя общих слов нет. Помощник находит по смыслу материалы, причины ошибок и ответы коллег. Работает на этом компьютере, без интернета; модель хранится в браузере и не попадает в резервную копию.',
-        ),
-    ];
-    if (state.neuralImport)
-        children.push(h('p', { class: 'nv-small nv-neural-progress' }, state.neuralImport));
-    else if (info) {
-        const n = (x) => (x || 0).toLocaleString('ru-RU');
-        children.push(
-            h(
-                'dl',
-                { class: 'nv-stats' },
-                [
-                    ['Модель', info.name],
-                    ['Слоёв × размер', `${info.layers} × ${info.hidden}`],
-                    ['Словарь частей слов', n(info.vocab)],
-                    ['Занимает', mb(info.bytes)],
-                    ['Ускорение', info.simd ? 'WebAssembly SIMD' : 'нет (медленнее)'],
-                    // Части базы подключаются по готовности: непрочитанной ещё нет.
-                    ['Материалов прочитано', n(k?.neural?.mat?.keys.length)],
-                    ['Симптомов ошибок', n(k?.neural?.graph?.keys.length)],
-                    ['Вопросов из переписок', n(k?.neural?.cases?.keys.length)],
-                    ...(k?.neural?.tune?.pairs
-                        ? [
-                              [
-                                  'Дообучение на базе',
-                                  k.neural.tune.on
-                                      ? `включено (${Math.round(k.neural.tune.before * 100)} → ${Math.round(k.neural.tune.after * 100)} % на проверке)`
-                                      : 'не включено — лучше не стало',
-                              ],
-                          ]
-                        : []),
-                ].map(([label, v]) => [h('dt', null, label), h('dd', null, v)]),
-            ),
-            state.neuralProgress
-                ? h('p', { class: 'nv-small nv-neural-progress' }, neuralProgressText())
-                : null,
-        );
-    } else
-        children.push(
-            h(
-                'p',
-                { class: 'nv-small nv-muted' },
-                'Модель не загружена. Подойдёт компактная модель BERT для русского языка, например rubert-tiny2 (лицензия MIT): скачайте со страницы модели файлы model.safetensors, vocab.txt и config.json (по желанию — tokenizer_config.json) и выберите их все сразу.',
-            ),
-        );
-    if (state.neuralError)
-        children.push(
-            h('p', { class: 'nv-small nv-error' }, `Не получилось: ${state.neuralError}`),
-        );
-    children.push(
-        h(
-            'div',
-            { class: 'nv-actions' },
-            h(
-                'label',
-                { class: 'nv-btn nv-file-label', for: 'noviceNeuralFiles' },
-                icon('fas fa-microchip'),
-                h('span', null, info ? 'Заменить модель' : 'Загрузить файлы модели'),
-            ),
-            file,
-            info
-                ? textButton('Удалить модель', 'fa-trash-can', async () => {
-                      if (!window.confirm('Удалить нейросетевую модель? Её можно загрузить снова.'))
-                          return;
-                      await eng.remove();
-                      if (state.knowledge) state.knowledge.neural = null;
-                      state.neuralFor = null;
-                      state.neuralQuery = null;
-                      renderLearn();
-                  })
-                : null,
-        ),
-    );
-    return section('Нейросеть смысла предложений', ...children);
+    refreshLearnHero();
 }
 
 async function importNeural(files) {
@@ -1552,8 +1232,7 @@ async function importNeural(files) {
         await neural().importFiles(files, (step) => {
             state.neuralImport = step;
             syncStatus();
-            const el = root?.querySelector('.nv-neural-progress');
-            if (el) el.textContent = step;
+            refreshLearnHero();
         });
         state.neuralImport = '';
         notify.success(
@@ -3645,39 +3324,72 @@ function clientSection(c) {
     );
 }
 
-const COUNT_LABELS = [
-    ['algorithms', 'Алгоритмы'],
-    ['steps', 'Шаги алгоритмов'],
-    ['reglaments', 'Регламенты'],
-    ['bookmarks', 'Закладки и заметки'],
-    ['links', 'Ссылки 1С'],
-    ['extLinks', 'Внешние ресурсы'],
-    ['snippets', 'Быстрые фразы'],
-    ['training', 'Учебные материалы'],
-    ['quiz', 'Кейсы из тестов'],
-    ['clientTexts', 'Инструкции клиентам'],
-    ['favorites', 'В избранном'],
-    ['appeals', 'Обращения клиентов (без повторов)'],
-    ['appealsSkipped', 'Пропущено (без текста вопроса)'],
-    ['clients', 'Клиентов с историей'],
-    ['blacklist', 'В «Чёрном списке»'],
-    ['archive', 'Архив заметок'],
-    ['dialogPairs', 'Вопросы и ответы из переписок'],
-    ['replies', 'Фразы оператора для клиента'],
-    ['colleaguePairs', 'Советы коллег из рабочих чатов'],
-    ['assoc', 'Вопросы коллег со ссылкой наставника на статью'],
-    ['tips', 'Памятки и объявления из чатов'],
-    ['bannedWords', 'Слова, отмеченные наставником'],
-    ['speechRules', 'Правила общения'],
-    ['phrases', 'Формулировок для «Обработать»'],
-    ['pdfDocs', 'PDF-документы (прочитан текст)'],
-    ['pdfChunks', 'Фрагменты PDF'],
-    ['kbArticles', 'Статьи загруженной базы знаний'],
-    ['docSpeech', 'Замены из речевых стандартов'],
-    ['graphFacts', 'Связей «ошибка → причина → что делать»'],
-    ['chatFacts', 'Знаний из сообщений чатов («если…, то…», «помогло…»)'],
-    ['confirmedAdvice', 'Советов, подтверждённых «помогло»'],
-    ['failedAdvice', 'Советов с «не помогло» (не подсказываются)'],
+/** Что знает помощник: группы экрана «Обзор». Первое число группы — сумма её главных строк. */
+const KNOWLEDGE_GROUPS = [
+    {
+        key: 'materials',
+        ic: 'fa-book',
+        title: 'Материалы базы',
+        text: 'Алгоритмы, регламенты, закладки, статьи, PDF',
+        rows: [
+            ['algorithms', 'Алгоритмы', true],
+            ['steps', 'Шаги алгоритмов'],
+            ['reglaments', 'Регламенты', true],
+            ['bookmarks', 'Закладки и заметки', true],
+            ['kbArticles', 'Статьи базы знаний', true],
+            ['links', 'Ссылки 1С', true],
+            ['extLinks', 'Внешние ресурсы', true],
+            ['snippets', 'Быстрые фразы', true],
+            ['training', 'Учебные материалы', true],
+            ['quiz', 'Задания из тестов', true],
+            ['clientTexts', 'Инструкции клиентам', true],
+            ['pdfDocs', 'Документы PDF', true],
+            ['pdfChunks', 'Отрывки из PDF'],
+            ['favorites', 'В избранном'],
+            ['graphFacts', 'Ошибки с причиной и решением'],
+        ],
+    },
+    {
+        key: 'appeals',
+        ic: 'fa-headset',
+        title: 'Обращения клиентов',
+        text: 'С чем обращались и чем закончилось',
+        rows: [
+            ['appeals', 'Разные обращения', true],
+            ['clients', 'Клиенты с историей'],
+            ['blacklist', 'В чёрном списке'],
+            ['archive', 'Заметки из архива', true],
+            ['appealsSkipped', 'Без текста вопроса — пропущены'],
+        ],
+    },
+    {
+        key: 'chats',
+        ic: 'fa-comments',
+        title: 'Опыт из переписок',
+        text: 'Советы коллег, ответы и памятки',
+        rows: [
+            ['dialogPairs', 'Вопросы с ответами', true],
+            ['colleaguePairs', 'Советы коллег', true],
+            ['assoc', 'Вопросы, где коллега дал ссылку', true],
+            ['replies', 'Фразы для клиента', true],
+            ['tips', 'Памятки и объявления', true],
+            ['chatFacts', 'Выводы из сообщений', true],
+            ['confirmedAdvice', 'Советы, которые помогли'],
+            ['failedAdvice', 'Не помогли — не предлагаются'],
+        ],
+    },
+    {
+        key: 'speech',
+        ic: 'fa-pen-nib',
+        title: 'Грамотная речь',
+        text: 'Формулировки и правила для ответа',
+        rows: [
+            ['phrases', 'Готовые формулировки', true],
+            ['docSpeech', 'Замены из речевых стандартов', true],
+            ['speechRules', 'Правила общения', true],
+            ['bannedWords', 'Слова, которых лучше избегать', true],
+        ],
+    },
 ];
 
 /** Паспорт полноты: что не вошло в знания помощника и почему (ошибки, лимиты, повторы). */
@@ -3752,252 +3464,6 @@ export function buildLine(build) {
     return parts.join(' · ');
 }
 
-function versionsView(k, learning) {
-    const date = (t) => (t ? new Date(t).toLocaleString('ru-RU') : '—');
-    const v = k.versions || {};
-    const rows = [['Приложение', APP_VERSION]];
-    rows.push(['Знания помощника', `собраны ${date(k.builtAt)} · база ${v.corpus || '—'}`]);
-    const stale = [];
-    if (v.deep) {
-        const input = deepInput(k);
-        const old = deepStale(input);
-        rows.push([
-            'Модель смысла слов',
-            `версия ${v.deep.version}, обучена ${date(v.deep.trainedAt)} на ${v.deep.base.toLocaleString('ru-RU')} материалах и ${v.deep.chat.toLocaleString('ru-RU')} текстах переписок${old ? ' — устарела' : ' — актуальна'}`,
-        ]);
-        if (old)
-            stale.push(
-                `модель смысла слов обучена до последних изменений (материалов тогда ${v.deep.base.toLocaleString('ru-RU')}, сейчас ${input.base.length.toLocaleString('ru-RU')}) — переобучится в фоне`,
-            );
-    } else rows.push(['Модель смысла слов', 'ещё не обучена']);
-    const info = neural().info;
-    const read = k.neural?.mat?.keys.length || 0;
-    const total = k.dense?.keys.length || 0;
-    rows.push([
-        'Нейросеть смысла фраз',
-        info
-            ? `${info.name}: прочитано материалов ${read.toLocaleString('ru-RU')}${total ? ` из ${total.toLocaleString('ru-RU')}` : ''}`
-            : 'не загружена',
-    ]);
-    if (info && total && read < total) stale.push('нейросеть ещё дочитывает материалы');
-    const tune = k.neural?.tune;
-    if (info && tune?.pairs) {
-        const pct = (x) => `${Math.round(x * 100)} %`;
-        rows.push([
-            'Дообучение на вашей базе',
-            tune.on
-                ? `включено: по ${tune.pairs.toLocaleString('ru-RU')} парам «симптом → статья»; на отложенных парах статья находится среди первых пяти в ${pct(tune.after)} случаев (без дообучения — ${pct(tune.before)})`
-                : `не включено: на отложенных парах лучше не стало (${pct(tune.before)} → ${pct(tune.after)}), нейросеть работает как есть`,
-        ]);
-    }
-    const r = k.ranker;
-    rows.push([
-        'Порядок выдачи',
-        r
-            ? r.used
-                ? `обучен по вашим данным ${date(r.trainedAt)} (${r.report.reason})${r.stale ? (k.rankerJob ? ' — переобучается в фоне' : ' — с тех пор данные изменились меньше чем на 5 %, веса подходят') : ''}`
-                : `ручной: ${r.report?.reason || 'обученный не принят'}`
-            : k.rankerJob
-              ? 'обучается в фоне'
-              : 'ручной (нужна модель смысла слов)',
-    ]);
-    const build = buildLine(k.build);
-    if (build) rows.push(['Последняя сборка', build]);
-    const fb = Object.keys(learning?.feedback || {}).length;
-    const dis = Array.isArray(learning?.dislikes) ? learning.dislikes.length : 0;
-    rows.push([
-        'Отзывы специалиста',
-        `${fb.toLocaleString('ru-RU')} оценок, ${dis} отказов по обращениям`,
-    ]);
-    return h(
-        'div',
-        { class: 'nv-passport', role: 'group', 'aria-label': 'Версии и свежесть знаний' },
-        h(
-            'p',
-            { class: `nv-passport-head${stale.length ? ' nv-passport-head--warn' : ''}` },
-            icon(stale.length ? 'fas fa-clock-rotate-left' : 'fas fa-circle-check'),
-            h(
-                'span',
-                null,
-                stale.length
-                    ? `Версии и свежесть: ${stale.join('; ')}`
-                    : 'Версии и свежесть: все слои знаний собраны по текущим данным',
-            ),
-        ),
-        h(
-            'dl',
-            { class: 'nv-stats nv-stats--text nv-passport-list' },
-            rows.map(([label, val]) => [h('dt', null, label), h('dd', null, val)]),
-        ),
-    );
-}
-
-function passportView(k) {
-    const c = k.counts || {};
-    const losses = LOSS_LABELS.filter(([key]) => c[key] > 0);
-    const kept = KEPT_LABELS.filter(([key]) => c[key] > 0);
-    const row = ([key, label]) => [
-        h('dt', null, label),
-        h('dd', null, c[key].toLocaleString('ru-RU')),
-    ];
-    return h(
-        'div',
-        { class: 'nv-passport', role: 'group', 'aria-label': 'Полнота обработки' },
-        h(
-            'p',
-            { class: `nv-passport-head${losses.length ? ' nv-passport-head--warn' : ''}` },
-            icon(losses.length ? 'fas fa-circle-exclamation' : 'fas fa-circle-check'),
-            h(
-                'span',
-                null,
-                losses.length
-                    ? 'Полнота обработки: часть загруженного не вошла в знания'
-                    : 'Полнота обработки: всё загруженное обработано целиком',
-            ),
-        ),
-        losses.length || kept.length
-            ? h('dl', { class: 'nv-stats nv-passport-list' }, [...losses, ...kept].map(row))
-            : null,
-    );
-}
-
-/**
- * «Что понял из переписок»: частые проблемы (похожие по сути вопросы коллег — одна тема),
- * сколько раз спрашивали, лучший ответ и исходы «помогло / не помогло».
- */
-function problemsView(k) {
-    const list = k.problems || [];
-    if (!list.length) return null;
-    return section(
-        'Что понял из переписок',
-        h(
-            'p',
-            { class: 'nv-muted nv-small' },
-            'Частые проблемы: похожие по смыслу вопросы из рабочих чатов собраны в темы. Ответ — подтверждённый «помогло», иначе наставника или самый полный.',
-        ),
-        h(
-            'ul',
-            { class: 'nv-problems' },
-            list.map((p) =>
-                h(
-                    'li',
-                    null,
-                    h(
-                        'details',
-                        null,
-                        h(
-                            'summary',
-                            null,
-                            h('span', { class: 'nv-problem-label' }, p.label),
-                            h(
-                                'span',
-                                { class: 'nv-problem-count', title: 'Сколько раз спрашивали' },
-                                `×${p.count}`,
-                            ),
-                        ),
-                        p.answer
-                            ? h('p', { class: 'nv-small' }, p.answer)
-                            : h(
-                                  'p',
-                                  { class: 'nv-muted nv-small' },
-                                  'Однозначного ответа в переписках нет — хороший вопрос для наставника.',
-                              ),
-                        p.confirmed || p.failed
-                            ? h(
-                                  'p',
-                                  { class: 'nv-muted nv-small' },
-                                  [
-                                      p.confirmed ? `помогло: ${p.confirmed}` : '',
-                                      p.failed ? `не помогло: ${p.failed}` : '',
-                                  ]
-                                      .filter(Boolean)
-                                      .join(' · '),
-                              )
-                            : null,
-                    ),
-                ),
-            ),
-        ),
-    );
-}
-
-/** Качество модели тем (на отложенной части базы) и выученные сокращения. */
-function qualityView(k) {
-    const c = k.topicModel?.calibration;
-    const abbr = k.abbreviations ? [...k.abbreviations] : [];
-    return h(
-        'div',
-        { class: 'nv-qcard' },
-        c
-            ? h(
-                  'p',
-                  { class: 'nv-small' },
-                  c.builtIn
-                      ? `Тема обращения угадывается в ${Math.round(c.accuracy * 100)}% случаев (встроенная модель, проверка на ${c.n.toLocaleString('ru-RU')} обращениях эталонной базы). Когда в вашей базе наберётся 140 обращений с понятной темой, уверенность подстроится под неё.`
-                      : `Тема обращения угадывается в ${Math.round(c.accuracy * 100)}% случаев (проверка на ${c.n.toLocaleString('ru-RU')} обращениях, отложенных при обучении). Уверенность подстроена под вашу базу.`,
-              )
-            : h(
-                  'p',
-                  { class: 'nv-small nv-muted' },
-                  'Для оценки точности нужно хотя бы 140 обращений с понятной темой.',
-              ),
-        abbr.length
-            ? h(
-                  'p',
-                  { class: 'nv-small nv-muted' },
-                  `Известные сокращения: ${abbr
-                      .slice(0, 16)
-                      .map(([a, b]) => `${a} → ${b}`)
-                      .join(', ')}.`,
-              )
-            : null,
-        rankerLine(k),
-        completionLine(),
-        strictnessLine(),
-        memoryLine(k),
-        benchBlock(),
-    );
-}
-
-/** Слои памяти помощника (novice-memory.js): объём каждого, без смешения между ними. */
-function memoryLine(k) {
-    const layers = memoryLayers(k, state.learning, { advice: state.advice }).filter(
-        (l) => l.items > 0 && l.id !== 'operative',
-    );
-    if (!layers.length) return null;
-    return h(
-        'p',
-        { class: 'nv-small nv-muted' },
-        `Память помощника по слоям: ${layers
-            .map((l) => `${l.label.toLowerCase()} — ${l.items.toLocaleString('ru-RU')}`)
-            .join(', ')}. Оценки меняют только порядок подсказок, а не содержание материалов.`,
-    );
-}
-
-/** Автодополнение: доля принятых и оставленных без правок (главная мера его качества). */
-function completionLine() {
-    const c = completionStats(state.learning);
-    if (!c) return null;
-    return h(
-        'p',
-        { class: 'nv-small nv-muted' },
-        `Автодополнение: показано ${c.shown}, принято Tab ${c.accepted} (${c.acceptedPct}%), осталось без правок ${c.kept} (${c.keptPct}% принятых). Ваших формулировок в личном контуре: ${c.phrases}.`,
-    );
-}
-
-/** Причины 👎, определённые помощником, и выученная строгость измерений. */
-function strictnessLine() {
-    const s = strictnessSummary(state.learning);
-    if (!s) return null;
-    const reasons = s.reasons.map((r) => `${r.label} — ${r.count}`).join(', ');
-    const strict = s.strict.map((x) => `${x.label} (+${Math.round(x.value * 100)}%)`).join(', ');
-    return h(
-        'p',
-        { class: 'nv-small nv-muted' },
-        `Почему подсказки не подходили: ${reasons || 'причина не определялась'}.${strict ? ` Строже проверяется: ${strict}.` : ''}`,
-    );
-}
-
 /** Текущий контур автодополнения: материалы обращения, заметки, черновик, ваши фразы. */
 const contourFor = (draft) =>
     currentContour({
@@ -4010,346 +3476,839 @@ const contourFor = (draft) =>
 const countCompletion = (event, phrase) =>
     updateLearning((l) => recordCompletion(l, event, phrase)).then((l) => (state.learning = l));
 
-/** Проверка обученного порядка выдачи на отложенных вопросах из ваших данных. */
-function rankerLine(k) {
+// ---------------------------------------------------------------------------
+// Вкладка «Обучение» (компоненты экрана — novice-learn-view.js)
+// ---------------------------------------------------------------------------
+
+/** Что происходит с обучением сейчас: одна карточка на все страницы вкладки. */
+function learnHero() {
+    const j = state.deepJob;
+    if (state.neuralImport)
+        return V.hero({ tone: 'busy', title: 'Подключаю нейросеть', text: state.neuralImport });
+    if (j) {
+        const step = DEEP_STEPS.findIndex(([id]) => id === j.step);
+        const part = j.total ? Math.min(1, j.done / j.total) : 0;
+        return V.hero({
+            tone: 'busy',
+            title: 'Помощник учится',
+            text: `${DEEP_STEPS[step]?.[1] || 'Готовлю материалы'}. Работать можно как обычно.`,
+            progress: (Math.max(0, step) + part) / DEEP_STEPS.length,
+        });
+    }
+    const p = state.neuralProgress;
+    if (p)
+        return V.hero({
+            tone: 'busy',
+            title: 'Нейросеть читает вашу базу',
+            text: `Прочитано ${V.num(p.done)} из ${V.num(p.total)}. Подсказки уже работают, а по мере чтения станут точнее.`,
+            progress: p.total ? p.done / p.total : 0,
+        });
+    const at = V.when(state.knowledge?.builtAt);
+    return V.hero({
+        title: 'Помощник обучен',
+        text: `${at ? `Обновлено ${at}. ` : ''}Дальше он учится сам, когда вы пополняете базу.`,
+    });
+}
+
+/** Ход фонового обучения меняет только карточку состояния, а не всю вкладку. */
+function refreshLearnHero() {
+    if (state.tab !== 'learn' || job) return;
+    const el = body?.querySelector('.nvl-hero');
+    if (el) el.replaceWith(learnHero());
+    else if (state.knowledge) renderLearn();
+}
+
+const sumCounts = (rows, c) => rows.reduce((a, [key, , main]) => a + (main ? c[key] || 0 : 0), 0);
+
+// ---- Обзор ----------------------------------------------------------------
+
+/** Точность — только измеренная на отложенных примерах, с размером проверки. */
+function accuracyRows(k) {
+    const topic = k.topicModel?.calibration;
     const r = k.ranker?.report;
-    if (!r) return null;
-    const pct = (x) => `${Math.round((x || 0) * 100)}%`;
-    const t = r.base?.test && r.learned?.test;
-    return h(
-        'p',
-        { class: 'nv-small nv-muted' },
-        t
-            ? `Порядок выдачи: проверен на ${r.test} отложенных вопросах из ваших данных — верный материал первым: ручной порядок ${pct(r.base.test.p1)}, обученный ${pct(r.learned.test.p1)}. ${r.reason[0].toUpperCase()}${r.reason.slice(1)}.`
-            : `Порядок выдачи: ${r.reason}.`,
-    );
-}
-
-/**
- * «Проверить движок»: эталонный набор (novice-bench.js) — вымышленные обращения с трудными
- * соседями (другое ведомство, отправка вместо получения, просроченный вместо действующего…).
- * Собирается отдельно и не трогает рабочие знания.
- */
-function benchBlock() {
-    const out = h('div', { class: 'nv-bench', 'aria-live': 'polite' });
-    const btn = textButton('Проверить движок', 'fa-vial-circle-check', async () => {
-        btn.disabled = true;
-        out.replaceChildren(h('p', { class: 'nv-small nv-muted' }, 'Проверяю…'));
-        try {
-            const B = await import('./novice-bench.js');
-            const k = await buildKnowledge(B.benchDeps());
-            const r = B.runBench(k, advise);
-            const dims = Object.entries(r.byDim)
-                .map(([d, x]) => `${d} ${x.solved}/${x.n}`)
-                .join(', ');
-            out.replaceChildren(
-                h(
-                    'p',
-                    { class: 'nv-small' },
-                    icon(r.fails.length ? 'fas fa-circle-exclamation' : 'fas fa-circle-check'),
-                    ` Эталонный набор: решено ${r.solved} из ${r.n} обращений (${dims}).`,
-                ),
-                r.fails.length
-                    ? h(
-                          'ul',
-                          { class: 'nv-rules' },
-                          r.fails.map((f) =>
-                              h('li', null, `${f.dim}: «${f.q}» → ${f.got || 'ничего'}`),
-                          ),
-                      )
-                    : h(
-                          'p',
-                          { class: 'nv-small nv-muted' },
-                          'Ни разу не выбран материал, отличающийся от нужного одним признаком.',
-                      ),
-            );
-        } catch (e) {
-            console.warn('[novice] проверка движка не удалась:', e);
-            out.replaceChildren(
-                h(
-                    'p',
-                    { class: 'nv-small nv-muted' },
-                    'Проверка не удалась — подробности в консоли.',
-                ),
-            );
-        } finally {
-            btn.disabled = false;
-        }
-    });
-    return h('div', null, h('div', { class: 'nv-actions' }, btn), out);
-}
-
-/** Встроенные знания: работают сразу, даже на новой пустой базе. */
-function builtInView(k) {
-    const c = k.counts || {};
-    const absorbed = k.topicModel?.absorbed || 0;
-    const on = builtInEnabled();
-    if (on && !absorbed && !c.builtInPhrases && !c.builtInMemos) return null;
-    const n = (x) => (x || 0).toLocaleString('ru-RU');
-    const box = h('input', { type: 'checkbox', class: ui('check'), checked: on });
-    box.addEventListener('change', () => {
-        setBuiltInEnabled(box.checked);
-        // Словарь орфографии соберётся заново, с встроенными рабочими словами или без них.
-        spellerPromise = null;
-        spellerReady = null;
-        retrainWithJob();
-    });
-    return h(
-        'div',
-        { class: 'nv-qcard' },
-        h('p', { class: 'nv-q' }, 'Встроено в приложение'),
-        h(
-            'p',
-            { class: 'nv-small' },
-            on
-                ? `Помощник умеет это сразу, даже на новой пустой базе: модель тем обучена на ${n(c.builtInAppeals || absorbed)} обращениях эталонной базы, эталонных формулировок наставника — ${n(c.builtInPhrases)}, ответов наставника на вопросы — ${n(c.builtInAdvice)}, памяток из рабочих чатов — ${n(c.builtInMemos)}. Ваша база и загруженные чаты дополняют эти знания. Подсказки из встроенных памяток и ответов помечены «встроено».`
-                : 'Встроенные знания отключены: подсказки, модель тем, автодополнение и «Обработать» опираются только на вашу базу и загруженные файлы.',
-        ),
-        h(
-            'label',
-            { class: 'nv-opt' },
-            box,
-            h('span', null, 'Использовать встроенные знания в подсказках'),
-        ),
-    );
-}
-
-/** Памятка наставника: отмеченные слова и правила общения из рабочих чатов. */
-function speechView(k) {
-    const banned = k.speech?.banned || [];
-    const rules = k.speech?.rules || [];
-    if (!banned.length && !rules.length) return null;
-    const list = (items) =>
-        h(
-            'ul',
-            { class: 'nv-rules' },
-            items.map((r) => h('li', null, r)),
-        );
-    return h(
-        'div',
-        { class: 'nv-qcard' },
-        h('p', { class: 'nv-q' }, 'Памятка наставника'),
-        banned.length
-            ? h(
-                  'p',
-                  { class: 'nv-small' },
-                  'Не говорить: ',
-                  banned
-                      .slice(0, 24)
-                      .map((b) => `«${b.phrase}»${b.count > 1 ? ` ×${b.count}` : ''}`)
-                      .join(', '),
-                  '. «Обработать» заменяет или подсвечивает эти слова.',
-              )
+    const order = r?.base?.test && r?.learned?.test;
+    const tune = k.neural?.tune;
+    const typed = completionStats(state.learning);
+    return [
+        topic
+            ? V.row({
+                  ic: 'fa-bullseye',
+                  title: 'Понимает тему обращения',
+                  text: topic.builtIn
+                      ? `Проверено на ${V.num(topic.n)} образцовых обращениях`
+                      : `Проверено на ${V.num(topic.n)} ваших обращениях`,
+                  value: V.percent(topic.accuracy),
+              })
             : null,
-        rules.length ? list(rules.slice(0, 8)) : null,
-        rules.length > 8
-            ? h(
-                  'details',
-                  { class: 'nv-more' },
-                  h('summary', null, `Ещё правила: ${rules.length - 8}`),
-                  list(rules.slice(8, 60)),
-              )
+        order
+            ? V.row({
+                  ic: 'fa-arrow-down-wide-short',
+                  title: 'Сразу предлагает нужное',
+                  text: `Верный материал первым: ${V.num(r.test)} ${pluralRu(r.test, 'проверочный вопрос', 'проверочных вопроса', 'проверочных вопросов')}`,
+                  value: V.percent((k.ranker.used ? r.learned : r.base).test.p1),
+              })
             : null,
-    );
+        tune?.pairs
+            ? V.row({
+                  ic: 'fa-brain',
+                  title: 'Находит статью по описанию ошибки',
+                  text: 'Нужная статья среди первых пяти',
+                  value: V.percent(tune.on ? tune.after : tune.before),
+              })
+            : null,
+        typed
+            ? V.row({
+                  ic: 'fa-keyboard',
+                  title: 'Угадывает продолжение фразы',
+                  text: `Вы приняли ${V.num(typed.accepted)} из ${V.num(typed.shown)}`,
+                  value: V.percent(typed.accepted / Math.max(1, typed.shown)),
+              })
+            : null,
+    ];
 }
 
-/** Отзывы специалиста (👍/👎 и неявные сигналы): чему помощник научился на них. */
-function feedbackView(learning) {
+/** Частые проблемы из переписок: вопрос, сколько раз спрашивали, лучший ответ. */
+function problemRows(k) {
+    const list = k.problems || [];
+    const one = (p, i) =>
+        V.row({
+            title: p.label.replace(/^./, (c) => c.toUpperCase()),
+            text: `Спрашивали ${V.num(p.count)} ${pluralRu(p.count, 'раз', 'раза', 'раз')}${p.confirmed ? ' · решение помогло' : ''}`,
+            key: `problem-${i}`,
+            details: V.text(
+                p.answer || 'Однозначного ответа в переписках нет — хороший вопрос для наставника.',
+            ),
+        });
+    const rest = list.slice(5);
+    return [
+        ...list.slice(0, 5).map(one),
+        rest.length
+            ? V.row({
+                  title: `Ещё ${V.num(rest.length)}`,
+                  key: 'problems-rest',
+                  details: h(
+                      'div',
+                      { class: 'nvl-sublist' },
+                      rest.map((p, i) => one(p, i + 5)),
+                  ),
+              })
+            : null,
+    ];
+}
+
+/** Памятка наставника: каких слов избегать и о чём помнить в разговоре. */
+function speechRows(k) {
+    const words = [
+        ...new Map(
+            (k.speech?.banned || []).map((b) => [b.phrase.toLowerCase(), b.phrase]),
+        ).values(),
+    ].map((w) => w.replace(/^./, (c) => c.toUpperCase()));
+    const rules = (k.speech?.rules || [])
+        .map((r) =>
+            r
+                .replace(/[❌✅❗️‼️⛔]/gu, '')
+                .replace(/\s+/g, ' ')
+                .trim(),
+        )
+        .filter((r) => r.length > 8);
+    return [
+        words.length
+            ? V.row({
+                  ic: 'fa-comment-slash',
+                  title: 'Слова, которых лучше избегать',
+                  text: '«Обработать» заменит или подсветит их',
+                  value: V.num(words.length),
+                  key: 'banned',
+                  details: V.chips(words.slice(0, 60)),
+              })
+            : null,
+        rules.length
+            ? V.row({
+                  ic: 'fa-list-check',
+                  title: 'О чём помнить в разговоре',
+                  text: 'Замечания наставника из переписок',
+                  value: V.num(rules.length),
+                  key: 'rules',
+                  details: h(
+                      'ul',
+                      { class: 'nvl-bullets' },
+                      rules.slice(0, 60).map((r) => h('li', null, r)),
+                  ),
+              })
+            : null,
+    ];
+}
+
+/** Оценки 👍/👎: сколько их и что помогает чаще. */
+function feedbackRows(learning) {
     const sum = feedbackSummary(learning);
-    const rows = Object.entries(sum.byKind).filter(([, v]) => v.up + v.down >= 0.5);
     const label = (x) => {
         if (x.kind === 'route') return ROUTES_LABEL.get(x.item) || x.item;
         const m = state.knowledge?.byKey?.get(x.item);
         return clip(m?.title || m?.answer || m?.text || x.item, 80);
     };
-    return section(
-        'Обучение на ваших оценках',
-        h(
-            'p',
-            { class: 'nv-muted nv-small' },
-            '👍 поднимает подсказку выше в похожих обращениях. 👎 значит «не подходит к этому обращению»: подсказка сразу скрывается, вместо неё и похожих на неё помощник ищет другие варианты, а в похожих обращениях опускает её. В других вопросах той же темы она по-прежнему предлагается. Копирование, вставка в ответ и открытие материала считаются слабым «полезно». Старые оценки постепенно забываются — помощник подстраивается под новые правила.',
-        ),
-        rows.length
-            ? h(
-                  'dl',
-                  { class: 'nv-stats' },
-                  rows.map(([kind, v]) => [
-                      h('dt', null, FEEDBACK_KINDS[kind] || kind),
-                      h('dd', null, `👍 ${Math.round(v.up)} · 👎 ${Math.round(v.down)}`),
-                  ]),
-              )
-            : h('p', { class: 'nv-muted nv-small' }, 'Оценок пока нет.'),
-        sum.best.length
-            ? h(
-                  'p',
-                  { class: 'nv-small' },
-                  `Чаще помогает: ${sum.best.slice(0, 3).map(label).join('; ')}`,
-              )
-            : null,
-        sum.worst.length
-            ? h(
-                  'p',
-                  { class: 'nv-small' },
-                  `Не подходило в похожих обращениях: ${sum.worst.slice(0, 3).map(label).join('; ')}`,
-              )
-            : null,
-        learning?.assoc?.length
-            ? h(
-                  'p',
-                  { class: 'nv-small' },
-                  `Запомнено связей «вопрос → материал»: ${learning.assoc.length}. В похожем обращении помощник сразу предложит материал, который вы открыли или отметили 👍.`,
-              )
-            : null,
-        sum.total || learning?.assoc?.length
-            ? h(
-                  'div',
-                  { class: 'nv-actions' },
-                  textButton('Забыть оценки', 'fa-eraser', async () => {
-                      state.learning = await resetFeedback();
-                      notify.success('Оценки забыты: порядок подсказок — как до обучения.');
-                      renderLearn();
-                  }),
-              )
-            : null,
-    );
+    const total = (key) => Object.values(sum.byKind).reduce((a, v) => a + v[key], 0);
+    const best = sum.best.slice(0, 3).map(label);
+    const worst = sum.worst.slice(0, 3).map(label);
+    const strict = strictnessSummary(learning);
+    const links = learning?.assoc?.length || 0;
+    const any = total('up') + total('down') >= 0.5;
+    return [
+        V.row({
+            ic: 'fa-thumbs-up',
+            title: 'Ваши оценки',
+            text: any
+                ? 'Помощник подстраивается под них'
+                : 'Отмечайте 👍 и 👎 — подсказки станут точнее',
+            value: any
+                ? `👍 ${V.num(Math.round(total('up')))}  👎 ${V.num(Math.round(total('down')))}`
+                : null,
+            key: 'feedback',
+            details: [
+                V.text(
+                    '👍 поднимает подсказку в похожих обращениях. 👎 убирает её из этого обращения и подбирает замену, а в похожих ставит ниже.',
+                ),
+                best.length
+                    ? V.facts([['Чаще помогает', best.join('; ')]], { stacked: true })
+                    : null,
+                worst.length
+                    ? V.facts([['Не подходило', worst.join('; ')]], { stacked: true })
+                    : null,
+                strict?.reasons.length
+                    ? V.facts(
+                          [
+                              [
+                                  'Почему не подходило',
+                                  strict.reasons.map((r) => `${r.label} — ${r.count}`).join(', '),
+                              ],
+                          ],
+                          { stacked: true },
+                      )
+                    : null,
+                links
+                    ? V.text(
+                          `Запомнил ${V.num(links)} ${pluralRu(links, 'материал, который вы открывали', 'материала, которые вы открывали', 'материалов, которые вы открывали')}: в похожем обращении предложит сразу.`,
+                      )
+                    : null,
+            ],
+        }),
+    ];
 }
 
-async function renderLearn() {
-    // Идёт загрузка или переобучение — показываем прогресс, а не устаревшие цифры.
-    if (job) return renderJob();
-    const k = state.knowledge;
-    const dialogs = await loadDialogs();
-    const learning = await loadLearning();
-    const parts = [];
-    parts.push(
-        section(
-            'Чему научился помощник',
-            // Только то, что уже есть: длинный список нулей ничего не говорит.
-            h(
-                'dl',
-                { class: 'nv-stats' },
-                COUNT_LABELS.filter(([key]) => k.counts[key] > 0).map(([key, label]) => [
-                    h('dt', null, label),
-                    h('dd', null, k.counts[key].toLocaleString('ru-RU')),
-                ]),
+function overviewPage(k, learning) {
+    const c = k.counts || {};
+    const losses = LOSS_LABELS.filter(([key]) => c[key] > 0);
+    const sums = Object.fromEntries(KNOWLEDGE_GROUPS.map((g) => [g.key, sumCounts(g.rows, c)]));
+    const missing = KNOWLEDGE_GROUPS.flatMap((g) => g.rows)
+        .filter(([key, , main]) => main && !(c[key] > 0))
+        .map(([, label]) => label);
+    return [
+        V.group('Что знает', [
+            ...KNOWLEDGE_GROUPS.filter((g) => g.rows.some(([key]) => c[key] > 0)).map((g) =>
+                V.row({
+                    ic: g.ic,
+                    title: g.title,
+                    text: g.text,
+                    value: V.num(sums[g.key]),
+                    key: `know-${g.key}`,
+                    details: V.facts(
+                        g.rows.filter(([key]) => c[key] > 0).map(([key, label]) => [label, c[key]]),
+                    ),
+                }),
             ),
-            (() => {
-                const empty = COUNT_LABELS.filter(([key]) => !(k.counts[key] > 0)).map(
-                    ([, label]) => label,
-                );
-                // Длинный перечень того, чего нет, — свёрнут: он нужен редко и заслоняет главное.
-                return empty.length
-                    ? h(
-                          'details',
-                          { class: 'nv-more nv-stats-empty' },
-                          h('summary', null, `Ещё не загружено: ${empty.length}`),
-                          h(
-                              'p',
-                              { class: 'nv-muted nv-small' },
-                              `${empty.join(', ').replace(/^./, (c) => c.toUpperCase())}.`,
-                          ),
-                      )
-                    : null;
-            })(),
-            passportView(k),
-            versionsView(k, learning),
-            qualityView(k),
-            builtInView(k),
-            speechView(k),
-            h(
-                'p',
-                { class: 'nv-muted nv-small' },
-                `Обновлено: ${new Date(k.builtAt).toLocaleString('ru-RU')}. Помощник переучивается сам после изменений в базе.`,
-            ),
-            h(
-                'div',
-                { class: 'nv-actions' },
-                textButton('Переобучить сейчас', 'fa-arrows-rotate', () => retrainWithJob()),
-                textButton('Переработать загруженное', 'fa-recycle', () => reprocessAll()),
-            ),
-        ),
-    );
-    const problems = problemsView(k);
-    if (problems) parts.push(problems);
-    parts.push(deepView(dialogs));
-    await neural().status();
-    parts.push(neuralView());
-    parts.push(feedbackView(learning));
-    parts.push(profileView());
-    const file = h('input', {
-        type: 'file',
-        accept: '.json,.html,.htm,.txt',
-        multiple: true,
-        class: 'nv-file',
-        id: 'noviceChatFiles',
-    });
-    file.addEventListener('change', () => importFiles([...file.files]));
-    parts.push(
-        section(
-            'Переписки и рабочие чаты',
-            h(
-                'p',
-                { class: 'nv-small' },
-                'Загрузите выгрузку Telegram (JSON или HTML: «Экспорт истории чата») или текст переписки. Из переписок с клиентами помощник выучит, как отвечают опытные сотрудники. Из рабочего чата с наставником — фразы для клиента, советы коллег, памятки и отметки наставника («Угу ❌»). Болтовня, личное и ругательства не сохраняются.',
-            ),
-            h(
-                'label',
-                { class: 'nv-btn nv-btn--primary nv-file-label', for: 'noviceChatFiles' },
-                icon('fas fa-file-import'),
-                h('span', null, 'Загрузить переписки'),
-            ),
-            file,
-            state.importDraft ? importDraftView() : null,
-            dialogs.sources.length
-                ? h(
-                      'ul',
-                      { class: 'nv-sources' },
-                      dialogs.sources
-                          .slice(0, 12)
-                          .map((s) =>
-                              h(
-                                  'li',
-                                  null,
-                                  h('span', null, s.name),
-                                  h(
-                                      'span',
-                                      { class: 'nv-muted nv-small' },
-                                      s.kind === 'staff'
-                                          ? `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · рабочий чат · советов: ${s.pairs} · фраз: ${s.replies} · памяток: ${s.tips || 0}`
-                                          : `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · пар: ${s.pairs} · ответов: ${s.replies}`,
-                                  ),
-                              ),
-                          ),
-                  )
+            losses.length
+                ? V.row({
+                      ic: 'fa-triangle-exclamation',
+                      title: 'Прочитано не всё',
+                      text: 'Посмотрите, что не вошло и почему',
+                      key: 'losses',
+                      details: V.facts(losses.map(([key, label]) => [label, c[key]])),
+                  })
                 : null,
-            dialogs.sources.length || dialogs.pairs.length || dialogs.replies.length
-                ? h(
-                      'div',
-                      { class: 'nv-actions' },
-                      textButton('Забыть все переписки', 'fa-trash-can', async () => {
-                          if (
-                              !window.confirm(
-                                  'Удалить все выученные переписки? Материалы базы останутся.',
-                              )
-                          )
-                              return;
+            missing.length
+                ? V.row({
+                      ic: 'fa-plus',
+                      title: 'Чего пока нет',
+                      text: 'Добавьте — и помощник станет полезнее',
+                      key: 'missing',
+                      details: V.chips(missing),
+                  })
+                : null,
+        ]),
+        V.group('Насколько точен', [...accuracyRows(k), ...feedbackRows(learning)]),
+        V.group('О чём чаще спрашивают коллеги', problemRows(k)),
+        V.group('Памятка для разговора', speechRows(k)),
+    ];
+}
+
+// ---- Материалы ------------------------------------------------------------
+
+/** Подтверждение удаления + пересборка: общая развязка для «забыть». */
+async function forget(question, action) {
+    if (
+        !(await showAppConfirm({
+            title: question,
+            message: 'Материалы самого приложения останутся на месте.',
+            confirmText: 'Удалить',
+        }))
+    )
+        return;
+    await action();
+    state.knowledge = null;
+    await ensureKnowledge(true);
+    switchTab('learn');
+}
+
+const forgetRow = (title, onClick) =>
+    V.row({
+        ic: 'fa-trash-can',
+        tone: 'danger',
+        title,
+        action: V.button('Удалить', onClick, { kind: 'danger' }),
+    });
+
+/** «30 советов, 368 фраз» — только то, что есть. */
+const listCounts = (items) =>
+    items
+        .filter(([n]) => n > 0)
+        .map(([n, ...forms]) => `${V.num(n)} ${pluralRu(n, ...forms)}`)
+        .join(', ');
+
+function chatsGroup(dialogs) {
+    const any = dialogs.sources.length || dialogs.pairs.length || dialogs.replies.length;
+    return V.group(
+        'Переписки',
+        [
+            V.row({
+                ic: 'fa-comments',
+                title: 'Чаты с клиентами и коллегами',
+                text: 'Помощник выучит ответы, советы и памятки',
+                action: V.filePicker({
+                    id: 'noviceChatFiles',
+                    label: 'Загрузить',
+                    accept: '.json,.html,.htm,.txt',
+                    onFiles: importFiles,
+                    kind: 'primary',
+                }),
+            }),
+            state.importDraft ? importDraftView() : null,
+            ...dialogs.sources.slice(0, 12).map((s) =>
+                V.row({
+                    ic: 'fa-file-lines',
+                    tone: 'plain',
+                    title: s.name || 'Переписка',
+                    text: [
+                        V.when(s.importedAt),
+                        listCounts([
+                            [
+                                s.pairs,
+                                ...(s.kind === 'staff'
+                                    ? ['совет', 'совета', 'советов']
+                                    : ['ответ', 'ответа', 'ответов']),
+                            ],
+                            [s.replies, 'фраза', 'фразы', 'фраз'],
+                            [s.tips, 'памятка', 'памятки', 'памяток'],
+                        ]),
+                    ]
+                        .filter(Boolean)
+                        .join(' · '),
+                }),
+            ),
+            V.row({
+                ic: 'fa-circle-question',
+                title: 'Какие файлы подойдут',
+                key: 'chat-files',
+                details: [
+                    V.text(
+                        'Telegram: «Экспорт истории чата» в формате JSON или HTML. Ещё подойдёт обычный текст переписки.',
+                    ),
+                    V.text(
+                        'Болтовня, личное и ругательства пропускаются. Телефоны, почта, ИНН, СНИЛС, номера карт и имена скрываются до сохранения.',
+                    ),
+                ],
+            }),
+            any
+                ? forgetRow('Забыть все переписки', () =>
+                      forget('Забыть все переписки?', async () => {
                           await clearDialogs();
                           await forgetDeep();
-                          state.knowledge = null;
-                          await ensureKnowledge(true);
-                          switchTab('learn');
                       }),
                   )
                 : null,
-            h(
-                'p',
-                { class: 'nv-muted nv-small' },
-                'Телефоны, почта, номера карт, СНИЛС, ИНН и имена в приветствиях скрываются до сохранения; имена участников не сохраняются. Всё хранится только на этом компьютере и попадает в резервную копию.',
-            ),
+        ],
+        'Кто, где и когда это написал, не сохраняется — только содержание.',
+    );
+}
+
+async function kbGroup() {
+    const { loadKb, clearKb } = await import('./novice-kb.js');
+    const kb = await loadKb();
+    return V.group(
+        'База знаний',
+        [
+            V.row({
+                ic: 'fa-book-medical',
+                title: 'Статьи, инструкции, решения ошибок',
+                text: 'Можно сразу архивом ZIP',
+                action: V.filePicker({
+                    id: 'noviceKbFiles',
+                    label: 'Загрузить',
+                    accept: '.zip,.json,.html,.htm,.md,.txt,.csv,.tsv,.xlsx,.xls,.pdf,.docx',
+                    onFiles: importKbFiles,
+                    kind: 'primary',
+                }),
+            }),
+            ...kb.sources.slice(0, 20).map((s) => {
+                const extra = [kbVersionView(s), conflictsView(s.conflicts)].filter(Boolean);
+                return V.row({
+                    ic: 'fa-file-lines',
+                    tone: 'plain',
+                    title: s.name || 'Файл',
+                    text: [
+                        V.when(s.importedAt),
+                        listCounts([[s.articles, 'статья', 'статьи', 'статей']]),
+                    ]
+                        .filter(Boolean)
+                        .join(' · '),
+                    ...(extra.length ? { key: `kb-${s.name}`, details: extra } : {}),
+                });
+            }),
+            V.row({
+                ic: 'fa-circle-question',
+                title: 'Какие файлы подойдут',
+                key: 'kb-files',
+                details: [
+                    V.chips([
+                        'ZIP',
+                        'PDF',
+                        'DOCX',
+                        'XLSX',
+                        'CSV',
+                        'HTML',
+                        'Markdown',
+                        'TXT',
+                        'JSON',
+                    ]),
+                    V.text(
+                        'Архив читается целиком, вместе с вложенными: выгрузка Confluence тоже подойдёт. В таблице одна строка — одна ошибка и её решение.',
+                    ),
+                    V.text(
+                        'PDF из закладок загружать не нужно: помощник читает их сам. Чаты из архива он тоже распознает.',
+                    ),
+                ],
+            }),
+            kb.articles.length
+                ? forgetRow('Забыть базу знаний', () =>
+                      forget('Забыть загруженную базу знаний?', clearKb),
+                  )
+                : null,
+        ],
+        'Всё хранится только на этом компьютере и попадает в вашу резервную копию.',
+    );
+}
+
+function importDraftView() {
+    const d = state.importDraft;
+    const kinds = [
+        ['clients', 'С клиентами'],
+        ['staff', 'Между коллегами'],
+    ].map(([id, label]) =>
+        h(
+            'button',
+            {
+                type: 'button',
+                role: 'radio',
+                class: 'nvl-seg-btn',
+                'aria-checked': String(d.kind === id),
+                onClick: () => {
+                    d.kind = id;
+                    renderLearn();
+                },
+            },
+            label,
         ),
     );
-    parts.push(await kbSection());
-    body.replaceChildren(...parts);
+    return h(
+        'div',
+        { class: 'nvl-row nvl-draft' },
+        h('b', null, 'Чья это переписка?'),
+        V.text(
+            `${V.num(d.chats)} ${pluralRu(d.chats, 'чат', 'чата', 'чатов')}, ${V.num(d.messages)} ${pluralRu(d.messages, 'сообщение', 'сообщения', 'сообщений')}`,
+        ),
+        h('div', { class: 'nvl-seg', role: 'radiogroup', 'aria-label': 'Вид переписки' }, kinds),
+        h(
+            'div',
+            { class: 'nvl-buttons' },
+            V.button('Отмена', () => {
+                state.importDraft = null;
+                renderLearn();
+            }),
+            V.button('Выучить', () => learnDraft(d), { kind: 'primary' }),
+        ),
+    );
+}
+
+// ---- Управление -----------------------------------------------------------
+
+function trainingGroup(dialogs) {
+    const st = state.deep?.stats;
+    const again = !state.corpusMeta?.texts && dialogs.sources.length;
+    let status = 'Начнётся само через несколько секунд';
+    if (state.deepJob) status = 'Идёт прямо сейчас';
+    else if (state.deepError) status = `Не получилось: ${state.deepError}`;
+    else if (state.deep?.fromProfile === 'language') status = 'Пока работает из загруженного файла';
+    else if (st)
+        status = [
+            V.when(st.trainedAt),
+            `${V.num(st.texts)} ${pluralRu(st.texts, 'текст', 'текста', 'текстов')}`,
+        ]
+            .filter(Boolean)
+            .join(' · ');
+    return V.group(
+        'Обучение',
+        [
+            V.row({
+                ic: 'fa-arrows-rotate',
+                title: 'Обновить знания',
+                text: 'Учесть последние изменения в базе',
+                action: V.button('Обновить', () => retrainWithJob(), { kind: 'primary' }),
+            }),
+            V.row({
+                ic: 'fa-language',
+                title: 'Выучить язык базы',
+                text: status,
+                action: V.button(
+                    'Обучить',
+                    () => {
+                        const k = state.knowledge;
+                        if (k && !state.deepJob) trainDeepModel(deepInput(k), true);
+                    },
+                    { disabled: !!state.deepJob },
+                ),
+            }),
+            V.row({
+                ic: 'fa-recycle',
+                title: 'Прочитать всё заново',
+                text: 'Если подсказки кажутся устаревшими',
+                action: V.button('Начать', () => reprocessAll()),
+            }),
+        ],
+        again
+            ? 'Старые переписки сохранены не целиком. Загрузите их ещё раз — повторов не будет.'
+            : 'Обычно ничего нажимать не нужно: помощник учится сам.',
+    );
+}
+
+function neuralGroup() {
+    const eng = neural();
+    const info = eng.info;
+    const picker = (label, kind) =>
+        V.filePicker({
+            id: 'noviceNeuralFiles',
+            label,
+            accept: '.safetensors,.txt,.json',
+            onFiles: importNeural,
+            kind,
+        });
+    const rows = info
+        ? [
+              V.row({
+                  ic: 'fa-brain',
+                  title: info.name,
+                  text: `Подключена · ${mb(info.bytes)}`,
+                  action: picker('Заменить'),
+              }),
+              forgetRow('Отключить нейросеть', async () => {
+                  if (
+                      !(await showAppConfirm({
+                          title: 'Отключить нейросеть?',
+                          message: 'Файлы модели удалятся из браузера. Их можно загрузить снова.',
+                          confirmText: 'Отключить',
+                      }))
+                  )
+                      return;
+                  await eng.remove();
+                  if (state.knowledge) state.knowledge.neural = null;
+                  state.neuralFor = null;
+                  state.neuralQuery = null;
+                  renderLearn();
+              }),
+          ]
+        : [
+              V.row({
+                  ic: 'fa-brain',
+                  title: 'Нейросеть',
+                  text: 'Находит нужное, даже если слова другие',
+                  action: picker('Подключить'),
+              }),
+              V.row({
+                  ic: 'fa-circle-question',
+                  title: 'Где взять файлы',
+                  key: 'neural-how',
+                  details: h('ol', { class: 'nvl-bullets nvl-bullets--num' }, [
+                      h(
+                          'li',
+                          null,
+                          'Найдите модель для русского языка, например rubert-tiny2 — она небольшая и бесплатная.',
+                      ),
+                      h(
+                          'li',
+                          null,
+                          'Скачайте три файла: model.safetensors, vocab.txt и config.json.',
+                      ),
+                      h('li', null, 'Нажмите «Подключить» и выберите все три сразу.'),
+                  ]),
+              }),
+          ];
+    if (state.neuralError)
+        rows.unshift(
+            V.row({
+                ic: 'fa-triangle-exclamation',
+                title: 'Не удалось подключить',
+                text: state.neuralError,
+            }),
+        );
+    return V.group(
+        'Поиск по смыслу',
+        rows,
+        'Работает на этом компьютере, без интернета. Без нейросети помощник тоже работает.',
+    );
+}
+
+function profileGroup() {
+    const p = state.profile;
+    return V.group('Перенос на другой компьютер', [
+        V.row({
+            ic: 'fa-file-export',
+            title: 'Сохранить обучение',
+            text: 'Одним файлом, без самой базы',
+            action: V.button('Сохранить', () =>
+                exportProfile().catch((e) =>
+                    notify.error(`Не удалось сохранить: ${String(e?.message || e)}`),
+                ),
+            ),
+        }),
+        V.row({
+            ic: 'fa-file-import',
+            title: 'Загрузить обучение',
+            text: p ? 'Загружено и работает' : 'Файл из другого приложения',
+            action: V.filePicker({
+                id: 'noviceProfileFile',
+                label: p ? 'Заменить' : 'Выбрать',
+                accept: '.json',
+                multiple: false,
+                onFiles: ([f]) => importProfile(f),
+            }),
+        }),
+        p
+            ? V.row({
+                  ic: 'fa-file-circle-check',
+                  title: 'Что в загруженном файле',
+                  key: 'profile-info',
+                  details: [
+                      V.facts([...profileSummary(p), ...profileUse(p)], { stacked: true }),
+                      state.profileWarnings.length
+                          ? V.text(`Не загружено: ${state.profileWarnings.join('; ')}.`)
+                          : null,
+                  ],
+              })
+            : null,
+        p
+            ? forgetRow('Убрать загруженное обучение', async () => {
+                  if (
+                      await showAppConfirm({
+                          title: 'Убрать загруженное обучение?',
+                          message: 'То, чему помощник научился на вашей базе, останется.',
+                          confirmText: 'Убрать',
+                      })
+                  )
+                      await removeProfile();
+              })
+            : null,
+        V.row({
+            ic: 'fa-circle-question',
+            title: 'Что попадёт в файл',
+            key: 'profile-what',
+            details: [
+                V.text(
+                    'Связи между словами, порядок подсказок, частые темы и настройка нейросети — всё, что помогает понимать обращения с первого дня.',
+                ),
+                V.text('Статей, переписок, обращений, имён, номеров и ссылок в файле нет.'),
+            ],
+        }),
+    ]);
+}
+
+/** Проверка на образцовых обращениях: собирается отдельно и не трогает рабочие знания. */
+function benchRow() {
+    const out = h('div', { class: 'nvl-row nvl-bench', 'aria-live': 'polite', hidden: true });
+    const say = (...children) => {
+        out.hidden = false;
+        out.replaceChildren(...children);
+    };
+    const btn = V.button('Проверить', async () => {
+        btn.disabled = true;
+        say(V.text('Проверяю…'));
+        try {
+            const B = await import('./novice-bench.js');
+            const k = await buildKnowledge(B.benchDeps());
+            const r = B.runBench(k, advise);
+            say(
+                V.text(`Верно решено ${r.solved} из ${r.n} учебных обращений.`),
+                V.bar(r.solved / r.n, 'Верно решено'),
+                r.fails.length
+                    ? h(
+                          'ul',
+                          { class: 'nvl-bullets' },
+                          r.fails.map((f) =>
+                              h('li', null, `«${f.q}» → ${f.got || 'ничего не предложил'}`),
+                          ),
+                      )
+                    : '',
+            );
+        } catch (e) {
+            console.warn('[novice] проверка движка не удалась:', e);
+            say(V.text('Проверка не удалась. Попробуйте ещё раз.'));
+        } finally {
+            btn.disabled = false;
+        }
+    });
+    return [
+        V.row({
+            ic: 'fa-vial-circle-check',
+            title: 'Проверить помощника',
+            text: 'На учебных обращениях, вашу базу не трогает',
+            action: btn,
+        }),
+        out,
+    ];
+}
+
+/** Для тех, кому нужны подробности: версии слоёв, объёмы, последняя сборка. */
+function technicalFacts(k) {
+    const v = k.versions || {};
+    const st = state.deep?.stats;
+    const input = v.deep ? deepInput(k) : null;
+    const r = k.ranker;
+    const info = neural().info;
+    const layers = memoryLayers(k, state.learning, { advice: state.advice }).filter(
+        (l) => l.items > 0 && l.id !== 'operative',
+    );
+    const kept = KEPT_LABELS.filter(([key]) => k.counts?.[key] > 0);
+    const build = buildLine(k.build);
+    return V.facts(
+        [
+            ['Версия приложения', APP_VERSION],
+            v.deep && [
+                'Язык базы',
+                `${V.when(v.deep.trainedAt)}, ${V.num(v.deep.base)} материалов и ${V.num(v.deep.chat)} текстов переписок${deepStale(input) ? '; данные изменились, обновится в фоне' : ''}`,
+            ],
+            st && ['Слов в словаре', V.num(st.vocab)],
+            st && ['Связей между словами', V.num(st.links)],
+            state.corpusMeta?.texts && ['Сообщений переписок', V.num(state.corpusMeta.texts)],
+            [
+                'Порядок подсказок',
+                r
+                    ? r.used
+                        ? `обучен ${V.when(r.trainedAt)}`
+                        : `обычный: ${r.report?.reason || 'обученный не лучше'}`
+                    : k.rankerJob
+                      ? 'обучается в фоне'
+                      : 'обычный',
+            ],
+            info && [
+                'Нейросеть прочитала',
+                `${V.num(k.neural?.mat?.keys.length)} из ${V.num(k.dense?.keys.length)} материалов${info.simd ? '' : ' (медленный режим браузера)'}`,
+            ],
+            layers.length && [
+                'Память',
+                layers.map((l) => `${l.label.toLowerCase()} — ${V.num(l.items)}`).join(', '),
+            ],
+            k.abbreviations?.size && [
+                'Сокращения',
+                [...k.abbreviations]
+                    .slice(0, 12)
+                    .map(([a, b]) => `${a} — ${b}`)
+                    .join(', '),
+            ],
+            ...kept.map(([key, label]) => [label, V.num(k.counts[key])]),
+            build && ['Последнее обновление', build],
+        ].filter(Boolean),
+        { stacked: true },
+    );
+}
+
+function controlPage(k, learning, dialogs) {
+    const rated = feedbackSummary(learning).total || learning?.assoc?.length;
+    return [
+        trainingGroup(dialogs),
+        neuralGroup(),
+        profileGroup(),
+        V.group('Дополнительно', [
+            V.row({
+                ic: 'fa-box-open',
+                title: 'Встроенные знания',
+                text: 'Помогают, пока в базе мало своего',
+                action: V.toggle('Встроенные знания', builtInEnabled(), (on) => {
+                    setBuiltInEnabled(on);
+                    // Словарь орфографии соберётся заново: с встроенными словами или без них.
+                    spellerPromise = null;
+                    spellerReady = null;
+                    retrainWithJob();
+                }),
+            }),
+            ...benchRow(),
+            V.row({
+                ic: 'fa-circle-info',
+                title: 'Технические сведения',
+                key: 'tech',
+                details: technicalFacts(k),
+            }),
+            rated
+                ? V.row({
+                      ic: 'fa-trash-can',
+                      tone: 'danger',
+                      title: 'Забыть мои оценки',
+                      action: V.button(
+                          'Сбросить',
+                          async () => {
+                              state.learning = await resetFeedback();
+                              notify.success('Оценки сброшены.');
+                              renderLearn();
+                          },
+                          { kind: 'danger' },
+                      ),
+                  })
+                : null,
+        ]),
+    ];
+}
+
+let learnRender = 0;
+async function renderLearn() {
+    // Идёт загрузка или переобучение — показываем прогресс, а не устаревшие цифры.
+    if (job) return renderJob();
+    const turn = ++learnRender;
+    const dialogs = await loadDialogs();
+    const learning = await loadLearning();
+    await neural().status();
+    const kb = await kbGroup();
+    const k = state.knowledge;
+    // Пока читались данные, вкладку сменили или начали новую перерисовку.
+    if (turn !== learnRender || state.tab !== 'learn' || !k || !body) return;
+    if (job) return renderJob();
+    const top = body.querySelector('.nvl') ? body.scrollTop : 0;
+    const layout = V.learnLayout(
+        {
+            overview: overviewPage(k, learning),
+            sources: [chatsGroup(dialogs), kb],
+            control: controlPage(k, learning, dialogs),
+        },
+        body,
+    );
+    layout.prepend(learnHero());
+    body.replaceChildren(layout);
+    body.scrollTop = top;
 }
 
 /** Противоречия загруженного файла: новое утверждение и обратное ему из базы. */
@@ -4383,81 +4342,6 @@ function conflictsView(list) {
                         h('q', null, c.other?.text || ''),
                     ),
                 ),
-        ),
-    );
-}
-
-/** Раздел «База знаний и документы»: импорт выгрузок с решениями ошибок и инструкций. */
-async function kbSection() {
-    const { loadKb } = await import('./novice-kb.js');
-    const kb = await loadKb();
-    const file = h('input', {
-        type: 'file',
-        accept: '.zip,.json,.html,.htm,.md,.txt,.csv,.tsv,.xlsx,.xls,.pdf,.docx',
-        multiple: true,
-        class: 'nv-file',
-        id: 'noviceKbFiles',
-    });
-    file.addEventListener('change', () => importKbFiles([...file.files]));
-    return section(
-        'База знаний и документы',
-        h(
-            'p',
-            { class: 'nv-small' },
-            'Загрузите выгрузку базы знаний с решениями ошибок, инструкции или регламенты: ZIP-архив выгрузки целиком (в том числе выгрузку Confluence в Markdown и вложенные архивы), JSON (любая структура, в том числе резервная копия приложения), HTML, Markdown, TXT, CSV/XLSX (строка — «ошибка → решение»), PDF, DOCX. Помощник разобьёт их на статьи и разделы и будет находить нужную по записям в заметках. Номера поддержек из статей попадут в маршрутизацию, таблицы «как говорить нельзя → как правильно» — в «Обработать». Выгрузки чатов Telegram из архива сразу переходят к обучению на переписках.',
-        ),
-        h(
-            'label',
-            { class: 'nv-btn nv-btn--primary nv-file-label', for: 'noviceKbFiles' },
-            icon('fas fa-book-medical'),
-            h('span', null, 'Загрузить базу знаний'),
-        ),
-        file,
-        kb.sources.length
-            ? h(
-                  'ul',
-                  { class: 'nv-sources' },
-                  kb.sources
-                      .slice(0, 20)
-                      .map((s) =>
-                          h(
-                              'li',
-                              null,
-                              h('span', null, s.name),
-                              h(
-                                  'span',
-                                  { class: 'nv-muted nv-small' },
-                                  `${new Date(s.importedAt).toLocaleDateString('ru-RU')} · статей: ${s.articles}`,
-                              ),
-                              kbVersionView(s),
-                              conflictsView(s.conflicts),
-                          ),
-                      ),
-              )
-            : null,
-        kb.articles.length
-            ? h(
-                  'div',
-                  { class: 'nv-actions' },
-                  textButton('Забыть базу знаний', 'fa-trash-can', async () => {
-                      if (
-                          !window.confirm(
-                              'Удалить загруженную базу знаний? Материалы приложения останутся.',
-                          )
-                      )
-                          return;
-                      const { clearKb } = await import('./novice-kb.js');
-                      await clearKb();
-                      state.knowledge = null;
-                      await ensureKnowledge(true);
-                      switchTab('learn');
-                  }),
-              )
-            : null,
-        h(
-            'p',
-            { class: 'nv-muted nv-small' },
-            'Статьи хранятся только на этом компьютере (в резервной копии приложения) и никуда не отправляются. PDF, прикреплённые к закладкам, помощник читает сам — загружать их сюда не нужно.',
         ),
     );
 }
@@ -4881,58 +4765,6 @@ async function reprocessAll() {
         notify.error(`Не удалось переработать: ${e.message}`);
         renderLearn();
     }
-}
-
-function importDraftView() {
-    const d = state.importDraft;
-    const kinds = h(
-        'div',
-        { class: 'nv-seg', role: 'radiogroup', 'aria-label': 'Вид переписки' },
-        [
-            ['clients', 'С клиентами'],
-            ['staff', 'Рабочий чат сотрудников'],
-        ].map(([id, label]) => {
-            const b = h(
-                'button',
-                {
-                    type: 'button',
-                    role: 'radio',
-                    class: 'nv-seg-btn',
-                    'aria-checked': String(d.kind === id),
-                },
-                label,
-            );
-            b.addEventListener('click', () => {
-                d.kind = id;
-                renderLearn();
-            });
-            return b;
-        }),
-    );
-    return h(
-        'div',
-        { class: 'nv-qcard' },
-        h(
-            'p',
-            null,
-            `Найдено чатов: ${d.chats}, сообщений: ${d.messages.toLocaleString('ru-RU')}.`,
-        ),
-        h('div', { class: 'nv-row' }, kinds),
-        h(
-            'p',
-            { class: 'nv-small' },
-            'Помощник учится только на содержании: решения, формулировки, памятки. Кто, где и когда это написал, не сохраняется — имена, даты и названия чатов отбрасываются.',
-        ),
-        h(
-            'div',
-            { class: 'nv-actions' },
-            textButton('Выучить', 'fa-graduation-cap', () => learnDraft(d), true),
-            textButton('Отмена', 'fa-times', () => {
-                state.importDraft = null;
-                renderLearn();
-            }),
-        ),
-    );
 }
 
 // ---------------------------------------------------------------------------

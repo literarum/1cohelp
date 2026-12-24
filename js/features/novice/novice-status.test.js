@@ -32,6 +32,6 @@ describe('полоса состояния помощника', () => {
         );
         const d = statusOf({ deepJob: { step: 'svd', done: 1, total: 4 } });
         expect(d.pct).toBe(25);
-        expect(d.text).toMatch(/векторы смысла/);
+        expect(d.text).toMatch(/близко по смыслу/);
     });
 });
