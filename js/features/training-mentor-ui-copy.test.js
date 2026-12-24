@@ -1,39 +1,71 @@
-'use strict';
+import { describe, expect, it, vi } from 'vitest';
+import * as View from './training-view.js';
 
-import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+const Q = { question: 'Цвет неба?', options: ['Синий', 'Красный'], correctIndex: 0 };
+const pack = { id: 'mentor-1', title: 'Проба', instructionsHtml: '<p>Задание</p>', questions: [Q] };
+const track = {
+    id: 'user-1',
+    title: 'Модуль',
+    steps: [
+        { id: 'a', title: 'Первый', bodyHtml: '<p>Текст</p>', quiz: [Q] },
+        { id: 'b', title: 'Второй', bodyHtml: '<p>Ещё</p>' },
+    ],
+};
+const actions = () => new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
+const draw = (nodes) => {
+    const el = document.createElement('div');
+    el.append(...nodes.filter(Boolean));
+    return el;
+};
+const press = (el, label) =>
+    [...el.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(label)).click();
 
-const here = dirname(fileURLToPath(import.meta.url));
-
-function read(rel) {
-    return readFileSync(join(here, rel), 'utf8');
-}
-
-describe('training mentor / modal copy (contract)', () => {
-    it('training-ui-modals: no «локально» hints in manual card and weak-note modals', () => {
-        const src = read('training-ui-modals.js');
-        expect(src).not.toContain('Локально, только на этом устройстве');
-        expect(src).not.toContain('Сохраняется только локально.');
+describe('экраны раздела «Обучение»', () => {
+    it('тест: действия вызываются с его id, верные ответы скрыты до первой попытки', () => {
+        const act = actions();
+        const fresh = draw(View.packPage({ pack, result: null, answered: 0 }, act));
+        expect(fresh.textContent).not.toContain('Синий');
+        press(fresh, 'Начать');
+        press(fresh, 'Файл для ученика');
+        press(fresh, 'Удалить');
+        expect(act.startPack).toHaveBeenCalledWith('mentor-1', 'resume');
+        expect(act.exportPack).toHaveBeenCalledWith('mentor-1');
+        expect(act.deletePack).toHaveBeenCalledWith('mentor-1');
+        const result = { best: 90, last: 70, attempts: 2, lastAt: '2026-01-02T10:00:00Z' };
+        expect(draw(View.packPage({ pack, result, answered: 0 }, act)).textContent).toContain('Синий');
     });
 
-    it('training.js: publish label and hero copy without «локально»', () => {
-        const src = read('training.js');
-        // публикация — иконка с подписью «Отправить в учебник» (aria-label/title), основная кнопка — «Пройти тест»
-        expect(src).toContain("'data-training-mentor-publish', pk.id, 'fas fa-book-medical', 'Отправить в учебник'");
-        expect(src).not.toMatch(/data-training-mentor-publish[^>]*>В учебник</);
-        expect(src).not.toContain('сохраняете их локально');
-        expect(src).toContain('data-training-mentor-run');
+    it('модуль: закрытый шаг не открывается', () => {
+        const act = actions();
+        const el = draw(
+            View.trackPage(
+                {
+                    track,
+                    own: true,
+                    stats: { done: 0, total: 2 },
+                    stepStates: [{ done: false, locked: false }, { done: false, locked: true }],
+                },
+                act,
+            ),
+        );
+        press(el, '2. Второй');
+        expect(act.openStep).not.toHaveBeenCalled();
+        press(el, '1. Первый');
+        expect(act.openStep).toHaveBeenCalledWith('user-1', 'a');
     });
 
-    it('training.js: mentor row uses icon-only edit/delete with pen and trash', () => {
-        const src = read('training.js');
-        expect(src).toContain('data-training-mentor-edit');
-        expect(src).toContain('fa-pen');
-        expect(src).toContain('data-training-mentor-delete');
-        expect(src).toContain('fa-trash-alt');
-        expect(src).not.toMatch(/data-training-mentor-edit[^>]*>Изменить</);
-        expect(src).not.toMatch(/data-training-mentor-delete[^>]*>Удалить</);
+    it('прогресс: удалённый модуль назван словами, внутренний ключ не показан', () => {
+        const el = draw(
+            View.progress(
+                {
+                    quiz: { answered: 0 },
+                    tracks: [],
+                    weak: [{ id: 1, stepKey: 'user-x::st-y', note: 'Квиз: ошибки в вопросах: 1', createdAt: '2026-01-02T10:00:00Z' }],
+                },
+                actions(),
+            ),
+        );
+        expect(el.textContent).toContain('Модуль удалён');
+        expect(el.textContent).not.toMatch(/user-x|Квиз|2026-01-02T/);
     });
 });

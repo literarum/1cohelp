@@ -4,6 +4,7 @@
  */
 
 import { tabsConfig } from '../config.js';
+import { pluralRu } from '../utils/plural.js';
 import { h } from '../ui/kit/dom.js';
 import { facts, group, hero, num, row } from '../ui/kit/rows.js';
 
@@ -75,13 +76,6 @@ const PREF_VALUES = {
     mainLayout: { horizontal: 'рядом', vertical: 'друг под другом' },
 };
 
-const plural = (n, one, few, many) => {
-    const d = n % 10;
-    const t = n % 100;
-    if (d === 1 && t !== 11) return one;
-    return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
-};
-
 export function formatBytes(n) {
     const v = Number(n);
     if (!Number.isFinite(v) || v < 0) return '—';
@@ -127,10 +121,10 @@ export function buildOverview(o, { dbRows = [], errorKinds = 0, version = '' } =
 
     const problems = [
         errorKinds
-            ? `${num(errorKinds)} ${plural(errorKinds, 'ошибка', 'ошибки', 'ошибок')} с момента запуска — подробности на странице «Ошибки».`
+            ? `${num(errorKinds)} ${pluralRu(errorKinds, ['ошибка', 'ошибки', 'ошибок'])} с момента запуска — подробности на странице «Ошибки».`
             : '',
         broken
-            ? `Не читается ${num(broken)} ${plural(broken, 'раздел', 'раздела', 'разделов')} базы — смотрите «Данные».`
+            ? `Не читается ${num(broken)} ${pluralRu(broken, ['раздел', 'раздела', 'разделов'])} базы — смотрите «Данные».`
             : '',
         heap > 0.8 ? 'Память почти заполнена — обновите страницу.' : '',
     ].filter(Boolean);
@@ -272,7 +266,7 @@ export function buildErrors(groups, limit = 30) {
                     text: `${fmtTime(g.lastTs)} · ${g.source}`,
                     value:
                         g.count > 1
-                            ? `${num(g.count)} ${plural(g.count, 'раз', 'раза', 'раз')}`
+                            ? `${num(g.count)} ${pluralRu(g.count, ['раз', 'раза', 'раз'])}`
                             : null,
                     key: `eng-err-${g.source}-${g.message}`,
                     details: h('pre', { class: 'eng-pre' }, g.text || g.message),

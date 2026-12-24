@@ -99,7 +99,7 @@
 }
 .nvl-seg-btn:is([aria-selected='true'], [aria-checked='true']) {
     font-weight: 650;
-    color: var(--nv-text);
+    color: var(--nv-text) !important;
     background: var(--nv-surface);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
 }
@@ -385,4 +385,98 @@ details[open] > summary > .nvl-chevron {
 }
 .nvl-switch input:checked + span::after {
     transform: translateX(1.0625rem);
+}
+
+/* Заголовок группы с кнопкой, строка-ссылка, возврат, пустой экран */
+.nvl-h-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.4375rem;
+}
+.nvl-h-row .nvl-h {
+    margin-bottom: 0 !important;
+}
+.nvl-row-open {
+    width: 100%;
+    border: 0;
+    text-align: left;
+    color: inherit;
+    background: none;
+    cursor: pointer;
+}
+.nvl-row-open:hover {
+    background: color-mix(in srgb, var(--nv-text) 4%, transparent);
+}
+.nvl-row-open:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+.nvl-row--split {
+    display: flex;
+    align-items: center;
+    padding-right: 0.875rem;
+}
+.nvl-row--split > .nvl-row-open {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.nvl-row--split > :not(.nvl-row-open) {
+    flex: 0 0 auto;
+}
+.nvl-back {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4375rem;
+    max-width: 100%;
+    padding: 0.25rem 0.5rem 0.25rem 0;
+    border: 0;
+    font-size: 0.875rem;
+    font-weight: 550;
+    text-align: left;
+    color: color-mix(in srgb, var(--nv-accent) 60%, var(--nv-text));
+    background: none;
+    cursor: pointer;
+}
+.nvl-back:hover {
+    text-decoration: underline;
+}
+.nvl-back i {
+    font-size: 0.75rem;
+}
+.nvl-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 2.5rem 1rem;
+    text-align: center;
+}
+.nvl-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-bottom: 0.25rem;
+    border-radius: 1rem;
+    font-size: 1.5rem;
+    color: var(--color-text-on-primary, #fff);
+    background: var(--nv-accent);
+}
+.nvl-empty b {
+    font-size: 1.125rem;
+    font-weight: 650;
+}
+.nvl-empty p {
+    max-width: 30rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--nv-text-2);
+}
+.nvl-empty .nvl-buttons {
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 0.75rem;
 }

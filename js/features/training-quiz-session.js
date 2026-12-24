@@ -21,6 +21,8 @@ import { isReducedMotion } from '../utils/motion-pref.js';
 
 export const CONFIDENCE_LABELS = Object.freeze({ sure: 'Уверен', unsure: 'Сомневаюсь', guess: 'Наугад' });
 export const PASS_THRESHOLD = 0.8;
+/** Вопросы перемешаны, поэтому номер, записанный прямо в тексте, только сбивает. */
+export const plainQuestion = (s) => String(s).replace(/^\s*\d{1,3}[.)]\s+(?=\S)/, '');
 /** Сколько раз один вопрос может вернуться в очередь за сессию. */
 const MAX_ATTEMPTS = 3;
 
@@ -145,6 +147,63 @@ export function missedQuestions(s) {
 }
 
 // ---------------------------------------------------------------------------
+// Незаконченный тест: место и ответы хранятся в браузере, сами вопросы — нет.
+// ---------------------------------------------------------------------------
+const SAVE_PREFIX = 'trainingQuiz.v1.';
+
+/** Отпечаток вопросов: изменённый тест нельзя продолжать со старыми ответами. */
+function signature(questions) {
+    let x = 5381;
+    const text = JSON.stringify(questions.map((q) => [q.question, q.options, q.correctIndex]));
+    for (let i = 0; i < text.length; i++) x = ((x * 33) ^ text.charCodeAt(i)) >>> 0;
+    return `${questions.length}.${x.toString(36)}`;
+}
+
+export function saveQuizSession(key, s, now = Date.now()) {
+    const { optionOrder, queue, results } = s;
+    const pos = s.pos + (s.last ? 1 : 0);
+    try {
+        localStorage.setItem(
+            SAVE_PREFIX + key,
+            JSON.stringify({ sig: signature(s.questions), optionOrder, queue, results, pos, spent: now - s.startedAt }),
+        );
+    } catch {
+        // хранилище недоступно или заполнено — тест продолжается без запоминания места
+    }
+}
+
+export function clearQuizSession(key) {
+    try {
+        localStorage.removeItem(SAVE_PREFIX + key);
+    } catch {
+        /* хранилище недоступно */
+    }
+}
+
+/** Продолжить с того же места; null, если нечего продолжать или вопросы изменились. */
+export function restoreQuizSession(key, questions, now = Date.now()) {
+    try {
+        const raw = JSON.parse(localStorage.getItem(SAVE_PREFIX + key) || 'null');
+        const fresh = createQuizSession(questions, { shuffle: false, now });
+        if (!raw || raw.sig !== signature(fresh.questions) || !(raw.pos > 0)) return null;
+        return {
+            ...fresh,
+            optionOrder: raw.optionOrder,
+            queue: raw.queue,
+            results: raw.results,
+            pos: raw.pos,
+            startedAt: now - (Number(raw.spent) || 0),
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** Сколько вопросов уже отвечено в незаконченном тесте (0 — не начат). */
+export const answeredInSaved = (key, questions) =>
+    Object.keys(restoreQuizSession(key, questions)?.results || {}).length;
+
+// ---------------------------------------------------------------------------
 // Интерфейс
 // ---------------------------------------------------------------------------
 const MODAL_ID = 'trainingQuizSessionModal';
@@ -171,13 +230,18 @@ function fmtDuration(ms) {
  *   subtitle?: string,
  *   questions: Array<{ question: string, options: string[], correctIndex: number, explanation?: string }>,
  *   threshold?: number,
- *   onFinish?: (summary: ReturnType<typeof summarizeQuizSession>, session: ReturnType<typeof createQuizSession>) => void | Promise<void>,
+ *   saveKey?: string, // запоминать место: закрытый тест продолжится с того же вопроса
+ *   onFinish?: (summary: ReturnType<typeof summarizeQuizSession>, session: ReturnType<typeof createQuizSession>, partial: boolean) => void | Promise<void>, // partial — повтор одних ошибок: за весь тест не считается
+ *   onClose?: () => void,
  *   onAddCards?: (missed: Array<{ question: string, options: string[], correctIndex: number, explanation?: string }>) => void | Promise<void>,
  * }} cfg
  */
 export function openQuizSession(cfg) {
     const threshold = cfg.threshold ?? PASS_THRESHOLD;
-    let session = createQuizSession(cfg.questions);
+    let session =
+        (cfg.saveKey && restoreQuizSession(cfg.saveKey, cfg.questions)) || createQuizSession(cfg.questions);
+    let partial = false;
+    const remember = () => cfg.saveKey && !partial && saveQuizSession(cfg.saveKey, session);
     if (!session.questions.length) return null;
     let selected = -1;
     let reported = false;
@@ -193,7 +257,7 @@ export function openQuizSession(cfg) {
     modal.innerHTML = `<div class="tq-shell">
   <header class="tq-head">
     <div class="tq-head-text"><h2 id="tqTitle" class="tq-title">${esc(cfg.title)}</h2><p class="tq-sub" data-role="counter"></p></div>
-    <button type="button" class="tq-icon-btn" data-tq="close" aria-label="Закрыть тренажёр"><i class="fas fa-times" aria-hidden="true"></i></button>
+    <button type="button" class="tq-icon-btn" data-tq="close" aria-label="Закрыть тест"><i class="fas fa-times" aria-hidden="true"></i></button>
   </header>
   <div class="tq-progress" aria-hidden="true"><span data-role="bar"></span></div>
   <main class="tq-body" data-role="body" tabindex="-1"></main>
@@ -213,6 +277,7 @@ export function openQuizSession(cfg) {
         modal.remove();
         if (!document.querySelector('[role="dialog"][aria-modal="true"]:not(.hidden)')) document.body.classList.remove('overflow-hidden', 'modal-open');
         prevFocus?.focus?.();
+        cfg.onClose?.();
     }
 
     function updateProgress() {
@@ -237,7 +302,7 @@ export function openQuizSession(cfg) {
         const isRepeat = (session.results[qi]?.attempts || 0) > 0;
         body.innerHTML = `<section class="tq-card" aria-live="polite">
   ${isRepeat ? '<p class="tq-chip tq-chip--repeat"><i class="fas fa-rotate-left" aria-hidden="true"></i> Повтор вопроса</p>' : ''}
-  <h3 class="tq-question" id="tqQ">${esc(q.question)}</h3>
+  <h3 class="tq-question" id="tqQ">${esc(plainQuestion(q.question))}</h3>
   <div class="tq-options" role="radiogroup" aria-labelledby="tqQ">
     ${order.map((orig, di) => `<button type="button" role="radio" aria-checked="false" class="tq-opt" data-opt="${di}"><kbd>${di + 1}</kbd><span>${esc(q.options[orig])}</span></button>`).join('')}
   </div>
@@ -264,6 +329,7 @@ export function openQuizSession(cfg) {
     function submit(confidence) {
         if (selected < 0 || session.last) return;
         const res = answerQuestion(session, selected, confidence);
+        remember();
         const q = session.questions[res.qi];
         body.querySelectorAll('.tq-opt').forEach((b) => {
             const di = Number(b.getAttribute('data-opt'));
@@ -306,7 +372,7 @@ export function openQuizSession(cfg) {
         return `<section class="tq-review ${cls}"><h4>${esc(title)} <span>${qis.length}</span></h4><ol>${qis
             .map((qi) => {
                 const q = session.questions[qi];
-                return `<li><p class="tq-review-q">${esc(q.question)}</p><p class="tq-review-a"><i class="fas fa-check" aria-hidden="true"></i> ${esc(q.options[q.correctIndex])}</p>${q.explanation ? `<p class="tq-review-e">${esc(q.explanation)}</p>` : ''}</li>`;
+                return `<li><p class="tq-review-q">${esc(plainQuestion(q.question))}</p><p class="tq-review-a"><i class="fas fa-check" aria-hidden="true"></i> ${esc(q.options[q.correctIndex])}</p>${q.explanation ? `<p class="tq-review-e">${esc(q.explanation)}</p>` : ''}</li>`;
             })
             .join('')}</ol></section>`;
     }
@@ -321,7 +387,7 @@ export function openQuizSession(cfg) {
                 : `<div class="tq-stat"><b>${Math.round(sum.sureAccuracy * 100)}%</b><span>верных среди ответов «уверен»</span></div>`;
         body.innerHTML = `<section class="tq-card tq-summary">
   <div class="tq-ring ${sum.passed ? 'is-pass' : 'is-fail'}" style="--p:${pct}" role="img" aria-label="Результат ${pct}%"><span>${pct}%</span></div>
-  <h3 class="tq-summary-title">${sum.passed ? 'Тест пройден' : 'Пока не пройден'}</h3>
+  <h3 class="tq-summary-title">${partial ? 'Повтор закончен' : sum.passed ? 'Тест пройден' : 'Пока не пройден'}</h3>
   <p class="tq-summary-sub">${sum.firstTry} из ${sum.total} — с первого раза и не наугад. Порог — ${Math.round(threshold * 100)}%.</p>
   <div class="tq-stats">
     <div class="tq-stat"><b>${fmtDuration(sum.durationMs)}</b><span>время</span></div>
@@ -343,12 +409,15 @@ export function openQuizSession(cfg) {
         /** @type {HTMLElement | null} */ (body.querySelector('.tq-btn--primary'))?.focus();
         if (!reported) {
             reported = true;
-            Promise.resolve(cfg.onFinish?.(sum, session)).catch((e) => console.error('[training-quiz] onFinish', e));
+            if (cfg.saveKey && !partial) clearQuizSession(cfg.saveKey);
+            Promise.resolve(cfg.onFinish?.(sum, session, partial)).catch((e) => console.error('[training-quiz] onFinish', e));
         }
     }
 
-    function restart(questions) {
+    function restart(questions, onlyMissed = false) {
+        partial = partial || onlyMissed;
         session = createQuizSession(questions);
+        if (cfg.saveKey && !partial) clearQuizSession(cfg.saveKey);
         reported = false;
         renderQuestion();
     }
@@ -372,8 +441,11 @@ export function openQuizSession(cfg) {
         const a = act.getAttribute('data-tq');
         if (a === 'close') return close();
         if (a === 'next') return advance();
-        if (a === 'restart') return restart(session.questions);
-        if (a === 'missed') return restart(missedQuestions(session));
+        if (a === 'restart') {
+            partial = false;
+            return restart(cfg.questions);
+        }
+        if (a === 'missed') return restart(missedQuestions(session), true);
         if (a === 'cards' && cfg.onAddCards) {
             act.setAttribute('disabled', '');
             Promise.resolve(cfg.onAddCards(missedQuestions(session))).catch((err) => console.error('[training-quiz] cards', err));
@@ -421,6 +493,7 @@ export function openQuizSession(cfg) {
     }
     document.addEventListener('keydown', onKey, true);
 
-    renderQuestion();
+    if (isSessionDone(session)) renderSummary();
+    else renderQuestion();
     return { close, get session() { return session; } };
 }

@@ -67,14 +67,18 @@ export function bar(value, label) {
     );
 }
 
-/** Группа строк с заголовком сверху и пояснением снизу. */
-export function group(title, rows, note = null) {
+/** Группа строк с заголовком сверху и пояснением снизу; action — кнопка справа от заголовка. */
+export function group(title, rows, note = null, action = null) {
     const list = rows.filter(Boolean);
     if (!list.length) return null;
     return h(
         'section',
         { class: 'nvl-group' },
-        title ? h('h3', { class: 'nvl-h' }, title) : null,
+        title && action
+            ? h('div', { class: 'nvl-h-row' }, h('h3', { class: 'nvl-h' }, title), action)
+            : title
+              ? h('h3', { class: 'nvl-h' }, title)
+              : null,
         h('div', { class: 'nvl-list' }, list),
         note ? h('p', { class: 'nvl-note' }, note) : null,
     );
@@ -82,9 +86,9 @@ export function group(title, rows, note = null) {
 
 /**
  * Строка. value — короткое значение справа; action — кнопка справа; details — раскрываемое
- * содержимое (key запоминает, что оно открыто).
+ * содержимое (key запоминает, что оно открыто); onOpen — строка целиком ведёт на другой экран.
  */
-export function row({ ic, tone, title, text, value, action, details, key }) {
+export function row({ ic, tone, title, text, value, action, details, key, onOpen }) {
     const head = [
         ic
             ? h(
@@ -104,6 +108,18 @@ export function row({ ic, tone, title, text, value, action, details, key }) {
         ),
         value === undefined || value === null ? null : h('span', { class: 'nvl-value' }, value),
     ];
+    if (onOpen) {
+        const main = h(
+            'button',
+            { type: 'button', class: 'nvl-row-head nvl-row-open' },
+            head,
+            action
+                ? null
+                : h('i', { class: 'fas fa-chevron-right nvl-chevron', 'aria-hidden': 'true' }),
+        );
+        main.addEventListener('click', onOpen);
+        return h('div', { class: ['nvl-row', action && 'nvl-row--split'] }, main, action);
+    }
     if (!details)
         return h('div', { class: 'nvl-row' }, h('div', { class: 'nvl-row-head' }, head, action));
     const el = h(
@@ -186,4 +202,58 @@ export function toggle(label, checked, onChange) {
     input.checked = checked;
     input.addEventListener('change', () => onChange(input.checked));
     return h('label', { class: 'nvl-switch' }, input, h('span', { 'aria-hidden': 'true' }));
+}
+
+/** Переключатель страниц: items — [id, подпись]; onPick вызывается при выборе. */
+export function segmented(items, active, onPick, label) {
+    const buttons = items.map(([id, text]) => {
+        const on = id === active;
+        const b = h(
+            'button',
+            {
+                type: 'button',
+                role: 'tab',
+                class: 'nvl-seg-btn',
+                'aria-selected': String(on),
+                tabindex: on ? '0' : '-1',
+            },
+            text,
+        );
+        b.dataset.seg = id;
+        b.addEventListener('click', () => onPick(id));
+        return b;
+    });
+    const el = h('div', { class: 'nvl-seg', role: 'tablist', 'aria-label': label }, buttons);
+    el.addEventListener('keydown', (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: items.length - 1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const i = buttons.indexOf(document.activeElement);
+        onPick(items[(Math.max(0, i) + step) % items.length][0]);
+    });
+    return el;
+}
+
+/** Ссылка «‹ Назад» над экраном второго уровня. */
+export function backLink(label, onClick) {
+    const b = h(
+        'button',
+        { type: 'button', class: 'nvl-back' },
+        icon('fas fa-chevron-left'),
+        label,
+    );
+    b.addEventListener('click', onClick);
+    return b;
+}
+
+/** Пустой экран: что здесь появится и с чего начать. */
+export function emptyState({ ic, title, text, actions = [] }) {
+    return h(
+        'div',
+        { class: 'nvl-empty' },
+        h('span', { class: 'nvl-empty-icon', 'aria-hidden': 'true' }, icon(`fas ${ic}`)),
+        h('b', null, title),
+        h('p', null, text),
+        actions.length ? h('div', { class: 'nvl-buttons' }, actions) : null,
+    );
 }

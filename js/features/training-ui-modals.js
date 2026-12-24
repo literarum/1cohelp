@@ -4,31 +4,40 @@
  * Модальные диалоги для режима «Обучение» (без window.prompt): список с поиском, формы.
  */
 
-import { isRichTextMeaningfullyEmpty, normalizeQuizItem } from './training-user-curriculum.js';
+import { isRichTextMeaningfullyEmpty } from './training-user-curriculum.js';
+import { createQuizEditor } from './training-quiz-editor.js';
 import { mountTrainingRichEditor } from './training-rich-editor.js';
 import { animateShake } from '../ui/motion.js';
+import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import { ui } from '../ui/kit/recipes.js';
 
 let activeOverlay = null;
 let keydownTrap = null;
+/** Есть ли в открытом редакторе несохранённые правки. */
+let isDirty = null;
 
 function trapFocus(overlay) {
-    const focusable = /** @type {NodeListOf<HTMLElement>} */ (
-        overlay.querySelectorAll(
-            'button, [href], input, select, textarea, [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
-        )
-    );
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (first) first.focus();
+    const focusable = () =>
+        /** @type {HTMLElement[]} */ ([
+            ...overlay.querySelectorAll(
+                'button, [href], input, select, textarea, summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
+            ),
+        ]).filter((el) => !el.hasAttribute('disabled') && el.getClientRects().length);
+    focusable()[0]?.focus();
 
     keydownTrap = (e) => {
         if (e.key === 'Escape') {
+            if (document.querySelector('#appConfirmModal:not(.hidden)')) return;
             e.preventDefault();
-            closeTrainingModal();
+            // Иначе это же нажатие сразу закроет вопрос о несохранённом.
+            e.stopImmediatePropagation();
+            void requestClose();
             return;
         }
-        if (e.key !== 'Tab' || focusable.length === 0) return;
+        if (e.key !== 'Tab') return;
+        const all = focusable();
+        const first = all[0];
+        const last = all[all.length - 1];
         if (e.shiftKey) {
             if (document.activeElement === first) {
                 e.preventDefault();
@@ -40,6 +49,22 @@ function trapFocus(overlay) {
         }
     };
     document.addEventListener('keydown', keydownTrap, true);
+}
+
+/** Закрыть по просьбе пользователя: если есть несохранённое — сначала спросить. */
+async function requestClose() {
+    if (isDirty?.()) {
+        const ok = await showAppConfirm({
+            title: 'Закрыть без сохранения?',
+            message: 'Сделанные изменения пропадут.',
+            confirmText: 'Закрыть',
+            cancelText: 'Вернуться',
+            tone: 'danger',
+        });
+        if (!ok) return false;
+    }
+    closeTrainingModal();
+    return true;
 }
 
 /**
@@ -54,6 +79,7 @@ export function closeTrainingModal() {
         activeOverlay.parentNode.removeChild(activeOverlay);
     }
     activeOverlay = null;
+    isDirty = null;
     document.body.classList.remove('modal-open');
     document.body.classList.remove('overflow-hidden');
 }
@@ -64,6 +90,7 @@ export function closeTrainingModal() {
  * @param {string} [opts.subtitle]
  * @param {HTMLElement} opts.bodyEl
  * @param {() => void} [opts.onCancel]
+ * @param {() => boolean} [opts.dirty] есть несохранённые правки — перед закрытием спросить
  * @param {boolean} [opts.wide]
  * @param {string} [opts.modalId]
  * @param {boolean} [opts.showUndoRedo]
@@ -71,6 +98,8 @@ export function closeTrainingModal() {
  * @param {boolean} [opts.closeOnBackdrop] устарело: закрытие по оверлею отключено глобально
  * @param {boolean} [opts.ultraWide] очень широкая панель (редакторы наставника и т.п.)
  */
+export { requestClose as requestCloseTrainingModal };
+
 export function mountTrainingModal(opts) {
     closeTrainingModal();
     const overlay = document.createElement('div');
@@ -115,9 +144,8 @@ export function mountTrainingModal(opts) {
     body.appendChild(opts.bodyEl);
 
     const closeBtn = head.querySelector('.training-modal-close');
-    closeBtn?.addEventListener('click', () => {
-        closeTrainingModal();
-        opts.onCancel?.();
+    closeBtn?.addEventListener('click', async () => {
+        if (await requestClose()) opts.onCancel?.();
     });
     /* Закрытие по клику на оверлей отключено глобально — только крестик / Esc / явные действия. */
 
@@ -140,6 +168,7 @@ export function mountTrainingModal(opts) {
     overlay.appendChild(panel);
     document.body.appendChild(overlay);
     activeOverlay = overlay;
+    isDirty = opts.dirty || null;
     document.body.classList.add('modal-open');
     document.body.classList.add('overflow-hidden');
     trapFocus(overlay);
@@ -209,29 +238,37 @@ export function openTrainingPickModal(p) {
 
 /**
  * @param {object} p
+ * @param {{ front: string, back: string }} [p.initial] карточка для правки
  * @param {(fields: { front: string, back: string }) => void} p.onSubmit
  */
 export function openTrainingManualCardModal(p) {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="tcFront">Вопрос / термин</label>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="tcFront">Вопрос</label>
         <textarea id="tcFront" rows="3" class="${ui('field inset smooth', 'w-full text-sm mb-4')}"></textarea>
         <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="tcBack">Ответ</label>
         <textarea id="tcBack" rows="4" class="${ui('field inset smooth', 'w-full text-sm mb-4')}"></textarea>
         <div class="flex justify-end gap-2 pt-2">
             <button type="button" id="tcCancel" class="${ui('btn secondary smooth', 'text-sm')}">Отмена</button>
-            <button type="button" id="tcSave" class="${ui('btn smooth', 'text-sm font-medium')}">Сохранить карточку</button>
+            <button type="button" id="tcSave" class="${ui('btn smooth', 'text-sm font-medium')}">Сохранить</button>
         </div>`;
 
-    mountTrainingModal({ title: 'Новая карточка', bodyEl: wrap });
+    mountTrainingModal({ title: p.initial ? 'Карточка' : 'Новая карточка', bodyEl: wrap });
 
     const front = /** @type {HTMLTextAreaElement} */ (wrap.querySelector('#tcFront'));
     const back = /** @type {HTMLTextAreaElement} */ (wrap.querySelector('#tcBack'));
+    front.value = p.initial?.front || '';
+    back.value = p.initial?.back || '';
     wrap.querySelector('#tcCancel')?.addEventListener('click', () => closeTrainingModal());
     wrap.querySelector('#tcSave')?.addEventListener('click', () => {
         const f = front?.value?.trim() || '';
         const b = back?.value?.trim() || '';
-        if (!f || !b) return;
+        if (!f || !b) {
+            const missing = f ? back : front;
+            animateShake(missing);
+            missing.focus();
+            return;
+        }
         closeTrainingModal();
         p.onSubmit({ front: f, back: b });
     });
@@ -244,23 +281,26 @@ export function openTrainingManualCardModal(p) {
 export function openTrainingWeakNoteModal(p) {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-        <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="twNote">Как не повторить ошибку</label>
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="twNote">Что здесь сложного или как не ошибиться</label>
         <textarea id="twNote" rows="4" maxlength="800"
             class="${ui('field inset smooth', 'w-full text-sm mb-2')}"
-            placeholder="Коротко: триггер, проверка, эскалация…"></textarea>
-        <p class="text-xs text-gray-500 mb-4">До 800 символов.</p>
+            placeholder="Например: сначала проверить срок сертификата"></textarea>
         <div class="flex justify-end gap-2">
             <button type="button" id="twCancel" class="${ui('btn secondary smooth', 'text-sm')}">Отмена</button>
-            <button type="button" id="twSave" class="${ui('btn warning smooth', 'text-sm font-medium')}">Сохранить в слабые места</button>
+            <button type="button" id="twSave" class="${ui('btn smooth', 'text-sm font-medium')}">Сохранить</button>
         </div>`;
 
-    mountTrainingModal({ title: 'Слабое место', subtitle: 'Зафиксируйте урок', bodyEl: wrap });
+    mountTrainingModal({ title: 'Отметить как сложное', bodyEl: wrap });
 
     const ta = /** @type {HTMLTextAreaElement} */ (wrap.querySelector('#twNote'));
     wrap.querySelector('#twCancel')?.addEventListener('click', () => closeTrainingModal());
     wrap.querySelector('#twSave')?.addEventListener('click', () => {
         const n = ta?.value?.trim() || '';
-        if (!n) return;
+        if (!n) {
+            animateShake(ta);
+            ta.focus();
+            return;
+        }
         closeTrainingModal();
         p.onSubmit(n);
     });
@@ -306,58 +346,52 @@ export function openUserCurriculumEditorModal(p) {
     wrap.innerHTML = `
         <div class="training-user-editor-blur-when-step space-y-4">
         <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="uctTitle">Название модуля</label>
-            <textarea id="uctTitle" rows="2" maxlength="500"
-                class="${ui('field inset smooth', 'w-full text-sm training-modal-field-resize resize-y min-h-[2.75rem] max-h-[30vh]')}"></textarea>
+            <label class="training-label" for="uctTitle">Название модуля</label>
+            <input id="uctTitle" type="text" maxlength="500" class="${ui('field inset smooth', 'w-full text-sm')}" />
         </div>
         <div>
-            <label class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1" for="uctSubtitle">Подзаголовок (необязательно)</label>
-            <textarea id="uctSubtitle" rows="2" maxlength="500"
-                class="${ui('field inset smooth', 'w-full text-sm training-modal-field-resize resize-y min-h-[2.5rem] max-h-[24vh]')}"></textarea>
+            <label class="training-label" for="uctSubtitle">Пояснение, если нужно</label>
+            <input id="uctSubtitle" type="text" maxlength="500" class="${ui('field inset smooth', 'w-full text-sm')}" />
         </div>
-        <div class="rounded-xl border border-gray-200 dark:border-gray-600 p-3 bg-gray-50/80 dark:bg-gray-900/40">
-            <div class="flex items-center justify-between gap-2 mb-2">
-                <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">Шаги учебника</span>
-                <button type="button" id="uctAddStep" class="${ui('btn sm soft', 'text-sm font-medium')}">Добавить шаг</button>
+        <div>
+            <div class="nvl-h-row">
+                <span class="training-label">Шаги</span>
+                <button type="button" id="uctAddStep" class="nvl-btn">Добавить шаг</button>
             </div>
-            <ul id="uctStepList" class="hidden space-y-2 list-none max-h-[min(28vh,420px)] min-h-[120px] resize-y overflow-y-auto pr-1 border border-dashed border-gray-200 dark:border-gray-600 rounded-lg p-1" aria-label="Список шагов модуля"></ul>
-            <p id="uctStepEmpty" class="${ui('empty inline')}">Пока нет шагов — добавьте первый.</p>
+            <ul id="uctStepList" class="nvl-list hidden list-none" aria-label="Шаги модуля"></ul>
+            <p id="uctStepEmpty" class="nvl-text">Шаг — это короткий материал и, если нужно, проверка к нему. Добавьте первый.</p>
         </div>
         </div>
-        <div id="uctStepEditor" class="training-user-editor-step-panel hidden rounded-xl border border-primary/30 dark:border-primary/40 p-4 space-y-3 bg-white dark:bg-gray-800/90">
-            <p class="text-sm font-semibold text-gray-800 dark:text-gray-100" id="uctStepEditorTitle">Новый шаг</p>
+        <div id="uctStepEditor" class="training-user-editor-step-panel hidden space-y-4">
+            <p class="text-base font-semibold text-gray-800 dark:text-gray-100" id="uctStepEditorTitle">Новый шаг</p>
             <div>
-                <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1" for="uctStepTitle">Заголовок шага</label>
-                <input id="uctStepTitle" type="text" maxlength="500" class="${ui('field soft', 'w-full text-sm')}" />
+                <label class="training-label" for="uctStepTitle">Название шага</label>
+                <input id="uctStepTitle" type="text" maxlength="500" class="${ui('field inset smooth', 'w-full text-sm')}" />
             </div>
             <div>
-                <span id="uctStepBodyLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">Текст шага</span>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Оформление — кнопками ниже. Вставка из буфера — только текст, без скрытого форматирования.</p>
+                <span id="uctStepBodyLabel" class="training-label">Материал</span>
                 <div id="uctStepBodyHost" class="training-rich-editor-host" role="group" aria-labelledby="uctStepBodyLabel"></div>
             </div>
-            <div class="border-t border-gray-200 dark:border-gray-600 pt-3 space-y-2">
-                <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
-                    <input type="checkbox" id="uctHasQuiz" class="${ui('check')}" />
-                    Мини-квиз для этого шага
+            <div class="space-y-3">
+                <label class="training-switch-row">
+                    <span><b>Проверка</b><span>Вопросы по материалу этого шага</span></span>
+                    <span class="nvl-switch"><input type="checkbox" id="uctHasQuiz" aria-label="Проверка к шагу" /><span aria-hidden="true"></span></span>
                 </label>
-                <div id="uctQuizBox" class="hidden space-y-3">
-                    <div id="uctQuizQuestions" class="space-y-3"></div>
-                    <button type="button" id="uctQuizAddQ" class="${ui('btn secondary xs', 'text-xs')}">+ Вопрос</button>
-                </div>
+                <div id="uctQuizBox" class="hidden"></div>
             </div>
             <div class="flex justify-end gap-2 pt-2">
-                <button type="button" id="uctStepCancel" class="${ui('btn secondary none soft', 'text-sm px-3 py-2')}">Отмена</button>
-                <button type="button" id="uctStepSave" class="${ui('btn none soft', 'text-sm font-medium px-3 py-2')}">Сохранить шаг</button>
+                <button type="button" id="uctStepCancel" class="nvl-btn">Отмена</button>
+                <button type="button" id="uctStepSave" class="nvl-btn nvl-btn--primary">Готово</button>
             </div>
         </div>
         <div class="training-user-editor-blur-when-step">
         <div class="flex flex-wrap justify-between gap-2 pt-2 border-t border-gray-200 dark:border-gray-600">
             <div class="flex flex-wrap gap-2 items-center">
-                <button type="button" id="uctDeleteTrack" class="${ui('btn danger-soft none smooth', 'text-sm hidden px-3 py-2')}">Удалить модуль</button>
+                <button type="button" id="uctDeleteTrack" class="nvl-btn nvl-btn--danger hidden">Удалить модуль</button>
             </div>
             <div class="flex gap-2 ml-auto">
-                <button type="button" id="uctCancelAll" class="${ui('btn secondary smooth', 'text-sm')}">Закрыть</button>
-                <button type="button" id="uctSaveTrack" class="${ui('btn success smooth', 'text-sm font-medium')}">Сохранить модуль</button>
+                <button type="button" id="uctCancelAll" class="nvl-btn">Закрыть</button>
+                <button type="button" id="uctSaveTrack" class="nvl-btn nvl-btn--primary">Сохранить модуль</button>
             </div>
         </div>
         </div>`;
@@ -373,7 +407,11 @@ export function openUserCurriculumEditorModal(p) {
     let stepBodyRich = null;
     const hasQuizEl = /** @type {HTMLInputElement} */ (wrap.querySelector('#uctHasQuiz'));
     const quizBox = /** @type {HTMLElement} */ (wrap.querySelector('#uctQuizBox'));
-    const quizQuestionsEl = /** @type {HTMLElement} */ (wrap.querySelector('#uctQuizQuestions'));
+    let quizEditor = createQuizEditor([]);
+    const setQuiz = (quiz) => {
+        quizEditor = createQuizEditor(quiz?.length ? quiz : [{ question: '', options: ['', '', ''], correctIndex: 0 }]);
+        quizBox.replaceChildren(quizEditor.el);
+    };
 
     titleEl.value = draft.title || '';
     subEl.value = draft.subtitle || '';
@@ -440,179 +478,6 @@ export function openUserCurriculumEditorModal(p) {
         if (rb) rb.disabled = histPtr >= hist.length - 1;
     }
 
-    function parseOptions(text) {
-        return String(text || '')
-            .split('\n')
-            .map((l) => l.trim())
-            .filter(Boolean);
-    }
-
-    /**
-     * Как при сохранении: минимум два варианта (пустые строки допускаются в черновике).
-     * @param {string} optsText
-     * @returns {string[]}
-     */
-    function optionsForQuizRow(optsText) {
-        let options = parseOptions(optsText);
-        if (options.length < 2) {
-            options = options.length === 1 ? [...options, ''] : ['', ''];
-        }
-        return options;
-    }
-
-    /**
-     * @param {HTMLElement} row
-     * @param {number} idx
-     */
-    function syncCorrectAnswerRadios(row, idx) {
-        const taO = row.querySelector('[data-uct-qopts]');
-        const host = row.querySelector('[data-uct-correct-host]');
-        if (!taO || !host || !('value' in taO)) return;
-        const options = optionsForQuizRow(String(taO.value));
-        const prevChecked = row.querySelector('input[data-uct-qcorrect-radio]:checked');
-        let sel = prevChecked
-            ? parseInt(String(prevChecked.value), 10)
-            : parseInt(row.getAttribute('data-uct-sel') || '0', 10);
-        if (!Number.isFinite(sel)) sel = 0;
-        sel = Math.max(0, Math.min(options.length - 1, sel));
-        row.setAttribute('data-uct-sel', String(sel));
-        host.innerHTML = '';
-        const fs = document.createElement('fieldset');
-        fs.className =
-            'uct-q-correct-fieldset rounded-lg border border-gray-200 dark:border-gray-600 p-2 space-y-1.5 bg-white/60 dark:bg-gray-900/30';
-        const leg = document.createElement('legend');
-        leg.className = 'text-xs font-medium text-gray-600 dark:text-gray-400 px-1';
-        leg.textContent = 'Верный ответ';
-        fs.appendChild(leg);
-        options.forEach((_opt, oi) => {
-            const id = `uct_correct_${idx}_${oi}`;
-            const lab = document.createElement('label');
-            lab.className =
-                'uct-q-correct-opt flex items-start gap-2 cursor-pointer text-sm text-gray-800 dark:text-gray-100 rounded-md px-1 py-0.5 -mx-0.5';
-            lab.setAttribute('for', id);
-            const radio = document.createElement('input');
-            radio.type = 'radio';
-            radio.name = `uct_correct_${idx}`;
-            radio.id = id;
-            radio.setAttribute('data-uct-qcorrect-radio', '');
-            radio.value = String(oi);
-            radio.className = 'mt-1 shrink-0';
-            if (oi === sel) radio.checked = true;
-            const span = document.createElement('span');
-            span.className = 'min-w-0 leading-snug';
-            const raw = String(options[oi] ?? '').trim();
-            const line = `${oi + 1}. ${raw || '…'}`;
-            span.textContent = line.length > 100 ? `${line.slice(0, 97).trim()}…` : line;
-            lab.appendChild(radio);
-            lab.appendChild(span);
-            fs.appendChild(lab);
-        });
-        host.appendChild(fs);
-    }
-
-    /**
-     * Черновики вопросов в редакторе (в т.ч. неполные — для «+ Вопрос»).
-     * @returns {Array<{ question: string, options: string[], correctIndex: number }>}
-     */
-    function readQuizFromDom() {
-        if (!hasQuizEl.checked) return [];
-        const blocks = quizQuestionsEl.querySelectorAll('[data-uct-q]');
-        /** @type {Array<{ question: string, options: string[], correctIndex: number }>} */
-        const out = [];
-        blocks.forEach((block) => {
-            const qEl = block.querySelector('[data-uct-qtext]');
-            const oEl = block.querySelector('[data-uct-qopts]');
-            const question = qEl && 'value' in qEl ? String(qEl.value).trim() : '';
-            const optsText = oEl && 'value' in oEl ? String(oEl.value) : '';
-            const options = optionsForQuizRow(optsText);
-            let correctIndex = 0;
-            const checked = block.querySelector('input[data-uct-qcorrect-radio]:checked');
-            if (checked && checked instanceof HTMLInputElement) {
-                const v = parseInt(String(checked.value), 10);
-                if (Number.isFinite(v)) correctIndex = v;
-            } else {
-                const d = block.getAttribute('data-uct-sel');
-                const n = parseInt(d || '0', 10);
-                if (Number.isFinite(n)) correctIndex = n;
-            }
-            correctIndex = Math.max(0, Math.min(options.length - 1, correctIndex));
-            out.push({ question, options, correctIndex });
-        });
-        return out;
-    }
-
-    function renderQuizQuestions(quiz) {
-        quizQuestionsEl.innerHTML = '';
-        const items =
-            Array.isArray(quiz) && quiz.length
-                ? quiz
-                : [{ question: '', options: [], correctIndex: 0 }];
-        items.forEach((item, idx) => {
-            const row = document.createElement('div');
-            row.setAttribute('data-uct-q', String(idx));
-            row.className =
-                'rounded-lg border border-gray-200 dark:border-gray-600 p-3 space-y-2 bg-gray-50 dark:bg-gray-900/50';
-            const head = document.createElement('div');
-            head.className = 'flex justify-between items-center gap-2';
-            head.innerHTML = `<span class="text-xs font-medium text-gray-600 dark:text-gray-400">Вопрос ${idx + 1}</span>`;
-            const rm = document.createElement('button');
-            rm.type = 'button';
-            rm.className = ui('btn danger-soft icon-sm soft', 'training-modal-step-icon training-modal-danger-icon');
-            rm.setAttribute('aria-label', 'Удалить вопрос');
-            rm.innerHTML = '<i class="fas fa-trash-alt text-xs" aria-hidden="true"></i>';
-            rm.addEventListener('click', () => {
-                row.remove();
-                const cur = readQuizFromDom();
-                if (!cur.length) renderQuizQuestions([]);
-                else renderQuizQuestions(cur);
-            });
-            head.appendChild(rm);
-            row.appendChild(head);
-            const taQ = document.createElement('textarea');
-            taQ.setAttribute('data-uct-qtext', '');
-            taQ.rows = 2;
-            taQ.maxLength = 2000;
-            taQ.className =
-                'training-modal-field-resize w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-1.5 text-sm resize-y min-h-[3rem] max-h-[40vh]';
-            taQ.placeholder = 'Формулировка вопроса';
-            taQ.value = item.question || '';
-            row.appendChild(taQ);
-            const lbO = document.createElement('label');
-            lbO.className = 'block text-xs text-gray-500';
-            lbO.textContent = 'Варианты (по одному в строке, минимум 2)';
-            row.appendChild(lbO);
-            const taO = document.createElement('textarea');
-            taO.setAttribute('data-uct-qopts', '');
-            taO.rows = 4;
-            taO.className =
-                'training-modal-field-resize w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-1.5 text-sm font-mono text-xs resize-y min-h-[4rem] max-h-[40vh]';
-            taO.placeholder = 'Вариант A\nВариант B\nВариант C';
-            taO.value = (item.options || []).join('\n');
-            row.appendChild(taO);
-            const correctHost = document.createElement('div');
-            correctHost.setAttribute('data-uct-correct-host', '');
-            row.appendChild(correctHost);
-            const _olen = optionsForQuizRow(String(taO.value)).length;
-            row.setAttribute(
-                'data-uct-sel',
-                String(Math.max(0, Math.min(_olen - 1, item.correctIndex ?? 0))),
-            );
-            row.addEventListener('change', (ev) => {
-                const t = ev.target;
-                if (
-                    t instanceof HTMLInputElement &&
-                    t.type === 'radio' &&
-                    t.hasAttribute('data-uct-qcorrect-radio')
-                ) {
-                    row.setAttribute('data-uct-sel', t.value);
-                }
-            });
-            taO.addEventListener('input', () => syncCorrectAnswerRadios(row, idx));
-            syncCorrectAnswerRadios(row, idx);
-            quizQuestionsEl.appendChild(row);
-        });
-    }
-
     function setStepFocusMode(on) {
         wrap.classList.toggle('training-user-editor--step-focus', on);
         wrap.querySelectorAll('.training-user-editor-blur-when-step').forEach((node) => {
@@ -632,7 +497,7 @@ export function openUserCurriculumEditorModal(p) {
         if (stepBodyHost) stepBodyHost.innerHTML = '';
         hasQuizEl.checked = false;
         quizBox.classList.add('hidden');
-        renderQuizQuestions([]);
+        setQuiz([]);
     }
 
     function openStepEditor(index) {
@@ -655,7 +520,7 @@ export function openUserCurriculumEditorModal(p) {
             stepBodyRich?.setHtml('');
             hasQuizEl.checked = false;
             quizBox.classList.add('hidden');
-            renderQuizQuestions([]);
+            setQuiz([]);
         } else {
             const s = draft.steps[index];
             if (!s) return clearStepEditor();
@@ -664,7 +529,7 @@ export function openUserCurriculumEditorModal(p) {
             const hasQ = !!(s.quiz && s.quiz.length);
             hasQuizEl.checked = hasQ;
             quizBox.classList.toggle('hidden', !hasQ);
-            renderQuizQuestions(hasQ ? s.quiz : []);
+            setQuiz(hasQ ? s.quiz : []);
         }
         setStepFocusMode(true);
         stepTitleEl.focus();
@@ -701,29 +566,21 @@ export function openUserCurriculumEditorModal(p) {
         emptyEl.classList.toggle('hidden', hasSteps);
         draft.steps.forEach((s, i) => {
             const li = document.createElement('li');
-            li.className =
-                'flex flex-wrap items-center gap-2 p-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600';
+            li.className = 'nvl-row training-edit-step';
+            const act = (name, icon, label, disabled = false) =>
+                `<button type="button" data-idx="${i}" data-act="${name}" class="training-icon" aria-label="${label}" title="${label}"${disabled ? ' disabled' : ''}><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+            const quiz = s.quiz?.length ? `<span>Вопросов: ${s.quiz.length}</span>` : '';
             li.innerHTML = `
-                <span class="flex-1 min-w-0 text-sm font-medium text-gray-900 dark:text-gray-100 truncate">${escapeModalHtml(s.title)}</span>
-                <button type="button" data-idx="${i}" data-act="up" class="${ui('btn link xs soft', 'training-modal-step-move text-xs')}" aria-label="Выше">↑</button>
-                <button type="button" data-idx="${i}" data-act="down" class="${ui('btn link xs soft', 'training-modal-step-move text-xs')}" aria-label="Ниже">↓</button>
-                <button type="button" data-idx="${i}" data-act="edit" class="${ui('btn link icon-sm soft', 'training-modal-step-icon')}" aria-label="Изменить"><i class="fas fa-pen text-xs" aria-hidden="true"></i></button>
-                <button type="button" data-idx="${i}" data-act="del" class="${ui('btn danger-soft icon-sm soft', 'training-modal-step-icon training-modal-danger-icon')}" aria-label="Удалить шаг"><i class="fas fa-trash-alt text-xs" aria-hidden="true"></i></button>`;
+                <button type="button" data-idx="${i}" data-act="edit" class="nvl-row-head nvl-row-open"><span class="nvl-row-text"><b>${i + 1}. ${escapeModalHtml(s.title)}</b>${quiz}</span></button>
+                ${act('up', 'fa-arrow-up', 'Выше', i === 0)}
+                ${act('down', 'fa-arrow-down', 'Ниже', i === draft.steps.length - 1)}
+                ${act('del', 'fa-trash-alt', 'Удалить шаг')}`;
             listEl.appendChild(li);
         });
     }
 
     hasQuizEl.addEventListener('change', () => {
         quizBox.classList.toggle('hidden', !hasQuizEl.checked);
-        if (hasQuizEl.checked && !quizQuestionsEl.querySelector('[data-uct-q]')) {
-            renderQuizQuestions([]);
-        }
-    });
-
-    wrap.querySelector('#uctQuizAddQ')?.addEventListener('click', () => {
-        const cur = readQuizFromDom();
-        cur.push({ question: '', options: [], correctIndex: 0 });
-        renderQuizQuestions(cur);
     });
 
     wrap.querySelector('#uctAddStep')?.addEventListener('click', () => openStepEditor(null));
@@ -743,8 +600,13 @@ export function openUserCurriculumEditorModal(p) {
             shake(stepBodyHost);
             return;
         }
-        const rawQuiz = readQuizFromDom();
-        const qz = rawQuiz.map((q) => normalizeQuizItem(q)).filter(Boolean);
+        const unfinished = hasQuizEl.checked && quizEditor.incomplete();
+        if (unfinished) {
+            shake(unfinished);
+            unfinished.scrollIntoView({ block: 'nearest' });
+            return;
+        }
+        const qz = hasQuizEl.checked ? quizEditor.read() : [];
         if (hasQuizEl.checked && !qz.length) {
             shake(quizBox);
             return;
@@ -775,7 +637,7 @@ export function openUserCurriculumEditorModal(p) {
         recordHistory();
     });
 
-    wrap.querySelector('#uctCancelAll')?.addEventListener('click', () => closeTrainingModal());
+    wrap.querySelector('#uctCancelAll')?.addEventListener('click', () => void requestClose());
 
     wrap.querySelector('#uctDeleteTrack')?.addEventListener('click', async () => {
         if (!initial?.id || !p.onDelete) return;
@@ -813,14 +675,22 @@ export function openUserCurriculumEditorModal(p) {
 
     hist.push(snap());
     histPtr = 0;
+    const saved = snap();
+    const dirty = () => {
+        const now = { ...JSON.parse(snap()), title: titleEl.value.trim(), subtitle: subEl.value.trim() };
+        const was = JSON.parse(saved);
+        const same = { ...was, title: String(was.title || '').trim(), subtitle: String(was.subtitle || '').trim() };
+        return !editorEl.classList.contains('hidden') || JSON.stringify(now) !== JSON.stringify(same);
+    };
 
     mountTrainingModal({
         title: isBuiltin
-            ? `Стандартные материалы: ${initial?.title || 'редактор'}`
+            ? initial?.title || 'Модуль'
             : initial
-              ? 'Редактировать модуль'
-              : 'Новый учебный модуль',
+              ? 'Изменить модуль'
+              : 'Новый модуль',
         bodyEl: wrap,
+        dirty,
         wide: true,
         showUndoRedo: true,
         showFullscreen: true,
