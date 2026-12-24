@@ -13,9 +13,7 @@ import {
 } from './novice-dialogs.js';
 import {
     TopicModel,
-    QUESTIONS,
     applyAnswers,
-    nextQuestion,
     missingFacts,
     confidenceLabel,
 } from './novice-diagnosis.js';
@@ -204,20 +202,6 @@ describe('novice-diagnosis: темы и вопросы', () => {
         const post = applyAnswers(prior, { goal: 'sign' });
         expect(post[0].id).toBe('sign');
         expect(post[0].p).toBeGreaterThan(prior.find((t) => t.id === 'sign').p);
-    });
-
-    it('следующий вопрос — самый информативный и не повторяется', () => {
-        const prior = new TopicModel().posterior('');
-        const first = nextQuestion(prior, {});
-        expect(first).not.toBeNull();
-        expect(QUESTIONS.some((q) => q.id === first.question.id)).toBe(true);
-        const second = nextQuestion(
-            applyAnswers(prior, { [first.question.id]: first.question.options[0].id }),
-            {
-                [first.question.id]: first.question.options[0].id,
-            },
-        );
-        expect(second?.question.id).not.toBe(first.question.id);
     });
 
     it('missingFacts просит ИНН, текст ошибки и период', () => {

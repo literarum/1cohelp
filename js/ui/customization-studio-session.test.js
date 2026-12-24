@@ -154,7 +154,7 @@ describe('customization preview session and explicit persistence', () => {
         await settle();
         expect(persisted).toMatchObject({ surfaceMaterial: 'glass', glassMatte: 82, glassRefraction: 57 });
         document.getElementById('openAppCustomizationModalBtn').click(); await settle();
-        studio.resetPane('look'); await settle();
+        studio.resetPane('shape'); await settle();
         expect(document.documentElement.dataset.surfaceMaterial).toBe('solid');
         expect(persisted.surfaceMaterial).toBe('glass');
         document.getElementById('closeAppCustomizationModalBtn').click(); await settle();
@@ -413,6 +413,89 @@ describe('customization preview session and explicit persistence', () => {
         await settle();
         expect(settled).toBe(true);
         expect(document.documentElement.style.getPropertyValue('--color-primary')).toBe(persisted.primaryColor);
+    });
+
+    describe('шаги, вопрос перед закрытием и «Мои образы»', () => {
+        const status = () => document.getElementById('acStatus').dataset.state;
+
+        it('вернули всё как было — сохранять нечего', () => {
+            const before = State.currentPreviewSettings.primaryColor;
+            studio.setAccent('#16a34a');
+            expect(status()).toBe('pending');
+            studio.setAccent(before);
+            expect(status()).toBe('saved');
+            expect(document.getElementById('appCustomizationSaveBtn').disabled).toBe(true);
+        });
+
+        it('«Шаг назад» возвращает по одному шагу; перетаскивание ползунка — один шаг', async () => {
+            studio.applyLook('ocean');
+            await vi.advanceTimersByTimeAsync(1000);
+            for (const v of ['8', '9', '10', '11']) change('#borderRadiusSlider', v);
+            await vi.advanceTimersByTimeAsync(1000);
+            studio.applyLook('comfort');
+            await settle();
+            expect(fonts.loadFontSettings().scale).toBe(115);
+            studio.undo();
+            expect(State.currentPreviewSettings).toMatchObject({ primaryColor: '#06b6d4', borderRadius: 11 });
+            expect(fonts.loadFontSettings().scale).toBe(100);
+            studio.undo();
+            expect(State.currentPreviewSettings).toMatchObject({ primaryColor: '#06b6d4', borderRadius: 5 });
+            studio.undo();
+            expect(State.currentPreviewSettings.isBackgroundCustom).toBe(false);
+            expect(status()).toBe('saved');
+            expect(studio.undo()).toBe(false);
+        });
+
+        it('убранная картинка фона возвращается шагом назад', async () => {
+            root.querySelector('#backgroundImageRemoveBtn').click();
+            await settle();
+            expect(document.body.classList.contains('custom-bg-image-active')).toBe(false);
+            studio.undo();
+            expect(document.body.classList.contains('custom-bg-image-active')).toBe(true);
+            expect(status()).toBe('saved');
+        });
+
+        it('с изменениями закрытие сначала спрашивает; без изменений — нет', async () => {
+            studio.destroy();
+            root.insertAdjacentHTML(
+                'beforeend',
+                '<div id="acFoot"></div><div id="acAsk" hidden><button id="acAskDiscardBtn"></button><button id="acAskSaveBtn"></button></div>',
+            );
+            const { initCustomizationStudio } = await import('./customization-studio.js');
+            studio = initCustomizationStudio({ root });
+            const ask = document.getElementById('acAsk');
+            const x = document.getElementById('closeAppCustomizationModalBtn');
+            expect(studio.requestClose()).toBe(true);
+
+            studio.setAccent('#16a34a');
+            x.click();
+            await settle();
+            expect(ask.hidden).toBe(false);
+            expect(root.classList.contains('hidden')).toBe(false);
+            expect(State.currentPreviewSettings.primaryColor).toBe('#16a34a');
+            // повторный Escape — вернуться к правке
+            expect(studio.requestClose('escape')).toBe(false);
+            expect(ask.hidden).toBe(true);
+            x.click();
+            await settle();
+            document.getElementById('acAskDiscardBtn').click();
+            await settle();
+            expect(root.classList.contains('hidden')).toBe(true);
+            expect(State.currentPreviewSettings.primaryColor).toBe(persisted.primaryColor);
+            expect(saveRecord).not.toHaveBeenCalled();
+        });
+
+        it('образы из файла добавляются без повторов и применяются целиком', async () => {
+            const looks = [
+                { id: 'a', name: 'Мой зелёный', appearance: { theme: 'light', primaryColor: '#16a34a' }, fonts: { scale: 110 } },
+            ];
+            expect(await studio.addMyLooks(looks)).toBe(1);
+            expect(await studio.addMyLooks(looks)).toBe(0);
+            studio.applyLook(studio.getMyLooks()[0].id);
+            await settle();
+            expect(State.currentPreviewSettings).toMatchObject({ theme: 'light', primaryColor: '#16a34a' });
+            expect(fonts.loadFontSettings().scale).toBe(110);
+        });
     });
 
     it('font preview is labelled unsaved', () => {

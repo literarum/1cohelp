@@ -55,6 +55,19 @@ export function restoreBackgroundImagePreview() {
     else removeCustomBackgroundImage();
 }
 
+/** Картинка в предпросмотре студии (data URL) или null. */
+export function getBackgroundImagePreview() {
+    return previewSession ? previewSession.current : currentImage;
+}
+
+/** Ставит картинку в предпросмотр (шаг назад, оформление из файла); в базу не пишет. */
+export function setBackgroundImagePreview(dataUrl) {
+    if (!previewSession) return;
+    previewSession.current = dataUrl || null;
+    if (dataUrl) applyCustomBackgroundImage(dataUrl);
+    else removeCustomBackgroundImage();
+}
+
 export function clearBackgroundImagePreview() {
     if (!previewSession) return;
     previewSession.current = null;
@@ -170,7 +183,10 @@ export function setupBackgroundImageControls() {
 
     removeBtn.addEventListener('click', async () => {
         const session = previewSession;
-        const confirmed = deps.showAppConfirm
+        // В студии вопрос не нужен: это предпросмотр, картинку вернут «Шаг назад» и «Отменить».
+        const confirmed = session
+            ? true
+            : deps.showAppConfirm
             ? await deps.showAppConfirm({
                   title: 'Удаление фонового изображения',
                   message: 'Вы уверены, что хотите удалить фоновое изображение?',
@@ -188,7 +204,7 @@ export function setupBackgroundImageControls() {
                 }
                 else await deps.deleteFromIndexedDB('preferences', 'customBackgroundImage');
                 removeCustomBackgroundImage();
-                deps.showNotification(session ? 'Фон убран в предпросмотре. Нажмите «Сохранить», чтобы оставить изменение.' : 'Фоновое изображение удалено.', 'info');
+                if (!session) deps.showNotification('Фоновое изображение удалено.', 'info');
             } catch (error) {
                 console.error('Ошибка при удалении фонового изображения из DB:', error);
                 deps.showNotification('Ошибка при удалении фона.', 'error');

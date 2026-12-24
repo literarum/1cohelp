@@ -9,7 +9,7 @@ html.dark .tab-btn.tab-active,
 html.dark .tab-btn.tab-active > *,
 html.dark .tab-btn.tab-active i,
 html.dark .tab-btn.tab-active svg {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 62%, #ffffff) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 /* Ссылки внутри текста отличимы не только цветом. */
@@ -239,7 +239,7 @@ html.app-locked #notification-container {
     justify-content: center;
     border-radius: 999px;
     background: color-mix(in srgb, var(--color-primary, #9933ff) 18%, transparent);
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     font-size: 1.15rem;
 }
 .lock-card h2 {
@@ -326,7 +326,7 @@ html.search-results-open #notification-container {
     cursor: pointer;
 }
 .snp-item b {
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     font-weight: 600;
 }
 .snp-item span {
@@ -388,7 +388,7 @@ html.dark .notes-inn-ctx .is-blacklisted {
     background: none;
     border: 0;
     padding: 0;
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     text-decoration: underline;
     cursor: pointer;
     font-size: inherit;
@@ -401,7 +401,7 @@ html.dark .notes-inn-ctx .is-blacklisted {
     font-size: 0.7rem;
     text-transform: none;
     letter-spacing: 0;
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     cursor: pointer;
 }
 

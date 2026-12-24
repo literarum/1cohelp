@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { readCase, caseAsks, caseSummary, errorTextOf } from './novice-case.js';
 import {
     diagnose,
-    nextQuestion,
     checklistFor,
     askKnown,
     articleQuestions,
     missingFacts,
 } from './novice-diagnosis.js';
+import { interview } from './novice-interview.js';
 
 /** Равномерная априорная оценка тем — модель тем в этих тестах не нужна. */
 const prior = (ids = ['fns', 'sfr', 'send', 'sign', 'edo', 'claims', 'errors']) =>
@@ -87,8 +87,8 @@ describe('диагностика: ПФР и ФСС — разные направ
 
     it('ведомство и цель понятны из заметок — диагностика их не спрашивает', () => {
         const dx = diagnose(prior(), 'ЕФС-1 не отправляется, ошибка «Сертификат не найден»', {});
-        const q = nextQuestion(dx.posterior, dx.answers, dx.case);
-        expect(['agency', 'goal', 'error']).not.toContain(q?.question?.id);
+        const { next } = interview({ kase: dx.case });
+        expect(['agency', 'symptom', 'errtext']).not.toContain(next?.id);
     });
 });
 

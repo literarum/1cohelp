@@ -10,6 +10,8 @@ import {
     contrastRatio,
     readableTextColor,
     readableSurfaceColor,
+    readableAccentText,
+    shiftToReadable,
 } from './color-settings-engine.js';
 import { applyBirthdayModeFromSettings } from '../features/birthday-mode.js';
 import { applyNewYearModeFromSettings } from '../features/new-year-mode.js';
@@ -147,24 +149,6 @@ export function cancelPreviewSettingsFrame() {
     coalescedResolve = null;
 }
 
-/** Фон закреплённой шапки появляется, только когда под ней действительно есть содержимое. */
-let stuckListener = null;
-function watchStaticHeaderStuck(staticWrapper) {
-    if (typeof window === 'undefined') return;
-    if (stuckListener) window.removeEventListener('scroll', stuckListener);
-    stuckListener = null;
-    if (!staticWrapper) return;
-    let stuck = null;
-    stuckListener = () => {
-        const next = window.scrollY > 2;
-        if (next === stuck) return;
-        stuck = next;
-        staticWrapper.classList.toggle('is-stuck', next);
-    };
-    window.addEventListener('scroll', stuckListener, { passive: true });
-    stuckListener();
-}
-
 /** Отключает ResizeObserver фиксированной шапки (перед повторным включением или выключением). */
 function disconnectStaticHeaderResizeObserver(staticWrapper) {
     if (staticWrapper && staticWrapper._staticHeaderResizeObserver) {
@@ -296,14 +280,27 @@ export async function applyPreviewSettings(settings, options = {}) {
         const shift = (hex, lk = 1) => {
             const c = hexToHsl(hex);
             if (!c) return hex;
-            const h = (c.h + dH + 360) % 360;
-            return hslToHex(h, clampPct(c.s + dS), clampPct(c.l + dL * lk));
+            // У белого и серого своего оттенка нет: сдвиг от «нуля» давал голубые панели на кремовом фоне.
+            const h = c.s < 3 ? hsl.h : (c.h + dH + 360) % 360;
+            // Панели берут половину добавочной насыщенности: крупные поверхности не должны «кричать».
+            const sat = clampPct(c.s + (dS > 0 ? dS * 0.5 : dS));
+            let l = clampPct(c.l + dL * lk);
+            let out = hslToHex(h, sat, l);
+            // Зелёный и бирюзовый на глаз светлее синего при той же «светлоте»: в тёмной теме панель
+            // не ярче стандартной, иначе серый и цветной текст на ней теряет читаемость.
+            if (isDark && dL < 3) {
+                const limit = contrastRatio(hex, '#000000') * 1.03;
+                while (l > 1 && contrastRatio(out, '#000000') > limit) out = hslToHex(h, sat, --l);
+            }
+            return out;
         };
         const surf1 = shift(a.surf1);
         const surf2 = shift(a.surf2);
         const border = shift(a.border);
         const input = shift(a.input);
-        const text = customText ? { p: customText, s: customText } : { p: a.textP, s: a.textS };
+        const text = customText
+            ? { p: customText, s: customText }
+            : { p: a.textP, s: shiftToReadable(a.textS, [hslToHex(hsl.h, hsl.s, hsl.l), surf1, surf2, input]) };
         return { textP: text.p, textS: text.s, surf1, surf2, border, input, hover: a.hover };
     };
 
@@ -473,6 +470,21 @@ export async function applyPreviewSettings(settings, options = {}) {
     }
     body.classList.toggle('custom-text-active', !!customText);
 
+    // Акцентный текст (ссылки, выбранные вкладки, метки) — читаемый оттенок для каждой темы.
+    const inkKey = `${primary}|${paletteKey}`;
+    if (memo.inkKey !== inkKey || !style.getPropertyValue('--accent-ink-light')) {
+        memo.inkKey = inkKey;
+        for (const [theme, a] of Object.entries(ANCHOR)) {
+            const own = (name) => normalizeHex6(style.getPropertyValue(`--override-${name}-${theme}`));
+            const surfaces = [
+                own('background') || a.bg,
+                own('surface-1') || a.surf1,
+                own('surface-2') || a.surf2,
+            ];
+            style.setProperty(`--accent-ink-${theme}`, readableAccentText(primary, surfaces));
+        }
+    }
+
     const themeMode = settings?.theme || settings?.themeMode || DEFAULT_UI_SETTINGS.themeMode;
     const expectedDark = activeTheme === 'dark';
     const themeInSync =
@@ -537,7 +549,6 @@ export async function applyPreviewSettings(settings, options = {}) {
         if (settings?.staticHeader === true) {
             disconnectStaticHeaderResizeObserver(staticWrapper);
             staticWrapper.classList.add('header-sticky');
-            watchStaticHeaderStuck(staticWrapper);
             appContent.classList.add('has-static-header');
             // Признак на <html>: закреплённый декор (новогодняя гирлянда) ориентируется на него.
             root.classList.add('static-header-on');
@@ -563,8 +574,7 @@ export async function applyPreviewSettings(settings, options = {}) {
             ro.observe(staticWrapper, { box: 'border-box' });
             staticWrapper._staticHeaderResizeObserver = ro;
         } else {
-            staticWrapper.classList.remove('header-sticky', 'is-stuck');
-            watchStaticHeaderStuck(null);
+            staticWrapper.classList.remove('header-sticky');
             appContent.classList.remove('has-static-header');
             root.classList.remove('static-header-on');
             appContent.style.removeProperty('--static-header-height');

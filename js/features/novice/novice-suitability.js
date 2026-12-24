@@ -47,8 +47,13 @@ export const SUITABILITY = {
  * @param {(t:string)=>string} [expand] раскрытие сокращений (как у заметок)
  */
 export function titleCoverage(m, queryStems, expand = (t) => t) {
+    return queryStemShare(plain(m?.title), queryStems, expand);
+}
+
+/** Доля значимых слов обращения (по весу редкости), которые есть в тексте. */
+export function queryStemShare(text, queryStems, expand = (t) => t) {
     if (!queryStems?.length) return 0;
-    const title = new Set(stems(expand(plain(m?.title))));
+    const title = new Set(stems(expand(text)));
     let all = 0;
     let hit = 0;
     for (const { st, w } of queryStems) {
@@ -100,7 +105,8 @@ export function queryStemsOf(text, index) {
     const n = Math.max(1, index.N || 1);
     const rare = Math.log(1 + n);
     const out = new Map();
-    for (const st of stems(text)) {
+    // «До сих пор» — оборот речи, а не предмет обращения.
+    for (const st of stems(String(text || '').replace(/до\s+сих\s+пор/giu, ' '))) {
         if (st.length <= 2 || out.has(st)) continue;
         const df = index.df?.get(st) || 0;
         if (df >= COMMON_MIN && df / n > COMMON_SHARE) continue;
@@ -173,6 +179,32 @@ export function suitability(m, ctx) {
         score: r(score),
     };
 }
+
+/**
+ * Вероятность, что материал действительно поможет: логистическая регрессия на 100 размеченных
+ * реальных обращениях (проверка с перекрёстной проверкой по обращениям). При пороге SURE доля
+ * полезных среди показанных — 45 % против 33 % без порога. Без нейросети — свои веса.
+ * @param {{suitability:ReturnType<typeof suitability>, learned?:boolean}} m
+ * @param {{ratio:number, coverage:number}} ctx ratio — балл относительно первого материала,
+ *   coverage — titleCoverage
+ */
+export function relevanceChance(m, { ratio, coverage }) {
+    const s = m.suitability || {};
+    // Точный код ошибки и «помогало в похожих вопросах» — прямые подтверждения.
+    if (s.code) return 0.95;
+    const z =
+        s.neural > 0
+            ? 2.01 * s.neural + 1.3 * coverage + 1.41 * ratio - 2.62
+            : 1.35 * (s.lexical || 0) +
+              0.46 * (s.semantic || 0) +
+              1.23 * coverage +
+              1.56 * ratio -
+              2.94;
+    const p = 1 / (1 + Math.exp(-z));
+    return m.learned ? Math.max(p, 0.6) : p;
+}
+/** С этой вероятности материал показывается сразу, ниже — в «Возможно, пригодится». */
+export const SURE = 0.35;
 
 /**
  * Отбор по пригодности: если даже лучший материал ниже порога обращения (и нет точного кода

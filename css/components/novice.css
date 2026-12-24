@@ -36,12 +36,23 @@ html.dark {
     --nv-shadow: 0 18px 48px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.3);
 }
 
+/* Свой фон или свой цвет текста: группы строк и помощник берут цвета из палитры темы, а не свои. */
+body:is(.custom-background-active, .custom-text-active) {
+    --nv-text: var(--color-text-primary);
+    --nv-text-2: var(--color-text-secondary);
+    --nv-text-3: var(--color-text-secondary);
+    --nv-surface: var(--color-surface-2);
+    --nv-surface-2: var(--color-surface-1);
+    --nv-seg-bg: var(--color-surface-1);
+    --nv-border: var(--color-border);
+}
+
 /* Кнопка в шапке есть только в режиме новичка. */
 html:not(.novice-on) #noviceAssistantBtn {
     display: none !important;
 }
 html.novice-panel-open #noviceAssistantBtn {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     background: var(--nv-accent-soft);
 }
 
@@ -148,7 +159,7 @@ html.novice-docked .nv-panel.is-docked {
 .nv-status-pct {
     font-variant-numeric: tabular-nums;
     font-weight: 600;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-status-bar {
     grid-column: 1 / -1;
@@ -196,7 +207,7 @@ html.novice-docked .nv-panel.is-docked {
     height: 2.25rem;
     border-radius: 0.75rem;
     background: var(--nv-accent-soft);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     flex-shrink: 0;
 }
 .nv-head-text {
@@ -213,6 +224,61 @@ html.novice-docked .nv-panel.is-docked {
     margin: 0;
     font-size: 0.75rem;
     color: var(--nv-text-3);
+}
+
+.nv-sub-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+.nv-sub-row .nv-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* Какая модель ИИ работает — видно на любой вкладке. */
+.nv-model {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    max-width: 60%;
+    padding: 0.1rem 0.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--nv-seg-bg);
+    color: var(--nv-text-2);
+    font-size: 0.6875rem;
+    line-height: 1.35;
+    cursor: pointer;
+}
+.nv-model[hidden] {
+    display: none;
+}
+.nv-model:hover {
+    color: var(--nv-text);
+}
+.nv-model-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nv-model-dot {
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: var(--nv-text-3);
+}
+.nv-model[data-tone='ok'] .nv-model-dot {
+    background: var(--color-success, #34c759);
+}
+.nv-model[data-tone='warn'] .nv-model-dot {
+    background: var(--color-warning, #ff9f0a);
+}
+.nv-model[data-tone='busy'] .nv-model-dot {
+    background: var(--color-primary);
 }
 
 .nv-tabs {
@@ -247,7 +313,7 @@ html.novice-docked .nv-panel.is-docked {
 }
 .nv-tab.is-active {
     background: var(--nv-surface);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
 }
 
@@ -322,7 +388,7 @@ html.novice-docked .nv-panel.is-docked {
 }
 .nv-empty > i {
     font-size: 1.75rem;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     opacity: 0.7;
 }
 .nv-spinner {
@@ -393,7 +459,7 @@ html.novice-docked .nv-panel.is-docked {
 }
 .nv-callout > i {
     margin-top: 0.2rem;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 .nv-ask,
@@ -448,7 +514,7 @@ html.novice-docked .nv-panel.is-docked {
 .nv-option:hover,
 .nv-chip:hover {
     border-color: var(--nv-accent);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-chip {
     max-width: 100%;
@@ -512,7 +578,7 @@ html.novice-docked .nv-panel.is-docked {
 .nv-kind--step,
 .nv-kind--algorithm,
 .nv-kind--reglament {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-item-title {
     font-weight: 600;
@@ -547,7 +613,7 @@ html.dark .nv-item-note--warn b {
     color: var(--nv-text-3);
 }
 .nv-related-link {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     text-align: left;
     overflow-wrap: anywhere;
     border-radius: 0.25rem;
@@ -584,10 +650,10 @@ html.dark .nv-item-note--warn b {
 }
 .nv-icon-btn:hover {
     background: var(--nv-accent-soft);
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-icon-btn.is-on {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 /* 👍/👎 — оценка подсказки (обучение с подкреплением) */
@@ -954,7 +1020,7 @@ html.dark .nv-item-note--warn b {
     font-weight: 500;
 }
 .nv-advice i {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 /* ---------- Обучение ---------- */
@@ -1043,7 +1109,7 @@ html.dark .nv-conflicts summary {
     padding: 0.75rem 1rem 0.5rem;
 }
 .nv-popover-head > i {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-popover-head .nv-seg {
     margin-left: auto;
@@ -1213,7 +1279,7 @@ html.dark .nv-conflicts summary {
 }
 .nv-kind--tip,
 .nv-kind--notice {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 
 /* Правки «Обработать» по одной: ✕ — не исправлять так (обучение на отменах). */
@@ -1356,7 +1422,7 @@ html.dark .nv-conflicts summary {
     gap: 0.25rem;
     margin-top: 0.25rem;
     padding: 0;
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
     font: inherit;
     font-size: 0.6875rem;
     text-align: left;
@@ -1504,7 +1570,7 @@ html.dark .nv-conflicts summary {
     font-weight: 600;
 }
 .nv-job-steps .is-active i {
-    color: var(--nv-accent);
+    color: var(--color-primary-ink, var(--nv-accent));
 }
 .nv-job-steps .is-pending {
     color: var(--nv-text-3);
@@ -1581,4 +1647,133 @@ html.dark .nv-conflicts summary {
 /* Ход обучения уже виден в карточке состояния: полоса под шапкой его не повторяет. */
 #noviceAssistantPanel:has(.nvl-hero--busy) .nv-status {
     display: none;
+}
+
+/* Диагностика: версии причин и дословный ответ клиента. */
+.nv-vers {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.75rem;
+    background: var(--nv-surface-2);
+    overflow: hidden;
+}
+.nv-ver + .nv-ver {
+    border-top: 1px solid var(--nv-border);
+}
+.nv-ver-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--nv-text);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.nv-ver-head:hover {
+    background: var(--nv-accent-soft);
+}
+.nv-ver-head:focus-visible {
+    outline: 2px solid var(--nv-accent);
+    outline-offset: -2px;
+}
+.nv-ver-title {
+    font-weight: 500;
+    line-height: 1.35;
+}
+.nv-ver-word {
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-ver-head > i {
+    font-size: 0.625rem;
+    color: var(--nv-text-3);
+    transition: transform var(--motion-fast) var(--ease-standard);
+}
+.nv-ver-head[aria-expanded='true'] > i {
+    transform: rotate(180deg);
+}
+.nv-ver-head > .nv-bar {
+    grid-column: 1 / -1;
+    width: 100%;
+}
+.nv-ver.is-failed .nv-ver-title {
+    text-decoration: line-through;
+    color: var(--nv-text-3);
+}
+.nv-ver-body {
+    padding: 0.125rem 0.75rem 0.75rem;
+}
+.nv-ver-body[hidden] {
+    display: none;
+}
+.nv-ver-check {
+    margin: 0 0 0.375rem;
+}
+.nv-ver-body > .nv-check + .nv-ver-check {
+    margin-top: 0.625rem;
+}
+.nv-qform {
+    margin-top: 0.5rem;
+}
+.nv-qtext {
+    display: block;
+    width: 100%;
+    min-height: 3.25rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.5rem;
+    background: var(--nv-surface);
+    color: var(--nv-text);
+    font: inherit;
+    resize: vertical;
+}
+.nv-qtext:focus-visible {
+    outline: 2px solid var(--nv-accent);
+    outline-offset: 1px;
+}
+.nv-more {
+    margin-top: 0.5rem;
+}
+.nv-more > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.25rem;
+    border-radius: 0.5rem;
+    color: var(--nv-text-3);
+    cursor: pointer;
+    list-style: none;
+}
+.nv-more > summary::-webkit-details-marker {
+    display: none;
+}
+.nv-more > summary > i {
+    font-size: 0.625rem;
+    transition: transform var(--motion-fast) var(--ease-standard);
+}
+.nv-more[open] > summary > i {
+    transform: rotate(90deg);
+}
+.nv-more > summary:focus-visible {
+    outline: 2px solid var(--nv-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+    .nv-ver-head,
+    .nv-ver-head > i,
+    .nv-more > summary > i {
+        transition: none;
+    }
+}
+.nv-section + .nv-weak {
+    margin-top: 1rem;
+}
+.nv-section > .nv-ask + .nv-actions {
+    margin-top: 0.625rem;
 }

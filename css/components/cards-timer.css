@@ -55,6 +55,11 @@
 [data-view='list'] > .favorite-item.view-item {
     contain-intrinsic-size: auto 72px;
 }
+/* Карточки, которые сетка достраивает во время прокрутки: их раскладка не касается остальной
+   страницы — браузер считает только новые карточки. */
+.vg-container > .view-item {
+    contain: layout style;
+}
 
 /* Таймер */
 .timer-segment {

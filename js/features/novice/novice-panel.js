@@ -34,16 +34,15 @@ import {
     noticeAgeDays,
     NOTICE_STALE_DAYS,
 } from './novice-knowledge.js';
+import { caseChecklist } from './novice-diagnosis.js';
 import {
-    QUESTIONS,
-    nextQuestion,
-    diagnose,
-    ASK,
-    QUESTION_SHORT,
-    confidenceLabel,
-    caseChecklist,
-} from './novice-diagnosis.js';
-import { caseSummary } from './novice-case.js';
+    READY,
+    REASK,
+    SKIP,
+    interviewQuestion,
+    interviewSummary,
+    likelyWord,
+} from './novice-interview.js';
 import { appealDislikes } from './novice-feedback.js';
 import { attachPanelFrame } from './novice-panel-frame.js';
 import {
@@ -68,6 +67,7 @@ import {
     giveFeedback,
     resetFeedback,
     confirmTopic,
+    confirmCause,
     updateLearning,
 } from './novice-store.js';
 import {
@@ -97,7 +97,13 @@ import {
 } from './novice-deep.js';
 import { createNeuralEngine } from './novice-neural.js';
 import {
-    blendTopics,
+    modelChip,
+    modelKind,
+    modelName,
+    storageVerdict,
+    weakerThanBuiltin,
+} from './novice-model-info.js';
+import {
     buildProfile,
     chooseLanguage,
     profileSummary,
@@ -186,11 +192,18 @@ const state = {
     neuralProgress: null,
     neuralError: '',
     neuralImport: '',
+    /** Хранилище модели прочитано: известно, есть ли она. */
+    neuralKnown: false,
+    /** Проверка модели: { busy, probe, report, error } — см. novice-model-info.js. */
+    neuralCheck: null,
     building: null,
     signature: '',
     stage: '',
     tab: 'hints',
     answers: {},
+    /** Начатый дословный ответ в диагностике: {id, text}. */
+    qdraft: null,
+    moreOpen: false,
     checked: new Set(),
     lastNotes: '',
     /** Обращение в заметках (между линиями Ctrl+Enter), которое разбирает помощник. */
@@ -257,6 +270,7 @@ function currentNotes() {
     const key = `${call.index}:${call.start}`;
     if (state.callKey && state.callKey !== key && call.index !== state.callIndex) {
         state.answers = {};
+        state.qdraft = null;
         state.checked.clear();
         state.hidden.clear();
     }
@@ -344,10 +358,14 @@ let neuralTried = false;
 /** Нейросеть для собранных знаний: своя, уже скачанная встроенная или скачать встроенную. */
 async function connectNeural(k) {
     const info = await neural().status();
-    if (!info && !neuralTried && builtInNeuralEnabled() && !navigator.connection?.saveData) {
+    state.neuralKnown = true;
+    syncModelChip();
+    // Встроенная модель прежней версии приложения заменяется нынешней; своя — остаётся своей.
+    const need = modelKind(info) === 'none' || modelKind(info) === 'builtin-old';
+    if (need && !neuralTried && builtInNeuralEnabled() && !navigator.connection?.saveData) {
         // Одна попытка за запуск: нет сети или старый браузер — помощник работает без неё.
         neuralTried = true;
-        if (!(await installNeural())) return;
+        if (!(await installNeural()) && !info) return;
     }
     if (state.knowledge) startNeural(state.knowledge === k ? k : state.knowledge);
 }
@@ -859,7 +877,12 @@ function buildShell() {
             'div',
             { class: 'nv-head-text' },
             h('h2', { id: 'nvTitle' }, 'Помощник'),
-            h('p', { class: 'nv-sub', id: 'nvSub' }, 'Режим новичка'),
+            h(
+                'div',
+                { class: 'nv-sub-row' },
+                h('p', { class: 'nv-sub', id: 'nvSub' }, 'Режим новичка'),
+                modelChipButton(),
+            ),
         ),
         dockBtn,
         minBtn,
@@ -982,6 +1005,7 @@ function frameRect() {
  */
 let statusFrame = 0;
 function syncStatus() {
+    syncModelChip();
     if (!statusEl || statusFrame) return;
     statusFrame = requestAnimationFrame(() => {
         statusFrame = 0;
@@ -1036,6 +1060,40 @@ function statusNow() {
     });
 }
 
+/** Какая модель ИИ работает сейчас: видно в шапке на любой вкладке, нажатие — её паспорт. */
+function modelChipButton() {
+    const b = h(
+        'button',
+        { type: 'button', class: 'nv-model', id: 'nvModel', hidden: true },
+        h('span', { class: 'nv-model-dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'nv-model-text' }),
+    );
+    b.addEventListener('click', () => {
+        V.setLearnPage('control');
+        V.openRow('neural-model');
+        if (state.tab === 'learn' && state.knowledge) renderLearn();
+        else switchTab('learn');
+    });
+    return b;
+}
+
+function syncModelChip() {
+    const b = root?.querySelector('#nvModel');
+    if (!b) return;
+    const eng = neural();
+    // Пока хранилище не прочитано, говорить «не загружен» рано.
+    b.hidden = !state.neuralKnown && !state.neuralImport;
+    const c = modelChip({
+        info: eng.info,
+        busy: !!state.neuralImport,
+        error: state.neuralError || eng.problem,
+        disabled: !builtInNeuralEnabled(),
+    });
+    b.querySelector('.nv-model-text').textContent = c.text;
+    b.dataset.tone = c.tone;
+    b.title = 'Какая модель ИИ загружена — открыть сведения и проверку';
+}
+
 function switchTab(id) {
     state.tab = id;
     for (const b of tabButtons) {
@@ -1048,9 +1106,11 @@ function switchTab(id) {
     render();
 }
 
-function setSub(text) {
+function setSub(text, title = '') {
     const el = root?.querySelector('#nvSub');
-    if (el) el.textContent = text;
+    if (!el) return;
+    el.textContent = text;
+    el.title = title;
 }
 
 function pluralRu(n, one, few, many) {
@@ -1175,7 +1235,10 @@ function updateSub() {
     const c = state.knowledge?.counts;
     if (!c) return;
     const n = (c.materials || 0) + (c.cases || 0);
-    setSub(`Изучено: ${n.toLocaleString('ru-RU')} записей базы`);
+    setSub(
+        `Изучено: ${n.toLocaleString('ru-RU')}`,
+        `Изучено записей базы: ${n.toLocaleString('ru-RU')}`,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1464,18 +1527,22 @@ function materialNotes(m) {
 
 /** Связанные материалы (novice-related.js): по явной ссылке или общему редкому коду. */
 function relatedLine(m) {
-    if (!m.related?.length) return null;
+    return [linksLine('В этой статье ещё:', m.sections), linksLine('Связано:', m.related)];
+}
+
+function linksLine(label, links) {
+    if (!links?.length) return null;
     return h(
         'div',
         { class: 'nv-item-related' },
-        h('span', { class: 'nv-item-related-label' }, 'Связано:'),
-        m.related.map((r) =>
+        h('span', { class: 'nv-item-related-label' }, label),
+        links.map((r) =>
             h(
                 'button',
                 {
                     type: 'button',
                     class: 'nv-related-link',
-                    title: r.why,
+                    title: r.why || 'Открыть раздел',
                     onClick: () => {
                         signal('material', r.key, 'open');
                         if (r.href) openMaterial(r);
@@ -1561,13 +1628,13 @@ function knownView(known, rerender) {
             ' Из заметок',
         ),
         entries.map(([qid, oid]) => {
-            const q = QUESTIONS.find((x) => x.id === qid);
-            const o = q?.options.find((x) => x.id === oid);
+            const q = interviewQuestion(qid);
+            const o = q?.options?.find((x) => x.id === oid);
             if (!q || !o) return null;
             return h(
                 'span',
                 { class: 'nv-known-chip', role: 'listitem', title: q.ask },
-                h('span', null, `${QUESTION_SHORT[qid] || q.ask}: `, h('b', null, o.label)),
+                h('span', null, `${q.short}: `, h('b', null, o.label)),
                 h(
                     'button',
                     {
@@ -1576,7 +1643,7 @@ function knownView(known, rerender) {
                         title: 'Понято неверно — спросить клиента',
                         'aria-label': `Спросить клиента: ${q.ask}`,
                         onClick: () => {
-                            state.answers[qid] = ASK;
+                            state.answers[qid] = REASK;
                             rerender();
                         },
                     },
@@ -1585,6 +1652,95 @@ function knownView(known, rerender) {
             );
         }),
     );
+}
+
+/** Карточка материала в списке «Из вашей базы». */
+function materialItem(m) {
+    return h(
+        'li',
+        { class: 'nv-item' },
+        h(
+            'button',
+            {
+                type: 'button',
+                class: 'nv-item-main',
+                disabled: !m.href && !m.insert && !isExpandable(m),
+                'aria-expanded': isExpandable(m) ? 'false' : null,
+                onClick: (e) => {
+                    if (isExpandable(m)) {
+                        const btn = e.currentTarget;
+                        if (btn.getAttribute('aria-expanded') !== 'true')
+                            signal('material', m.key, 'open');
+                        return toggleMemo(e.currentTarget, m);
+                    }
+                    return m.insert ? insertIntoReply(m.insert) : openMaterial(m);
+                },
+            },
+            h('span', { class: `nv-kind nv-kind--${m.kind}` }, materialDisplay(m).kind),
+            h('span', { class: 'nv-item-title' }, materialDisplay(m).title),
+            h(
+                'span',
+                {
+                    class:
+                        m.kind === 'link' && !/\s/.test(m.text || '')
+                            ? 'nv-item-snippet nv-item-snippet--path'
+                            : 'nv-item-snippet',
+                },
+                clip(materialDisplay(m).snippet, 150),
+            ),
+            materialNotes(m),
+        ),
+        m.kind === 'pdf' && m.href
+            ? h(
+                  'button',
+                  {
+                      type: 'button',
+                      class: ui('btn ghost icon round'),
+                      title: `Открыть «${m.source || 'карточку'}» с документом`,
+                      'aria-label': 'Открыть карточку с документом',
+                      onClick: () => openMaterial(m),
+                  },
+                  icon('fas fa-up-right-from-square'),
+              )
+            : null,
+        m.kind === 'kb' && m.url
+            ? h(
+                  'a',
+                  {
+                      class: ui('btn ghost icon round'),
+                      href: m.url,
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      title: `Открыть статью в базе знаний${m.source ? ` (${m.source})` : ''}`,
+                      'aria-label': 'Открыть статью в базе знаний',
+                      onClick: () => signal('material', m.key, 'open'),
+                  },
+                  icon('fas fa-up-right-from-square'),
+              )
+            : null,
+        rateButtons('material', m.key, '.nv-item'),
+        relatedLine(m),
+    );
+}
+
+const materialList = (list) => h('ul', { class: 'nv-list' }, list.map(materialItem));
+
+/** Материалы, в которых помощник не уверен: не мешают, но и не пропадают. */
+function moreMaterials(list, afterSure) {
+    const box = h(
+        'details',
+        { class: 'nv-more', open: state.moreOpen },
+        h(
+            'summary',
+            null,
+            icon('fas fa-chevron-right'),
+            h('span', null, afterSure ? 'Возможно, пригодится' : 'Ещё похожее'),
+            h('span', { class: 'nv-muted' }, String(list.length)),
+        ),
+        materialList(list),
+    );
+    box.addEventListener('toggle', () => (state.moreOpen = box.open));
+    return box;
 }
 
 function renderHints() {
@@ -1675,7 +1831,8 @@ function renderHints() {
     if (a.client && !a.empty) parts.push(clientSection(a.client));
 
     const asks = [...a.facts.map((f) => ({ text: f.ask }))];
-    if (a.question) asks.push({ text: a.question.ask, q: a.question });
+    // Дословный текст просит уже «Спросите клиента»; остальные вопросы — с вариантами ответа.
+    if (a.question?.options) asks.push({ text: a.question.ask, q: a.question });
     for (const x of a.articleAsks || []) asks.push({ text: x.text, from: x });
     if (asks.length && !a.empty) {
         parts.push(
@@ -1713,11 +1870,21 @@ function renderHints() {
                             : null,
                     ),
                 ),
+                h(
+                    'div',
+                    { class: 'nv-actions' },
+                    textButton('Разобраться по шагам', 'fa-stethoscope', () => switchTab('diag')),
+                ),
             ),
         );
     }
     if (a.causes?.length && !a.empty) parts.push(causesSection(a.causes, 2));
-    if (a.materials.length) {
+    const materials = a.materials.filter(notHidden('material'));
+    if (materials.length) {
+        // Уверенные — сразу; остальное свёрнуто. Уверенных нет — два ближайших.
+        const sure = materials.filter((m) => m.sure !== false);
+        const first = sure.length ? sure : materials.slice(0, 2);
+        const rest = materials.filter((m) => !first.includes(m));
         parts.push(
             section(
                 'Из вашей базы',
@@ -1730,87 +1897,12 @@ function renderHints() {
                           h(
                               'span',
                               null,
-                              'Точного совпадения в базе не нашлось — ниже ближайшее. Уточните у клиента текст ошибки или что именно он делает.',
+                              'Точного ответа в базе, похоже, нет — ниже ближайшее. Ответьте на вопросы выше или в «Диагностике»: подбор станет точнее.',
                           ),
                       )
                     : null,
-                h(
-                    'ul',
-                    { class: 'nv-list' },
-                    a.materials.filter(notHidden('material')).map((m) =>
-                        h(
-                            'li',
-                            { class: 'nv-item' },
-                            h(
-                                'button',
-                                {
-                                    type: 'button',
-                                    class: 'nv-item-main',
-                                    disabled: !m.href && !m.insert && !isExpandable(m),
-                                    'aria-expanded': isExpandable(m) ? 'false' : null,
-                                    onClick: (e) => {
-                                        if (isExpandable(m)) {
-                                            const btn = e.currentTarget;
-                                            if (btn.getAttribute('aria-expanded') !== 'true')
-                                                signal('material', m.key, 'open');
-                                            return toggleMemo(e.currentTarget, m);
-                                        }
-                                        return m.insert
-                                            ? insertIntoReply(m.insert)
-                                            : openMaterial(m);
-                                    },
-                                },
-                                h(
-                                    'span',
-                                    { class: `nv-kind nv-kind--${m.kind}` },
-                                    materialDisplay(m).kind,
-                                ),
-                                h('span', { class: 'nv-item-title' }, materialDisplay(m).title),
-                                h(
-                                    'span',
-                                    {
-                                        class:
-                                            m.kind === 'link' && !/\s/.test(m.text || '')
-                                                ? 'nv-item-snippet nv-item-snippet--path'
-                                                : 'nv-item-snippet',
-                                    },
-                                    clip(materialDisplay(m).snippet, 150),
-                                ),
-                                materialNotes(m),
-                            ),
-                            m.kind === 'pdf' && m.href
-                                ? h(
-                                      'button',
-                                      {
-                                          type: 'button',
-                                          class: ui('btn ghost icon round'),
-                                          title: `Открыть «${m.source || 'карточку'}» с документом`,
-                                          'aria-label': 'Открыть карточку с документом',
-                                          onClick: () => openMaterial(m),
-                                      },
-                                      icon('fas fa-up-right-from-square'),
-                                  )
-                                : null,
-                            m.kind === 'kb' && m.url
-                                ? h(
-                                      'a',
-                                      {
-                                          class: ui('btn ghost icon round'),
-                                          href: m.url,
-                                          target: '_blank',
-                                          rel: 'noopener noreferrer',
-                                          title: `Открыть статью в базе знаний${m.source ? ` (${m.source})` : ''}`,
-                                          'aria-label': 'Открыть статью в базе знаний',
-                                          onClick: () => signal('material', m.key, 'open'),
-                                      },
-                                      icon('fas fa-up-right-from-square'),
-                                  )
-                                : null,
-                            rateButtons('material', m.key, '.nv-item'),
-                            relatedLine(m),
-                        ),
-                    ),
-                ),
+                materialList(first),
+                rest.length ? moreMaterials(rest, first.length > 0) : null,
             ),
         );
     }
@@ -2154,179 +2246,280 @@ function textButton(label, ic, onClick, primary = false) {
 // Диагностика
 // ---------------------------------------------------------------------------
 
+/** Записать ответ и показать следующий вопрос; фокус остаётся в карточке вопроса. */
+function answerDiag(qid, value) {
+    state.answers[qid] = value;
+    renderDiag();
+    body.querySelector('.nv-qcard .nv-option, .nv-qcard textarea')?.focus({ preventScroll: true });
+}
+
+/** Поле для дословного ответа: текст ошибки, причина отказа, документ. */
+function textAnswer(q) {
+    const area = h('textarea', {
+        class: 'nv-qtext',
+        rows: 2,
+        placeholder: 'Запишите со слов клиента',
+        'aria-label': q.ask,
+        dataset: { noAppLinks: '' },
+    });
+    // Подсказки пересобираются в фоне: начатый ответ не теряется.
+    area.value = state.qdraft?.id === q.id ? state.qdraft.text : '';
+    area.addEventListener('input', () => (state.qdraft = { id: q.id, text: area.value }));
+    const save = () => {
+        const v = area.value.trim().replace(/\s+/g, ' ');
+        if (!v) return area.focus();
+        // Текст идёт в заметки: по нему ищутся материалы и причины.
+        state.qdraft = null;
+        appendToNotes(q.note(v), true);
+        answerDiag(q.id, 'said');
+    };
+    area.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        save();
+    });
+    return h(
+        'div',
+        { class: 'nv-qform' },
+        area,
+        h(
+            'div',
+            { class: 'nv-actions' },
+            textButton('Записать', 'fa-check', save, true),
+            textButton('Клиент не знает', '', () => answerDiag(q.id, SKIP)),
+        ),
+    );
+}
+
+/** Карточка вопроса: что спросить, зачем и варианты ответа. */
+function questionCard(iv) {
+    const q = iv.next;
+    let options;
+    if (q.kind === 'text') options = textAnswer(q);
+    else {
+        options = answerButtons(q, () => answerDiag(q.id, state.answers[q.id]));
+        // «Не знает» — тоже ответ: стоит в одном ряду с остальными.
+        const skip = h(
+            'button',
+            { type: 'button', class: 'nv-option nv-option--skip' },
+            q.self ? 'Не проверить' : 'Клиент не знает',
+        );
+        skip.addEventListener('click', () => answerDiag(q.id, SKIP));
+        options.append(skip);
+    }
+    const short = (c) => `«${clip(c.label, 60)}»`;
+    return section(
+        `${iv.ready ? 'Уточнить ещё' : 'Спросите'} · вопрос ${iv.asked + 1}`,
+        h(
+            'div',
+            { class: 'nv-qcard' },
+            h(
+                'div',
+                { class: 'nv-q-head' },
+                h('p', { class: 'nv-q' }, q.ask),
+                q.self
+                    ? null
+                    : iconButton('fa-copy', 'Скопировать вопрос', () =>
+                          copyText(q.ask, 'Вопрос скопирован'),
+                      ),
+            ),
+            q.hint ? h('p', { class: 'nv-muted nv-small' }, q.hint) : null,
+            iv.why
+                ? h(
+                      'p',
+                      { class: 'nv-muted nv-small' },
+                      `Зачем: поможет отличить ${short(iv.why[0])} от ${short(iv.why[1])}.`,
+                  )
+                : null,
+            options,
+        ),
+    );
+}
+
+/** Версия: насколько вероятна, как убедиться, что делать и помогло ли. */
+function causeRow(c, iv, { open = false, lead = 1, plan = [] } = {}) {
+    const solved = iv.solved?.id === c.id;
+    const steps = h('div', { class: 'nv-ver-body', hidden: !open });
+    const result = (v) => {
+        state.answers[`fix:${c.id}`] = v;
+        if (v === 'yes') {
+            confirmCause(c.id).then((l) => (state.learning = l));
+            if (state.advice?.topicId) confirmTopic(state.advice.topicId);
+            if (c.source) signal('cause', c.source.id, 'copy');
+            notify.success('Отлично! Помощник учтёт это в следующих обращениях.');
+        } else notify.info('Понял. Эту причину исключаю, проверяем следующую.');
+        renderDiag();
+    };
+    appendAll(
+        steps,
+        h('p', { class: 'nv-ver-check' }, h('b', null, 'Как убедиться: '), c.check),
+        checklist(`fix:${c.id}`, c.fix),
+        plan.length ? h('p', { class: 'nv-ver-check' }, h('b', null, 'Из вашей базы')) : null,
+        plan.length ? checklist(`plan:${c.id}`, plan) : null,
+        solved
+            ? null
+            : h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Помогло', 'fa-check', () => result('yes'), true),
+                  textButton('Не помогло', 'fa-xmark', () => result('no')),
+              ),
+    );
+    const head = h(
+        'button',
+        {
+            type: 'button',
+            class: 'nv-ver-head',
+            'aria-expanded': String(open),
+            onClick: () => {
+                steps.hidden = !steps.hidden;
+                head.setAttribute('aria-expanded', String(!steps.hidden));
+            },
+        },
+        h('span', { class: 'nv-ver-title' }, c.label),
+        h(
+            'span',
+            { class: 'nv-ver-word' },
+            solved ? 'решено' : c.failed ? 'не помогло' : likelyWord(c.p, lead),
+        ),
+        icon('fas fa-chevron-down'),
+        h(
+            'span',
+            { class: 'nv-bar', 'aria-hidden': 'true' },
+            h('span', { style: { width: `${Math.max(3, Math.round(c.p * 100))}%` } }),
+        ),
+    );
+    return h('li', { class: c.failed ? 'nv-ver is-failed' : 'nv-ver' }, head, steps);
+}
+
 function renderDiag() {
     const k = state.knowledge;
-    const notes = currentNotes();
-    const prior = k.topicModel.posterior(
-        notes,
-        blendTopics(state.learning?.topics, state.profile?.topics),
-    );
-    const dx = diagnose(prior, notes, state.answers);
-    const post = dx.posterior.filter((t) => t.id !== '_none');
-    const nq = nextQuestion(dx.posterior, dx.answers, dx.case);
+    const a = refreshAdvice();
+    if (!a) return;
+    const iv = a.interview;
+    const notes = state.lastNotes;
     const parts = [];
     // Продукт или вопрос не нашей линии (Астрал.Отчет, 1С-ЭДО, оплата…) — сначала маршрут.
     const routes = routeCall(notes, {
         phones: k.phones,
         learning: state.learning,
-        topicId: post[0]?.id || null,
+        topicId: a.topicId,
         exclude: state.hidden,
-        dislikes: appealDislikes(state.learning, state.advice?.query || ''),
+        dislikes: appealDislikes(state.learning, a.query || ''),
     }).filter(notHidden('route'));
     if (routes.length) parts.push(routesSection(routes));
-    parts.push(
-        section(
-            'Вероятные причины',
-            topicBars(post.slice(0, 4)),
-            caseView(caseSummary(dx.case)),
-            knownView(dx.known, () => renderDiag()),
-            notes.trim()
-                ? null
-                : h(
-                      'p',
-                      { class: 'nv-muted nv-small' },
-                      'Заметки пусты — вывод строится только по ответам клиента.',
-                  ),
-        ),
-    );
-    // Известные причины и решения по симптомам из заметок (граф знаний).
-    const causes = (state.advice?.causes || []).filter(notHidden('cause'));
-    // Итог (вопросов больше нет): план по этому обращению — шаги из заметок, уверенные решения
-    // из базы, применимые пункты темы. Решения, вошедшие в план, второй раз не показываются.
-    const top = post[0];
-    const plan = nq
-        ? []
-        : caseChecklist(top, dx.case, { causes, solution: state.advice?.solution || null });
+
+    // План из базы: шаги по фактам заметок и решение из статьи — внутри главной версии.
+    const causes = (a.causes || []).filter(notHidden('cause'));
+    const plan = caseChecklist(a.topicId ? a.topics[0] : null, iv.kase, {
+        causes,
+        solution: a.solution || null,
+    }).filter((x) => x.kind !== 'topic');
     const inPlan = new Set(plan.map((x) => x.cause).filter(Boolean));
-    const restCauses = causes.filter((c) => !inPlan.has(c.id));
-    if (restCauses.length) parts.push(causesSection(restCauses, 4));
-    if (nq) {
-        const q = nq.question;
-        parts.push(
-            section(
-                `Вопрос ${Object.values(state.answers).filter((v) => v !== ASK).length + 1}`,
-                h(
-                    'div',
-                    { class: 'nv-qcard' },
-                    h(
-                        'div',
-                        { class: 'nv-q-head' },
-                        h('p', { class: 'nv-q' }, q.ask),
-                        iconButton('fa-copy', 'Скопировать вопрос', () =>
-                            copyText(q.ask, 'Вопрос скопирован'),
-                        ),
-                    ),
-                    q.hint ? h('p', { class: 'nv-muted nv-small' }, q.hint) : null,
-                    (() => {
-                        const options = answerButtons(q, (o) => {
-                            if (o.tip) notify.info(o.tip);
-                            renderDiag();
-                        });
-                        // «Не знает» — тоже ответ: стоит в одном ряду с остальными.
-                        const skip = h(
-                            'button',
-                            { type: 'button', class: 'nv-option nv-option--skip' },
-                            'Клиент не знает',
-                        );
-                        skip.addEventListener('click', () => {
-                            state.answers[q.id] = '_skip';
-                            renderDiag();
-                        });
-                        options.append(skip);
-                        return options;
-                    })(),
-                ),
-            ),
-        );
-    } else {
-        parts.push(
-            section(
-                'Итог',
-                h(
-                    'p',
-                    { class: 'nv-topic-title' },
-                    `${capital(confidenceLabel(top.p))}: ${top.label}`,
-                ),
-                plan.length
-                    ? checklist(top.channel || top.id, plan)
-                    : h(
-                          'p',
-                          { class: 'nv-muted nv-small' },
-                          'Уверенного плана по этому обращению нет: запишите в заметки, что клиент делает и что видит на экране (текст ошибки дословно), — помощник подберёт шаги.',
-                      ),
-                h(
-                    'div',
-                    { class: 'nv-actions' },
-                    textButton(
-                        'Подтвердилось',
-                        'fa-check',
-                        () => {
-                            confirmTopic(top.id);
-                            notify.success('Спасибо! Помощник учтёт это в следующих обращениях.');
-                        },
-                        true,
-                    ),
-                    textButton('Итог в заметки', 'fa-file-pen', () =>
-                        appendToNotes(diagSummary(top, plan)),
-                    ),
-                ),
-            ),
-        );
-    }
-    const answered = Object.entries(state.answers).filter(([, v]) => v !== '_skip' && v !== ASK);
+
+    const best = iv.solved || iv.causes[0];
+    const lead = best.p / (iv.causes[1]?.p || 1e-9);
+    const rows = iv.solved
+        ? [iv.solved]
+        : iv.causes.filter((c, i) => !c.failed && (i === 0 || c.p >= 0.04)).slice(0, 5);
+    // Пока ничего не известно, список версий — случайный: сначала вопрос.
+    const started = iv.informed;
+    const versions = section(
+        iv.solved
+            ? 'Решено'
+            : iv.ready && best.p >= READY.p
+              ? 'Что делать'
+              : 'Версии — от вероятной к менее вероятной',
+        h(
+            'ul',
+            { class: 'nv-vers' },
+            [...rows, ...(iv.solved ? [] : iv.causes.filter((c) => c.failed))].map((c) => {
+                const main = c.id === best.id;
+                return causeRow(c, iv, {
+                    open: main && iv.ready,
+                    lead: main ? lead : 1,
+                    // Решение той же записи базы второй раз не показывается.
+                    plan: main ? plan.filter((x) => !(c.source && x.cause === c.source.id)) : [],
+                });
+            }),
+        ),
+        started
+            ? h(
+                  'div',
+                  { class: 'nv-actions' },
+                  textButton('Итог в заметки', 'fa-file-pen', () =>
+                      appendToNotes(interviewSummary(iv, state.answers, causes)),
+                  ),
+              )
+            : null,
+    );
+    const question = iv.next ? questionCard(iv) : null;
+    if (iv.ready) appendParts(parts, versions, question);
+    else appendParts(parts, question, started ? versions : null);
+
+    const understood = [caseView(a.caseSummary), knownView(iv.known, () => renderDiag())].filter(
+        Boolean,
+    );
+    if (understood.length) parts.push(section('Понято из заметок', ...understood));
+    // Другие решения из базы по симптомам, которые не вошли в план.
+    const own = new Set(iv.causes.map((c) => c.source?.id).filter(Boolean));
+    const rest = causes.filter((c) => !inPlan.has(c.id) && !own.has(c.id));
+    if (rest.length) parts.push(causesSection(rest, 3));
+
+    const answered = Object.entries(state.answers).filter(([, v]) => v !== REASK);
     if (answered.length) {
         parts.push(
             section(
-                'Ответы клиента',
+                'Ответы',
                 h(
                     'ul',
                     { class: 'nv-answers' },
                     answered.map(([qid, oid]) => {
-                        const q = QUESTIONS.find((x) => x.id === qid);
-                        const o = q?.options.find((x) => x.id === oid);
+                        const fix = qid.startsWith('fix:');
+                        const q = fix ? null : interviewQuestion(qid, causes);
+                        const name = fix
+                            ? iv.causes.find((c) => c.id === qid.slice(4))?.label
+                            : q?.short;
+                        if (!name) return null;
+                        const value = fix
+                            ? oid === 'yes'
+                                ? 'помогло'
+                                : 'не помогло'
+                            : oid === SKIP
+                              ? 'неизвестно'
+                              : q.options?.find((x) => x.id === oid)?.label || 'записано в заметки';
                         return h(
                             'li',
                             null,
-                            h('span', null, `${q?.ask || qid} — `, h('b', null, o?.label || oid)),
-                            iconButton('fa-rotate-left', 'Изменить ответ', () => {
+                            h('span', null, `${name} — `, h('b', null, value)),
+                            iconButton('fa-rotate-left', `Изменить ответ: ${name}`, () => {
                                 delete state.answers[qid];
                                 renderDiag();
                             }),
                         );
                     }),
                 ),
+                h(
+                    'div',
+                    { class: 'nv-actions' },
+                    textButton('Начать заново', 'fa-arrows-rotate', () => {
+                        state.answers = {};
+                        state.checked.clear();
+                        renderDiag();
+                    }),
+                ),
             ),
         );
     }
-    parts.push(
-        h(
-            'div',
-            { class: 'nv-actions' },
-            textButton('Начать заново', 'fa-arrows-rotate', () => {
-                state.answers = {};
-                state.checked.clear();
-                renderDiag();
-            }),
-        ),
-    );
+    const typing = document.activeElement?.classList.contains('nv-qtext');
     body.replaceChildren(...parts);
+    if (typing) body.querySelector('.nv-qtext')?.focus({ preventScroll: true });
 }
 
-function diagSummary(top, plan = []) {
-    const lines = Object.entries(state.answers)
-        .filter(([, v]) => v !== '_skip' && v !== ASK)
-        .map(([qid, oid]) => {
-            const q = QUESTIONS.find((x) => x.id === qid);
-            return `— ${q?.ask || qid}: ${q?.options.find((o) => o.id === oid)?.label || oid}`;
-        });
-    // Что из плана сделано — по отметкам специалиста.
-    const done = plan
-        .filter((x) => state.checked.has(`${top.channel || top.id}:${x.text.slice(0, 80)}`))
-        .map((x) => `— сделано: ${x.text}`);
-    return [`Диагностика: ${top.label} (${confidenceLabel(top.p)}).`, ...lines, ...done].join('\n');
-}
+const appendParts = (parts, ...items) => parts.push(...items.filter(Boolean));
 
-function appendToNotes(text) {
+function appendToNotes(text, quiet = false) {
     const f = notesField();
     if (!f) {
         notify.warning('Поле «Информация по обращению» не найдено.');
@@ -2334,7 +2527,7 @@ function appendToNotes(text) {
     }
     f.value = f.value.trimEnd() ? `${f.value.trimEnd()}\n${text}` : text;
     f.dispatchEvent(new Event('input', { bubbles: true }));
-    notify.success('Добавлено в заметки.');
+    if (!quiet) notify.success('Добавлено в заметки.');
 }
 
 // ---------------------------------------------------------------------------
@@ -4101,27 +4294,103 @@ function neuralGroup() {
         setBuiltInNeuralEnabled(on);
         neuralGen += 1;
         state.neuralProgress = null;
-        await forget();
-        if (on && (await installNeural()) && state.knowledge) startNeural(state.knowledge);
+        state.neuralCheck = null;
+        if (!on) await forget();
+        else if (await installNeural()) {
+            // Прежняя модель остаётся, пока новая не скачана целиком: нет сети — работаем с ней.
+            if (state.knowledge) state.knowledge.neural = null;
+            state.neuralFor = null;
+            state.neuralQuery = null;
+        }
+        if (on && state.knowledge) startNeural(state.knowledge);
         syncStatus();
         if (state.tab === 'learn' && !job) renderLearn();
     };
-    const rows = [
-        own
-            ? V.row({
-                  ic: 'fa-brain',
-                  title: info.name,
-                  text: `Своя модель · ${mb(info.bytes)}`,
-                  action: V.button('Вернуть встроенную', () => useBuiltIn(true)),
-              })
-            : V.row({
-                  ic: 'fa-brain',
-                  title: 'Нейросеть',
-                  text: info
-                      ? `Работает · ${mb(info.bytes)}`
-                      : 'Находит нужное, даже если слова другие',
-                  action: V.toggle('Нейросеть', !!info || !!state.neuralImport, useBuiltIn),
-              }),
+    const kind = modelKind(info);
+    const { name, guessed } = modelName(info);
+    const check = state.neuralCheck;
+    const read = state.knowledge?.neural?.mat?.keys.length || 0;
+    const all = state.knowledge?.dense?.keys.length || 0;
+    const rows = [];
+    const problem = state.neuralError || eng.problem;
+    if (problem)
+        rows.push(
+            V.row({
+                ic: 'fa-triangle-exclamation',
+                title: info ? 'Последняя загрузка не удалась' : 'Модель не работает',
+                text: problem,
+                action: V.button('Загрузить заново', () => useBuiltIn(true)),
+            }),
+        );
+    if (info) {
+        rows.push(
+            V.row({
+                ic: 'fa-brain',
+                title: name,
+                text: `${own ? 'Ваша модель' : 'Встроенная модель'} · загружена и работает`,
+                key: 'neural-model',
+                details: [
+                    V.facts(
+                        [
+                            [
+                                'Откуда',
+                                own
+                                    ? `Файлы, которые выбрали вы${guessed ? ' (имени в них нет, модель узнана по размерам)' : ''}`
+                                    : kind === 'builtin-old'
+                                      ? 'Прежняя версия приложения'
+                                      : 'Поставляется с приложением',
+                            ],
+                            ['Размер', mb(info.bytes)],
+                            [
+                                'Устройство',
+                                `${V.num(info.layers)} ${pluralRu(info.layers, 'слой', 'слоя', 'слоёв')}, вектор из ${V.num(info.hidden)} чисел, словарь ${V.num(info.vocab)}`,
+                            ],
+                            ['Скорость', info.simd ? 'Ускорена (WASM SIMD)' : 'Медленный режим'],
+                            all && ['Прочитано материалов', `${V.num(read)} из ${V.num(all)}`],
+                        ].filter(Boolean),
+                    ),
+                    checkView(check),
+                    h(
+                        'div',
+                        { class: 'nv-actions' },
+                        V.button(check?.busy ? 'Проверяю…' : 'Проверить модель', checkNeural, {
+                            disabled: !!check?.busy,
+                        }),
+                    ),
+                ],
+            }),
+        );
+        if (weakerThanBuiltin(info))
+            rows.push(
+                V.row({
+                    ic: 'fa-circle-up',
+                    title: 'Встроенная модель сильнее',
+                    text: `У вашей слоёв ${info.layers}, у встроенной 12: она точнее различает смысл и обучена искать ответ на вопрос.`,
+                    action: V.button('Перейти', () => useBuiltIn(true), { kind: 'primary' }),
+                }),
+            );
+        else if (own)
+            rows.push(
+                V.row({
+                    ic: 'fa-rotate-left',
+                    title: 'Встроенная модель',
+                    text: 'Поставляется с приложением',
+                    action: V.button('Вернуть', () => useBuiltIn(true)),
+                }),
+            );
+    }
+    if (!own)
+        rows.push(
+            V.row({
+                ic: 'fa-power-off',
+                title: 'Поиск по смыслу',
+                text: info
+                    ? 'Находит нужное, даже если слова другие'
+                    : state.neuralImport || 'Выключен: помощник ищет только по словам',
+                action: V.toggle('Поиск по смыслу', !!info || !!state.neuralImport, useBuiltIn),
+            }),
+        );
+    rows.push(
         V.row({
             ic: 'fa-sliders',
             title: 'Своя модель',
@@ -4132,7 +4401,7 @@ function neuralGroup() {
                     h(
                         'li',
                         null,
-                        'Подойдёт модель BERT для русского языка, например rubert-tiny2.',
+                        'Подойдёт модель BERT для русского языка с файлом vocab.txt. Маленькие модели (rubert-tiny2) слабее встроенной.',
                     ),
                     h('li', null, 'Скачайте model.safetensors, vocab.txt и config.json.'),
                     h('li', null, 'Нажмите «Выбрать файлы» и отметьте все три сразу.'),
@@ -4140,20 +4409,76 @@ function neuralGroup() {
                 picker(own ? 'Заменить' : 'Выбрать файлы'),
             ],
         }),
-    ];
-    if (state.neuralError)
-        rows.unshift(
-            V.row({
-                ic: 'fa-triangle-exclamation',
-                title: 'Не удалось подключить',
-                text: state.neuralError,
-            }),
-        );
+    );
     return V.group(
-        'Поиск по смыслу',
+        'Модель ИИ',
         rows,
         'Работает на этом компьютере: ваши данные никуда не отправляются.',
     );
+}
+
+/** Проверка модели: что лежит в браузере и понимает ли она русский. */
+async function checkNeural() {
+    if (state.neuralCheck?.busy) return;
+    state.neuralCheck = { busy: true };
+    renderLearn();
+    const eng = neural();
+    const next = {};
+    try {
+        next.report = await eng.inspect();
+        next.probe = await eng.check();
+    } catch (e) {
+        next.error = String(e?.message || e);
+    }
+    next.for = eng.info;
+    state.neuralCheck = next;
+    if (state.tab === 'learn' && !job) renderLearn();
+}
+
+function checkView(c) {
+    if (!c || c.busy || (c.for && c.for !== neural().info)) return null;
+    const rows = [];
+    if (c.report) {
+        const v = storageVerdict(c.report);
+        rows.push([
+            'Файл',
+            c.report.stored
+                ? v.text
+                : 'Работает до закрытия вкладки: сохранить в браузере не вышло (мало места)',
+        ]);
+        if (c.report.stored)
+            rows.push([
+                'Загружена',
+                c.report.savedAt
+                    ? V.when(c.report.savedAt)
+                    : 'Раньше, до версии 4.25 (дата тогда не записывалась)',
+            ]);
+    }
+    if (c.probe)
+        rows.push(
+            [
+                'Понимает смысл',
+                `${c.probe.passed} из ${c.probe.total} пар фраз${c.probe.ok ? '' : ' — слабо'}`,
+            ],
+            ['Время на фразу', `${Math.max(1, Math.round(c.probe.msPerText))} мс`],
+        );
+    return [
+        c.error ? h('p', { class: 'nv-error' }, `Проверка не удалась: ${c.error}`) : null,
+        rows.length ? V.facts(rows) : null,
+        c.probe
+            ? h(
+                  'ul',
+                  { class: 'nvl-bullets nv-probe' },
+                  c.probe.rows.map((r) =>
+                      h(
+                          'li',
+                          null,
+                          `«${r.ask}» — ближе ${r.ok ? `«${r.near}», чем «${r.far}»` : `«${r.far}», это неверно`}`,
+                      ),
+                  ),
+              )
+            : null,
+    ];
 }
 
 function profileGroup() {
@@ -4322,8 +4647,8 @@ function technicalFacts(k) {
 function controlPage(k, learning, dialogs) {
     const rated = feedbackSummary(learning).total || learning?.assoc?.length;
     return [
-        trainingGroup(dialogs),
         neuralGroup(),
+        trainingGroup(dialogs),
         profileGroup(),
         V.group('Дополнительно', [
             V.row({

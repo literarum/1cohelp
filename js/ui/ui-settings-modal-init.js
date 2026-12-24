@@ -191,9 +191,9 @@ export function initUISettingsModalHandlers() {
                 };
                 if (typeof deps.showAppConfirm === 'function') {
                     const confirmed = await deps.showAppConfirm({
-                        title: 'Сброс настроек интерфейса',
+                        title: 'Сбросить настройки?',
                         message:
-                            'Вы уверены, что хотите сбросить настройки интерфейса (тема, цвет, шрифт, панели) к значениям по умолчанию? Изменения вступят в силу после нажатия «Сохранить».',
+                            'Тема, цвета, форма, картинка фона, масштаб, порядок разделов и переключатели вернутся к исходным. Записи и база не изменятся. Чтобы сброс остался, нажмите «Сохранить».',
                         confirmText: 'Да, сбросить',
                         cancelText: 'Отмена',
                         tone: 'primary',
@@ -264,6 +264,7 @@ export function initUISettingsModalHandlers() {
                     const ok = await getStudio()?.persistNow?.();
                     if (ok !== true) return;
                 } else {
+                    if (getStudio()?.requestClose?.() === false) return;
                     await getStudio()?.discard?.();
                 }
             } catch (e) {
@@ -589,8 +590,14 @@ export function initUISettingsModalHandlers() {
                     return;
                 }
                 runManualHealthCheckBtn.disabled = true;
-                runManualHealthCheckBtn.innerHTML =
-                    `${Spinner.html({ class: 'mr-2' })}Проверка...`;
+                // строка остаётся на месте: меняются только пояснение и значок справа
+                const note = runManualHealthCheckBtn.querySelector('small');
+                const chevron = runManualHealthCheckBtn.querySelector('.set-chevron');
+                const idleNote = note?.textContent;
+                if (note) note.textContent = 'Проверяем…';
+                if (chevron) chevron.hidden = true;
+                runManualHealthCheckBtn.insertAdjacentHTML('beforeend', Spinner.html());
+                const spinner = runManualHealthCheckBtn.lastElementChild;
                 try {
                     const report = await runManualFullDiagnostic();
                     (window.showHealthReportModal || showHealthReportModalFallback)(report);
@@ -607,8 +614,9 @@ export function initUISettingsModalHandlers() {
                     });
                 } finally {
                     runManualHealthCheckBtn.disabled = false;
-                    runManualHealthCheckBtn.innerHTML =
-                        '<i class="fas fa-stethoscope mr-2"></i>Запустить проверку систем';
+                    if (note) note.textContent = idleNote;
+                    if (chevron) chevron.hidden = false;
+                    spinner?.remove();
                 }
             });
         }

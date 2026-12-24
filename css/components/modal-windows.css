@@ -1020,7 +1020,7 @@ div[role='dialog'].is-fullscreen .mw-drag-header {
 /* Кнопка «Развернуть» в нажатом состоянии */
 .mw-btn[aria-pressed='true'] {
     opacity: 1;
-    color: var(--color-primary, #2563eb);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 html.dark .mw-btn[aria-pressed='true'] {
     color: #c4b5fd;
@@ -1211,7 +1211,7 @@ html.dark .mw-chip-main {
     border-radius: 6px;
     background: rgba(59, 130, 246, 0.1);
     border: 1px solid rgba(59, 130, 246, 0.28);
-    color: var(--color-primary, #2563eb);
+    color: var(--color-primary-ink, var(--color-primary));
     font-size: 0.8594rem;
     overflow: hidden;
 }
@@ -1313,7 +1313,7 @@ body.mw-free.overflow-hidden {
    ===================================================================== */
 a.app-link,
 a[href^='#app/'] {
-    color: var(--color-primary, #2563eb);
+    color: var(--color-primary-ink, var(--color-primary));
     text-decoration: underline;
     text-decoration-style: dotted;
     text-decoration-thickness: 1.5px;

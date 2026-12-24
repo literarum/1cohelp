@@ -69,7 +69,7 @@
 .search-scope-chip input:checked + span {
     background: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface-1));
     border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .search-scope-chip input:checked + span i {
     opacity: 1;
@@ -117,7 +117,7 @@
     border-radius: 0.5rem;
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
     cursor: pointer;
 }
 .search-scope-reset:hover,
@@ -148,7 +148,7 @@
     box-shadow: 0 0 0 2px var(--color-surface-1);
 }
 #toggleAdvancedSearch.search-scope-customized {
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 @media (max-width: 640px) {
     .search-scope-row {

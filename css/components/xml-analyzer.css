@@ -179,7 +179,7 @@ html.dark .xa-result {
     background: var(--color-hover-subtle, rgba(0, 0, 0, 0.05));
 }
 .xa-tab-active {
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     background: var(--xa-card);
     box-shadow: 0 1px 3px color-mix(in srgb, var(--xa-text) 10%, transparent);
 }
@@ -251,7 +251,7 @@ html.dark .xa-result {
     overflow-wrap: anywhere;
 }
 .xa-card-title i {
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     margin-right: 0.2rem;
 }
 
@@ -932,7 +932,7 @@ html.dark .xa-result {
 .xa-cmp-bar .xa-select { width: 100%; min-width: 0; }
 .xa-cmp-bar > .xa-btn { justify-content: center; min-height: 2.5rem; }
 .xa-cmp-empty { padding: 1.5rem; text-align: center; color: var(--xa-muted); }
-.xa-cmp-empty > i { font-size: 1.6rem; color: var(--color-primary); }
+.xa-cmp-empty > i { font-size: 1.6rem; color: var(--color-primary-ink, var(--color-primary)); }
 .xa-cmp-empty h3 { margin: 0.75rem 0 0.4rem; color: var(--xa-text); font-weight: 600; }
 .xa-cmp-empty p { margin: 0; font-size: 0.875rem; line-height: 1.6; }
 @container xml-result (min-width: 45rem) {
@@ -1141,7 +1141,7 @@ html.dark .xa-result {
     background: none;
     border: 0;
     padding: 0;
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     cursor: pointer;
     font-size: 0.78rem;
 }

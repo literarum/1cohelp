@@ -1,17 +1,18 @@
 'use strict';
 
 /**
- * Профили оформления: пресеты, экспорт/импорт JSON, полный сброс оформления.
+ * Перенос оформления файлом и полный сброс.
  *
  * Профиль = внешний вид из userPreferences (тема, цвета, скругления, плотность, фиксированная шапка)
- * + настройки шрифтов (localStorage). Импорт проходит строгую проверку схемы и санитизацию,
+ * + настройки шрифтов (localStorage) + картинка фона + «Мои образы». Импорт проходит строгую проверку схемы и санитизацию,
  * применение внутри студии меняет только предпросмотр до общей кнопки «Сохранить».
  *
- * Чистые функции (buildAppearanceProfile / parseAppearanceProfile / PRESETS) не зависят от DOM.
+ * Чистые функции (buildAppearanceProfile / parseAppearanceProfile) не зависят от DOM.
  */
 
 import { sanitizeUserPreferences } from '../app/user-preferences-sanitize.js';
 import { localFileTimestamp } from '../utils/datetime.js';
+import { getBackgroundImagePreview } from '../features/background-image.js';
 import { sanitizeFontSettings, FONT_DEFAULTS, loadFontSettings, saveFontSettings } from './font-settings.js';
 
 export const PROFILE_FORMAT = 'copilot-appearance';
@@ -22,6 +23,7 @@ export const APPEARANCE_KEYS = [
     'theme',
     'primaryColor',
     'backgroundColor',
+    'backgroundAnchor',
     'isBackgroundCustom',
     'customTextColor',
     'isTextCustom',
@@ -34,36 +36,19 @@ export const APPEARANCE_KEYS = [
     'glassRefraction',
 ];
 
-const MAX_PROFILE_BYTES = 64 * 1024;
+/** Файл может нести картинку фона (до 5 МБ, в base64 — на треть больше). */
+const MAX_PROFILE_BYTES = 8 * 1024 * 1024;
+const IMAGE_RE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-export const PRESETS = [
-    { id: 'default', label: 'По умолчанию', hint: 'Исходное оформление', appearance: null, fonts: { ...FONT_DEFAULTS } },
-    {
-        id: 'contrast-dark',
-        label: 'Контрастный тёмный',
-        hint: 'Чёрный фон, белый текст, жёлтый акцент',
-        appearance: {
-            theme: 'dark', primaryColor: '#facc15', backgroundColor: '#000000', isBackgroundCustom: true,
-            customTextColor: '#ffffff', isTextCustom: true,
-        },
-        fonts: { ...FONT_DEFAULTS },
-    },
-    {
-        id: 'contrast-light',
-        label: 'Контрастный светлый',
-        hint: 'Белый фон, чёрный текст, синий акцент',
-        appearance: {
-            theme: 'light', primaryColor: '#1d4ed8', backgroundColor: '#ffffff', isBackgroundCustom: true,
-            customTextColor: '#000000', isTextCustom: true,
-        },
-        fonts: { ...FONT_DEFAULTS },
-    },
-    { id: 'compact', label: 'Компактный', hint: 'Мельче текст, меньше скругления', appearance: { borderRadius: 4 }, fonts: { ...FONT_DEFAULTS, scale: 90, line: 95 } },
-    { id: 'large', label: 'Крупный текст', hint: 'Крупнее шрифт и интервал', appearance: null, fonts: { ...FONT_DEFAULTS, scale: 115, line: 120 } },
-];
+export const cleanBackgroundImage = (v) => (typeof v === 'string' && IMAGE_RE.test(v) ? v : null);
 
-/** @param {Record<string, unknown>} prefs @param {Record<string, unknown>} fonts */
-export function buildAppearanceProfile(prefs, fonts, now = new Date()) {
+/**
+ * @param {Record<string, unknown>} prefs
+ * @param {Record<string, unknown>} fonts
+ * @param {Date} [now]
+ * @param {{ background?: string|null, looks?: object[] }} [extra] картинка фона и «Мои образы»
+ */
+export function buildAppearanceProfile(prefs, fonts, now = new Date(), extra = {}) {
     const appearance = {};
     APPEARANCE_KEYS.forEach((k) => {
         if (prefs && typeof prefs[k] !== 'undefined') appearance[k] = prefs[k];
@@ -74,6 +59,8 @@ export function buildAppearanceProfile(prefs, fonts, now = new Date()) {
         exportedAt: now.toISOString(),
         appearance,
         fonts: sanitizeFontSettings(fonts),
+        ...(extra.background ? { background: extra.background } : {}),
+        ...(extra.looks?.length ? { looks: extra.looks } : {}),
     };
 }
 
@@ -81,22 +68,22 @@ export function buildAppearanceProfile(prefs, fonts, now = new Date()) {
  * Разбор и проверка профиля из текста файла.
  * @param {string} text
  * @param {Record<string, unknown>} defaults значения по умолчанию для санитизации
- * @returns {{ ok: true, appearance: Record<string, unknown>, fonts: Record<string, unknown>, fixes: string[] } | { ok: false, error: string }}
+ * @returns {{ ok: true, appearance: Record<string, unknown>, fonts: Record<string, unknown>, fixes: string[], background: string|null, looks: object[] } | { ok: false, error: string }}
  */
 export function parseAppearanceProfile(text, defaults = {}) {
     if (typeof text !== 'string' || text.trim() === '') return { ok: false, error: 'Файл пуст.' };
-    if (text.length > MAX_PROFILE_BYTES) return { ok: false, error: 'Файл слишком большой для профиля оформления.' };
+    if (text.length > MAX_PROFILE_BYTES) return { ok: false, error: 'Файл слишком большой для оформления.' };
     let data;
     try {
         data = JSON.parse(text);
     } catch {
-        return { ok: false, error: 'Файл не является корректным JSON.' };
+        return { ok: false, error: 'Файл повреждён или это не файл оформления.' };
     }
     if (!data || typeof data !== 'object' || data.format !== PROFILE_FORMAT) {
-        return { ok: false, error: 'Это не профиль оформления Copilot 1СО (нет метки формата).' };
+        return { ok: false, error: 'Это не файл оформления Copilot 1СО.' };
     }
     if (!Number.isFinite(data.version) || data.version > PROFILE_VERSION) {
-        return { ok: false, error: 'Профиль создан более новой версией приложения.' };
+        return { ok: false, error: 'Файл сохранён в более новой версии приложения — сначала обновите приложение.' };
     }
     const rawAppearance = data.appearance && typeof data.appearance === 'object' ? data.appearance : {};
     const picked = {};
@@ -108,7 +95,9 @@ export function parseAppearanceProfile(text, defaults = {}) {
     APPEARANCE_KEYS.forEach((k) => {
         if (typeof picked[k] !== 'undefined' && typeof prefs[k] !== 'undefined') appearance[k] = prefs[k];
     });
-    return { ok: true, appearance, fonts: sanitizeFontSettings(data.fonts), fixes };
+    return { ok: true, appearance, fonts: sanitizeFontSettings(data.fonts), fixes,
+        background: cleanBackgroundImage(data.background),
+        looks: Array.isArray(data.looks) ? data.looks.slice(0, 50) : [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -116,23 +105,21 @@ export function parseAppearanceProfile(text, defaults = {}) {
 // ---------------------------------------------------------------------------
 
 async function getDeps() {
-    const [{ State }, prefsMod, notif, confirmMod] = await Promise.all([
+    const [{ State }, prefsMod, notif] = await Promise.all([
         import('../app/state.js'),
         import('../app/user-preferences.js'),
         import('../services/notification.js'),
-        import('./app-confirm-modal.js'),
     ]);
-    return { State, saveUserPreferences: prefsMod.saveUserPreferences, NotificationService: notif.NotificationService, showAppConfirm: confirmMod.showAppConfirm };
+    return { State, saveUserPreferences: prefsMod.saveUserPreferences, NotificationService: notif.NotificationService };
 }
 
-async function applyAndReload({ appearance, fonts, replace, sessionToken }, { emergency = false } = {}) {
+async function applyAndReload({ appearance, fonts, replace, background, sessionToken }, { emergency = false } = {}) {
     const { State, saveUserPreferences, NotificationService } = await getDeps();
     if (!emergency) {
         const studio = window.__copilotCustomizationStudio;
         if (!studio?.isOpen?.()) return;
-        if (studio.applyProfile({ appearance, fonts, replace, sessionToken }) !== true) return;
-        NotificationService.add('Профиль применён для предпросмотра. Нажмите «Сохранить», чтобы оставить изменения.', 'info');
-        return;
+        if (studio.applyProfile({ appearance, fonts, replace, background, sessionToken }) !== true) return;
+        return true;
     }
     if (!State.userPreferences) State.userPreferences = {};
     if (replace) APPEARANCE_KEYS.forEach((k) => delete State.userPreferences[k]);
@@ -163,59 +150,43 @@ function buildSection() {
     sec.className = 'app-customization-section appearance-profile-section';
     sec.setAttribute('aria-labelledby', 'acm-profile-heading');
     sec.innerHTML = `
-        <h3 id="acm-profile-heading" class="app-customization-section-title ac-title">Профили</h3>
-        <p class="app-customization-section-hint ac-hint">Перенос оформления между браузерами и компьютерами и полный сброс. Готовые образы — на вкладке «Оформление».</p>
-        <div class="ap-actions ap-actions--cards">
-            <button type="button" class="ap-btn ap-card" data-ap="export">
-                <span class="ap-card__icon" aria-hidden="true"><i class="fas fa-file-export"></i></span>
-                <span class="ap-card__text"><b>Экспорт профиля</b><small>Сохранить оформление в файл .json</small></span>
+        <h3 id="acm-profile-heading" class="ac-title">Перенос и сброс</h3>
+        <div class="ac-list">
+            <button type="button" class="ac-item" data-ap="export">
+                <span class="ac-item-icon" aria-hidden="true"><i class="fas fa-file-export"></i></span>
+                <span class="ac-item-text"><b>Сохранить в файл</b><small>Чтобы перенести оформление на другой компьютер</small></span>
             </button>
-            <button type="button" class="ap-btn ap-card" data-ap="import">
-                <span class="ap-card__icon" aria-hidden="true"><i class="fas fa-file-import"></i></span>
-                <span class="ap-card__text"><b>Импорт профиля</b><small>Загрузить оформление из файла</small></span>
+            <button type="button" class="ac-item" data-ap="import">
+                <span class="ac-item-icon" aria-hidden="true"><i class="fas fa-file-import"></i></span>
+                <span class="ac-item-text"><b>Взять из файла</b><small>Загрузить оформление, сохранённое раньше</small></span>
             </button>
-            <button type="button" class="ap-btn ap-btn--danger ap-card" data-ap="reset">
-                <span class="ap-card__icon" aria-hidden="true"><i class="fas fa-rotate-left"></i></span>
-                <span class="ap-card__text"><b>Сбросить всё оформление</b><small>Вернуть цвета, шрифты, форму и фон к стандартным</small></span>
+            <button type="button" class="ac-item ac-item--danger" data-ap="reset">
+                <span class="ac-item-icon" aria-hidden="true"><i class="fas fa-rotate-left"></i></span>
+                <span class="ac-item-text"><b>Вернуть исходное оформление</b><small>Все вкладки сразу. «Мои образы» останутся</small></span>
             </button>
-            <input type="file" accept="application/json,.json" hidden data-ap-file>
         </div>
-        <p class="ap-note">Аварийный сброс, если интерфейс не открывается: добавьте к адресу <code>?resetUi=1</code>.</p>`;
+        <input type="file" accept="application/json,.json" hidden data-ap-file>`;
 
     sec.addEventListener('click', async (e) => {
         const sessionToken = window.__copilotCustomizationStudio?.getSessionToken?.();
-        const t = e.target instanceof Element ? e.target : null;
-        if (!t) return;
+        const act = e.target instanceof Element ? e.target.closest('[data-ap]')?.getAttribute('data-ap') : null;
+        if (!act) return;
         try {
-            const presetBtn = t.closest('[data-ap-preset]');
-            if (presetBtn) {
-                const preset = PRESETS.find((p) => p.id === presetBtn.getAttribute('data-ap-preset'));
-                if (!preset) return;
-                const { showAppConfirm } = await getDeps();
-                const ok = await showAppConfirm({
-                    title: `Пресет «${preset.label}»`,
-                    message: 'Предпросмотр оформления будет заменён. Изменения сохранятся только по кнопке «Сохранить». Продолжить?',
-                    confirmText: 'Применить',
-                });
-                if (ok) await applyAndReload({ appearance: preset.appearance, fonts: preset.fonts, replace: true, sessionToken });
-                return;
-            }
-            const act = t.closest('[data-ap]')?.getAttribute('data-ap');
             if (act === 'export') {
                 const { State } = await getDeps();
-                const profile = buildAppearanceProfile(State.currentPreviewSettings || State.userPreferences || {}, loadFontSettings());
-                download(`copilot-appearance-${localFileTimestamp(new Date(), { seconds: false }).slice(0, 10)}.json`, JSON.stringify(profile, null, 2));
+                const studio = window.__copilotCustomizationStudio;
+                const profile = buildAppearanceProfile(
+                    State.currentPreviewSettings || State.userPreferences || {},
+                    loadFontSettings(),
+                    new Date(),
+                    { background: getBackgroundImagePreview(), looks: studio?.getMyLooks?.() },
+                );
+                download(`oformlenie-${localFileTimestamp(new Date(), { seconds: false }).slice(0, 10)}.json`, JSON.stringify(profile, null, 2));
             } else if (act === 'import') {
                 sec.querySelector('[data-ap-file]').click();
             } else if (act === 'reset') {
-                const { showAppConfirm } = await getDeps();
-                const ok = await showAppConfirm({
-                    title: 'Сбросить всё оформление?',
-                    message: 'Предпросмотр темы, цветов, скруглений, плотности и шрифтов вернётся к исходным. Нажмите «Сохранить», чтобы оставить сброс. Данные (закладки, заметки и т. д.) не затрагиваются.',
-                    confirmText: 'Сбросить',
-                    tone: 'danger',
-                });
-                if (ok) await applyAndReload({ appearance: null, fonts: { ...FONT_DEFAULTS }, replace: true, sessionToken });
+                // Без вопроса: это предпросмотр, вернуть прежний вид можно «Шагом назад» или «Отменить».
+                await applyAndReload({ appearance: null, fonts: { ...FONT_DEFAULTS }, replace: true, sessionToken });
             }
         } catch (err) {
             console.warn('[appearance-profile]', err);
@@ -228,23 +199,28 @@ function buildSection() {
         const file = input.files && input.files[0];
         input.value = '';
         if (!file) return;
-        const { NotificationService, showAppConfirm } = await getDeps();
-        if (file.size > MAX_PROFILE_BYTES) {
-            NotificationService.add('Файл слишком большой для профиля оформления.', 'error', { duration: 5000 });
-            return;
-        }
-        const res = parseAppearanceProfile(await file.text(), {});
+        const { NotificationService } = await getDeps();
+        const res =
+            file.size > MAX_PROFILE_BYTES
+                ? { ok: false, error: 'Файл слишком большой для оформления.' }
+                : parseAppearanceProfile(await file.text(), {});
         if (!res.ok) {
-            NotificationService.add(`Профиль не загружен: ${res.error}`, 'error', { duration: 6000 });
+            NotificationService.add(`Оформление не загружено. ${res.error}`, 'error', { duration: 6000 });
             return;
         }
-        const keys = Object.keys(res.appearance).length;
-        const ok = await showAppConfirm({
-            title: 'Применить профиль оформления?',
-            message: `Параметров оформления: ${keys}, шрифты: ${res.fonts.ui}/${res.fonts.mono}, ${res.fonts.scale}%.${res.fixes.length ? ` Исправлено некорректных значений: ${res.fixes.length}.` : ''} Изменения сохранятся только по кнопке «Сохранить».`,
-            confirmText: 'Применить',
+        const applied = await applyAndReload({
+            appearance: res.appearance,
+            fonts: res.fonts,
+            background: res.background,
+            replace: true,
+            sessionToken,
         });
-        if (ok) await applyAndReload({ appearance: res.appearance, fonts: res.fonts, replace: true, sessionToken });
+        if (!applied) return;
+        const added = (await window.__copilotCustomizationStudio?.addMyLooks?.(res.looks)) || 0;
+        NotificationService.add(
+            `Оформление из файла применено.${added ? ` Добавлено образов: ${added}.` : ''} Нажмите «Сохранить», чтобы оставить его.`,
+            'info',
+        );
     });
     return sec;
 }

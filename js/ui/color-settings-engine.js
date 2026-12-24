@@ -87,6 +87,47 @@ export function readableSurfaceColor(surface, foreground, anchor) {
     return anchor;
 }
 
+const mixHex = (a, b, share) =>
+    `#${[1, 3, 5]
+        .map((o) =>
+            Math.round(
+                parseInt(a.slice(o, o + 2), 16) * (1 - share) + parseInt(b.slice(o, o + 2), 16) * share,
+            )
+                .toString(16)
+                .padStart(2, '0'),
+        )
+        .join('')}`;
+
+/** Ближайший к цвету оттенок, который читается (≥ 4.5:1) на всех фонах; уже читаемый не меняется. */
+export function shiftToReadable(color, backgrounds) {
+    const anchor = readableTextColor(backgrounds);
+    for (let step = 0; step < 25; step++) {
+        const candidate = mixHex(color, anchor, step / 25);
+        if (backgrounds.every((bg) => contrastRatio(candidate, bg) >= 4.5)) return candidate;
+    }
+    return anchor;
+}
+
+/** Доля акцента в мягких подложках (метки, выбранные вкладки): на них акцентный текст тоже читается. */
+export const ACCENT_TINT = 0.22;
+
+/**
+ * Акцент как цвет текста: ближайший к нему оттенок, который читается (≥ 4.5:1) и на поверхностях
+ * темы, и на них же с мягкой акцентной подложкой. Жёлтый на белом становится тёмно-горчичным,
+ * тёмно-синий на чёрном — голубым; уже читаемый акцент не меняется.
+ * @param {string} primaryHex
+ * @param {string[]} surfaces
+ */
+export function readableAccentText(primaryHex, surfaces) {
+    const primary = normalizeHex6(primaryHex);
+    const plain = (surfaces || []).map(normalizeHex6).filter(Boolean);
+    if (!primary || !plain.length) return primary;
+    const backgrounds = [...plain, ...plain.map((bg) => mixHex(bg, primary, ACCENT_TINT))];
+    const ink = shiftToReadable(primary, backgrounds);
+    // На среднем сером обоим условиям сразу не угодить: важнее обычная поверхность, без подложки.
+    return plain.every((bg) => contrastRatio(ink, bg) >= 4.5) ? ink : shiftToReadable(primary, plain);
+}
+
 /**
  * Акцентный цвет как фон кнопки с белым текстом (--color-text-on-primary).
  * WCAG 2.2: нетекстовые компоненты UI — обычно отсчитывают от 3:1 (non-text contrast / graphical).

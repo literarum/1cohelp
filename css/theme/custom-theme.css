@@ -10,16 +10,16 @@
 /* --- ОСНОВНОЙ ФОН И ТЕКСТ --- */
 body.custom-background-active .tab-btn.tab-active,
 .tab-btn.tab-active {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
     border-bottom-color: var(--color-primary) !important;
 }
 body.custom-background-active .tab-btn.tab-active > *,
 .tab-btn.tab-active > * {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 .tab-btn.tab-active i,
 .tab-btn.tab-active svg {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 #appContent #moreTabsDropdown a,
@@ -50,7 +50,7 @@ body.custom-background-active .tab-btn.tab-active > *,
 #importDataBtn,
 #forceReloadBtn,
 #showHotkeysBtn {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 #timerToggleButton i,
 #timerResetButton i,
@@ -64,7 +64,7 @@ body.custom-background-active .tab-btn.tab-active > *,
 #importDataBtn i,
 #forceReloadBtn i,
 #showHotkeysBtn i {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 /* Иконки поля поиска в шапке: нейтральный серый (не primary / не «белый» текст темы) */
@@ -82,7 +82,7 @@ html.dark #clearSearchInputBtn i {
 }
 
 #appSlogan {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 body.custom-background-active #clearClientDataBtn {
@@ -550,7 +550,7 @@ html.dark body.custom-background-active #confirmClearDataModal .dark\:bg-gray-70
 /* --- ССЫЛКИ --- */
 /* Правило для заголовков и элементов, которые не являются ссылками, но используют акцентный цвет */
 body.custom-background-active .text-primary {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 /* Правило для настоящих ссылок <a> */
@@ -565,7 +565,7 @@ body.custom-background-active #appContent a {
 }
 
 body.custom-background-active #appContent a:hover {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
     text-decoration-color: var(--color-secondary) !important;
 }
 
@@ -696,12 +696,12 @@ body.custom-background-active .tab-btn:hover:not(.tab-active) svg {
 }
 
 body.custom-background-active .tab-btn.tab-active:hover {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 body.custom-background-active .tab-btn.tab-active:hover i,
 body.custom-background-active .tab-btn.tab-active:hover svg {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 body.custom-background-active .force-transparent {
@@ -771,4 +771,28 @@ body.custom-background-active
     background: transparent !important;
     background-color: transparent !important;
     box-shadow: none !important;
+}
+
+/* Свой фон может быть любым — и белым в тёмной теме, и тёмным в светлой. Блоки с собственными
+   подложками «под тему» здесь берут цвета из рассчитанной палитры, иначе текст на них пропадал. */
+body.custom-background-active {
+    --color-link: var(--color-primary-ink);
+}
+body.custom-background-active .step-addinfo {
+    background: var(--color-surface-1) !important;
+}
+body.custom-background-active .step-addinfo__text,
+body.custom-background-active .client-analytics-files-heading {
+    color: var(--color-text-primary) !important;
+}
+body.custom-background-active #clientAnalyticsInsightsBtn > span {
+    color: var(--color-primary-ink) !important;
+}
+body.custom-background-active .cs-trigger {
+    --cs-bg: var(--color-input-bg);
+    --cs-border: var(--color-border);
+    color: var(--color-text-primary);
+}
+body.custom-background-active #clientAnalyticsContent .client-analytics-files-panel {
+    background: var(--color-surface-1) !important;
 }

@@ -207,7 +207,7 @@ html.dark #healthReportModal .health-report-section-warnings .health-report-sect
 }
 
 #healthReportModal .health-report-section-checks .health-report-section-icon {
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 #healthReportModal .health-report-section-list {
@@ -525,7 +525,7 @@ html.dark #bg-hud-details-modal .health-report-section-warnings .health-report-s
     color: #facc15;
 }
 #bg-hud-details-modal .health-report-section-checks .health-report-section-icon {
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 #bg-hud-details-modal .health-report-section-list {
     padding: 0.5rem 0;

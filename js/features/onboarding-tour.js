@@ -148,7 +148,7 @@ const TOUR_STEP_BLUEPRINTS = [
     {
         title: 'Проверка здоровья приложения',
         description:
-            'Кнопка «Запустить проверку систем» запускает диагностику: проверяет доступность ключевых модулей и данных приложения.',
+            'Строка «Проверить приложение» запускает диагностику: проверяет доступность ключевых модулей и данных приложения.',
         preserveModals: ['#customizeUIModal'],
         selectors: ['#runManualHealthCheckBtn', '#customizeUIModal'],
         side: 'left',
@@ -157,7 +157,7 @@ const TOUR_STEP_BLUEPRINTS = [
     {
         title: 'Повторный тур',
         description:
-            'Кнопка «Повторить онбординг-тур» снова запускает этот пошаговый тур по интерфейсу. Удобно, если нужно освежить подсказки.',
+            'Строка «Обзор возможностей» снова запускает этот пошаговый тур по интерфейсу. Удобно, если нужно освежить подсказки.',
         preserveModals: ['#customizeUIModal'],
         selectors: ['#restartOnboardingTourBtn', '#customizeUIModal'],
         side: 'left',
@@ -175,9 +175,9 @@ const TOUR_STEP_BLUEPRINTS = [
         align: 'center',
     },
     {
-        title: 'Кнопка «Недавно удаленные»',
+        title: 'Строка «Недавно удалённые»',
         description:
-            'В окне настроек эта кнопка открывает корзину удаленных записей. Следующим шагом будет показано само окно корзины.',
+            'Эта строка открывает корзину удаленных записей. Следующим шагом будет показано само окно корзины.',
         preserveModals: ['#customizeUIModal'],
         selectors: ['#openRecentlyDeletedBtn', '#customizeUIModal'],
         side: 'left',
@@ -200,18 +200,18 @@ const TOUR_STEP_BLUEPRINTS = [
         align: 'center',
     },
     {
-        title: 'Кнопка «Кастомизация»',
+        title: 'Строка «Оформление»',
         description:
-            'Открывает окно кастомизации: тема, цвета, скругление, отступы, фон. Следующим шагом будет показано само окно.',
+            'Открывает окно «Оформление»: тема, цвета, текст, форма, фон и анимации. Следующим шагом будет показано само окно.',
         preserveModals: ['#customizeUIModal'],
         selectors: ['#openAppCustomizationModalBtn', '#customizeUIModal'],
         side: 'left',
         align: 'center',
     },
     {
-        title: 'Окно кастомизации',
+        title: 'Окно «Оформление»',
         description:
-            'Здесь настраиваются тема, цвета, скругление, отступы и фон интерфейса. Изменения можно сразу оценить в превью.',
+            'Выберите готовый образ или настройте всё сами: изменения сразу видны на странице. Удачный вариант можно сохранить в «Мои образы».',
         preserveModals: ['#customizeUIModal'],
         openSelectors: ['#openAppCustomizationModalBtn'],
         skipOpenSelectorsWhenVisible: { '#openAppCustomizationModalBtn': '#appCustomizationModal' },

@@ -10,7 +10,6 @@ import {
     normalizeHex6,
     normalizeColorToHex,
     readableTextColor,
-    contrastRatio,
     evaluateTextOnNeutral,
 } from './color-settings-engine.js';
 
@@ -302,25 +301,27 @@ function updateColorAccessibilityHint() {
     const target = State?.uiModalState?.currentColorTarget || 'elements';
 
     if (target === 'background') {
-        el.textContent = 'Панели и автоматический цвет текста подбираются под выбранный фон. Свой цвет текста сохраняется; его читаемость можно проверить в разделе «Текст». Фон другой темы подбирается автоматически.';
+        el.textContent = 'Панели и цвет текста подстроятся под фон сами. Для другой темы фон подберётся того же оттенка.';
         return;
     }
     if (target === 'elements') {
-        const foreground = readableTextColor([hex]);
-        const ratio = contrastRatio(foreground, hex);
-        const r = ratio.toFixed(2);
-        el.textContent = `Надписи на акцентных кнопках: ${foreground === '#ffffff' ? 'белые' : 'чёрные'}, контраст ${r}:1. Цвет надписей подбирается автоматически для читаемости.`;
+        el.textContent = `Надписи на кнопках — ${readableTextColor([hex]) === '#ffffff' ? 'белые' : 'чёрные'}: так они лучше читаются.`;
         return;
     }
     if (target === 'text') {
         const backgrounds = ['--color-background', '--color-surface-1', '--color-surface-2', '--color-input-bg']
             .map(sampleBackgroundCssVarToHex).filter(Boolean);
         if (!backgrounds.length) {
-            el.textContent = 'Выбранный цвет применяется к основному тексту. Проверьте его читаемость на фоне и панелях текущей темы.';
+            el.textContent = 'Цвет основного текста.';
             return;
         }
         const worst = Math.min(...backgrounds.map(bg => evaluateTextOnNeutral(hex, bg).ratio));
-        el.textContent = `Контраст в текущей теме: не хуже ${worst.toFixed(2)}:1. ${worst >= 4.5 ? 'Достаточно для обычного текста.' : 'Для обычного текста нужно ≥ 4.5:1 — выберите более контрастный цвет.'} При смене темы проверьте цвет снова.`;
+        el.textContent =
+            worst >= 4.5
+                ? 'Текст читается хорошо.'
+                : worst >= 3
+                  ? 'Мелкий текст будет читаться с трудом — лучше взять цвет контрастнее.'
+                  : 'Текст почти не виден на этом фоне — возьмите цвет контрастнее.';
     }
 }
 

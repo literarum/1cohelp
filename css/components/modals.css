@@ -373,78 +373,11 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
     min-width: 0;
 }
 
-/* Первая колонка (вкладки): разделитель справа на md+ */
-/* min-width: 0 — иначе min-content колонки grid ломает адаптив и кнопки наслаиваются */
-#customizeUIModal .settings-modal-tabs-column {
-    padding-right: 0;
-    min-width: 0;
-}
-@media (min-width: 768px) {
-    #customizeUIModal .settings-modal-tabs-column {
-        padding-right: 0.625rem;
-        margin-right: 0.75rem;
-        border-right: 1px solid var(--color-border);
-    }
-}
-
 /* Окно «Оформление» (студия): весь внешний вид — css/components/customization-studio.css */
 
 /* Динамически создаваемое #recentlyDeletedModal — слой над полноэкранными настройками. */
 #recentlyDeletedModal {
     z-index: 100 !important;
-}
-
-/* Блок доп. действий: адаптивная сетка без наслоения (flex+nowrap ломался в узкой колонке ~360px) */
-#customizeUIModal .settings-modal-extra-actions {
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--color-border);
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-    align-items: stretch;
-    justify-items: stretch;
-    min-width: 0;
-    width: 100%;
-}
-#customizeUIModal .settings-modal-extra-actions > button {
-    box-sizing: border-box;
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 0.5rem;
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-    min-height: 2.5rem;
-    text-align: left;
-    white-space: normal;
-    line-height: 1.25;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.8125rem;
-    overflow-wrap: anywhere;
-}
-@media (max-width: 420px) {
-    #customizeUIModal .settings-modal-extra-actions {
-        grid-template-columns: 1fr;
-        justify-items: stretch;
-    }
-    #customizeUIModal .settings-modal-extra-actions > button {
-        width: 100%;
-        max-width: none;
-    }
-}
-#customizeUIModal .settings-modal-extra-actions > button i {
-    flex-shrink: 0;
-    margin-right: 0 !important;
-    width: 1.1em;
-    text-align: center;
-}
-@media (max-width: 380px) {
-    #customizeUIModal .settings-modal-extra-actions > button i {
-        display: none;
-    }
 }
 
 #clientNotesActions {
@@ -894,7 +827,7 @@ html.dark .form-field-error {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 0.75rem;
-    color: var(--color-primary, #2563eb);
+    color: var(--color-primary-ink, var(--color-primary));
     background: color-mix(in srgb, var(--color-primary, #2563eb) 12%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary, #2563eb) 22%, transparent);
 }

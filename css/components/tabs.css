@@ -32,11 +32,17 @@
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
 }
-/* Видимые вкладки растягиваются и заполняют место; минимальная ширина 6rem — подписи не обрезаются */
+/* Видимые вкладки растягиваются и заполняют место; подписи не обрезаются */
 #staticHeaderWrapper > div.mb-3.border-b > nav .tab-btn:not(#moreTabsBtn):not(.overflow-tab) {
     /* Вкладки занимают ширину по содержимому, а не равномерно растягиваются по всей полосе */
     flex: 0 0 auto;
-    min-width: 6rem;
+    min-width: max-content;
+}
+/* Остаток строки распределён между вкладками (js/features/tabs-overflow.js) */
+#staticHeaderWrapper > div.mb-3.border-b > nav.tabs-fill .tab-btn:not(#moreTabsBtn):not(.overflow-tab) {
+    flex-grow: 1;
+    justify-content: center;
+    text-align: center;
 }
 #staticHeaderWrapper > div.mb-3.border-b > nav .relative.group.more-tabs-wrap {
     flex-shrink: 0;
@@ -71,17 +77,17 @@
 }
 
 .tab-btn.tab-active {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
     border-bottom-color: var(--color-primary) !important;
 }
 
 .tab-btn.tab-active > * {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 .tab-btn.tab-active i,
 .tab-btn.tab-active svg {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 #moreTabsDropdown a,
@@ -131,12 +137,12 @@
 }
 
 .tab-btn.tab-active:hover {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 .tab-btn.tab-active:hover i,
 .tab-btn.tab-active:hover svg {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 @media (min-width: 640px) {

@@ -3,6 +3,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { applyPreviewSettings, setPreviewSettingsDependencies } from './preview-settings.js';
+import { contrastRatio } from './color-settings-engine.js';
 import { calculateSecondaryColor, hexToHsl, hslToHex, adjustHsl } from '../utils/color.js';
 
 describe('applyPreviewSettings custom background', () => {
@@ -51,6 +52,35 @@ describe('applyPreviewSettings custom background', () => {
         const borderHsl = hexToHsl(borderDark);
         expect(borderHsl).toBeTruthy();
         expect(borderHsl.l).toBeLessThan(85);
+    });
+
+    it('тёмные цветные фоны: панели светлее фона, своего оттенка, вторичный текст читается', async () => {
+        const v = (name) => document.documentElement.style.getPropertyValue(`--override-${name}-dark`).trim();
+        for (const bg of ['#0b1020', '#06202b', '#0b1f17']) {
+            await applyPreviewSettings({
+                primaryColor: '#10b981',
+                themeMode: 'dark',
+                isBackgroundCustom: true,
+                backgroundColor: bg,
+            });
+            for (const name of ['surface-1', 'surface-2']) {
+                expect(hexToHsl(v(name)).l).toBeGreaterThan(hexToHsl(bg).l);
+                expect(Math.abs(hexToHsl(v(name)).h - hexToHsl(bg).h)).toBeLessThan(12);
+                expect(contrastRatio(v('text-secondary'), v(name))).toBeGreaterThanOrEqual(4.5);
+            }
+        }
+    });
+
+    it('светлый тёплый фон не даёт голубых панелей', async () => {
+        await applyPreviewSettings({
+            primaryColor: '#f97316',
+            themeMode: 'light',
+            isBackgroundCustom: true,
+            backgroundColor: '#fff7ed',
+        });
+        const surface = document.documentElement.style.getPropertyValue('--override-surface-2-light').trim();
+        const { h, s: sat } = hexToHsl(surface);
+        expect(sat < 3 || h < 70).toBe(true);
     });
 
     it('при legacy rgb backgroundColor в dark mode сохраняет кастомный фон как active-theme background', async () => {

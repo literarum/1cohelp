@@ -12,19 +12,19 @@ import { applyScaleToBreakpoints } from './scale-breakpoints.js';
 export const FONT_STORAGE_KEY = 'copilot.fonts.v1';
 
 export const UI_FONTS = [
-    { id: 'default', label: 'По умолчанию (системный)', stack: '' },
+    { id: 'default', label: 'Обычный', stack: '' },
     { id: 'segoe', label: 'Segoe UI / Roboto', stack: "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" },
-    { id: 'system', label: 'Системный интерфейс (system-ui)', stack: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
+    { id: 'system', label: 'Как в системе', stack: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
     { id: 'verdana', label: 'Verdana — крупный и чёткий', stack: "Verdana, Geneva, 'DejaVu Sans', sans-serif" },
     { id: 'tahoma', label: 'Tahoma — компактный', stack: "Tahoma, 'Segoe UI', Geneva, sans-serif" },
     { id: 'trebuchet', label: 'Trebuchet MS — дружелюбный', stack: "'Trebuchet MS', 'Segoe UI', Helvetica, sans-serif" },
     { id: 'arial', label: 'Arial / Helvetica', stack: "Arial, 'Helvetica Neue', Helvetica, sans-serif" },
     { id: 'georgia', label: 'Georgia — с засечками', stack: "Georgia, 'Times New Roman', serif" },
-    { id: 'mono', label: 'Моноширинный (весь интерфейс)', stack: "ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace" },
+    { id: 'mono', label: 'Одинаковая ширина букв', stack: "ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace" },
 ];
 
 export const MONO_FONTS = [
-    { id: 'default', label: 'По умолчанию', stack: '' },
+    { id: 'default', label: 'Обычный', stack: '' },
     { id: 'consolas', label: 'Consolas / Cascadia', stack: "Consolas, 'Cascadia Mono', 'Courier New', monospace" },
     { id: 'menlo', label: 'Menlo / SF Mono', stack: "ui-monospace, SFMono-Regular, Menlo, monospace" },
     { id: 'courier', label: 'Courier New', stack: "'Courier New', Courier, monospace" },
@@ -112,20 +112,27 @@ function buildSection(state, onChange) {
     const opts = (list, cur) =>
         list.map((f) => `<option value="${f.id}"${f.id === cur ? ' selected' : ''}>${f.label}</option>`).join('');
     sec.innerHTML = `
-        <h3 id="acm-fonts-heading" class="app-customization-section-title ac-title">Шрифты</h3>
-        <p class="app-customization-section-hint ac-hint">Предпросмотр применяется сразу. Нажмите «Сохранить», чтобы оставить изменения. Только системные шрифты — работает офлайн.</p>
-        <div class="fs-grid">
-            <label class="fs-field"><span>Шрифт интерфейса</span><select data-fs="ui">${opts(UI_FONTS, state.ui)}</select></label>
-            <label class="fs-field"><span>Моноширинный (код, логи)</span><select data-fs="mono">${opts(MONO_FONTS, state.mono)}</select></label>
-            <label class="fs-field"><span>Размер текста: <b data-fs-out="scale">${state.scale}%</b></span><input type="range" min="85" max="130" step="5" value="${state.scale}" data-fs="scale"></label>
-            <label class="fs-field"><span>Межстрочный интервал: <b data-fs-out="line">${state.line}%</b></span><input type="range" min="90" max="150" step="5" value="${state.line}" data-fs="line"></label>
+        <h3 id="acm-fonts-heading" class="ac-title">Текст</h3>
+        <div class="ac-card">
+            <div class="fs-preview">
+                <p>Съешь ещё этих мягких французских булок, да выпей чаю.</p>
+                <code>ИНН 1234567890 · &lt;Файл&gt;</code>
+            </div>
+            <label class="ac-field"><span class="ac-field-head">Размер <output data-fs-out="scale">${state.scale}%</output></span><input type="range" class="ac-range" min="85" max="130" step="5" value="${state.scale}" data-fs="scale"></label>
+            <label class="ac-field"><span class="ac-field-head">Расстояние между строками <output data-fs-out="line">${state.line}%</output></span><input type="range" class="ac-range" min="90" max="150" step="5" value="${state.line}" data-fs="line"></label>
         </div>
-        <div class="fs-preview" aria-live="polite">
-            <div class="fs-preview-title">Образец текста</div>
-            <p>Съешь ещё этих мягких французских булок, да выпей чаю. 0123456789</p>
-            <code>INN 7707083893 · КПП 770701 · &lt;Файл&gt;…&lt;/Файл&gt;</code>
-        </div>
-        <button type="button" class="fs-reset" data-fs-reset>Сбросить шрифты</button>`;
+        <p class="ac-hint ac-hint--after">Вместе с текстом растут кнопки и отступы. Масштаб всего приложения — в «Настройках».</p>
+        <h3 class="ac-title">Шрифт</h3>
+        <div class="ac-card">
+            <label class="ac-field"><span class="ac-field-head">Основной</span><select data-fs="ui">${opts(UI_FONTS, state.ui)}</select></label>
+            <label class="ac-field"><span class="ac-field-head">Для кода и журналов</span><select data-fs="mono">${opts(MONO_FONTS, state.mono)}</select></label>
+        </div>`;
+    const fill = () =>
+        sec.querySelectorAll('.ac-range').forEach((r) => {
+            const share = ((Number(r.value) - r.min) / (r.max - r.min)) * 100;
+            r.style.setProperty('--ac-fill', `${Math.max(0, Math.min(100, share))}%`);
+        });
+    fill();
     // Слушаем и input, и change: часть источников (кастомные списки, клавиатура, автотесты)
     // сообщает только одно из событий. Повтор с тем же значением игнорируется.
     const onFieldChange = (e) => {
@@ -138,22 +145,11 @@ function buildSection(state, onChange) {
         Object.assign(state, sanitized);
         const out = sec.querySelector(`[data-fs-out="${key}"]`);
         if (out) out.textContent = state[key] + '%';
+        fill();
         onChange(state);
     };
     sec.addEventListener('input', onFieldChange);
     sec.addEventListener('change', onFieldChange);
-    sec.querySelector('[data-fs-reset]').addEventListener('click', () => {
-        Object.assign(state, FONT_DEFAULTS);
-        sec.querySelectorAll('[data-fs]').forEach((el) => {
-            el.value = state[el.getAttribute('data-fs')];
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-        });
-        ['scale', 'line'].forEach((k) => {
-            const out = sec.querySelector(`[data-fs-out="${k}"]`);
-            if (out) out.textContent = state[k] + '%';
-        });
-        onChange(state);
-    });
     return sec;
 }
 

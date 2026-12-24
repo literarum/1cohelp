@@ -67,6 +67,9 @@ export function bar(value, label) {
     );
 }
 
+/** Раскрыть строку с этим key при следующей отрисовке. */
+export const openRow = (key) => void open.add(key);
+
 /** Группа строк с заголовком сверху и пояснением снизу; action — кнопка справа от заголовка. */
 export function group(title, rows, note = null, action = null) {
     const list = rows.filter(Boolean);

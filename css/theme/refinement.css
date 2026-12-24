@@ -20,15 +20,15 @@
    Селекторы с .custom-background-active — у образов с собственным фоном правило было сильнее. */
 html.dark body header #appSlogan.text-primary,
 html.dark body.custom-background-active header #appSlogan.text-primary {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 58%, #ffffff) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 html:not(.dark) body header #appSlogan.text-primary,
 html:not(.dark) body.custom-background-active header #appSlogan.text-primary {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 62%, #000000) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 html:not(.dark) body header h1.text-primary,
 html:not(.dark) body.custom-background-active header h1.text-primary {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 72%, #000000) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 /* Зелёные кнопки: emerald-600 + белый = 3,76:1 → emerald-700. */
@@ -196,12 +196,12 @@ html.dark {
 html:not(.dark) #appContent #appBrandTitle,
 html:not(.dark) #appContent #appBrandTitle .app-brand-title__suffix,
 html:not(.dark) #appContent #appBrandTitle .app-brand-title__suffix > * {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 72%, #000000) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 html:not(.dark) .tab-btn.tab-active,
 html:not(.dark) .tab-btn.tab-active > *,
 html:not(.dark) .tab-btn.tab-active i,
 html:not(.dark) .tab-btn.tab-active svg {
     /* 58%: и светлые акценты (бирюзовый «Океана») дают на белом не меньше 4,5:1. */
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 58%, #000000) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }

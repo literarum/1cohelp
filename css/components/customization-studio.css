@@ -68,12 +68,12 @@ body.ac-studio-open {
     }
     #appCustomizationModal:not(.is-fullscreen) #appCustomizationModalShell {
         width: 100%;
-        height: auto;
+        height: 66dvh;
         max-height: 66dvh;
         align-items: flex-end;
     }
     #appCustomizationModal:not(.is-fullscreen) .ac-studio {
-        height: auto;
+        height: 66dvh;
         max-height: 66dvh;
         border-bottom-left-radius: 0;
         border-bottom-right-radius: 0;
@@ -135,7 +135,7 @@ body.ac-studio-open {
     width: 2.5rem;
     height: 2.5rem;
     border-radius: calc(var(--border-radius, 8px) * 1.5);
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     background: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
     font-size: 1.05rem;
 }
@@ -149,12 +149,6 @@ body.ac-studio-open {
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.2;
-}
-.ac-head-desc {
-    margin: 0.15rem 0 0;
-    font-size: 0.75rem;
-    line-height: 1.3;
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.9));
 }
 .ac-head-actions {
     display: flex;
@@ -182,44 +176,30 @@ body.ac-studio-open {
 
 /* ---------- Статус сохранения ---------- */
 .ac-status {
-    flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 999px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    white-space: nowrap;
-    color: #15803d;
-    background: rgba(34, 197, 94, 0.14);
-    transition:
-        color var(--motion-fast) var(--ease-standard),
-        background-color var(--motion-fast) var(--ease-standard);
-}
-html.dark .ac-status {
-    color: #4ade80;
-    background: rgba(34, 197, 94, 0.16);
-}
-.ac-status[data-state='pending'] {
+    gap: 0.375rem;
+    max-width: 100%;
+    margin-top: 0.1875rem;
+    font-size: 0.8125rem;
+    line-height: 1.3;
     color: var(--color-text-secondary, #6b7280);
-    background: var(--color-hover-subtle, rgba(127, 127, 127, 0.16));
 }
-.ac-status[data-state='error'] {
+.ac-status i {
+    font-size: 0.6875rem;
+    color: #16a34a;
+}
+.ac-status[data-state='pending'] i {
+    font-size: 0.5rem;
+    color: #f59e0b;
+}
+.ac-status[data-state='error'],
+.ac-status[data-state='error'] i {
     color: #b91c1c;
-    background: rgba(239, 68, 68, 0.16);
-    cursor: pointer;
 }
-html.dark .ac-status[data-state='error'] {
+html.dark .ac-status[data-state='error'],
+html.dark .ac-status[data-state='error'] i {
     color: #fca5a5;
-}
-@container acs (max-width: 32.5rem) {
-    .ac-status .ac-status-text {
-        display: none;
-    }
-    .ac-status {
-        padding: 0.35rem 0.5rem;
-    }
 }
 
 /* ---------- Тело: навигация + панели ---------- */
@@ -271,7 +251,7 @@ html.dark .ac-status[data-state='error'] {
     color: var(--color-text-primary, inherit);
 }
 .ac-tab[aria-selected='true'] {
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     background: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
 }
 .ac-tab:focus-visible {
@@ -281,6 +261,9 @@ html.dark .ac-status[data-state='error'] {
 
 /* Широкая панель (развёрнуто на весь экран): навигация слева */
 @container acs (min-width: 55rem) {
+    .ac-looks {
+        grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
+    }
     .ac-body {
         flex-direction: row;
     }
@@ -326,46 +309,136 @@ html.dark .ac-status[data-state='error'] {
 
 /* ---------- Группы, заголовки, подсказки ---------- */
 .ac-group {
-    margin: 0 0 1.35rem;
+    min-width: 0;
+    margin: 0 0 1.5rem;
+    padding: 0;
+    border: 0;
 }
-.ac-group--inline {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.875rem;
+.ac-group:last-child {
+    margin-bottom: 0.25rem;
 }
-.ac-title,
-.app-customization-section-title.ac-title {
+.ac-title {
     margin: 0 0 0.5rem;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
+    padding: 0 0.125rem;
+    font-size: 0.9375rem;
+    font-weight: 650;
     color: var(--color-text-primary, inherit);
 }
-.ac-hint,
-.app-customization-section-hint.ac-hint {
+.ac-hint {
     margin: 0 0 0.75rem;
-    font-size: 0.78rem;
+    font-size: 0.8125rem;
     line-height: 1.45;
     color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
-    max-width: 40rem;
 }
-.ac-note {
-    margin: 0.75rem 0 0;
-    font-size: 0.75rem;
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
+.ac-hint--after {
+    margin: 0.5rem 0.125rem 1.25rem;
 }
-.ac-row {
+.ac-hint:empty {
+    display: none;
+}
+
+/* Карточка с параметрами: подпись слева, значение справа, ползунок под ними */
+.ac-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 0.875rem;
+    border-radius: calc(var(--border-radius, 8px) * 2);
+    background: var(--color-surface-1, rgba(127, 127, 127, 0.06));
+    border: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+}
+.ac-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+}
+.ac-field-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.75rem;
 }
-.ac-value {
-    font-size: 0.8125rem;
-    font-weight: 700;
+.ac-field-head output,
+.ac-glass-controls output {
     font-variant-numeric: tabular-nums;
-    color: var(--color-primary, #9933ff);
+    color: var(--color-text-secondary, inherit);
+}
+.ac-input {
+    min-width: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border, rgba(127, 127, 127, 0.4));
+    border-radius: calc(var(--border-radius, 8px) * 1.25);
+    background: var(--color-input-bg, transparent);
+    color: var(--color-text-primary, inherit);
+    font-size: 0.875rem;
+}
+
+/* Строки-действия (перенос файлом, сброс) */
+.ac-list {
+    overflow: hidden;
+    border-radius: calc(var(--border-radius, 8px) * 2);
+    background: var(--color-surface-1, rgba(127, 127, 127, 0.06));
+    border: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+}
+.ac-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.75rem 0.875rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary, inherit);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.ac-item + .ac-item {
+    border-top: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+}
+.ac-item:hover {
+    background: var(--color-hover-subtle, rgba(127, 127, 127, 0.14));
+}
+.ac-item:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: -3px;
+}
+.ac-item-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--color-primary-ink, var(--color-primary));
+    background: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
+}
+.ac-item-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+}
+.ac-item-text b {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.ac-item-text small {
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    color: var(--color-text-secondary, inherit);
+}
+.ac-item--danger b {
+    color: #b91c1c;
+}
+.ac-item--danger .ac-item-icon {
+    color: #b91c1c;
+    background: rgb(239 68 68 / 0.12);
+}
+html.dark .ac-item--danger :is(b, .ac-item-icon) {
+    color: #fca5a5;
 }
 
 /* ---------- Кнопки ---------- */
@@ -426,19 +499,6 @@ html.dark .ac-status[data-state='error'] {
 .ac-foot-spacer {
     flex: 1 1 auto;
 }
-@container acs (max-width: 32.5rem) {
-    .ac-foot .ac-btn span {
-        font-size: 0.75rem;
-    }
-    .ac-foot {
-        padding: 0.625rem 0.75rem;
-        gap: 0.25rem;
-    }
-    #acResetPaneBtn span {
-        display: none;
-    }
-}
-
 /* ------------------------------------------------------------------ */
 /*  Тема: карточки с миниатюрами                                        */
 /* ------------------------------------------------------------------ */
@@ -476,14 +536,8 @@ html.dark .ac-status[data-state='error'] {
 }
 .ac-theme-name {
     font-size: 0.8125rem;
-    font-weight: 700;
+    font-weight: 600;
     padding: 0 0.15rem;
-}
-.ac-theme-hint {
-    font-size: 0.68rem;
-    line-height: 1.25;
-    padding: 0 0.15rem 0.1rem;
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
 }
 .ac-theme-thumb {
     --t-bg: #f3f4f6;
@@ -550,16 +604,17 @@ html.dark .ac-status[data-state='error'] {
 /*  Акценты                                                             */
 /* ------------------------------------------------------------------ */
 .ac-swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: repeat(11, minmax(0, 2.25rem));
+    justify-content: space-between;
+    gap: 0.375rem;
 }
 .ac-swatch {
     position: relative;
     display: grid;
     place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 100%;
+    aspect-ratio: 1;
     padding: 0;
     border-radius: 50%;
     border: 2px solid var(--color-surface-2, #fff);
@@ -612,7 +667,7 @@ html.dark .ac-status[data-state='error'] {
 /* ------------------------------------------------------------------ */
 .ac-looks {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.625rem;
 }
 .ac-look {
@@ -683,16 +738,10 @@ html.dark .ac-status[data-state='error'] {
     opacity: 0.7;
 }
 .ac-look-name {
-    font-size: 0.78rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-.ac-look-hint {
-    font-size: 0.66rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
     line-height: 1.25;
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
 }
-
 /* ------------------------------------------------------------------ */
 /*  Сегментированный переключатель (Элементы / Фон / Текст)             */
 /* ------------------------------------------------------------------ */
@@ -715,11 +764,11 @@ html.dark .ac-status[data-state='error'] {
         background-color var(--motion-fast) var(--ease-standard),
         box-shadow var(--motion-fast) var(--ease-standard);
 }
-.ac-segment .app-customization-segment-label {
+.ac-segment .ac-segment-label {
     width: 100%;
     padding: 0.5rem 0.4rem;
     text-align: center;
-    font-size: 0.8rem;
+    font-size: 0.875rem;
     font-weight: 600;
     color: var(--color-text-secondary, inherit);
     border-radius: inherit;
@@ -729,33 +778,12 @@ html.dark .ac-status[data-state='error'] {
     background: var(--color-primary, #9933ff);
     box-shadow: 0 2px 8px -2px var(--motion-glow);
 }
-.ac-segment:has(input:checked) .app-customization-segment-label {
+.ac-segment:has(input:checked) .ac-segment-label {
     color: var(--color-text-on-primary, #fff);
 }
 .ac-segment:has(input:focus-visible) {
     outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
     outline-offset: 2px;
-}
-
-/* ---------- Карточка пипетки ---------- */
-.ac-picker-card {
-    padding: 1rem;
-    border-radius: calc(var(--border-radius, 8px) * 2);
-    background: var(--color-surface-1, rgba(127, 127, 127, 0.06));
-    border: 1px solid var(--color-border, rgba(127, 127, 127, 0.25));
-}
-.ac-picker-card .app-customization-swatch-wrap {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.4rem;
-}
-.ac-picker-card .app-customization-swatch-caption {
-    font-size: 0.66rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
 }
 
 /* ------------------------------------------------------------------ */
@@ -805,78 +833,6 @@ html.dark .ac-status[data-state='error'] {
         0 0 0 4px color-mix(in srgb, var(--color-primary, #9933ff) 30%, transparent),
         0 2px 6px rgba(0, 0, 0, 0.3);
 }
-.ac-range-legend {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.7rem;
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
-}
-
-/* Образцы формы и плотности — рисуются теми же переменными, что и приложение */
-.ac-sample {
-    margin-top: 0.75rem;
-    padding: 0.75rem;
-    border-radius: calc(var(--border-radius, 8px) * 1.5);
-    border: 1px dashed var(--color-border, rgba(127, 127, 127, 0.4));
-    background: var(--color-surface-1, transparent);
-}
-.ac-sample--radius {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.625rem;
-}
-.ac-sample-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--border-radius, 8px);
-    background: var(--color-surface-2, #fff);
-    border: 1px solid var(--color-border, rgba(127, 127, 127, 0.3));
-    font-size: 0.75rem;
-}
-.ac-sample-card span {
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
-    font-size: 0.68rem;
-}
-.ac-sample-btn {
-    padding: 0.45rem 0.9rem;
-    border: 0;
-    border-radius: var(--border-radius, 8px);
-    background: var(--color-primary, #9933ff);
-    color: var(--color-text-on-primary, #fff);
-    font-size: 0.75rem;
-    font-weight: 600;
-    pointer-events: none;
-}
-.ac-sample-input {
-    padding: 0.4rem 0.7rem;
-    border-radius: var(--border-radius, 8px);
-    border: 1px solid var(--color-border, rgba(127, 127, 127, 0.4));
-    background: var(--color-input-bg, transparent);
-    font-size: 0.75rem;
-    color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
-}
-.ac-sample--density {
-    display: flex;
-    flex-direction: column;
-    gap: var(--content-spacing, 0.75rem);
-}
-.ac-sample--density i {
-    display: block;
-    height: 0.9rem;
-    border-radius: calc(var(--border-radius, 8px) * 0.6);
-    background: color-mix(in srgb, var(--color-primary, #9933ff) 28%, var(--color-surface-2, #fff));
-    transition: margin var(--motion-fast) var(--ease-standard);
-}
-.ac-sample--density i:nth-child(2) {
-    width: 72%;
-}
-.ac-sample--density i:nth-child(3) {
-    width: 46%;
-}
-
 /* ------------------------------------------------------------------ */
 /*  Движение: карточки выбора                                           */
 /* ------------------------------------------------------------------ */
@@ -920,7 +876,7 @@ html.dark .ac-status[data-state='error'] {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: calc(var(--border-radius, 8px) * 1.25);
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     background: color-mix(in srgb, var(--color-primary, #9933ff) 13%, transparent);
 }
 .ac-choice-text {
@@ -931,10 +887,10 @@ html.dark .ac-status[data-state='error'] {
     gap: 0.1rem;
 }
 .ac-choice-text b {
-    font-size: 0.84rem;
+    font-size: 0.875rem;
 }
 .ac-choice-text small {
-    font-size: 0.72rem;
+    font-size: 0.8125rem;
     line-height: 1.35;
     color: var(--color-text-secondary, rgba(127, 127, 127, 0.95));
 }
@@ -960,23 +916,6 @@ html.dark .ac-status[data-state='error'] {
 }
 
 /* Демонстрация движения */
-.ac-motion-demo {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-}
-.ac-motion-chip {
-    padding: 0.45rem 0.85rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--color-primary, #9933ff);
-    background: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
-}
-.ac-motion-chip.is-playing {
-    animation: ac-demo-pop var(--motion-slower) var(--ease-emph) both;
-}
 @keyframes ac-demo-pop {
     0% {
         opacity: 0;
@@ -990,36 +929,6 @@ html.dark .ac-status[data-state='error'] {
         transform: none;
     }
 }
-html[data-motion='calm'] .ac-motion-chip.is-playing {
-    animation-name: motion-fade-in;
-    animation-duration: var(--motion-base);
-}
-
-/* Мелкие подстройки вложенных секций (шрифты, профили) под тот же ритм */
-.ac-pane .font-settings-section,
-.ac-pane .appearance-profile-section {
-    margin: 0;
-}
-.ac-pane .appearance-profile-section .ap-actions {
-    margin-top: 0.5rem;
-}
-
-/* Узкая шторка и мобильные: компактнее отступы */
-@container acs (max-width: 32.5rem) {
-    .ac-panes {
-        padding: 0.75rem;
-    }
-    .ac-theme-cards {
-        gap: 0.4rem;
-    }
-    .ac-theme-hint {
-        display: none;
-    }
-    .ac-theme-thumb {
-        height: 3rem;
-    }
-}
-
 /* Reduce motion: без анимации появления вкладок */
 html[data-motion='reduce'] .ac-pane:not([hidden]) {
     animation: none;
@@ -1030,11 +939,11 @@ html[data-motion='reduce'] .ac-pane:not([hidden]) {
     position: relative;
     display: grid;
     grid-template-columns: 1fr auto;
-    grid-template-areas: 'card toast' 'card pop' 'chip chip';
+    grid-template-areas: 'card toast' 'card pop';
     gap: 0.6rem 0.75rem;
     margin-top: 0.75rem;
     padding: 0.85rem;
-    min-height: 9.5rem;
+    min-height: 7rem;
     overflow: hidden;
     border: 1px dashed color-mix(in srgb, var(--color-border, #888) 80%, transparent);
     border-radius: calc(var(--border-radius, 8px) * 1.5);
@@ -1068,40 +977,34 @@ html[data-motion='reduce'] .ac-pane:not([hidden]) {
     background: var(--color-primary, #9933ff);
     box-shadow: 0 6px 16px color-mix(in srgb, var(--color-primary, #9933ff) 40%, transparent);
 }
-.ac-motion-stage .ac-motion-chip { grid-area: chip; justify-self: start; transition: transform var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard); cursor: default; }
-.ac-motion-stage .ac-motion-chip:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--color-primary, #9933ff) 28%, transparent); }
 .ac-motion-stage [data-demo].is-playing { animation-delay: var(--demo-delay, 0ms); }
 .ac-motion-stage__card.is-playing { animation: ac-demo-slide-up var(--motion-slower) var(--ease-emph) both; }
 .ac-motion-stage__toast.is-playing { animation: ac-demo-slide-left var(--motion-slower) var(--ease-emph) both; }
 .ac-motion-stage__pop.is-playing { animation: ac-demo-pop var(--motion-slower) var(--ease-emph) both; }
-.ac-motion-stage .ac-motion-chip.is-playing { animation: ac-demo-pop var(--motion-slower) var(--ease-emph) both; animation-delay: var(--demo-delay, 0ms); }
 @keyframes ac-demo-slide-up { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
 @keyframes ac-demo-slide-left { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: none; } }
-html[data-motion='calm'] .ac-motion-stage [data-demo].is-playing,
-html[data-motion='calm'] .ac-motion-stage .ac-motion-chip.is-playing { animation: motion-fade-in var(--motion-base) var(--ease-standard) both; animation-delay: 0ms; }
-html[data-motion='calm'] .ac-motion-stage .ac-motion-chip:hover { transform: none; }
-html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: none; }
+html[data-motion='calm'] .ac-motion-stage [data-demo].is-playing { animation: motion-fade-in var(--motion-base) var(--ease-standard) both; animation-delay: 0ms; }
 
-/* ---------- Узкая панель: все вкладки видны (сетка вместо скрытой прокрутки) ----------
-   Пороги в px: rem зависит от масштаба интерфейса (80% → 1rem = 12,8px), и правила в rem
-   переставали срабатывать при уменьшенном масштабе. */
+/* ---------- Узкая панель: все вкладки в один ряд, значок над подписью ---------- */
 @container acs (max-width: 54.9219rem) {
     .ac-nav {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.25rem;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.125rem;
+        padding: 0.375rem 0.5rem;
         overflow: visible;
     }
     .ac-tab {
+        flex-direction: column;
         justify-content: center;
         min-width: 0;
-        padding: 0.5rem 0.35rem;
-        font-size: 0.75rem;
-        gap: 0.35rem;
+        padding: 0.5rem 0.125rem 0.4375rem;
+        font-size: 0.8125rem;
+        gap: 0.375rem;
     }
-    .ac-tab span {
-        overflow: hidden;
-        text-overflow: ellipsis;
+    .ac-tab i {
+        width: auto;
+        font-size: 1.0625rem;
     }
 }
 /* Подвал: кнопки не переносят строки и не выталкивают друг друга за край. */
@@ -1120,29 +1023,7 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
 .ac-foot #appCustomizationSaveBtn {
     flex-shrink: 0;
 }
-@container acs (max-width: 34.375rem) {
-    .ac-foot {
-        gap: 0.25rem;
-        padding: 0.625rem 0.75rem;
-    }
-    #acResetPaneBtn span {
-        display: none;
-    }
-    #appCustomizationCancelBtn span {
-        font-size: 0;
-    }
-    #appCustomizationCancelBtn span::after {
-        content: 'Отменить';
-        font-size: 0.75rem;
-    }
-}
-
 /* Анимация загрузки: настройки и предпросмотр */
-.ac-overlay-opts { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.5rem 0 0.75rem; }
-.ac-overlay-opts fieldset { border: 1px solid var(--refine-hairline, rgba(127, 127, 127, 0.25)); border-radius: 0.75rem; padding: 0.5rem 0.75rem 0.6rem; margin: 0; display: flex; flex-direction: column; gap: 0.3rem; }
-.ac-overlay-opts legend { padding: 0 0.3rem; font-size: 0.75rem; font-weight: 600; opacity: 0.8; }
-.ac-overlay-opts label { display: flex; align-items: center; gap: 0.45rem; font-size: 0.8rem; cursor: pointer; }
-.ac-overlay-opts input { accent-color: var(--color-primary, #9933ff); }
 #overlayPreviewLayer { position: fixed; inset: 0; z-index: 250000; background: var(--loading-overlay-bg, #0a0a1a); transition: background-color 1000ms cubic-bezier(0.22, 1, 0.36, 1) 570ms; }
 #overlayPreviewLayer.is-exiting { background-color: transparent; }
 #overlayPreviewLayer canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -1152,7 +1033,7 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
 #overlayPreviewLayer .ovp-skip { position: absolute; right: 1rem; bottom: 1rem; padding: 0.4rem 0.8rem; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 0.75rem; cursor: pointer; }
 
 /* Тема «Авто» по расписанию */
-.ac-theme-schedule { margin-top: 0.9375rem; display: grid; gap: 0.625rem; font-size: 1.0156rem; }
+.ac-theme-schedule { margin-top: 0.9375rem; display: grid; gap: 0.625rem; font-size: 0.875rem; }
 .ac-theme-schedule__toggle { display: inline-flex; align-items: center; gap: 0.625rem; cursor: pointer; }
 .ac-theme-schedule__times { display: flex; flex-wrap: wrap; gap: 0.9375rem; }
 .ac-theme-schedule__times[hidden] { display: none; }
@@ -1165,7 +1046,7 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
     color: var(--color-text-primary, inherit);
     font-variant-numeric: tabular-nums;
 }
-.ac-theme-schedule__hint { margin: 0; font-size: 0.9375rem; color: var(--color-text-secondary, #6b7280); }
+.ac-theme-schedule__hint { margin: 0; font-size: 0.8125rem; color: var(--color-text-secondary, #6b7280); }
 .ac-theme-schedule__hint:empty { display: none; }
 
 /* Экран загрузки: предпросмотр стиля calm и неактивные для calm группы */
@@ -1183,4 +1064,243 @@ html[data-motion='reduce'] .ac-motion-stage .ac-motion-chip:hover { transform: n
     background: transparent;
     color: #94a3b8;
 }
-.ac-overlay-opts fieldset.is-inactive { opacity: 0.5; }
+
+/* ---------- Кнопки: дополнительные виды ---------- */
+.ac-btn--wide {
+    width: 100%;
+}
+.ac-btn[hidden] {
+    display: none;
+}
+.ac-btn--icon {
+    flex: none;
+    padding-inline: 0.75rem;
+}
+.ac-btn--danger {
+    color: #b91c1c;
+}
+html.dark .ac-btn--danger {
+    color: #fca5a5;
+}
+.ac-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.ac-actions .ac-btn {
+    flex: 1 1 auto;
+}
+.ac-btn.hidden {
+    display: none;
+}
+.ac-icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+    background: transparent;
+}
+
+/* ---------- Вопрос перед закрытием ---------- */
+.ac-foot[hidden] {
+    display: none;
+}
+.ac-ask p {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+/* ---------- Цвета ---------- */
+.ac-color-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.ac-color-row .ac-input {
+    flex: 1 1 6rem;
+    width: 6rem;
+    font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+}
+.ac-color-swatch {
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    box-shadow:
+        inset 0 0 0 1px rgb(0 0 0 / 0.12),
+        0 0 0 1px var(--color-border, rgba(127, 127, 127, 0.4));
+}
+.ac-picker-card .ac-hint--after {
+    margin: 0;
+}
+.ac-picker-card .app-customization-sliders {
+    margin-top: 0;
+}
+
+/* ---------- Мои образы ---------- */
+.ac-mylook {
+    position: relative;
+    display: flex;
+    min-width: 0;
+}
+.ac-mylook > .ac-look {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.ac-mylook-tools {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: flex;
+    gap: 0.25rem;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.ac-mylook:hover .ac-mylook-tools,
+.ac-mylook:focus-within .ac-mylook-tools {
+    opacity: 1;
+}
+@media (hover: none) {
+    .ac-mylook-tools {
+        opacity: 1;
+    }
+}
+.ac-mini-btn {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    color: #fff;
+    background: rgb(15 23 42 / 0.75);
+    cursor: pointer;
+}
+.ac-mini-btn:hover {
+    background: rgb(15 23 42 / 0.95);
+}
+.ac-mini-btn:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: 1px;
+}
+.ac-look--add {
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 5.5rem;
+    border-style: dashed;
+    text-align: center;
+    color: var(--color-text-secondary, inherit);
+}
+.ac-look-input {
+    width: 100%;
+    padding: 0.25rem 0.375rem;
+    font-size: 0.8125rem;
+}
+.ac-look-name:empty {
+    display: none;
+}
+
+/* ---------- Образец формы ---------- */
+.ac-sample {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--content-spacing, 0.75rem);
+    padding: var(--content-spacing, 0.75rem);
+    border-radius: calc(var(--border-radius, 8px) * 1.5);
+    background: var(--color-surface-2, transparent);
+}
+.ac-sample-card {
+    display: flex;
+    flex-direction: column;
+    padding: var(--content-spacing, 0.75rem);
+    border-radius: var(--border-radius, 8px);
+    border: 1px solid var(--color-border, rgba(127, 127, 127, 0.3));
+    background: var(--color-surface-1, #fff);
+    font-size: 0.8125rem;
+}
+.ac-sample-card span {
+    color: var(--color-text-secondary, inherit);
+}
+.ac-sample-btn,
+.ac-sample-input {
+    padding: calc(var(--content-spacing, 0.75rem) * 0.6) var(--content-spacing, 0.75rem);
+    border-radius: var(--border-radius, 8px);
+    font-size: 0.8125rem;
+}
+.ac-sample-btn {
+    font-weight: 600;
+    background: var(--color-primary, #9933ff);
+    color: var(--color-text-on-primary, #fff);
+}
+.ac-sample-input {
+    border: 1px solid var(--color-border, rgba(127, 127, 127, 0.4));
+    color: var(--color-text-secondary, inherit);
+}
+
+/* ---------- Фон ---------- */
+.ac-bg-preview {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 16 / 7;
+    border-radius: calc(var(--border-radius, 8px) * 1.25);
+    background: var(--color-surface-2, transparent) center / cover no-repeat;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary, inherit);
+}
+
+/* ---------- Экран загрузки: подпись и варианты в строку ---------- */
+.ac-opt {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.ac-opt.is-inactive {
+    opacity: 0.45;
+}
+.ac-opt legend {
+    margin-bottom: 0.5rem;
+    padding: 0;
+    font-size: 0.875rem;
+}
+.ac-opt-seg {
+    display: flex;
+    gap: 0.1875rem;
+    padding: 0.1875rem;
+    border-radius: calc(var(--border-radius, 8px) * 1.25);
+    background: color-mix(in srgb, var(--color-text-primary, #888) 9%, transparent);
+}
+.ac-opt-seg label {
+    flex: 1 1 0;
+    min-width: 0;
+    cursor: pointer;
+}
+.ac-opt-seg input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.ac-opt-seg span {
+    display: block;
+    padding: 0.4375rem 0.25rem;
+    overflow: hidden;
+    border-radius: var(--border-radius, 8px);
+    font-size: 0.8125rem;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.ac-opt-seg input:checked + span {
+    font-weight: 600;
+    color: var(--color-text-on-primary, #fff);
+    background: var(--color-primary, #9933ff);
+}
+.ac-opt-seg input:focus-visible + span {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: 1px;
+}

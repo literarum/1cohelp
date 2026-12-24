@@ -282,7 +282,7 @@ html {
         white-space: nowrap;
     }
     .mobile-nav-item.is-active {
-        color: var(--color-primary, #9933ff);
+        color: var(--color-primary-ink, var(--color-primary));
         background: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
     }
     .mobile-nav-item.is-active i {
@@ -437,7 +437,7 @@ html {
 }
 .mobile-sheet-tile i {
     font-size: 1.3rem;
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .mobile-sheet-tile:active {
     transform: scale(0.95);

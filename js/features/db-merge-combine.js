@@ -35,6 +35,7 @@ export const LOOK_PREF_IDS = Object.freeze(
         'userGlobalPreferences',
         'viewPreferences',
         'customBackgroundImage',
+        'myLooks',
         'clientAnalyticsOrgView',
         'mainAlgoCollapsedState_v1',
         'mainAlgoHeadersOnly_v1',

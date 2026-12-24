@@ -120,8 +120,10 @@ html.theme-switching *::after {
 /*
  * Фон закреплённой панели — полоса на всю ширину страницы, а не прямоугольник по ширине колонки:
  * раньше его боковые края и нижний срез были видны на снегу, картинке и собственном цвете фона.
- * Нижний край плавно растворяется. Пока страница не прокручена, под панелью ничего нет и фон не
- * нужен (preview-settings.js ставит is-stuck на первой же прокрутке).
+ * Нижний край плавно растворяется. Фон есть всегда; пока страница у самого верха, его убирает
+ * анимация, привязанная к прокрутке: её ведёт браузер вместе с самой прокруткой, без скрипта.
+ * Раньше фон включал обработчик scroll и он ещё плавно проявлялся — при быстрой прокрутке
+ * несколько кадров сквозь панель просвечивало содержимое.
  */
 #staticHeaderWrapper.header-sticky::before {
     content: '';
@@ -136,11 +138,18 @@ html.theme-switching *::after {
     background: var(--color-background);
     -webkit-mask-image: linear-gradient(#000 calc(100% - 0.875rem), transparent);
     mask-image: linear-gradient(#000 calc(100% - 0.875rem), transparent);
-    opacity: 0;
-    transition: opacity var(--motion-fast) var(--ease-standard);
 }
-#staticHeaderWrapper.header-sticky.is-stuck::before {
-    opacity: 1;
+@supports (animation-timeline: scroll()) {
+    #staticHeaderWrapper.header-sticky::before {
+        animation: static-header-fill linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 4px;
+    }
+}
+@keyframes static-header-fill {
+    from {
+        opacity: 0;
+    }
 }
 /* Своя картинка на фоне: сплошная заливка перекрыла бы её полосой — вместо неё размытие. */
 body.custom-bg-image-active #staticHeaderWrapper.header-sticky::before {

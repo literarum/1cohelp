@@ -213,7 +213,7 @@ html.dark .app-screenshot-field {
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 0.75rem;
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
     background: color-mix(in srgb, var(--color-primary, #9933ff) 14%, transparent);
 }
 .app-screenshot-field > label {
@@ -370,31 +370,6 @@ html.dark .fc-swatch > input[type='radio']:checked + .fc-swatch__dot { box-shado
 .fc-swatch__color { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 3; padding: 0; border: 0; }
 @media (prefers-reduced-motion: reduce) { .fc-swatch__dot { transition: none; } }
 
-/* ===== Профили оформления (item 6): три одинаковые карточки-действия ===== */
-.appearance-profile-section .ap-actions--cards { display: grid; grid-template-columns: 1fr; gap: 0.6rem; margin-top: 0.85rem; }
-.appearance-profile-section .ap-card {
-    display: flex; align-items: center; gap: 0.75rem; width: 100%; text-align: left;
-    padding: 0.7rem 0.85rem; font-size: 0.85rem; line-height: 1.3;
-    border-radius: calc(var(--border-radius, 8px) * 1.5);
-    border: 1px solid var(--color-border, rgba(128, 128, 128, 0.4));
-    background: color-mix(in srgb, var(--color-primary, #9933ff) 5%, transparent);
-    color: inherit; cursor: pointer;
-    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
-}
-.appearance-profile-section .ap-card:hover { border-color: var(--color-primary, #9933ff); background: color-mix(in srgb, var(--color-primary, #9933ff) 12%, transparent); }
-.appearance-profile-section .ap-card:focus-visible { outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color); outline-offset: 2px; }
-.appearance-profile-section .ap-card__icon {
-    flex: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 0.6rem;
-    background: color-mix(in srgb, var(--color-primary, #9933ff) 18%, transparent); color: var(--color-primary, #9933ff);
-}
-.appearance-profile-section .ap-card__text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
-.appearance-profile-section .ap-card__text b { font-weight: 600; }
-.appearance-profile-section .ap-card__text small { font-size: 0.74rem; opacity: 0.7; }
-.appearance-profile-section .ap-btn--danger.ap-card { border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.06); color: inherit; }
-.appearance-profile-section .ap-btn--danger.ap-card:hover { border-color: #dc2626; background: rgba(220, 38, 38, 0.13); }
-.appearance-profile-section .ap-btn--danger .ap-card__icon { background: rgba(220, 38, 38, 0.16); color: #dc2626; }
-html.dark .appearance-profile-section .ap-btn--danger .ap-card__icon { color: #f87171; }
-
 /* ===== Плотность интерфейса (item 6): --density-scale из preview-settings (0.6 … 1.0 … 1.4) ===== */
 #appContent { padding-top: calc(1.5rem * var(--density-scale, 1)); padding-bottom: calc(1.5rem * var(--density-scale, 1)); }
 header.mb-4 { margin-bottom: calc(1rem * var(--density-scale, 1)); }
@@ -407,18 +382,18 @@ header.mb-4 { margin-bottom: calc(1rem * var(--density-scale, 1)); }
 
 /* ===== Кнопки шапки следуют акцентному цвету (item 6) ===== */
 header :is(#showRemindersHeaderBtn, #toggleAdvancedSearch) > i,
-header :is(#showRemindersHeaderBtn, #toggleAdvancedSearch) > svg { color: var(--color-primary, #9933ff); }
+header :is(#showRemindersHeaderBtn, #toggleAdvancedSearch) > svg { color: var(--color-primary-ink, var(--color-primary)); }
 header button:not(.tab-btn):not(#showFavoritesHeaderBtn) { transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
 header button:not(.tab-btn):hover {
     background-color: color-mix(in srgb, var(--color-primary, #9933ff) 16%, transparent);
-    color: var(--color-primary, #9933ff);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 header button:not(.tab-btn):focus-visible { outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color); outline-offset: 2px; }
-header .tab-btn:not(.tab-active):hover { color: var(--color-primary, #9933ff); border-bottom-color: color-mix(in srgb, var(--color-primary, #9933ff) 55%, transparent); }
+header .tab-btn:not(.tab-active):hover { color: var(--color-primary-ink, var(--color-primary)); border-bottom-color: color-mix(in srgb, var(--color-primary, #9933ff) 55%, transparent); }
 
 /* Логотип «1СО» красится акцентом так же, как «Copilot» (перебиваем html.dark #appContent .font-bold:not(.text-primary)) */
 html #appContent #appBrandTitle .app-brand-title__suffix,
-html #appContent #appBrandTitle .app-brand-title__suffix > * { color: var(--color-primary) !important; }
+html #appContent #appBrandTitle .app-brand-title__suffix > * { color: var(--color-primary-ink, var(--color-primary)) !important; }
 
 /* Страница красится семантическим фоном: в светлой теме body был белым (bg-white), а пипетка и «кастомный фон» считали от --color-background (#f9fafb) */
 html:not(.dark) body { background-color: var(--color-background); }
@@ -534,7 +509,7 @@ header .tab-btn { margin-inline: 0.0625rem; }
     background: none;
     border: 0;
     border-bottom: 1px dashed currentColor;
-    color: var(--color-primary, #4f46e5);
+    color: var(--color-primary-ink, var(--color-primary));
     cursor: pointer;
 }
 .search-hint-apply:hover { opacity: 0.8; }
@@ -553,7 +528,7 @@ header .tab-btn { margin-inline: 0.0625rem; }
    (#clientAnalyticsRecordCount — теперь метка ядра `chip primary`, контраст в ui-kit.css.) */
 html.dark #resetFontBtn,
 html.dark .xa-tab-active {
-    color: color-mix(in srgb, var(--color-primary, #9933ff) 62%, #ffffff) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 /* ---------- Карточки: без пустой полосы сверху ----------

@@ -6,6 +6,7 @@ import {
     normalizeHex6,
     normalizeColorToHex,
     contrastRatio,
+    readableAccentText,
     evaluatePrimaryOnWhiteText,
     evaluateTextOnNeutral,
     verifyRootInlineVar,
@@ -39,6 +40,19 @@ describe('color-settings-engine', () => {
     it('evaluateTextOnNeutral: тёмный текст на светлом фоне проходит AA', () => {
         const x = evaluateTextOnNeutral('#111827', '#f9fafb');
         expect(x.meetsNormalTextAA).toBe(true);
+    });
+
+    it('readableAccentText: любой акцент читается на поверхностях темы и на своей подложке', () => {
+        const light = ['#f9fafb', '#f3f4f6', '#ffffff'];
+        const dark = ['#12121f', '#27273f', '#363653'];
+        for (const accent of ['#ffff00', '#111111', '#ffffff', '#7f7f7f', '#f97316', '#3b82f6', '#9933ff']) {
+            for (const surfaces of [light, dark, ['#808080']]) {
+                const ink = readableAccentText(accent, surfaces);
+                for (const bg of surfaces) expect(contrastRatio(ink, bg)).toBeGreaterThanOrEqual(4.5);
+            }
+        }
+        // уже читаемый цвет не меняется
+        expect(readableAccentText('#1e3a8a', light)).toBe('#1e3a8a');
     });
 
     it('verifyRootInlineVar и applyPrimaryPairWithVerification согласованы', () => {

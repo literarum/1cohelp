@@ -114,7 +114,7 @@
     border-radius: 0.5rem;
     font-size: 0.9375rem;
     font-weight: 500;
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
     background: none;
     cursor: pointer;
 }
@@ -190,7 +190,7 @@
 }
 .dbm-facts i {
     font-size: 1.125rem;
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .dbm-facts b {
     display: block;
@@ -229,7 +229,7 @@
     background: color-mix(in srgb, var(--color-primary) 11%, transparent);
 }
 .dbm-ok--info > i {
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 .dbm-history {
     margin-top: 1.75rem;

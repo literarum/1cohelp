@@ -24,13 +24,13 @@ html.dark header h1:not(.text-primary) {
 }
 /* Переопределяем цвет для заголовка Copilot с классом text-primary */
 html.dark header h1.text-primary {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 html.dark #appSlogan:not(.text-primary) {
     color: var(--color-text-secondary) !important;
 }
 html.dark #appSlogan.text-primary {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 html.dark header button i,
 html.dark header .text-gray-500,
@@ -54,12 +54,12 @@ html.dark .tab-btn svg {
 }
 html.dark .tab-btn.tab-active {
     background-color: transparent !important;
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
     border-bottom-color: var(--color-primary) !important;
 }
 html.dark .tab-btn.tab-active i,
 html.dark .tab-btn.tab-active svg {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 html.dark .tab-btn:hover:not(.tab-active) {
@@ -72,12 +72,12 @@ html.dark .tab-btn:hover:not(.tab-active) svg {
 }
 
 html.dark .tab-btn.tab-active:hover {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 html.dark .tab-btn.tab-active:hover i,
 html.dark .tab-btn.tab-active:hover svg {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 html.dark #appContent a {
     color: var(--color-link) !important;

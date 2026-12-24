@@ -26,7 +26,7 @@
 
 #app-copyright a:hover {
     text-decoration: underline;
-    color: var(--color-primary);
+    color: var(--color-primary-ink, var(--color-primary));
 }
 
 /* Fluid типографика заголовка и подзаголовка (layout/responsive.css) */
@@ -46,7 +46,7 @@ body.custom-background-active header h1.text-primary,
 body.custom-background-active header #appSlogan.text-primary,
 html.dark body.custom-background-active header h1.text-primary,
 html.dark body.custom-background-active header #appSlogan.text-primary {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 /* Избранное — цвет из централизованных токенов (theme/variables.css) */
@@ -68,7 +68,7 @@ html.dark body.custom-background-active header #appSlogan.text-primary {
 #importDataBtn,
 #forceReloadBtn,
 #showHotkeysBtn {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 #timerToggleButton i,
 #timerResetButton i,
@@ -79,7 +79,7 @@ html.dark body.custom-background-active header #appSlogan.text-primary {
 #importDataBtn i,
 #forceReloadBtn i,
 #showHotkeysBtn i {
-    color: var(--color-primary) !important;
+    color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 
 #editMainBtn,

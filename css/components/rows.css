@@ -312,7 +312,7 @@ details[open] > summary > .nvl-chevron {
     font-size: 0.8125rem;
     font-weight: 600;
     white-space: nowrap;
-    color: color-mix(in srgb, var(--nv-accent) 45%, var(--nv-text));
+    color: var(--color-primary-ink, var(--nv-accent));
     background: color-mix(in srgb, var(--nv-accent) 18%, transparent);
     cursor: pointer;
     transition:

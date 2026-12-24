@@ -810,6 +810,13 @@ export async function handleGlobalHotkey(event) {
                                 return;
                             }
                         }
+                        // «Оформление» с несохранёнными изменениями сначала спрашивает.
+                        if (
+                            topmost.id === 'appCustomizationModal' &&
+                            window.__copilotCustomizationStudio?.requestClose?.('escape') === false
+                        ) {
+                            return;
+                        }
                         if (
                             (topmost.id === 'customizeUIModal' ||
                                 topmost.id === 'appCustomizationModal') &&
