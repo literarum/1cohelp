@@ -837,7 +837,7 @@ function conclusions(I) {
     const rising = I.topics.list.filter((t) => t.significant && t.deltaPp > 0).sort((a, b) => b.deltaPp - a.deltaPp);
     if (rising.length) out.push(['warning', `Растущие темы за последние 30 дней: ${rising.slice(0, 3).map((t) => `«${t.label}» (+${fmt.num1(t.deltaPp)} п.п.)`).join(', ')}.`]);
     if (I.text.emerging && I.text.emerging.rising.length) out.push(['info', `Новые/учащающиеся слова (G² Даннинга): ${I.text.emerging.rising.slice(0, 6).map((x) => x.word).join(', ')}.`]);
-    if (I.duplicates.templates.length) out.push(['info', `Самый частый повторяющийся вопрос встречается ${fmt.int(I.duplicates.templates[0].count)} раз — кандидат в шаблон ответа/статью базы знаний.`]);
+    if (I.duplicates.templates.length) out.push(['info', `Самый частый повторяющийся вопрос встречается ${fmt.int(I.duplicates.templates[0].count)} раз в ${fmt.int(I.duplicates.templates[0].days)} разных дн. — кандидат в шаблон ответа/статью базы знаний.`]);
     const qBad = I.quality.checks.filter((x) => x.level === 'serious' && x.count > 0);
     if (qBad.length) out.push(['serious', `Проблемы данных: ${qBad.map((x) => `${lowerFirst(x.label)} — ${fmt.int(x.count)}`).join('; ')}.`]);
     const F = I.frogs;
@@ -975,7 +975,7 @@ export function suggestedActions(I) {
         out.push({ icon: 'fa-file-circle-exclamation', title: `Загрузить заново ${fmt.plural(broken, ['файл', 'файла', 'файлов'])}`, text: 'Текст в них не читается: файлы сохранены в другой кодировке. Удалите их в «Загруженных файлах» и загрузите снова.', drill: 'quality:unreadable' });
     }
     const tpl = I.duplicates.templates[0];
-    if (tpl && tpl.count >= 5) {
+    if (tpl && tpl.days >= 3 && tpl.count >= 5) {
         const full = displayQuestion(tpl.text);
         const short = full.length > 90 ? `${full.slice(0, 88)}…` : full;
         out.push({ icon: 'fa-file-lines', title: 'Подготовить шаблон ответа', text: `«${short}» — спросили ${fmt.plural(tpl.count, ['раз', 'раза', 'раз'])}.`, drill: 'template:0' });
@@ -1703,7 +1703,7 @@ ${section('Слова, которые стали реже', wordsTbl(C.falling, 
 function renderDups(I) {
     const D = I.duplicates;
     const tpl = D.templates.length
-        ? table(['Повторов', 'Клиентов', 'Текст'], D.templates.map((t, i) => ({ cells: [fmt.int(t.count), fmt.int(t.clients), displayQuestion(t.text)], drill: `template:${i}` })), { numeric: [0, 1] })
+        ? table(['Разных дней', 'Повторов', 'Клиентов', 'Текст'], D.templates.map((t, i) => ({ cells: [fmt.int(t.days), fmt.int(t.count), fmt.int(t.clients), displayQuestion(t.text)], drill: `template:${i}` })), { numeric: [0, 1, 2] })
         : '<p class="ca-viz-empty">Вопросов, повторяющихся дословно 3+ раз, нет.</p>';
     const near = D.nearGroups.length
         ? table(['Вариантов', 'Обращений', 'Клиентов', 'Пример'], D.nearGroups.map((g, i) => ({ cells: [fmt.int(g.variants), fmt.int(g.count), fmt.int(g.clients), displayQuestion(g.text)], drill: `near:${i}` })), { numeric: [0, 1, 2] })

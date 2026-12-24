@@ -49,7 +49,7 @@ function fakeInsights(over = {}) {
         topics: { list: [{ id: 'eds', label: 'ЭП', count: 40, significant: true, deltaPp: 5 }] },
         quality: { checks: [] },
         frogs: { insufficient: true },
-        duplicates: { templates: [{ text: 'Как продлить сертификат?', count: 9, clients: 4 }] },
+        duplicates: { templates: [{ text: 'Как продлить сертификат?', count: 9, days: 5, clients: 4 }] },
         clients: { total: 10, top: [{ inn: '7707083893', count: 12, topics: ['ЭП'] }] },
         ...over,
     };

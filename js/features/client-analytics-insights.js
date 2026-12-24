@@ -1404,9 +1404,11 @@ function computeDuplicates(list, docTokens) {
     }
     const templates = [...exact.values()]
         .filter((g) => g.length >= 3)
-        .sort((a, b) => b.length - a.length)
+        // Сколько разных дней: сто одинаковых записей из одного файла — не сто вопросов, а один список
+        .map((g) => ({ g, days: new Set(g.map((i) => effectiveDate(list[i]).ymd || list[i].sourceFileId)).size }))
+        .sort((a, b) => b.days - a.days || b.g.length - a.g.length)
         .slice(0, 25)
-        .map((g) => ({ count: g.length, text: String(list[g[0]].question || '').slice(0, 240), ids: g.map((i) => list[i].id), clients: new Set(g.map((i) => list[i].inn).filter(Boolean)).size }));
+        .map(({ g, days }) => ({ count: g.length, days, text: String(list[g[0]].question || '').slice(0, 240), ids: g.map((i) => list[i].id), clients: new Set(g.map((i) => list[i].inn).filter(Boolean)).size }));
     // 2) почти-дубликаты: MinHash по биграммам стеммов, 16 полос × 4 строки (порог S-кривой ≈ 0.5),
     //    проверка кандидатов точным Жаккаром ≥ 0.6. Представители точных групп — по одному.
     const reps = [];

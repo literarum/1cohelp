@@ -68,6 +68,16 @@ describe('даты обращений', () => {
     });
 });
 
+describe('повторяющиеся вопросы', () => {
+    it('список, скопированный в записи одного дня, не обгоняет вопрос из разных дней', () => {
+        const copied = Array.from({ length: 20 }, () => dated('2026-04-17', { inn: '', question: 'как запросить акт сверки в налоговой' }));
+        const real = [1, 2, 3, 4].map((d) => dated(`2026-04-0${d}`, { inn: '', question: 'не поступают входящие запросы' }));
+        const [top, next] = computeInsights([...copied, ...real]).duplicates.templates;
+        expect([top.count, top.days]).toEqual([4, 4]);
+        expect([next.count, next.days]).toEqual([20, 1]);
+    });
+});
+
 describe('карточка клиента', () => {
     it('текст показывается без номера пункта и приписанных реквизитов', () => {
         expect(displayQuestion('12. Как запросить акт сверки? ИНН: 7707083893')).toBe('Как запросить акт сверки?');
