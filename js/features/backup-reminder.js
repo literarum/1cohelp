@@ -7,6 +7,7 @@
  * при срабатывании — системное уведомление (если разрешено) + повтор тоста.
  */
 
+import { every, stopEvery } from '../services/background.js';
 import { formatDue, toDatetimeLocal } from '../utils/datetime.js';
 import { NotificationService } from '../services/notification.js';
 import {
@@ -28,6 +29,7 @@ export const STORAGE_KEY_FIRST_LAUNCH = 'copilot_backup_reminder_first_launch_v1
 export const STORAGE_KEY_LAST_SHOWN = 'copilot_backup_reminder_last_shown_v1';
 
 const TICK_MS = 60 * 1000;
+const REMINDER_JOB = 'backup.reminder';
 
 let _deps = {
     State: null,
@@ -36,8 +38,7 @@ let _deps = {
     saveUserPreferences: null,
 };
 
-let _intervalId = null;
-let _onVisibility = null;
+let _started = false;
 let _deferAlarmId = null;
 let _onStorage = null;
 
@@ -376,21 +377,8 @@ function _maybeShow() {
  * Запуск периодической проверки и реакции на возврат во вкладку.
  */
 export function initBackupReminderScheduler() {
-    if (_intervalId != null) return;
-
-    const tick = () => {
-        try {
-            _maybeShow();
-        } catch (e) {
-            console.error('[backup-reminder] tick:', e);
-        }
-    };
-
-    _intervalId = setInterval(tick, TICK_MS);
-    _onVisibility = () => {
-        if (document.visibilityState === 'visible') tick();
-    };
-    document.addEventListener('visibilitychange', _onVisibility);
+    if (_started) return;
+    _started = true;
 
     if (!_onStorage) {
         _onStorage = (e) => {
@@ -402,7 +390,7 @@ export function initBackupReminderScheduler() {
     }
 
     _syncDeferAlarmFromStorage();
-    tick();
+    every(REMINDER_JOB, _maybeShow, { ms: TICK_MS, now: true, onVisible: true });
 }
 
 /**
@@ -417,14 +405,8 @@ export function onBackupReminderReEnabled() {
 }
 
 export function __resetBackupReminderSchedulerForTests() {
-    if (_intervalId != null) {
-        clearInterval(_intervalId);
-        _intervalId = null;
-    }
-    if (_onVisibility) {
-        document.removeEventListener('visibilitychange', _onVisibility);
-        _onVisibility = null;
-    }
+    _started = false;
+    stopEvery(REMINDER_JOB);
     if (_onStorage) {
         window.removeEventListener('storage', _onStorage);
         _onStorage = null;

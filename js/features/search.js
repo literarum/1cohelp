@@ -5,6 +5,7 @@
  * Содержит всю логику полнотекстового поиска, индексации и обработки результатов
  */
 
+import { yieldToMain } from '../utils/yield.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { formatBytes } from '../utils/format.js';
 import { expandStemsSemantically, fixKeyboardLayout } from './smart-search.js';
@@ -73,7 +74,6 @@ import {
     clearIndexedDBStore,
     performDBOperation,
     forEachBatchInStore,
-    yieldToMain,
     bulkPutToIndexedDB,
     getStoreVersion,
 } from '../db/indexeddb.js';

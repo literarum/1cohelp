@@ -8,6 +8,7 @@
  * каждый необычный символ (кодовая точка), темы, намерение, срочность, разбор ИНН/КПП.
  */
 
+import { callWorker } from '../services/background.js';
 import { downloadFile } from '../services/files.js';
 import { addDaysYmd } from '../utils/datetime.js';
 import {
@@ -123,69 +124,30 @@ function slimRecord(r) {
     };
 }
 
-/** id сообщений воркеру — отдельный счётчик: st.seq означает «актуальный расчёт» и не должен сдвигаться. */
-let workerSeq = 0;
-
-function runInsights(records, opts, onProgress) {
-    const slim = records.map(slimRecord);
-    if (typeof Worker === 'undefined' || slim.length < 1500) {
-        return Promise.resolve(computeInsights(slim, { ...opts, onProgress }));
+/** Расчёт в потоке; если он недоступен или упал — здесь же. */
+async function compute(msg, here, onProgress) {
+    try {
+        const url = new URL('./client-analytics-insights-worker.js', import.meta.url);
+        return (await callWorker(url, msg, { onProgress })).result;
+    } catch (e) {
+        console.warn('[client-analytics] аналитика в основном потоке:', e?.message || e);
+        return here();
     }
-    return new Promise((resolve) => {
-        let worker;
-        try {
-            worker = new Worker(new URL('./client-analytics-insights-worker.js', import.meta.url), { type: 'module' });
-        } catch {
-            resolve(computeInsights(slim, { ...opts, onProgress }));
-            return;
-        }
-        const id = ++workerSeq;
-        const fallback = (why) => {
-            console.warn('[client-analytics] аналитика в основном потоке:', why);
-            worker.terminate();
-            resolve(computeInsights(slim, { ...opts, onProgress }));
-        };
-        worker.onmessage = (e) => {
-            const d = e.data || {};
-            if (d.id !== id) return;
-            if (d.progress) {
-                onProgress(d.phase, d.pct);
-                return;
-            }
-            worker.terminate();
-            if (d.ok) resolve(d.result);
-            else fallback(d.error);
-        };
-        worker.onerror = (e) => fallback((e && e.message) || 'worker error');
-        worker.postMessage({ id, records: slim, opts });
-    });
 }
 
-function runCompare(records, A, B) {
+async function runInsights(records, opts, onProgress) {
+    const slim = records.map(slimRecord);
+    const here = () => computeInsights(slim, { ...opts, onProgress });
+    if (slim.length < 1500) return here();
+    return compute({ records: slim, opts }, here, (p) => onProgress(p.phase, p.pct));
+}
+
+async function runCompare(records, A, B) {
     const slim = records.map(slimRecord);
     const opts = { blacklistEntries: st.frogEntries, customTopics: st.customTopics };
-    if (typeof Worker === 'undefined' || slim.length < 3000) return Promise.resolve(comparePeriods(slim, A, B, opts));
-    return new Promise((resolve) => {
-        let worker;
-        try {
-            worker = new Worker(new URL('./client-analytics-insights-worker.js', import.meta.url), { type: 'module' });
-        } catch {
-            resolve(comparePeriods(slim, A, B, opts));
-            return;
-        }
-        const id = ++workerSeq;
-        worker.onmessage = (e) => {
-            const d = e.data || {};
-            if (d.id !== id || d.progress) return;
-            worker.terminate();
-            resolve(d.ok ? d.result : comparePeriods(slim, A, B, opts));
-        };
-        worker.onerror = () => {
-            worker.terminate();
-            resolve(comparePeriods(slim, A, B, opts));
-        };
-        worker.postMessage({ id, kind: 'compare', records: slim, A, B, opts });
-    });
+    const here = () => comparePeriods(slim, A, B, opts);
+    if (slim.length < 3000) return here();
+    return compute({ kind: 'compare', records: slim, A, B, opts }, here);
 }
 
 /** Периоды по умолчанию: последние 30 дней против предыдущих 30 (по последней дате выборки). */

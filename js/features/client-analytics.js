@@ -5,6 +5,8 @@
  * индексация в общем поиске, экспорт/импорт только раздела.
  */
 
+import { callWorker } from '../services/background.js';
+import { yieldToMain } from '../utils/yield.js';
 import { MIME, downloadFile, readAsBuffer } from '../services/files.js';
 import { dayKey, formatDate, toDate } from '../utils/datetime.js';
 import { createMatcher as createSmartMatcher } from './smart-search.js';
@@ -24,7 +26,6 @@ import {
     getAllKeysFromIndexedDB,
     getAllFromIndex,
     clearIndexedDBStore,
-    yieldToMain,
 } from '../db/indexeddb.js';
 import { createVirtualGrid, decorateCardForView } from '../utils/virtual-grid.js';
 import {
@@ -1183,7 +1184,6 @@ async function getClientAnalyticsFilesMeta() {
     return rows;
 }
 
-let parseWorkerSeq = 0;
 /**
  * Разбор крупного файла в Web Worker (UI не блокируется). Небольшие файлы и любые сбои воркера —
  * синхронный разбор в основном потоке (результат идентичен).
@@ -1195,24 +1195,11 @@ async function parseTxtOffMainThread(text, fileName) {
         return parseTxtIntoRecords(text, fileName);
     }
     try {
-        const worker = new Worker(new URL('./client-analytics-parse-worker.js', import.meta.url), {
-            type: 'module',
-        });
-        const id = ++parseWorkerSeq;
-        const rows = await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error('worker timeout')), 120000);
-            worker.onmessage = (e) => {
-                if (!e.data || e.data.id !== id) return;
-                clearTimeout(timer);
-                if (e.data.ok) resolve(e.data.rows);
-                else reject(new Error(e.data.error || 'worker error'));
-            };
-            worker.onerror = (e) => {
-                clearTimeout(timer);
-                reject(new Error(e && e.message ? e.message : 'worker failed'));
-            };
-            worker.postMessage({ id, text, fileName });
-        }).finally(() => worker.terminate());
+        const { rows } = await callWorker(
+            new URL('./client-analytics-parse-worker.js', import.meta.url),
+            { text, fileName },
+            { timeoutMs: 120000 },
+        );
         return rows;
     } catch (err) {
         console.warn('[client-analytics] разбор в воркере недоступен, основной поток:', err);

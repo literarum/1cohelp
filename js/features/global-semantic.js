@@ -7,6 +7,8 @@
  * семантический индекс (синонимы, опечатки, выученные связи) и находит то, что индекс токенов
  * не нашёл. Результаты помечаются «по смыслу» и объясняются.
  */
+import { runHeavy } from '../services/background.js';
+import { yieldToMain } from '../utils/yield.js';
 import { SemanticIndex, docsSignature } from './semantic-engine.js';
 
 // Всё, что индексируется токенами и открывается из поиска (кроме служебных настроек).
@@ -114,7 +116,8 @@ function buildCorpus(deps) {
             corpus.refs = refs;
             return corpus;
         }
-        corpus = { at: Date.now(), ver, sig, index: new SemanticIndex(docs), refs };
+        const index = await SemanticIndex.build(docs, {}, yieldToMain);
+        corpus = { at: Date.now(), ver, sig, index, refs };
         return corpus;
     })();
     const done = building;
@@ -131,13 +134,10 @@ function buildCorpus(deps) {
 
 function revalidateInBackground(deps) {
     if (building) return;
-    const run = () => {
-        buildCorpus(deps).catch(() => {
-            /* оставим прежний корпус */
-        });
-    };
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 });
-    else setTimeout(run, 0);
+    // При ошибке остаётся прежний корпус.
+    void runHeavy('search.semantic', () => buildCorpus(deps), {
+        idle: { quietMs: 800, maxWaitMs: 5000 },
+    });
 }
 
 async function getCorpus(deps) {

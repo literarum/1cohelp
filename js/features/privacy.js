@@ -12,6 +12,7 @@
  * а не шифрование базы — данные браузера по-прежнему доступны через инструменты разработчика.
  */
 
+import { every } from '../services/background.js';
 import {
     readJsonSetting,
     readSession,
@@ -285,11 +286,13 @@ export function initPrivacy() {
     bindHotkey('privacy.lock', () => {
         if (!lockNow()) void openLockSettings();
     });
-    setInterval(() => {
+    const lockIfIdle = () => {
         const cfg = readLockConfig();
         if (!cfg || locked || !cfg.idleMinutes) return;
         if (Date.now() - lastInput >= cfg.idleMinutes * 60_000) lockNow();
-    }, 20_000);
+    };
+    // При возврате — сразу: в скрытой вкладке и во сне компьютера таймер отстаёт.
+    every('privacy.lock', lockIfIdle, { ms: 20_000, onVisible: true });
     if (readLockConfig()?.lockOnStart) lockNow();
 }
 

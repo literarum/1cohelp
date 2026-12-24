@@ -1,5 +1,6 @@
 'use strict';
 
+import { every } from '../services/background.js';
 import { formatTime } from '../utils/datetime.js';
 import { State } from '../app/state.js';
 import {
@@ -426,13 +427,11 @@ const GOOGLE_DOC_SECTIONS = [
  * Start timestamp updater interval
  */
 export function startTimestampUpdater() {
-    if (State.timestampUpdateInterval) {
-        console.log('Таймер обновления временных меток уже запущен.');
-        return;
-    }
-
-    console.log("Запуск таймера обновления временных меток для кнопок 'Обновить'.");
-    State.timestampUpdateInterval = setInterval(updateRefreshButtonTimestamps, 60000);
+    every('docs.timestamps', updateRefreshButtonTimestamps, {
+        ms: 60000,
+        skipHidden: true,
+        onVisible: true,
+    });
 }
 
 /**

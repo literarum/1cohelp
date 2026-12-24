@@ -11,6 +11,8 @@
  * window.runManualFullDiagnostic догружает модуль и вызывает настоящую функцию.
  */
 
+import { warmupAfterBoot } from '../utils/idle-warmup.js';
+
 /** @type {Record<string, unknown>} */
 let deps = {};
 /** @type {Promise<void> | null} */
@@ -38,21 +40,6 @@ export function setBackgroundHealthTestsDependencies(next) {
     deps = { ...next };
 }
 
-function afterBootIdle(run) {
-    const whenHidden = /** @type {any} */ (deps.loadingOverlayManager)?.whenHidden;
-    const hidden =
-        typeof whenHidden === 'function'
-            ? Promise.resolve(whenHidden.call(deps.loadingOverlayManager)).catch(() => {})
-            : Promise.resolve();
-    hidden.then(() => {
-        if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(() => run(), { timeout: 3000 });
-        } else {
-            setTimeout(run, 300);
-        }
-    });
-}
-
 const stub = (options) =>
     loadBackgroundHealthTests().then(() => {
         const real = window.runManualFullDiagnostic;
@@ -68,7 +55,7 @@ export function initBackgroundHealthTestsSystem() {
     if (typeof window.runManualFullDiagnostic !== 'function') {
         window.runManualFullDiagnostic = stub;
     }
-    afterBootIdle(() => {
-        loadBackgroundHealthTests().catch(() => {});
+    void warmupAfterBoot(deps.loadingOverlayManager, [loadBackgroundHealthTests], {
+        timeout: 3000,
     });
 }

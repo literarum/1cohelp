@@ -1,8 +1,9 @@
 /* eslint-disable no-dupe-keys, no-dupe-class-members, no-control-regex, no-case-declarations -- ported from external XML analyzer app */
+import { yieldToMain } from '../utils/yield.js';
 import { downloadFile } from '../services/files.js';
 import { formatDate, formatDateTime, toDate } from '../utils/datetime.js';
 import { formatBytes } from '../utils/format.js';
-import { jsonToXmlString, parseXml, yieldToUi } from './xml-analyzer-model.js';
+import { jsonToXmlString, parseXml } from './xml-analyzer-model.js';
 import { buildFindings, collectRequisites } from './xml-analyzer-insights.js';
 import { analyzeBlob, base64ToBytes, findSignatures } from './xml-analyzer-crypto.js';
 import { createExplorerView, h } from './xml-analyzer-explorer.js';
@@ -845,7 +846,7 @@ class ReportAnalyzerApp {
     async _renderRecord(rec) {
         const DOM_LIMIT = 8_000_000;
         this._setProgress(`Анализ «${rec.name}»…`, 0.92);
-        await yieldToUi();
+        await yieldToMain();
         this.certificates = rec.certs;
         const warnings = [];
         let reportNode = null;

@@ -5,6 +5,7 @@
  * сохранённые фильтры («умные папки»). Панель создаётся программно над списком закладок.
  */
 
+import { yieldToMain } from '../utils/yield.js';
 import { formatDate } from '../utils/datetime.js';
 import { escapeHtml } from '../utils/html.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
@@ -259,7 +260,7 @@ async function openDuplicatesModal() {
                 n++;
                 if (n % 20 === 0) {
                     sub.textContent = `Объединено групп: ${n} из ${list.length}…`;
-                    await new Promise((r) => setTimeout(r, 0));
+                    await yieldToMain();
                 }
             }
             groups = [];

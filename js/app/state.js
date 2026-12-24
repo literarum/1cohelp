@@ -71,7 +71,6 @@ export const State = {
     extLinkCategoryInfo: {},
     currentFavoritesCache: [],
     googleDocTimestamps: new Map(),
-    timestampUpdateInterval: null,
 
     // Текущая секция и алгоритм
     currentSection: 'main',

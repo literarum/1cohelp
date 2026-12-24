@@ -1,5 +1,6 @@
 'use strict';
 
+import { every } from '../services/background.js';
 import { formatDue, toDatetimeLocal } from '../utils/datetime.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import { reminderModalConfig } from '../config.js';
@@ -127,25 +128,8 @@ export async function runReminderDueCheck() {
     }
 }
 
-let reminderIntervalId = null;
-let reminderBound = false;
-
 export function scheduleReminderChecks() {
-    if (reminderIntervalId) clearInterval(reminderIntervalId);
-    reminderIntervalId = window.setInterval(() => {
-        runReminderDueCheck().catch(() => {});
-    }, 60 * 1000);
-
-    if (!reminderBound) {
-        reminderBound = true;
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
-                runReminderDueCheck().catch(() => {});
-            }
-        });
-    }
-
-    runReminderDueCheck().catch(() => {});
+    every('reminders.due', runReminderDueCheck, { ms: 60 * 1000, now: true, onVisible: true });
 }
 
 /**

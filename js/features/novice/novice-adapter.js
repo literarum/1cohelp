@@ -1,5 +1,7 @@
 'use strict';
 
+import { yieldToMain } from '../../utils/yield.js';
+
 /**
  * Дообучаемый слой поверх нейросетевой модели смысла предложений.
  *
@@ -74,7 +76,7 @@ export async function adaptAllAsync(ad, vecs, { chunk = 256, isStale } = {}) {
         const end = Math.min(vecs.length, i + chunk);
         for (let j = i; j < end; j++) out[j] = adapt(ad, vecs[j]);
         if (end < vecs.length) {
-            await new Promise((res) => setTimeout(res, 0));
+            await yieldToMain();
             if (isStale?.()) return null;
         }
     }
@@ -314,7 +316,7 @@ export async function trainAdapter(pairs, o = {}) {
             adam(B, gB, mB, vB, lr);
             if (++batches % yieldEvery === 0) {
                 // Отдать управление интерфейсу; знания пересобраны — обучение не нужно.
-                await new Promise((res) => setTimeout(res, 0));
+                await yieldToMain();
                 if (o.isStale?.()) return empty;
             }
         }

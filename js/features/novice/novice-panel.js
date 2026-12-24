@@ -12,6 +12,8 @@
  *  • Обучение    — что выучено из базы, загрузка переписок, переобучение.
  */
 
+import { WorkerUnavailable, callWorker, openWorker, runHeavy } from '../../services/background.js';
+import { yieldToMain } from '../../utils/yield.js';
 import { MIME, downloadFile } from '../../services/files.js';
 import { copyToClipboard } from '../../utils/clipboard.js';
 import { formatDate } from '../../utils/datetime.js';
@@ -117,7 +119,7 @@ import {
     serializeProfile,
 } from './novice-profile.js';
 import { runSliced, runSync } from './novice-slice.js';
-import { jsonBytes, pause } from '../../utils/json-chunks.js';
+import { jsonBytes } from '../../utils/json-chunks.js';
 import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
@@ -491,53 +493,21 @@ function scheduleDeepTraining() {
         deepTimer = null;
         const k = state.knowledge;
         if (!k || state.deepJob) return;
-        const input = await runSliced(deepInputSteps(k), pause);
+        const input = await runSliced(deepInputSteps(k), yieldToMain);
         if (k !== state.knowledge || state.deepJob) return;
         if (deepStale(input)) trainDeepModel(input).catch(() => {});
     }, 4000);
 }
 
-let deepWorker = null;
 /** Обучение в фоновом потоке; без него — здесь же, частями. */
-function deepCall(msg, onProgress) {
-    if (deepWorker === null && typeof Worker !== 'undefined') {
-        try {
-            deepWorker = new Worker(new URL('./novice-deep-worker.js', import.meta.url), {
-                type: 'module',
-            });
-        } catch {
-            deepWorker = false;
-        }
+async function deepCall(msg, onProgress) {
+    try {
+        const url = new URL('./novice-deep-worker.js', import.meta.url);
+        return (await callWorker(url, msg, { onProgress })).model;
+    } catch (e) {
+        if (!(e instanceof WorkerUnavailable)) throw e;
+        return trainFromStore(msg, { onProgress, tick: yieldToMain });
     }
-    if (deepWorker) {
-        return new Promise((resolve, reject) => {
-            const done = () => {
-                deepWorker.removeEventListener('message', onMsg);
-                deepWorker.removeEventListener('error', onErr);
-            };
-            const onMsg = (e) => {
-                const d = e.data || {};
-                if (d.type === 'progress') return onProgress(d);
-                done();
-                if (d.type === 'error') reject(new Error(d.message));
-                else resolve(d.model);
-            };
-            const onErr = (err) => {
-                done();
-                deepWorker.terminate();
-                deepWorker = false;
-                err.preventDefault?.();
-                deepCall(msg, onProgress).then(resolve, reject);
-            };
-            deepWorker.addEventListener('message', onMsg);
-            deepWorker.addEventListener('error', onErr);
-            deepWorker.postMessage(msg);
-        });
-    }
-    return (async () => {
-        const { yieldToBrowser } = await import('./novice-knowledge.js');
-        return trainFromStore(msg, { onProgress, tick: yieldToBrowser });
-    })();
 }
 
 const DEEP_STEPS = [
@@ -4923,64 +4893,51 @@ const nextFrame = () =>
 // Разбор переписок — в фоновом потоке (Web Worker); без него — тот же код здесь.
 let chatWorker = null;
 let localChats = null;
-function chatCall(msg, onProgress) {
-    if (chatWorker === null && typeof Worker !== 'undefined') {
+async function chatCall(msg, onProgress) {
+    if (!localChats) {
+        chatWorker ||= openWorker(new URL('./novice-chat-worker.js', import.meta.url));
         try {
-            chatWorker = new Worker(new URL('./novice-chat-worker.js', import.meta.url), {
-                type: 'module',
-            });
-        } catch {
-            chatWorker = false;
+            const r = await chatWorker.call(msg, { onProgress });
+            if (msg.op === 'learn') stopChatWorker();
+            return r;
+        } catch (e) {
+            stopChatWorker();
+            if (!(e instanceof WorkerUnavailable)) throw e;
+            // Разобранные переписки были в памяти потока — без них учиться не на чем.
+            if (msg.op === 'learn')
+                throw new Error('фоновая обработка прервалась, загрузите файлы ещё раз', {
+                    cause: e,
+                });
         }
     }
-    if (chatWorker) {
-        return new Promise((resolve, reject) => {
-            const onMsg = (e) => {
-                const d = e.data || {};
-                if (d.type === 'progress') return onProgress(d);
-                chatWorker.removeEventListener('message', onMsg);
-                chatWorker.removeEventListener('error', onErr);
-                if (d.type === 'error') reject(new Error(d.message));
-                else resolve(d);
-            };
-            const onErr = (err) => {
-                chatWorker.removeEventListener('message', onMsg);
-                chatWorker.removeEventListener('error', onErr);
-                // Поток не запустился (старый браузер, политика) — работаем здесь.
-                chatWorker.terminate();
-                chatWorker = false;
-                err.preventDefault?.();
-                chatCall(msg, onProgress).then(resolve, reject);
-            };
-            chatWorker.addEventListener('message', onMsg);
-            chatWorker.addEventListener('error', onErr);
-            chatWorker.postMessage(msg);
-        });
+    // Поток не запустился (старый браузер, политика) — работаем здесь.
+    const mod = await import('./novice-chat-import.js');
+    await nextFrame();
+    if (msg.op === 'parse') {
+        const r = await mod.parseChatFiles(msg.files, onProgress);
+        localChats = r.chats;
+        return {
+            type: 'parsed',
+            kind: r.kind,
+            chats: r.chats.length,
+            messages: r.messages,
+            failed: r.failed,
+        };
     }
-    return (async () => {
-        const mod = await import('./novice-chat-import.js');
-        await nextFrame();
-        if (msg.op === 'parse') {
-            const r = await mod.parseChatFiles(msg.files, onProgress);
-            localChats = r.chats;
-            return {
-                type: 'parsed',
-                kind: r.kind,
-                chats: r.chats.length,
-                messages: r.messages,
-                failed: r.failed,
-            };
-        }
-        const corpus = mod.learnChats(localChats || [], msg.kind, onProgress);
-        let deepCorpus = null;
-        try {
-            deepCorpus = await addToCorpus(msg.store, corpusFromChats(localChats || []));
-        } catch {
-            /* корпус не сохранился — эти чаты выучены без глубокой модели */
-        }
-        localChats = null;
-        return { type: 'learned', corpus, deepCorpus };
-    })();
+    const corpus = mod.learnChats(localChats || [], msg.kind, onProgress);
+    let deepCorpus = null;
+    try {
+        deepCorpus = await addToCorpus(msg.store, corpusFromChats(localChats || []));
+    } catch {
+        /* корпус не сохранился — эти чаты выучены без глубокой модели */
+    }
+    localChats = null;
+    return { type: 'learned', corpus, deepCorpus };
+}
+
+function stopChatWorker() {
+    chatWorker?.stop();
+    chatWorker = null;
 }
 
 const CHAT_STEPS = [
@@ -5297,7 +5254,7 @@ export function getSpeller() {
             const fresh = k.lexicon.filter(([w]) => !sp.freq.has(w));
             for (let i = 0; i < fresh.length; i += 150) {
                 addWorkWords(sp, fresh.slice(i, i + 150));
-                await new Promise((r) => setTimeout(r, 0));
+                await yieldToMain();
             }
         }
         return sp;

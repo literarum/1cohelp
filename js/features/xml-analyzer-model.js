@@ -1,5 +1,7 @@
 'use strict';
 
+import { yieldToMain } from '../utils/yield.js';
+
 /**
  * Универсальная модель XML для анализатора: собственный толерантный потоковый разбор в компактное
  * хранилище (типизированные массивы), без DOM и без рекурсии.
@@ -64,23 +66,6 @@ export function decodeXmlEntities(s) {
         const v = PREDEFINED[body];
         return v === undefined ? m : v;
     });
-}
-
-/** Отдача управления UI без привязки к троттлингу таймеров фоновых вкладок. */
-let yieldChannel = null;
-export function yieldToUi() {
-    if (typeof MessageChannel === 'function') {
-        return new Promise((resolve) => {
-            if (!yieldChannel) yieldChannel = new MessageChannel();
-            const ch = yieldChannel;
-            ch.port1.onmessage = () => {
-                ch.port1.onmessage = null;
-                resolve();
-            };
-            ch.port2.postMessage(0);
-        });
-    }
-    return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function nowMs() {
@@ -746,7 +731,7 @@ export async function parseXml(src, opts = {}) {
         if ((++tokenTick & 255) === 0 && !sync) {
             if (nowMs() - lastYield > budgetMs) {
                 if (onProgress) onProgress(i / len);
-                await yieldToUi();
+                await yieldToMain();
                 lastYield = nowMs();
                 if (signal && signal.aborted) {
                     aborted = true;
@@ -1115,7 +1100,7 @@ export async function searchDoc(doc, query, opts = {}) {
     for (let n = 1; n < total; n++) {
         if ((n & 1023) === 0 && !sync && nowMs() - lastYield > 14) {
             if (onProgress) onProgress(n / total);
-            await yieldToUi();
+            await yieldToMain();
             lastYield = nowMs();
             if (signal && signal.aborted) return { ids, truncated, cancelled: true };
         }

@@ -1,5 +1,6 @@
 'use strict';
 
+import { every } from '../services/background.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
 import { onKeyActivity } from '../services/hotkeys.js';
@@ -374,15 +375,14 @@ export function initPwaShell() {
             check();
             if (!window.__COPILOT_PWA_LIFECYCLE_REFRESH__) {
                 window.__COPILOT_PWA_LIFECYCLE_REFRESH__ = true;
-                document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible') check();
-                });
                 window.addEventListener('focus', check);
                 window.addEventListener('online', check);
                 // Вкладка может часами оставаться открытой без событий фокуса.
-                setInterval(() => {
-                    if (document.visibilityState === 'visible') check();
-                }, PWA_UPDATE_CHECK_INTERVAL_MS);
+                every('app.update', check, {
+                    ms: PWA_UPDATE_CHECK_INTERVAL_MS,
+                    skipHidden: true,
+                    onVisible: true,
+                });
             }
         })
         .catch((err) => {

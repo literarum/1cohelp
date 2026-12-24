@@ -1,5 +1,6 @@
 'use strict';
 
+import { backgroundSnapshot } from '../services/background.js';
 import { localFileTimestamp } from '../utils/datetime.js';
 import { CURRENT_SCHEMA_VERSION, DB_NAME, DB_VERSION } from '../constants.js';
 import {
@@ -167,6 +168,7 @@ export async function buildCopilotDiagnosticBundle(ctx = {}) {
             cockpitErrorBuffer: cockpitErrors,
             telemetryObservers: getRuntimeTelemetrySupportSnapshot(),
             fetchFailureReporting: getRuntimeFetchInterceptMeta(),
+            background: backgroundSnapshot(),
         },
         logs: {
             entries: logs,

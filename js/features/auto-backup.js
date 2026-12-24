@@ -10,6 +10,7 @@
  * - Пока автобэкап исправен, напоминание о ручном бэкапе не показывается.
  */
 
+import { every, runHeavy, withTabLock } from '../services/background.js';
 import { formatDateTime, localFileTimestamp } from '../utils/datetime.js';
 import { State } from '../app/state.js';
 import { buildExportDataObjectFromDb } from './import-export.js';
@@ -225,14 +226,23 @@ let running = false;
 
 /**
  * Сделать копию сейчас.
- * @param {{interactive?:boolean}} [opts] interactive — вызвано кликом (можно запросить разрешение)
+ * @param {{interactive?:boolean, onlyIfDue?:boolean, kind?:string}} [opts] interactive — вызвано
+ *   кликом (можно запросить разрешение); onlyIfDue — только если подошёл срок
  * @returns {Promise<{ok:boolean, fileName?:string, reason?:string}>}
  */
 export async function runAutoBackup(opts = {}) {
-    const interactive = Boolean(opts.interactive);
     if (running) return { ok: false, reason: 'busy' };
+    // Открыто несколько вкладок — копию делает одна.
+    const { busy, value } = await withTabLock('auto-backup', () => makeBackup(opts));
+    return busy ? { ok: false, reason: 'busy' } : value;
+}
+
+async function makeBackup(opts) {
+    const interactive = Boolean(opts.interactive);
     const cfg = await getAutoBackupConfig();
     if (!cfg.dirHandle) return { ok: false, reason: 'not-configured' };
+    if (opts.onlyIfDue && !isBackupDue(cfg.lastBackupAt, cfg.intervalHours))
+        return { ok: false, reason: 'not-due' };
     if (!State.db) return { ok: false, reason: 'db-not-ready' };
     if (!(await hasPermission(cfg.dirHandle, interactive))) {
         if (!interactive) showPermissionPrompt(cfg.dirHandle.name);
@@ -359,7 +369,8 @@ async function maybeRunScheduled() {
         const cfg = await getAutoBackupConfig();
         if (!cfg.enabled || !cfg.dirHandle) return;
         if (!isBackupDue(cfg.lastBackupAt, cfg.intervalHours)) return;
-        await runAutoBackup({ interactive: false });
+        // Выгрузка всей базы — в паузу между действиями; за это время копию могла сделать другая вкладка.
+        await runHeavy('backup.auto', () => runAutoBackup({ onlyIfDue: true }));
     } catch (e) {
         console.warn('[auto-backup] scheduled check failed', e);
     }
@@ -369,8 +380,10 @@ let schedulerStarted = false;
 export function initAutoBackupScheduler() {
     if (schedulerStarted || !isAutoBackupSupported()) return;
     schedulerStarted = true;
-    setTimeout(maybeRunScheduled, FIRST_CHECK_DELAY_MS);
-    setInterval(maybeRunScheduled, CHECK_EVERY_MS);
+    every('backup.auto', maybeRunScheduled, {
+        ms: CHECK_EVERY_MS,
+        delayMs: FIRST_CHECK_DELAY_MS,
+    });
 }
 
 if (typeof window !== 'undefined') {

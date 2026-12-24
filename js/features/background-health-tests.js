@@ -1,5 +1,6 @@
 'use strict';
 
+import { every, runHeavy } from '../services/background.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { waitForUserIdle } from '../utils/user-idle.js';
 import {
@@ -765,7 +766,7 @@ export function initBackgroundHealthTestsSystem() {
         hud?.startTask?.(taskId, 'Фоновая диагностика', { weight: 0.4, total: 100 });
         updateHud(5);
 
-        (async () => {
+        await (async () => {
             try {
                 // Тесты 1–1.5: среда исполнения (единый модуль; второй контур дублируется в watchdog)
                 await runPlatformHealthProbeSuite(runWithTimeout, report, { probeTag: 'startup' });
@@ -1400,14 +1401,9 @@ export function initBackgroundHealthTestsSystem() {
                                 );
                                 hud?.finishTask?.('watchdog-first', false);
                             });
-                        initBackgroundHealthTestsSystem._watchdogIntervalId = setInterval(() => {
-                            runWatchdogCycle('interval').catch((err) => {
-                                console.error(
-                                    '[BackgroundHealthTests] Ошибка watchdog-цикла:',
-                                    err,
-                                );
-                            });
-                        }, WATCHDOG_INTERVAL_MS);
+                        every('diagnostics.watchdog', () => runWatchdogCycle('interval'), {
+                            ms: WATCHDOG_INTERVAL_MS,
+                        });
                     } catch (finalizeErr) {
                         console.error(
                             '[BackgroundHealthTests] Ошибка при финализации стартовой диагностики:',
@@ -1996,9 +1992,7 @@ export function initBackgroundHealthTestsSystem() {
 
     window.runManualFullDiagnostic = runManualFullDiagnostic;
 
-    setTimeout(() => {
-        start();
-    }, 1500);
+    void runHeavy('diagnostics.start', start, { delayMs: 1500, idle: null });
 }
 
 window.initBackgroundHealthTestsSystem = initBackgroundHealthTestsSystem;

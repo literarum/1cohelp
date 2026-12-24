@@ -7,11 +7,12 @@
  * подмножестве записей, чтобы не перегружать CPU.
  */
 
+import { yieldToMain } from '../utils/yield.js';
 import {
     buildExportDataObjectFromDb,
     getStoresToReadForExport,
 } from './import-export.js';
-import { eachJsonChunk, pause } from '../utils/json-chunks.js';
+import { eachJsonChunk } from '../utils/json-chunks.js';
 
 /** Хранилища, для которых сравнивается полное тело записей (обычно небольшие). */
 export const DIFF_FULL_BODY_STORES = ['preferences', 'clientData', 'algorithms'];
@@ -253,7 +254,7 @@ export async function runExportImportDifferentialCheck(db, options = {}) {
     }
 
     const hashBatch = await hashExportSnapshotSliced(batchPayload);
-    await pause();
+    await yieldToMain();
     const hashSequential = await hashExportSnapshotSliced(seqPayload);
 
     const tier2Ok = hashBatch === hashSequential;

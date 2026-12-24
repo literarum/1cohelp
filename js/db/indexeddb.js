@@ -1,5 +1,6 @@
 'use strict';
 
+import { yieldToMain } from '../utils/yield.js';
 import {
     DB_NAME,
     DB_VERSION,
@@ -628,14 +629,6 @@ export async function getAllFromIndexWithKeyVariants(storeName, indexName, index
 // ============================================================================
 // ПАКЕТНЫЕ ОПЕРАЦИИ ДЛЯ БОЛЬШИХ ХРАНИЛИЩ (только добавление, семантика performDBOperation не меняется)
 // ============================================================================
-
-/** Уступает управление циклу событий (UI не «замерзает» на тяжёлых циклах). */
-export function yieldToMain() {
-    if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') {
-        return scheduler.yield();
-    }
-    return new Promise((resolve) => setTimeout(resolve, 0));
-}
 
 /**
  * Читает хранилище курсором порциями: onBatch(rows) вызывается на каждые batchSize записей,

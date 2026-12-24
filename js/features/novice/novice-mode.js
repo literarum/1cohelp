@@ -1,5 +1,6 @@
 'use strict';
 
+import { runHeavy } from '../../services/background.js';
 import { bindHotkey, listenKeys } from '../../services/hotkeys.js';
 
 /**
@@ -55,16 +56,13 @@ export function applyNoviceMode(on) {
 const PREWARM_DELAY_MS = 4000;
 
 function schedulePrewarm() {
-    setTimeout(async () => {
-        try {
-            const { waitForUserIdle } = await import('../../utils/user-idle.js');
-            await waitForUserIdle({ quietMs: 1500, maxWaitMs: 20000 });
-            if (!enabled) return;
-            await (await panelModule()).prewarmNoviceKnowledge();
-        } catch {
-            /* изучит при первом открытии */
-        }
-    }, PREWARM_DELAY_MS);
+    void runHeavy(
+        'assistant.knowledge',
+        async () => {
+            if (enabled) await (await panelModule()).prewarmNoviceKnowledge();
+        },
+        { delayMs: PREWARM_DELAY_MS, idle: { quietMs: 1500, maxWaitMs: 20000 } },
+    );
 }
 
 function wire() {
