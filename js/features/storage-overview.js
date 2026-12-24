@@ -5,12 +5,14 @@
  * постоянное хранение, автобэкап. Открывается из палитры команд.
  */
 
+import { formatBytes } from '../utils/format.js';
 import { State } from '../app/state.js';
 import { performDBOperation, countInIndexedDB } from '../db/indexeddb.js';
 import { escapeHtml } from '../utils/html.js';
-import { formatBytes, evaluateQuota, ensurePersistentStorage } from './storage-guard.js';
+import { evaluateQuota, ensurePersistentStorage } from './storage-guard.js';
 import { collectAlgorithmIdsFromAlgorithmsStore } from './data-integrity-pass.js';
 import { getAllKeysFromIndexedDB, getFromIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 /**
  * Вложение без владельца: только для известных типов (закладка/алгоритм), когда владелец точно удалён.
@@ -194,7 +196,7 @@ export async function openStorageOverview() {
     document.body.appendChild(root);
 
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.remove();
         try {
             last?.focus?.();
@@ -202,14 +204,7 @@ export async function openStorageOverview() {
             /* ignore */
         }
     };
-    function onKey(e) {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
     root.addEventListener('click', async (e) => {
         const t = e.target instanceof Element ? e.target : null;
         if (!t) return;

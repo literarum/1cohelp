@@ -13,6 +13,8 @@
  * возвращает к краю. Положение запоминается (localStorage). На телефоне — шторка снизу.
  */
 
+import { readJsonSetting, writeJsonSetting } from '../../services/settings-store.js';
+
 const STORE_KEY = 'copilot.novicePanel.frame.v1';
 const MARGIN = 8;
 const MIN_W = 300;
@@ -63,29 +65,21 @@ export function clampDockWidth(w, vw) {
 }
 
 export function loadFrame() {
-    try {
-        const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-        if (s && (s.mode === 'dock' || s.mode === 'float')) {
-            const ok = (r) =>
-                r && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(r[k])) ? r : null;
-            return {
-                mode: s.mode,
-                dockW: Number.isFinite(s.dockW) ? s.dockW : null,
-                rect: ok(s.rect),
-            };
-        }
-    } catch {
-        /* нет сохранённого положения */
+    const s = readJsonSetting(STORE_KEY);
+    if (s?.mode === 'dock' || s?.mode === 'float') {
+        const ok = (r) =>
+            r && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(r[k])) ? r : null;
+        return {
+            mode: s.mode,
+            dockW: Number.isFinite(s.dockW) ? s.dockW : null,
+            rect: ok(s.rect),
+        };
     }
     return { mode: 'float', dockW: null, rect: null };
 }
 
 function saveFrame(state) {
-    try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    } catch {
-        /* хранилище недоступно — положение не запомнится */
-    }
+    writeJsonSetting(STORE_KEY, state);
 }
 
 const isPhone = () => window.matchMedia?.('(max-width: 640px)').matches;

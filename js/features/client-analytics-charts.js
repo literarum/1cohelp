@@ -7,6 +7,7 @@
  * подсказка при наведении — data-tip + bindVizTooltips() (одна подсказка на корень).
  */
 
+import { pluralRu } from '../utils/plural.js';
 import { escapeHtml } from '../utils/html.js';
 
 const nf = new Intl.NumberFormat('ru-RU');
@@ -23,12 +24,7 @@ export const fmt = {
         return nf2.format(x);
     },
     /** Склонение: plural(5, ['файл', 'файла', 'файлов']) → «5 файлов». */
-    plural: (n, forms) => {
-        const a = Math.abs(n) % 100;
-        const b = a % 10;
-        const w = a > 10 && a < 20 ? forms[2] : b === 1 ? forms[0] : b >= 2 && b <= 4 ? forms[1] : forms[2];
-        return `${nf.format(n)} ${w}`;
-    },
+    plural: (n, forms) => `${nf.format(n)} ${pluralRu(n, forms)}`,
     pct: (v, digits = 1) => `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: digits }).format((Number(v) || 0) * 100)}%`,
     date: (ymd) => {
         if (!ymd) return '—';

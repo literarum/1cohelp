@@ -12,21 +12,7 @@ const nbsp = (s) => String(s).replace(/ /g, '\u00a0');
 export const num = (x) => nbsp((x || 0).toLocaleString('ru-RU'));
 export const percent = (x) => `${Math.round((x || 0) * 100)}\u00a0%`;
 
-/** «сегодня в 9:52», «вчера в 18:03», «12 мая»; пусто, если даты нет. */
-export function when(t, now = Date.now()) {
-    const d = new Date(t);
-    if (!t || Number.isNaN(d.getTime())) return '';
-    const day = (x) => new Date(x).setHours(0, 0, 0, 0);
-    const time = d.toLocaleTimeString('ru-RU', { hour: 'numeric', minute: '2-digit' });
-    const days = Math.round((day(now) - day(d)) / 86400000);
-    if (days === 0) return `сегодня в ${time}`;
-    if (days === 1) return `вчера в ${time}`;
-    return d.toLocaleDateString('ru-RU', {
-        day: 'numeric',
-        month: 'long',
-        ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }),
-    });
-}
+export { formatWhen as when } from '../../utils/datetime.js';
 
 /** Карточка состояния: готово / учится / нужно внимание. progress — 0…1 или null. */
 export function hero({ tone = 'ok', title, text, progress = null }) {

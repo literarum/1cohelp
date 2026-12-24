@@ -5,6 +5,9 @@
  * Содержит всю логику полнотекстового поиска, индексации и обработки результатов
  */
 
+import { yieldToMain } from '../utils/yield.js';
+import { formatDateTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { expandStemsSemantically, fixKeyboardLayout } from './smart-search.js';
 import { attachSearchFilter } from './search-filter.js';
 import { stripAppLinkTokens } from './app-links.js';
@@ -52,6 +55,7 @@ import { attachSearchHistory, recordSearchQuery } from './search-history.js';
 import {
     applySearchScope,
     loadSearchScopeSettings,
+    SEARCH_SCOPE_KEY,
     resolveSearchScope,
     saveSearchScopeSettings,
     isSearchScopeCustomized,
@@ -70,7 +74,6 @@ import {
     clearIndexedDBStore,
     performDBOperation,
     forEachBatchInStore,
-    yieldToMain,
     bulkPutToIndexedDB,
     getStoreVersion,
 } from '../db/indexeddb.js';
@@ -110,6 +113,15 @@ import { additionalInfoPlainParts } from '../components/step-additional-info.js'
 import { reminderSearchFields } from './context-reminders-core.js';
 import { applyRankingRules } from './search-ranking-rules.js';
 import { Spinner } from '../ui/kit/feedback.js';
+import {
+    isDebugEnabled,
+    onSettingRestored,
+    readJsonSetting,
+    readSession,
+    writeJsonSetting,
+    writeSession,
+} from '../services/settings-store.js';
+import { escapeRegExp, fold, foldKey, htmlToLine } from '../utils/text.js';
 
 /** Навигация из поиска — сохраняем предыдущий экран для iOS-подобного «назад» */
 const NAV_FROM_SEARCH = { navigationSource: NavigationSource.PROGRAMMATIC };
@@ -250,9 +262,7 @@ export function tokenize(text) {
     }
 
     // Адреса внутренних ссылок ([Текст](#app/…)) не индексируем: ищется только текст ссылки.
-    const normalizedText = stripAppLinkTokens(text)
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    const normalizedText = fold(stripAppLinkTokens(text))
         .replace(/[^a-zа-я0-9\s]/g, (c) => (c === '-' || c === '_' ? c : ' '))
         .replace(/\s+/g, ' ')
         .trim();
@@ -315,7 +325,7 @@ export function sanitizeQuery(query) {
     }
 
     let sanitized = query.replace(/[<>"'&]/g, '').trim();
-    sanitized = sanitized.toLowerCase().replace(/ё/g, 'е');
+    sanitized = fold(sanitized);
 
     const MAX_QUERY_LENGTH = 200;
     if (sanitized.length > MAX_QUERY_LENGTH) {
@@ -367,7 +377,7 @@ export function determineSearchContext(normalizedQuery) {
         'сертификат',
     ]);
 
-    const q = normalizedQuery.toLowerCase().replace(/ё/g, 'е').trim();
+    const q = fold(normalizedQuery).trim();
     if (FNS_KEYWORDS.has(q)) return 'fns';
     if (SEDO_KEYWORDS.has(q)) return 'sedo';
     if (PFR_KEYWORDS.has(q)) return 'pfr';
@@ -438,22 +448,14 @@ export function getAlgorithmText(algoData) {
         return texts;
     }
 
-    const cleanHtml = (text) =>
-        typeof text === 'string'
-            ? text
-                  .replace(/<[^>]*>/g, ' ')
-                  .replace(/\s+/g, ' ')
-                  .trim()
-            : '';
-
     if (algoData.title && typeof algoData.title === 'string') {
-        const cleanedTitle = cleanHtml(algoData.title);
+        const cleanedTitle = htmlToLine(algoData.title);
         if (cleanedTitle) texts.title = cleanedTitle;
     }
 
     let descriptionText = '';
     if (algoData.description && typeof algoData.description === 'string') {
-        descriptionText = cleanHtml(algoData.description);
+        descriptionText = htmlToLine(algoData.description);
     }
 
     if (algoData.section && typeof getSectionName === 'function') {
@@ -486,32 +488,32 @@ export function getAlgorithmText(algoData) {
             if (!step || typeof step !== 'object') return;
 
             if (step.title && typeof step.title === 'string') {
-                const cleanedStepTitle = cleanHtml(step.title);
+                const cleanedStepTitle = htmlToLine(step.title);
                 if (cleanedStepTitle) stepsTextParts.push(cleanedStepTitle);
             }
 
             if (step.description) {
                 if (typeof step.description === 'string') {
-                    const cleanedStepDesc = cleanHtml(step.description);
+                    const cleanedStepDesc = htmlToLine(step.description);
                     if (cleanedStepDesc) stepsTextParts.push(cleanedStepDesc);
                 } else if (
                     typeof step.description === 'object' &&
                     step.description.type === 'list'
                 ) {
                     if (step.description.intro && typeof step.description.intro === 'string') {
-                        const cleanedIntro = cleanHtml(step.description.intro);
+                        const cleanedIntro = htmlToLine(step.description.intro);
                         if (cleanedIntro) stepsTextParts.push(cleanedIntro);
                     }
                     if (Array.isArray(step.description.items)) {
                         step.description.items.forEach((item) => {
                             let itemText = '';
                             if (typeof item === 'string') {
-                                itemText = cleanHtml(item);
+                                itemText = htmlToLine(item);
                             } else if (item && typeof item.text === 'string') {
-                                itemText = cleanHtml(item.text);
+                                itemText = htmlToLine(item.text);
                             } else if (item && typeof item === 'object') {
                                 try {
-                                    itemText = cleanHtml(JSON.stringify(item));
+                                    itemText = htmlToLine(JSON.stringify(item));
                                 } catch {
                                     // ignore malformed object serialization inside index preparation
                                 }
@@ -525,7 +527,7 @@ export function getAlgorithmText(algoData) {
             if (step.example) {
                 const exampleAsText = formatExampleForTextarea(step.example);
                 if (exampleAsText && typeof exampleAsText === 'string') {
-                    const cleanedExample = cleanHtml(exampleAsText);
+                    const cleanedExample = htmlToLine(exampleAsText);
                     if (cleanedExample) stepsTextParts.push(cleanedExample);
                 }
             }
@@ -533,16 +535,16 @@ export function getAlgorithmText(algoData) {
             if (Array.isArray(step.phoneNumbers)) {
                 const phones = step.phoneNumbers
                     .filter((x) => typeof x === 'string' && x.trim())
-                    .map((x) => cleanHtml(x));
+                    .map((x) => htmlToLine(x));
                 if (phones.length) stepsTextParts.push(phones.join(' '));
             }
             if (Array.isArray(step.headers)) {
-                const hs = step.headers.filter((x) => typeof x === 'string').map(cleanHtml);
+                const hs = step.headers.filter((x) => typeof x === 'string').map(htmlToLine);
                 if (hs.length) stepsTextParts.push(hs.join(' '));
             }
 
             for (const part of additionalInfoPlainParts(step)) {
-                const cleanedAddInfo = cleanHtml(part);
+                const cleanedAddInfo = htmlToLine(part);
                 if (cleanedAddInfo) stepsTextParts.push(cleanedAddInfo);
             }
         });
@@ -561,7 +563,7 @@ export function getAlgorithmText(algoData) {
         const names = algoData.groups
             .map((g) => (g && typeof g === 'object' ? g.title || g.name || '' : ''))
             .filter((x) => typeof x === 'string' && x.trim())
-            .map(cleanHtml);
+            .map(htmlToLine);
         if (names.length) texts.groupNames = names.join(' ');
     }
 
@@ -582,7 +584,7 @@ export function getAlgorithmText(algoData) {
                 'tags',
             ];
             if (!excludedKeys.includes(key) && texts[key] === undefined && !key.startsWith('_')) {
-                const cleanedValue = cleanHtml(algoData[key]);
+                const cleanedValue = htmlToLine(algoData[key]);
                 if (cleanedValue) {
                     texts[key] = cleanedValue;
                 }
@@ -602,14 +604,6 @@ export function getTextForItem(storeName, itemData) {
     let textsByField = {};
     const MAIN_SEDO_GLOBAL_CONTENT_FIELD = 'mainSedoGlobalContent';
 
-    const cleanHtml = (text) => {
-        if (typeof text !== 'string') return '';
-        return text
-            .replace(/<[^>]*>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-    };
-
     switch (storeName) {
         case 'shablony':
             if (itemData.title) {
@@ -625,14 +619,14 @@ export function getTextForItem(storeName, itemData) {
             break;
 
         case 'links':
-            if (itemData.title) textsByField.title = cleanHtml(itemData.title);
+            if (itemData.title) textsByField.title = htmlToLine(itemData.title);
             if (itemData.link) textsByField.link_path = itemData.link;
-            if (itemData.description) textsByField.description = cleanHtml(itemData.description);
+            if (itemData.description) textsByField.description = htmlToLine(itemData.description);
             break;
 
         case 'bookmarks':
-            if (itemData.title) textsByField.title = cleanHtml(itemData.title);
-            if (itemData.description) textsByField.description = cleanHtml(itemData.description);
+            if (itemData.title) textsByField.title = htmlToLine(itemData.title);
+            if (itemData.description) textsByField.description = htmlToLine(itemData.description);
 
             if (itemData.url) {
                 textsByField.url_original = itemData.url;
@@ -679,7 +673,7 @@ export function getTextForItem(storeName, itemData) {
                 }
             }
             if (itemData._folderNameForIndex) {
-                textsByField.folderName = cleanHtml(itemData._folderNameForIndex);
+                textsByField.folderName = htmlToLine(itemData._folderNameForIndex);
             }
             if (Array.isArray(itemData.tags) && itemData.tags.length) {
                 const t = coerceTagsArray(itemData.tags);
@@ -688,16 +682,16 @@ export function getTextForItem(storeName, itemData) {
             break;
 
         case 'reglaments':
-            if (itemData.title) textsByField.title = cleanHtml(itemData.title);
-            if (itemData.content) textsByField.content = cleanHtml(itemData.content);
+            if (itemData.title) textsByField.title = htmlToLine(itemData.title);
+            if (itemData.content) textsByField.content = htmlToLine(itemData.content);
             if (
                 itemData.category &&
                 typeof categoryDisplayInfo === 'object' &&
                 categoryDisplayInfo[itemData.category]
             ) {
-                textsByField.categoryName = cleanHtml(categoryDisplayInfo[itemData.category].title);
+                textsByField.categoryName = htmlToLine(categoryDisplayInfo[itemData.category].title);
             } else if (itemData.category) {
-                textsByField.categoryName = cleanHtml(itemData.category);
+                textsByField.categoryName = htmlToLine(itemData.category);
             }
             if (Array.isArray(itemData.tags) && itemData.tags.length) {
                 const t = coerceTagsArray(itemData.tags);
@@ -706,7 +700,7 @@ export function getTextForItem(storeName, itemData) {
             break;
 
         case 'extLinks':
-            if (itemData.title) textsByField.title = cleanHtml(itemData.title);
+            if (itemData.title) textsByField.title = htmlToLine(itemData.title);
             if (itemData.url) textsByField.url_full = itemData.url;
             try {
                 let fullUrlExt = itemData.url;
@@ -724,13 +718,13 @@ export function getTextForItem(storeName, itemData) {
             } catch {
                 textsByField.url_fallback_text = itemData.url.replace(/[.:/?=&#%@_]/g, ' ');
             }
-            if (itemData.description) textsByField.description = cleanHtml(itemData.description);
+            if (itemData.description) textsByField.description = htmlToLine(itemData.description);
             if (
                 itemData.category &&
                 typeof State.extLinkCategoryInfo === 'object' &&
                 State.extLinkCategoryInfo[itemData.category]
             ) {
-                textsByField.categoryName = cleanHtml(
+                textsByField.categoryName = htmlToLine(
                     State.extLinkCategoryInfo[itemData.category].name,
                 );
             }
@@ -738,17 +732,17 @@ export function getTextForItem(storeName, itemData) {
 
         case 'clientData':
             if (itemData.notes) {
-                textsByField.notes = cleanHtml(itemData.notes);
+                textsByField.notes = htmlToLine(itemData.notes);
             }
             break;
 
         case 'bookmarkFolders':
-            if (itemData.name) textsByField.name = cleanHtml(itemData.name);
+            if (itemData.name) textsByField.name = htmlToLine(itemData.name);
             break;
 
         case 'extLinkCategories':
-            if (itemData.name) textsByField.name = cleanHtml(itemData.name);
-            if (itemData.color) textsByField.color = cleanHtml(String(itemData.color));
+            if (itemData.name) textsByField.name = htmlToLine(itemData.name);
+            if (itemData.color) textsByField.color = htmlToLine(String(itemData.color));
             break;
 
         case 'reminders':
@@ -781,26 +775,26 @@ export function getTextForItem(storeName, itemData) {
 
         case 'blacklistedClients':
             if (itemData.organizationName)
-                textsByField.organizationName = cleanHtml(itemData.organizationName);
-            if (itemData.inn) textsByField.inn = cleanHtml(String(itemData.inn));
-            if (itemData.phone) textsByField.phone = cleanHtml(String(itemData.phone));
-            if (itemData.notes) textsByField.notes = cleanHtml(itemData.notes);
+                textsByField.organizationName = htmlToLine(itemData.organizationName);
+            if (itemData.inn) textsByField.inn = htmlToLine(String(itemData.inn));
+            if (itemData.phone) textsByField.phone = htmlToLine(String(itemData.phone));
+            if (itemData.notes) textsByField.notes = htmlToLine(itemData.notes);
             break;
 
         case 'clientAnalyticsRecords':
-            if (itemData.inn) textsByField.inn = cleanHtml(String(itemData.inn));
-            if (itemData.kpp) textsByField.kpp = cleanHtml(String(itemData.kpp));
+            if (itemData.inn) textsByField.inn = htmlToLine(String(itemData.inn));
+            if (itemData.kpp) textsByField.kpp = htmlToLine(String(itemData.kpp));
             if (itemData.phonesJoined)
-                textsByField.phones = cleanHtml(String(itemData.phonesJoined));
+                textsByField.phones = htmlToLine(String(itemData.phonesJoined));
             if (itemData.emailsJoined)
-                textsByField.emails = cleanHtml(String(itemData.emailsJoined));
-            if (itemData.question) textsByField.question = cleanHtml(String(itemData.question));
+                textsByField.emails = htmlToLine(String(itemData.emailsJoined));
+            if (itemData.question) textsByField.question = htmlToLine(String(itemData.question));
             if (itemData.contextSnippet)
-                textsByField.contextSnippet = cleanHtml(String(itemData.contextSnippet));
+                textsByField.contextSnippet = htmlToLine(String(itemData.contextSnippet));
             if (itemData.sourceFileName)
-                textsByField.sourceFileName = cleanHtml(String(itemData.sourceFileName));
+                textsByField.sourceFileName = htmlToLine(String(itemData.sourceFileName));
             if (itemData.listItemIndex != null) {
-                textsByField.listItemIndex = cleanHtml(String(itemData.listItemIndex));
+                textsByField.listItemIndex = htmlToLine(String(itemData.listItemIndex));
             }
             {
                 let line = '';
@@ -820,7 +814,7 @@ export function getTextForItem(storeName, itemData) {
                 ) {
                     line = `${line} · ${itemData.sourceFileName}`;
                 }
-                textsByField.titleLine = cleanHtml(line.trim());
+                textsByField.titleLine = htmlToLine(line.trim());
             }
             break;
 
@@ -964,20 +958,20 @@ export function getTextForItem(storeName, itemData) {
                     !key.toLowerCase().includes('date') &&
                     !key.toLowerCase().includes('timestamp')
                 ) {
-                    const cleanedValue = cleanHtml(itemData[key]);
+                    const cleanedValue = htmlToLine(itemData[key]);
                     if (cleanedValue && textsByField[key] === undefined) {
                         textsByField[key] = cleanedValue;
                     }
                 }
             });
             if (itemData.title && textsByField.title === undefined)
-                textsByField.title = cleanHtml(itemData.title);
+                textsByField.title = htmlToLine(itemData.title);
             if (itemData.name && textsByField.name === undefined)
-                textsByField.name = cleanHtml(itemData.name);
+                textsByField.name = htmlToLine(itemData.name);
             if (itemData.description && textsByField.description === undefined)
-                textsByField.description = cleanHtml(itemData.description);
+                textsByField.description = htmlToLine(itemData.description);
             if (itemData.content && textsByField.content === undefined)
-                textsByField.content = cleanHtml(itemData.content);
+                textsByField.content = htmlToLine(itemData.content);
             break;
     }
     enrichIndexTextFields(textsByField, itemData);
@@ -1065,7 +1059,7 @@ export async function addToSearchIndex(
         return Promise.resolve();
     }
 
-    const normalizedWord = word.toLowerCase().replace(/ё/g, 'е');
+    const normalizedWord = fold(word);
 
     if (normalizedWord.length > 50) {
         console.warn(
@@ -1208,7 +1202,7 @@ export async function addToSearchIndex(
  */
 function normalizeWordForIndex(word) {
     if (!word || typeof word !== 'string' || word.trim() === '') return null;
-    const normalizedWord = word.toLowerCase().replace(/ё/g, 'е');
+    const normalizedWord = fold(word);
     if (normalizedWord.length > 50) return null;
     if (normalizedWord.length < MIN_TOKEN_LEN_FOR_INDEX && !isExceptionShortToken(normalizedWord)) {
         return null;
@@ -2313,7 +2307,8 @@ export async function ensureSearchIndexIsBuilt() {
  * новое (подписи к картинкам, телефоны цифрами, группы шагов) — индекс перестраивается один раз.
  */
 // 4: записи базы клиентов (clientAnalyticsRecords) больше не индексируются — пересборка вычищает старые.
-const SEARCH_INDEX_SCHEMA = 4;
+// 5: HTML-сущности раскрываются («&laquo;» не попадает в индекс словом), «й» и «ё» из двух знаков склеиваются.
+const SEARCH_INDEX_SCHEMA = 5;
 
 export async function checkAndBuildIndex(
     forceRebuild = false,
@@ -2341,7 +2336,7 @@ export async function checkAndBuildIndex(
             forceRebuild;
 
         if (needsRebuild) {
-            const dbJustUpgraded = sessionStorage.getItem('dbJustUpgraded') === 'true';
+            const dbJustUpgraded = readSession('dbJustUpgraded') === 'true';
 
             if (context === 'import') {
                 console.log(
@@ -2363,7 +2358,7 @@ export async function checkAndBuildIndex(
                         REINDEX_MESSAGE,
                     );
                 }
-                sessionStorage.removeItem('dbJustUpgraded');
+                writeSession('dbJustUpgraded', null);
             }
 
             const searchProgressEl = !externalProgressCallback
@@ -2996,7 +2991,7 @@ export async function performSearch(query) {
         // Подсветка — по той формулировке, которая реально нашла (раскладка, транслит, склейка).
         if (core.effectiveQuery && core.effectiveQuery !== query) query = core.effectiveQuery;
         try {
-            if (localStorage.getItem('copilotDebug') === '1') {
+            if (isDebugEnabled()) {
                 window.__copilotLastSearch = limitedResults.map((r) => ({
                     title: r.title,
                     type: r.type,
@@ -3174,7 +3169,7 @@ async function regexFallbackResults(text, highlight) {
     const t = String(text || '').trim();
     if (t.length < 2) return [];
     try {
-        const fallbackRegex = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const fallbackRegex = escapeRegExp(t);
         const found = await searchWithRegex(`/${fallbackRegex}/`);
         if (!Array.isArray(found)) return [];
         return found
@@ -3897,7 +3892,7 @@ function findSectionMatches(normalizedQuery) {
     }
 
     tabsConfig.forEach((tab) => {
-        const tabNameLower = (tab.name || '').toLowerCase().replace(/ё/g, 'е');
+        const tabNameLower = fold(tab.name);
         const tabIdLower = (tab.id || '').toLowerCase();
         const queryFoundInId = tabIdLower.includes(normalizedQuery);
         const queryFoundInName = tabNameLower.includes(normalizedQuery);
@@ -4164,11 +4159,7 @@ async function processSearchResults(
     });
 
     const phraseParsedForBonus = parseSearchQueryTagsAndText(originalQuery);
-    const phraseNeedleForBonus = (phraseParsedForBonus.textQuery || originalQuery || '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const phraseNeedleForBonus = foldKey(phraseParsedForBonus.textQuery || originalQuery);
     const phraseNeedleIsMultiWord = phraseNeedleForBonus.split(/\s+/).filter(Boolean).length >= 2;
 
     const searchResults = [];
@@ -4284,10 +4275,7 @@ async function processSearchResults(
                 phraseNeedleIsMultiWord &&
                 !result.isExactTitleMatch
             ) {
-                const hay = `${result.title || ''} ${result.description || ''}`
-                    .toLowerCase()
-                    .replace(/ё/g, 'е')
-                    .replace(/\s+/g, ' ');
+                const hay = foldKey(`${result.title || ''} ${result.description || ''}`);
                 if (hay.includes(phraseNeedleForBonus)) {
                     result.score = (result.score || 0) + 7500;
                     result.isPhraseInContentMatch = true;
@@ -4535,11 +4523,10 @@ function convertItemToSearchResult(ref, itemData, score) {
                         }
                 }
             }
-            const kb =
-                Number(itemData.size) > 0 ? Math.max(1, Math.round(itemData.size / 1024)) : 0;
+            const size = Number(itemData.size) || 0;
             result.description = [
                 `PDF в ${owner}${ownerTitle ? ` «${ownerTitle}»` : ''}`,
-                kb ? `${kb} КБ` : '',
+                size > 0 ? formatBytes(size) : '',
             ]
                 .filter(Boolean)
                 .join(' · ');
@@ -4548,16 +4535,7 @@ function convertItemToSearchResult(ref, itemData, score) {
         case 'reminders': {
             result.type = 'reminder';
             result.title = itemData.title || 'Напоминание';
-            const due = new Date(itemData.dueAt);
-            const dueText = Number.isFinite(due.getTime())
-                ? due.toLocaleString('ru-RU', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                  })
-                : '';
+            const dueText = formatDateTime(itemData.dueAt, '');
             const state =
                 itemData.status === 'done'
                     ? 'выполнено'
@@ -4637,10 +4615,7 @@ function convertItemToSearchResult(ref, itemData, score) {
     }
 
     if (result.description) {
-        result.description = stripAppLinkTokens(String(result.description))
-            .replace(/<[^>]*>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
+        result.description = htmlToLine(stripAppLinkTokens(String(result.description)));
     }
     if (!result.title) {
         result.title = `(${result.type} ${result.id})`;
@@ -5566,6 +5541,10 @@ export function initSearchSystem() {
         rerunSearch();
     };
     applySettingsToPanel(getSearchScopeSettings());
+    onSettingRestored(SEARCH_SCOPE_KEY, () => {
+        searchScopeSettings = loadSearchScopeSettings();
+        applySettingsToPanel(searchScopeSettings);
+    });
     [...searchFieldFilters, ...sourceFilters, exactPhraseBox].filter(Boolean).forEach((cb) => {
         cb.addEventListener('change', () => {
             // Последний флажок в группе снять нельзя: пустой выбор = «ничего не искать».
@@ -5655,18 +5634,11 @@ function trackSearchMetrics(query, resultsCount, executionTime, context) {
 
     console.log('[Search Metrics]', metrics);
 
-    try {
-        const searchHistory = JSON.parse(localStorage.getItem('searchMetrics') || '[]');
-        searchHistory.push(metrics);
-
-        if (searchHistory.length > 1000) {
-            searchHistory.splice(0, 100);
-        }
-
-        localStorage.setItem('searchMetrics', JSON.stringify(searchHistory));
-    } catch (error) {
-        console.warn('[trackSearchMetrics] Ошибка сохранения метрик:', error);
-    }
+    const saved = readJsonSetting('searchMetrics');
+    const searchHistory = Array.isArray(saved) ? saved : [];
+    searchHistory.push(metrics);
+    if (searchHistory.length > 1000) searchHistory.splice(0, 100);
+    writeJsonSetting('searchMetrics', searchHistory);
 }
 
 // ============================================================================
@@ -5765,7 +5737,7 @@ export async function searchWithRegex(regexStr) {
         regexStr.length >= 2;
     const pattern = isWrapped
         ? regexStr.slice(1, -1)
-        : String(regexStr).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        : escapeRegExp(regexStr);
     const regex = new RegExp(pattern, 'i');
     const results = [];
     const stores = ['algorithms', 'links', 'bookmarks', 'reglaments', 'extLinks'];
@@ -5793,7 +5765,7 @@ export async function debug_checkIndex(token) {
         console.log('Please provide a token (string) to check.');
         return;
     }
-    const normalizedToken = token.toLowerCase().replace(/ё/g, 'е');
+    const normalizedToken = fold(token);
     console.log(`Checking index for token: "${normalizedToken}"`);
     try {
         const transaction = State.db.transaction(['searchIndex'], 'readonly');

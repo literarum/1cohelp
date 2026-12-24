@@ -14,6 +14,7 @@
 
 import { MATERIAL_DEFAULTS, sanitizeMaterial } from './glass-material.js';
 import { State } from '../app/state.js';
+import { pushEscape } from '../services/hotkeys.js';
 import { saveUserPreferences } from '../app/user-preferences.js';
 import {
     THEME_DEFAULTS,
@@ -55,6 +56,7 @@ import {
     getMotionLevel,
     onMotionChange,
 } from '../utils/motion-pref.js';
+import { readSession, writeSession } from '../services/settings-store.js';
 
 // ---------------------------------------------------------------------------
 // Чистые данные и функции
@@ -546,20 +548,22 @@ function createController(root) {
 
     /**
      * Можно ли закрыть окно. С несохранёнными изменениями сначала спрашивает в подвале окна.
-     * @param {'escape'|'button'} [via] повторный Escape убирает вопрос, повторный ✕ закрывает без сохранения
+     * Esc убирает вопрос, повторный ✕ закрывает без сохранения.
      */
-    function requestClose(via = 'button') {
+    function requestClose() {
         if (!wasOpen || !askEl || !isDirty()) return true;
-        if (!askEl.hidden) {
-            if (via !== 'escape') return true;
-            hideAsk();
-            return false;
-        }
+        if (!askEl.hidden) return true;
         askEl.hidden = false;
         if (footEl) footEl.hidden = true;
         $('#acAskSaveBtn')?.focus();
         return false;
     }
+
+    const offAskEscape = pushEscape(hideAsk, {
+        element: askEl,
+        isOpen: () => !!askEl && !askEl.hidden,
+        level: 'question',
+    });
 
     async function persistNow() {
         if (persisting) return persisting;
@@ -962,11 +966,7 @@ function createController(root) {
         if (resetBtn) resetBtn.title = `Вернуть обычные значения только на вкладке «${$(`#ac-tab-${id}`)?.textContent.trim() || ''}»`;
         const panes = $('#acPanes');
         if (panes) panes.scrollTop = 0;
-        try {
-            window.sessionStorage.setItem(PANE_STORAGE_KEY, id);
-        } catch {
-            /* ignore */
-        }
+        writeSession(PANE_STORAGE_KEY, id);
         if (id === 'colors') {
             try {
                 initColorPicker();
@@ -1306,12 +1306,7 @@ function createController(root) {
         const dropper = $('#acEyedropperBtn');
         if (dropper) dropper.hidden = !('EyeDropper' in window);
         document.body.classList.add('ac-studio-open');
-        let pane = 'look';
-        try {
-            pane = window.sessionStorage.getItem(PANE_STORAGE_KEY) || 'look';
-        } catch {
-            /* ignore */
-        }
+        const pane = readSession(PANE_STORAGE_KEY) || 'look';
         try {
             initColorPicker();
         } catch (e) {
@@ -1365,6 +1360,7 @@ function createController(root) {
         getSessionToken: () => sessionGeneration,
         destroy() {
             observer.disconnect();
+            offAskEscape();
             root.removeEventListener('change', onChange);
             root.removeEventListener('input', onInput);
             root.removeEventListener('click', onClick);

@@ -2,6 +2,7 @@
 
 /** Экспорт базы в сжатый зашифрованный файл (палитра команд). */
 
+import { saveFile } from '../services/files.js';
 import { State } from '../app/state.js';
 import { buildExportDataObjectFromDb } from './import-export.js';
 import { wrapBackup, promptBackupPassword } from './backup-envelope.js';
@@ -9,31 +10,6 @@ import { localFileTimestamp } from '../utils/datetime.js';
 
 function notify(msg, type = 'info', opts = {}) {
     window.NotificationService?.add?.(msg, type, opts);
-}
-
-async function saveBlob(blob, name) {
-    if (typeof window.showSaveFilePicker === 'function') {
-        try {
-            const handle = await window.showSaveFilePicker({
-                suggestedName: name,
-                types: [{ description: 'Резервная копия Copilot 1СО', accept: { 'application/json': ['.json'] } }],
-            });
-            const w = await handle.createWritable();
-            await w.write(blob);
-            await w.close();
-            return true;
-        } catch (e) {
-            if (e?.name === 'AbortError') return false;
-        }
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    return true;
 }
 
 export async function exportEncryptedBackup() {
@@ -51,7 +27,17 @@ export async function exportEncryptedBackup() {
     }
     const wrapped = await wrapBackup(JSON.stringify(data), { compress: true, password });
     const name = `1C_Support_Guide_Encrypted_${localFileTimestamp()}.json`;
-    const ok = await saveBlob(new Blob([wrapped], { type: 'application/json' }), name);
+    let result;
+    try {
+        result = await saveFile(wrapped, name, {
+            mime: 'application/json',
+            description: 'Резервная копия Copilot 1СО',
+        });
+    } catch (e) {
+        notify(`Копия не сохранена: ${e?.message || e}.`, 'error', { duration: 8000 });
+        return false;
+    }
+    const ok = result !== 'cancelled';
     if (ok) {
         notify(
             'Зашифрованная копия сохранена. Без пароля её открыть невозможно — храните пароль отдельно.',

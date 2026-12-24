@@ -9,12 +9,11 @@ import { enter } from '../ui/motion-engine.js';
  */
 
 import { State } from '../app/state.js';
-import { localFileTimestamp } from '../utils/datetime.js';
+import { dayKey, formatDate, formatDateTime, formatTime, localFileTimestamp } from '../utils/datetime.js';
 import { wrapMatchesEscaped } from '../utils/html.js';
 import { smartFilterItems } from './smart-search.js';
 
 /** Нижний регистр + ё→е (поиск без учёта ё/е) */
-const foldText = (v) => String(v ?? '').toLowerCase().replace(/ё/g, 'е');
 import {
     getAllFromIndexedDB,
     getFromIndexedDB,
@@ -27,6 +26,8 @@ import { recordStoreEntityHistoryAfterSave } from '../history/store-record-histo
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { ui } from '../ui/kit/recipes.js';
 import { Spinner } from '../ui/kit/feedback.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
+import { escapeRegExp, fold } from '../utils/text.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setBlacklistDependencies)
@@ -285,16 +286,16 @@ export function sortAndRenderBlacklist() {
         .trim()
         .toLowerCase();
     if (query) {
-        const q = foldText(query);
+        const q = fold(query);
         const qDigits = q.replace(/\D/g, '');
         const substringMatch = (entry) => {
-            const orgNameMatch = foldText(entry.organizationName || entry.organizationNameLc).includes(q);
+            const orgNameMatch = fold(entry.organizationName || entry.organizationNameLc).includes(q);
             const innMatch = entry.inn && String(entry.inn).includes(q);
             const phoneMatch =
                 entry.phone &&
-                (foldText(entry.phone).includes(q) ||
+                (fold(entry.phone).includes(q) ||
                     (qDigits.length >= 3 && String(entry.phone).replace(/\D/g, '').includes(qDigits)));
-            const notesMatch = entry.notes && foldText(entry.notes).includes(q);
+            const notesMatch = entry.notes && fold(entry.notes).includes(q);
             return orgNameMatch || innMatch || phoneMatch || notesMatch;
         };
         // Умный поиск (словоформы, опечатки, раскладка, синонимы) + прежнее вхождение подстроки;
@@ -433,7 +434,7 @@ export function renderBlacklistTable(entries) {
     // Регулярное выражение подсветки строится один раз на отрисовку, а не на каждую ячейку.
     let highlightRegex = null;
     if (lowerQuery) {
-        const esc = (deps.escapeRegExp || ((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))(
+        const esc = (deps.escapeRegExp || escapeRegExp)(
             lowerQuery,
         );
         // ё/е взаимозаменяемы при подсветке — как и в фильтре
@@ -476,9 +477,7 @@ export function renderBlacklistTable(entries) {
         }
         levelHtml = `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${levelColorClass}" title="Уровень ${level}: ${levelText}">${level}</span>`;
 
-        const dateAddedStr = entry.dateAdded
-            ? new Date(entry.dateAdded).toLocaleDateString('ru-RU')
-            : 'N/A';
+        const dateAddedStr = formatDate(entry.dateAdded);
 
         const escHtml = deps.escapeHtml || ((s) => s);
 
@@ -641,15 +640,9 @@ export async function exportBlacklistToExcel() {
             const s = String(val);
             return /^[\s]*[=+\-@\t\r]/.test(s) ? "'" + s : s;
         };
-        const fmtDate = (iso) => {
-            if (!iso) return '';
-            const d = new Date(iso);
-            if (Number.isNaN(d.getTime())) return '';
-            const pad = (x) => String(x).padStart(2, '0');
-            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-                d.getHours(),
-            )}-${pad(d.getMinutes())}`;
-        };
+
+        // Год впереди: в Excel такой столбец сортируется по времени.
+        const dayKeyTime = (v) => `${dayKey(v)} ${formatTime(v)}`.trim();
 
         const grouped = { 1: [], 2: [], 3: [] };
         for (const e of entries) {
@@ -659,7 +652,7 @@ export async function exportBlacklistToExcel() {
                 ИНН: sanitizeExcelText(e.inn || ''),
                 Телефон: sanitizeExcelText(e.phone || ''),
                 Уровень: levelLabel(lvl),
-                'Дата добавления': fmtDate(e.dateAdded || e.dateUpdated),
+                'Дата добавления': dayKeyTime(e.dateAdded || e.dateUpdated),
                 Примечание: sanitizeExcelText(e.notes || ''),
             });
         }
@@ -788,9 +781,7 @@ export async function showBlacklistDetailModal(entryId) {
             btn.addEventListener('click', closeModal);
         });
 
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
-        });
+        pushEscape(() => closeModal(), { element: modal });
 
         modal.querySelector('#blacklistDetailEditBtn').addEventListener('click', () => {
             const currentId = parseInt(modal.dataset.currentId, 10);
@@ -884,9 +875,7 @@ export async function showBlacklistDetailModal(entryId) {
                 </div>
                  <div>
                     <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Дата добавления</dt>
-                    <dd class="mt-1 text-base text-gray-900 dark:text-gray-200">${new Date(
-                        entry.dateAdded,
-                    ).toLocaleString('ru-RU')}</dd>
+                    <dd class="mt-1 text-base text-gray-900 dark:text-gray-200">${formatDateTime(entry.dateAdded, 'не указана')}</dd>
                 </div>
             </dl>
             <div id="blacklistDetailAppeals"></div>
@@ -1252,12 +1241,7 @@ export function showBlacklistWarning() {
     }
 
     const onKey = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            dismiss();
-            if (prevFocus && prevFocus.isConnected) prevFocus.focus?.({ preventScroll: true });
-        } else if (e.ctrlKey || e.altKey || e.metaKey) {
+        if (e.ctrlKey || e.altKey || e.metaKey) {
             // пока открыт экран предупреждения, горячие клавиши (Ctrl+K и т. п.) не открывают окна под ним
             e.preventDefault();
             e.stopImmediatePropagation();
@@ -1270,7 +1254,8 @@ export function showBlacklistWarning() {
         }
     };
     function dismiss() {
-        document.removeEventListener('keydown', onKey, true);
+        offKeys();
+        offEscape();
         overlay.remove();
         if (State.currentBlacklistWarningOverlay === overlay) State.currentBlacklistWarningOverlay = null;
         if ((deps.getVisibleModals?.() || []).length === 0) {
@@ -1278,7 +1263,14 @@ export function showBlacklistWarning() {
         }
     }
     overlay._dismiss = dismiss;
-    document.addEventListener('keydown', onKey, true);
+    const offKeys = listenKeys(onKey, { phase: 'capture' });
+    const offEscape = pushEscape(
+        () => {
+            dismiss();
+            if (prevFocus && prevFocus.isConnected) prevFocus.focus?.({ preventScroll: true });
+        },
+        { element: overlay },
+    );
 
     overlay.querySelector('#declineBlacklistWarningBtn').addEventListener('click', () => dismiss());
     const acceptBtn = overlay.querySelector('#acceptBlacklistWarningBtn');

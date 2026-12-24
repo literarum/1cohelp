@@ -1,5 +1,7 @@
 'use strict';
 
+import { every } from '../services/background.js';
+import { formatTime } from '../utils/datetime.js';
 import { State } from '../app/state.js';
 import {
     escapeHtml,
@@ -13,6 +15,15 @@ import { NotificationService } from '../services/notification.js';
 import { createBackgroundPoller, DEFAULT_POLL_INTERVAL_MS } from './background-poller.js';
 import { ui } from '../ui/kit/recipes.js';
 import { Spinner } from '../ui/kit/feedback.js';
+import {
+    readJsonSetting,
+    readNumberSetting,
+    readSetting,
+    removeSetting,
+    writeJsonSetting,
+    writeSetting,
+    onSettingRestored,
+} from '../services/settings-store.js';
 
 // ============================================================================
 // GOOGLE DOCS INTEGRATION
@@ -58,13 +69,8 @@ export function getDefaultGoogleScriptUrl() {
 
 /** Текущий адрес скрипта: пользовательский (если задан и валиден) либо встроенный. */
 export function getGoogleScriptUrl() {
-    try {
-        const v = localStorage.getItem(GOOGLE_SCRIPT_URL_KEY);
-        if (v && isValidGoogleScriptUrl(v)) return v.trim();
-    } catch {
-        /* ignore */
-    }
-    return DEFAULT_GOOGLE_SCRIPT_URL;
+    const v = readSetting(GOOGLE_SCRIPT_URL_KEY);
+    return v && isValidGoogleScriptUrl(v) ? v.trim() : DEFAULT_GOOGLE_SCRIPT_URL;
 }
 
 export function hasCustomGoogleScriptUrl() {
@@ -74,19 +80,14 @@ export function hasCustomGoogleScriptUrl() {
 /** @returns {boolean} true, если сохранено; пустая строка / null — возврат к встроенному адресу. */
 export function setGoogleScriptUrl(value) {
     const v = String(value || '').trim();
-    try {
-        if (!v || v === DEFAULT_GOOGLE_SCRIPT_URL) {
-            localStorage.removeItem(GOOGLE_SCRIPT_URL_KEY);
-        } else {
-            if (!isValidGoogleScriptUrl(v)) return false;
-            localStorage.setItem(GOOGLE_SCRIPT_URL_KEY, v);
-        }
-    } catch {
-        return false;
-    }
+    const custom = v && v !== DEFAULT_GOOGLE_SCRIPT_URL;
+    if (custom && !isValidGoogleScriptUrl(v)) return false;
+    if (!writeSetting(GOOGLE_SCRIPT_URL_KEY, custom ? v : null)) return false;
     googleDocFailures.clear();
     return true;
 }
+
+onSettingRestored(GOOGLE_SCRIPT_URL_KEY, () => googleDocFailures.clear());
 
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -398,32 +399,14 @@ function getGoogleDocCacheKey(docId) {
 
 function saveGoogleDocCache(docId, data) {
     if (!docId || !Array.isArray(data) || data.length === 0) return;
-    try {
-        localStorage.setItem(
-            getGoogleDocCacheKey(docId),
-            JSON.stringify({
-                ts: Date.now(),
-                data,
-            }),
-        );
-    } catch (error) {
-        console.warn('[google-docs] Не удалось сохранить кэш документа:', error);
-    }
+    writeJsonSetting(getGoogleDocCacheKey(docId), { ts: Date.now(), data });
 }
 
 function loadGoogleDocCacheEntry(docId) {
     if (!docId) return null;
-    try {
-        const raw = localStorage.getItem(getGoogleDocCacheKey(docId));
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        const data = Array.isArray(parsed?.data) ? parsed.data : [];
-        if (data.length === 0) return null;
-        return { data, ts: Number(parsed?.ts) || null };
-    } catch (error) {
-        console.warn('[google-docs] Не удалось прочитать кэш документа:', error);
-        return null;
-    }
+    const saved = readJsonSetting(getGoogleDocCacheKey(docId));
+    const data = Array.isArray(saved?.data) ? saved.data : [];
+    return data.length ? { data, ts: Number(saved.ts) || null } : null;
 }
 
 // Getter functions for search module
@@ -444,13 +427,11 @@ const GOOGLE_DOC_SECTIONS = [
  * Start timestamp updater interval
  */
 export function startTimestampUpdater() {
-    if (State.timestampUpdateInterval) {
-        console.log('Таймер обновления временных меток уже запущен.');
-        return;
-    }
-
-    console.log("Запуск таймера обновления временных меток для кнопок 'Обновить'.");
-    State.timestampUpdateInterval = setInterval(updateRefreshButtonTimestamps, 60000);
+    every('docs.timestamps', updateRefreshButtonTimestamps, {
+        ms: 60000,
+        skipHidden: true,
+        onVisible: true,
+    });
 }
 
 /**
@@ -1158,18 +1139,10 @@ export const GDOCS_ERROR_NOTIFICATION_ID = 'gdocs-connection-error';
 export const GOOGLE_DOCS_POLL_INTERVAL_MS = DEFAULT_POLL_INTERVAL_MS;
 
 function readLastSuccess() {
-    try {
-        return Number(localStorage.getItem(GDOCS_LAST_SUCCESS_KEY)) || 0;
-    } catch {
-        return 0;
-    }
+    return readNumberSetting(GDOCS_LAST_SUCCESS_KEY) || 0;
 }
 function writeLastSuccess(ts) {
-    try {
-        localStorage.setItem(GDOCS_LAST_SUCCESS_KEY, String(ts));
-    } catch {
-        /* localStorage недоступен — не критично */
-    }
+    writeSetting(GDOCS_LAST_SUCCESS_KEY, ts);
 }
 
 /**
@@ -1181,28 +1154,16 @@ export const GDOCS_FAIL_SESSIONS_KEY = 'copilot1co:gdocs-failed-sessions';
 export const QUIET_AFTER_FAILED_SESSIONS = 3;
 let failureCountedThisSession = false;
 export function readFailedSessions() {
-    try {
-        return Math.max(0, Number(localStorage.getItem(GDOCS_FAIL_SESSIONS_KEY)) || 0);
-    } catch {
-        return 0;
-    }
+    return Math.max(0, readNumberSetting(GDOCS_FAIL_SESSIONS_KEY) || 0);
 }
 function bumpFailedSessionsOnce() {
     if (failureCountedThisSession) return;
     failureCountedThisSession = true;
-    try {
-        localStorage.setItem(GDOCS_FAIL_SESSIONS_KEY, String(readFailedSessions() + 1));
-    } catch {
-        /* ignore */
-    }
+    writeSetting(GDOCS_FAIL_SESSIONS_KEY, readFailedSessions() + 1);
 }
 function resetFailedSessions() {
     failureCountedThisSession = false;
-    try {
-        localStorage.removeItem(GDOCS_FAIL_SESSIONS_KEY);
-    } catch {
-        /* ignore */
-    }
+    removeSetting(GDOCS_FAIL_SESSIONS_KEY);
 }
 /** Показывать ли карточку ошибки: после N неудачных запусков подряд — только по ручному запросу. */
 export function shouldShowOutageCard(failedSessions, reason) {
@@ -1242,14 +1203,6 @@ function emitConnection() {
         } catch {
             /* слушатели не должны ломать синхронизацию */
         }
-    }
-}
-
-function formatClock(ts) {
-    try {
-        return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    } catch {
-        return '';
     }
 }
 
@@ -1298,7 +1251,7 @@ function showConnectionErrorCard(info, rawMessage, { forceShow }) {
     const message =
         `${describeErrorShort(info)}${cacheNote} ` +
         (last
-            ? `Последнее обновление: ${formatClock(last)}. `
+            ? `Последнее обновление: ${formatTime(last)}. `
             : 'Успешных обновлений в этом профиле ещё не было. ') +
         'Приложение повторит попытку автоматически (раз в 5 минут и сразу при появлении сети).';
     NS.show({
@@ -1566,7 +1519,7 @@ export function syncGoogleDocsNow(opts = {}) {
                         renderStyledParagraphs(emptyContainer, []);
                         updateGoogleDocStatusMessage(containerId, { visible: false, message: '' });
                     }
-                    try { localStorage.removeItem(getGoogleDocCacheKey(docId)); } catch { /* storage may be unavailable */ }
+                    removeSetting(getGoogleDocCacheKey(docId));
                     lastRenderedSignature = dataSignature(results);
                     await updateShablonySearchIndex(docId, results);
                     State.googleDocTimestamps = State.googleDocTimestamps || new Map();

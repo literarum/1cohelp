@@ -5,12 +5,15 @@
  * Содержит функции для сохранения, загрузки, экспорта и очистки данных клиента
  */
 
+import { MIME, saveFile } from '../services/files.js';
 import { State } from '../app/state.js';
-import { localFileTimestamp } from '../utils/datetime.js';
+import { formatTime, localFileTimestamp } from '../utils/datetime.js';
 import { clearPendingNotes } from './client-notes-guard.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshClientDataHistoryToolbar } from '../history/modal-entity-history.js';
+import { removeSetting, writeJsonSetting } from '../services/settings-store.js';
+import { escapeHtml } from '../utils/text.js';
 
 let deps = {
     showNotification: null,
@@ -54,7 +57,7 @@ export function setClientNotesSaveStatus(state) {
     if (!el) return;
     el.dataset.state = state;
     if (state === 'saved') {
-        const t = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        const t = formatTime(new Date());
         el.textContent = `Сохранено в ${t}`;
         el.title = 'Заметки сохраняются автоматически';
     } else if (state === 'dirty') {
@@ -99,11 +102,7 @@ export async function saveClientData() {
             lastSavedClientNotes = clientDataToSave.notes;
             clearPendingNotes();
             setClientNotesSaveStatus('saved');
-            try {
-                localStorage.removeItem('clientData');
-            } catch {
-                /* резервная копия больше не нужна */
-            }
+            removeSetting('clientData'); // резервная копия больше не нужна
 
             if (oldData !== null && oldData !== undefined) {
                 try {
@@ -141,8 +140,7 @@ export async function saveClientData() {
     }
 
     if (!savedToDB) {
-        try {
-            localStorage.setItem('clientData', JSON.stringify(clientDataToSave));
+        if (writeJsonSetting('clientData', clientDataToSave)) {
             console.warn(
                 'Данные клиента сохранены в localStorage (БД недоступна или ошибка сохранения в БД).',
             );
@@ -153,10 +151,9 @@ export async function saveClientData() {
                     'warning',
                 );
             }
-        } catch (lsError) {
+        } else {
             console.error(
                 'Критическая ошибка: Не удалось сохранить данные клиента ни в БД, ни в localStorage!',
-                lsError,
             );
             if (deps.showNotification) {
                 deps.showNotification(
@@ -181,69 +178,16 @@ export async function exportClientDataToTxt() {
     }
 
     const filename = `Обращение_1С_${localFileTimestamp(new Date())}.txt`;
-    const blob = new Blob([notes], { type: 'text/plain;charset=utf-8' });
-
-    if (window.showSaveFilePicker) {
-        try {
-            const handle = await window.showSaveFilePicker({
-                suggestedName: filename,
-                types: [
-                    {
-                        description: 'Текстовые файлы',
-                        accept: { 'text/plain': ['.txt'] },
-                    },
-                ],
-            });
-            const writable = await handle.createWritable();
-            await writable.write(blob);
-            await writable.close();
-            if (deps.showNotification) {
-                deps.showNotification('Файл успешно сохранен');
-            }
-            console.log('Экспорт текста клиента через File System Access API завершен успешно.');
-        } catch (err) {
-            if (err.name === 'AbortError') {
-                console.log('Сохранение файла отменено пользователем.');
-                if (deps.showNotification) {
-                    deps.showNotification('Сохранение файла отменено', 'info');
-                }
-            } else {
-                console.error(
-                    'Ошибка сохранения через File System Access API, используем fallback:',
-                    err,
-                );
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(blob);
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                {
-                    const revokeHref = link.href;
-                    setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-                }
-                if (deps.showNotification) {
-                    deps.showNotification('Файл успешно сохранен (fallback)');
-                }
-                console.log('Экспорт текста клиента через data URI (fallback) завершен успешно.');
-            }
-        }
-    } else {
-        console.log('File System Access API не поддерживается, используем fallback.');
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        {
-            const revokeHref = link.href;
-            setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-        }
-        if (deps.showNotification) {
-            deps.showNotification('Файл успешно сохранен');
-        }
-        console.log('Экспорт текста клиента через data URI завершен успешно.');
+    try {
+        const result = await saveFile(notes, filename, {
+            mime: MIME.text,
+            description: 'Текстовые файлы',
+        });
+        if (result === 'cancelled') deps.showNotification?.('Сохранение файла отменено', 'info');
+        else deps.showNotification?.('Файл успешно сохранен');
+    } catch (err) {
+        console.error('[exportClientDataToTxt] Ошибка сохранения:', err);
+        deps.showNotification?.(`Файл не сохранён: ${err?.message || err}.`, 'error');
     }
 }
 
@@ -325,7 +269,6 @@ export function applyClientNotesFontSize() {
 /**
  * Создает превью ИНН в поле заметок клиента
  * @param {HTMLTextAreaElement} textarea - элемент textarea
- * @param {Function} escapeHtml - функция для экранирования HTML
  * @param {Function} getVisibleModals - функция для получения видимых модальных окон
  * @returns {Object} объект с методами управления превью
  */
@@ -336,7 +279,7 @@ const noopClientNotesPreview = {
     destroy() {},
 };
 
-export function createClientNotesInnPreview(textarea, escapeHtml, getVisibleModals) {
+export function createClientNotesInnPreview(textarea, getVisibleModals) {
     if (!textarea || !textarea.parentElement) return noopClientNotesPreview;
     const wrapper = textarea.parentElement;
     try {
@@ -425,10 +368,7 @@ export function createClientNotesInnPreview(textarea, escapeHtml, getVisibleModa
 
     const update = () => {
         const text = textarea.value || '';
-        const escaped =
-            typeof escapeHtml === 'function'
-                ? escapeHtml(text)
-                : text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const escaped = escapeHtml(text);
         const rx = /(^|\D)(\d{10}|\d{12})(?!\d)/g;
         inner.innerHTML = escaped.replace(rx, '$1<span class="inn-highlight">$2</span>');
         inner.style.transform = `translate(${getOffsetX()}px, ${-textarea.scrollTop}px)`;

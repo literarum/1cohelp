@@ -3,6 +3,8 @@
  * Чистые функции: данные на входе — узлы на выходе. Технический текст живёт отдельно, в <pre>.
  */
 
+import { formatTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { tabsConfig } from '../config.js';
 import { pluralRu } from '../utils/plural.js';
 import { h } from '../ui/kit/dom.js';
@@ -75,15 +77,6 @@ const PREF_VALUES = {
     motionMode: { auto: 'как в системе', full: 'все', reduced: 'меньше', off: 'выключены' },
     mainLayout: { horizontal: 'рядом', vertical: 'друг под другом' },
 };
-
-export function formatBytes(n) {
-    const v = Number(n);
-    if (!Number.isFinite(v) || v < 0) return '—';
-    if (v < 1024) return `${Math.round(v)} Б`;
-    if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} КБ`;
-    if (v < 1024 ** 3) return `${(v / 1024 / 1024).toFixed(1)} МБ`;
-    return `${(v / 1024 ** 3).toFixed(2)} ГБ`;
-}
 
 export function formatUptime(ms) {
     const sec = Math.round((Number(ms) || 0) / 1000);
@@ -210,10 +203,7 @@ const firstLine = (s) =>
         .trim()
         .slice(0, 160);
 
-function fmtTime(iso) {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? String(iso ?? '') : d.toLocaleTimeString('ru-RU');
-}
+const fmtTime = (iso) => formatTime(iso, String(iso ?? ''), { seconds: true });
 
 /**
  * Группы повторяющихся ошибок: источник + первая строка сообщения, число повторов, время последней.

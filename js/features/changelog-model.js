@@ -5,8 +5,10 @@
  * раза», группировка, фильтры, поиск, текст для копирования). Данные — js/data/changelog.js.
  */
 
+import { pluralRu as plural } from '../utils/plural.js';
 import { CHANGELOG, CHANGE_TYPES } from '../data/changelog.js';
 import { smartFilterItems } from './smart-search.js';
+import { escapeRegExp } from '../utils/text.js';
 
 const MONTHS_GEN = [
     'января',
@@ -98,16 +100,6 @@ export function relativeDate(iso, now = new Date()) {
         return `${w} ${plural(w, 'неделю', 'недели', 'недель')} назад`;
     }
     return '';
-}
-
-/** Русское склонение по числу. */
-export function plural(n, one, few, many) {
-    const a = Math.abs(n) % 100;
-    const b = a % 10;
-    if (a > 10 && a < 20) return many;
-    if (b > 1 && b < 5) return few;
-    if (b === 1) return one;
-    return many;
 }
 
 /**
@@ -330,7 +322,7 @@ export function splitHighlight(text, terms) {
         if (t.length <= 6) return t.slice(0, -1);
         return t.slice(0, Math.max(5, t.length - 2));
     });
-    const esc = stems.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const esc = stems.map(escapeRegExp);
     const re = new RegExp(`(?<![\\p{L}\\p{N}])(${esc.join('|')})[\\p{L}\\p{N}]*`, 'giu');
     const out = [];
     let last = 0;

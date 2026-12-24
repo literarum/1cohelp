@@ -7,6 +7,7 @@ import {
     computeLineScrollStepPx,
     applyVerticalScrollDelta,
 } from '../utils/content-arrow-scroll-step.js';
+import { listenKeys } from '../services/hotkeys.js';
 
 let attached = false;
 
@@ -57,5 +58,5 @@ function onDocumentKeydownCapture(event) {
 export function initContentKeyboardArrowScroll() {
     if (attached) return;
     attached = true;
-    document.addEventListener('keydown', onDocumentKeydownCapture, { capture: true });
+    listenKeys(onDocumentKeydownCapture, { phase: 'capture' });
 }

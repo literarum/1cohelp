@@ -1,5 +1,7 @@
 'use strict';
 
+import { downloadFile } from '../services/files.js';
+import { formatBytes } from '../utils/format.js';
 import { State } from '../app/state.js';
 import { showNotification } from '../services/notification.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
@@ -338,26 +340,11 @@ export function downloadPdfBlob(blob, filename = 'file.pdf') {
             showNotification('Файл недоступен для скачивания', 'error');
             return;
         }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadFile(blob, filename);
     } catch (err) {
         console.error('[downloadPdfBlob] Error:', err);
         showNotification('Ошибка скачивания PDF', 'error');
     }
-}
-
-function formatPdfSize(bytes) {
-    const n = typeof bytes === 'number' && bytes > 0 ? bytes : 0;
-    if (n < 1024) return `${n} Б`;
-    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} КБ`;
-    const mb = n / (1024 * 1024);
-    return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} МБ`;
 }
 
 async function confirmPdfRemoval(displayName) {
@@ -743,7 +730,7 @@ async function refreshPdfList(section, parentType, parentId) {
             typeof pdf?.filename === 'string' && pdf.filename.trim()
                 ? pdf.filename.trim()
                 : 'file.pdf';
-        const sizeLabel = formatPdfSize(pdf?.size || (pdf?.blob && pdf.blob.size) || 0);
+        const sizeLabel = formatBytes(pdf?.size || (pdf?.blob && pdf.blob.size) || 0);
         const iconWrap = document.createElement('div');
         iconWrap.className =
             'flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-red-500/[0.08] text-red-600 dark:bg-red-400/10 dark:text-red-400';
@@ -1198,7 +1185,7 @@ export function attachBookmarkPdfHandlers(form) {
                 typeof file?.name === 'string' && file.name.trim()
                     ? file.name.trim()
                     : `PDF ${idx + 1}`;
-            const sizeLabel = formatPdfSize(file.size || 0);
+            const sizeLabel = formatBytes(file.size || 0);
 
             const iconWrap = document.createElement('div');
             iconWrap.className =

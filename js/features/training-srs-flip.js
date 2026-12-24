@@ -2,6 +2,8 @@
 
 /** @typedef {{ front: string, back: string, cardId?: string | number }} SrsFlipCardContent */
 
+import { escapeHtml } from '../utils/text.js';
+
 export const SRS_FLIP_LABEL_SHOW = 'Показать ответ';
 export const SRS_FLIP_LABEL_HIDE = 'Показать вопрос';
 
@@ -9,31 +11,19 @@ export const SRS_FLIP_LABEL_HIDE = 'Показать вопрос';
 export const SRS_FLIP_HIT_TITLE = 'Перевернуть карточку';
 
 /**
- * @param {unknown} s
- * @returns {string}
- */
-export function escapeTrainingSrsHtml(s) {
-    return String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
-/**
  * Markup for the SRS flashcard flip region (клик по карточке — переворот; отдельной кнопки нет).
  * @param {SrsFlipCardContent} card
  * @returns {string}
  */
 export function buildSrsFlipCardSectionHtml(card) {
-    const front = escapeTrainingSrsHtml(card.front);
-    const back = escapeTrainingSrsHtml(card.back);
+    const front = escapeHtml(card.front);
+    const back = escapeHtml(card.back);
     const rawId =
         card.cardId != null && String(card.cardId).trim() !== '' ? String(card.cardId) : '';
     const safeBackId = rawId ? `training-srs-flip-back-${rawId.replace(/[^\w-]/g, '')}` : '';
-    const backIdAttr = safeBackId ? ` id="${escapeTrainingSrsHtml(safeBackId)}"` : '';
+    const backIdAttr = safeBackId ? ` id="${escapeHtml(safeBackId)}"` : '';
     const toggleControlsAttr = safeBackId
-        ? ` aria-controls="${escapeTrainingSrsHtml(safeBackId)}"`
+        ? ` aria-controls="${escapeHtml(safeBackId)}"`
         : '';
     return `<div class="training-srs-flip mb-6" data-srs-flip-root role="region" aria-label="Карточка для повторения">
         <div class="training-srs-flip__stage"
@@ -41,8 +31,8 @@ export function buildSrsFlipCardSectionHtml(card) {
             tabindex="0"
             role="button"
             aria-pressed="false"
-            title="${escapeTrainingSrsHtml(SRS_FLIP_HIT_TITLE)}"
-            aria-label="${escapeTrainingSrsHtml(SRS_FLIP_LABEL_SHOW)}"${toggleControlsAttr}>
+            title="${escapeHtml(SRS_FLIP_HIT_TITLE)}"
+            aria-label="${escapeHtml(SRS_FLIP_LABEL_SHOW)}"${toggleControlsAttr}>
             <div class="training-srs-flip__inner">
                 <div class="training-srs-flip__face training-srs-flip__face--front" data-srs-flip-front aria-hidden="false">
                     <p class="training-srs-flip__label">Вопрос</p>

@@ -1,5 +1,7 @@
 'use strict';
 
+import { backgroundSnapshot } from '../services/background.js';
+import { localFileTimestamp } from '../utils/datetime.js';
 import { CURRENT_SCHEMA_VERSION, DB_NAME, DB_VERSION } from '../constants.js';
 import {
     getRuntimeHubBufferMeta,
@@ -166,6 +168,7 @@ export async function buildCopilotDiagnosticBundle(ctx = {}) {
             cockpitErrorBuffer: cockpitErrors,
             telemetryObservers: getRuntimeTelemetrySupportSnapshot(),
             fetchFailureReporting: getRuntimeFetchInterceptMeta(),
+            background: backgroundSnapshot(),
         },
         logs: {
             entries: logs,
@@ -183,9 +186,5 @@ export function diagnosticBundleToJsonString(bundle) {
 }
 
 export function suggestDiagnosticFilename(prefix = 'copilot-diagnostic') {
-    const safe = new Date()
-        .toISOString()
-        .replace(/[:]/g, '-')
-        .replace(/\.\d{3}Z$/, 'Z');
-    return `${prefix}-${safe}.json`;
+    return `${prefix}-${localFileTimestamp()}.json`;
 }

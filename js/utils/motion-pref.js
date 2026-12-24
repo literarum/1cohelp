@@ -10,8 +10,10 @@
  *
  * Результат применяется как `html[data-motion="full|calm|reduce"]`; весь CSS и JS опирается на него.
  * Зеркало режима лежит в localStorage — чтобы выставить атрибут до первой отрисовки (без вспышки).
- * Модуль без зависимостей, безопасен в SSR/jsdom.
+ * Модуль безопасен в SSR/jsdom.
  */
+
+import { readSetting, writeSetting } from '../services/settings-store.js';
 
 export const MOTION_MODES = Object.freeze(['auto', 'calm', 'reduce']);
 
@@ -98,20 +100,11 @@ let mqBound = false;
 const listeners = new Set();
 
 function readMirror() {
-    try {
-        return sanitizeMotionMode(window.localStorage.getItem(MOTION_STORAGE_KEY));
-    } catch {
-        return 'auto';
-    }
+    return sanitizeMotionMode(readSetting(MOTION_STORAGE_KEY));
 }
 
 function writeMirror(mode) {
-    try {
-        if (mode === 'auto') window.localStorage.removeItem(MOTION_STORAGE_KEY);
-        else window.localStorage.setItem(MOTION_STORAGE_KEY, mode);
-    } catch {
-        /* приватный режим / запрет хранилища — не критично */
-    }
+    writeSetting(MOTION_STORAGE_KEY, mode === 'auto' ? null : mode);
 }
 
 /** Текущий итоговый уровень движения. */

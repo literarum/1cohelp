@@ -19,6 +19,8 @@ import {
     setClientNotesSaveStatus,
 } from './client-data.js';
 import { ui } from '../ui/kit/recipes.js';
+import { removeSetting } from '../services/settings-store.js';
+import { listenKeys } from '../services/hotkeys.js';
 
 let State = null;
 let debounce = null;
@@ -255,11 +257,11 @@ export async function initClientDataSystem() {
         console.log(`${LOG_PREFIX} Старый обработчик 'contextmenu' (сброс Ctrl при ПКМ) удален.`);
     }
     if (State.clientNotesCtrlKeyDownHandler) {
-        document.removeEventListener('keydown', State.clientNotesCtrlKeyDownHandler);
+        State.clientNotesCtrlKeyDownHandler();
         console.log(`${LOG_PREFIX} Старый обработчик 'keydown' (Ctrl cursor) удален.`);
     }
     if (State.clientNotesCtrlKeyUpHandler) {
-        document.removeEventListener('keyup', State.clientNotesCtrlKeyUpHandler);
+        State.clientNotesCtrlKeyUpHandler();
         console.log(`${LOG_PREFIX} Старый обработчик 'keyup' (Ctrl cursor) удален.`);
     }
 
@@ -326,7 +328,7 @@ export async function initClientDataSystem() {
     );
     console.log(`${LOG_PREFIX} Обработчик 'mousedown' (Ctrl+Click INN→copy) привязан.`);
 
-    State.clientNotesCtrlKeyDownHandler = (e) => {
+    const onCtrlKeyDown = (e) => {
         const isClientNotesFocused = document.activeElement === clientNotes;
         const modifier = isMac() ? e.metaKey : e.ctrlKey;
         if (modifier && isClientNotesFocused) {
@@ -345,7 +347,7 @@ export async function initClientDataSystem() {
             }
         }
     };
-    State.clientNotesCtrlKeyUpHandler = (e) => {
+    const onCtrlKeyUp = (e) => {
         const modifier = isMac() ? e.metaKey : e.ctrlKey;
         if (!modifier) {
             releaseClientNotesCtrlState();
@@ -357,8 +359,9 @@ export async function initClientDataSystem() {
     State.clientNotesContextMenuHandler = () => {
         releaseClientNotesCtrlState();
     };
-    document.addEventListener('keydown', State.clientNotesCtrlKeyDownHandler);
-    document.addEventListener('keyup', State.clientNotesCtrlKeyUpHandler);
+    // В State — отписки: повторная инициализация снимает прежние обработчики.
+    State.clientNotesCtrlKeyDownHandler = listenKeys(onCtrlKeyDown);
+    State.clientNotesCtrlKeyUpHandler = listenKeys(onCtrlKeyUp, { type: 'keyup' });
     clientNotes.addEventListener('blur', State.clientNotesBlurHandler);
     clientNotes.addEventListener('contextmenu', State.clientNotesContextMenuHandler);
     console.log(`${LOG_PREFIX} Индикация курсора при Ctrl/Meta активирована.`);
@@ -428,12 +431,8 @@ export async function initClientDataSystem() {
     import('./appeal-archive.js')
         .then((m) => m.initAppealArchiveButtons())
         .catch((e) => console.warn('[appeal-archive] init failed', e));
-    try {
-        // Чек-лист шагов главного алгоритма убран по решению владельца — чистим его прежнюю отметку.
-        localStorage.removeItem('copilot.mainChecklist.v1');
-    } catch {
-        /* хранилище недоступно */
-    }
+    // Чек-лист шагов главного алгоритма убран по решению владельца — чистим его прежнюю отметку.
+    removeSetting('copilot.mainChecklist.v1');
     import('./notes-snippets.js')
         .then((m) => m.initNotesSnippets())
         .catch((e) => console.warn('[notes-snippets] init failed', e));

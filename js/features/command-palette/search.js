@@ -1,6 +1,6 @@
 'use strict';
 
-import { getAlgorithmText } from '../../components/algorithms.js';
+import { getAlgorithmText } from '../search.js';
 import { getSectionName } from '../../utils/helpers.js';
 import {
     MAX_RESULTS,
@@ -16,6 +16,7 @@ import { getActionResults } from './actions.js';
 import { getModalPaletteResults } from './modal-commands.js';
 import { getErrorDictionaryResults } from './errors.js';
 import { getGlobalSearchResults } from '../search.js';
+import { fold, foldKey } from '../../utils/text.js';
 
 /**
  * Минимальный score строк из глобального индекса в палитре.
@@ -31,7 +32,7 @@ export function effectiveMinGlobalScoreForPaletteQuery(trimmed) {
 
 function normalizeText(s) {
     if (typeof s !== 'string') return '';
-    return s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    return foldKey(s);
 }
 
 /**
@@ -68,7 +69,7 @@ function expandQueryWithSynonyms(query) {
 function getAlgorithmResults(query, algoMap) {
     if (!query || !algoMap) return [];
     const queryWords = expandQueryWithSynonyms(query);
-    const raw = queryWords.map((w) => w.toLowerCase().replace(/ё/g, 'е'));
+    const raw = queryWords.map((w) => fold(w));
     const results = [];
 
     const sections = ['main', 'program', 'skzi', 'webReg', 'lk1c'];
@@ -110,7 +111,7 @@ function getXmlReportResults(query) {
         return [];
     }
     const queryWords = expandQueryWithSynonyms(query);
-    const raw = queryWords.map((w) => w.toLowerCase().replace(/ё/g, 'е'));
+    const raw = queryWords.map((w) => fold(w));
     const results = [];
     const xmlRelatedWords = ['xml', 'анализ', 'отчёт', 'отчет', 'анализатор'];
     const hasXmlIntent = raw.some((w) =>
@@ -179,7 +180,7 @@ function getErrorResults(query) {
     const q = normalizeText(query);
     if (!q || q.length < 2) return [];
     const queryWords = expandQueryWithSynonyms(query);
-    const raw = queryWords.map((w) => w.toLowerCase().replace(/ё/g, 'е'));
+    const raw = queryWords.map((w) => fold(w));
     const results = [];
     for (const [key, variants] of Object.entries(DOMAIN_SYNONYMS)) {
         if (variants.some((v) => raw.includes(v) || raw.some((r) => v.includes(r)))) {

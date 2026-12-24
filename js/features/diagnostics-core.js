@@ -1,5 +1,7 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
+
 /**
  * Ядро самодиагностики: слои приложения, нормализация проблем, база знаний «симптом → гипотезы → шаги»,
  * ранжирование гипотез с оценкой вероятности, текстовые отчёты для техподдержки.
@@ -1309,7 +1311,7 @@ export function formatReportAsText(report, diagnoses, meta = {}) {
     const warns = (report.warnings || []).length;
     const lines = [];
     lines.push('=== Copilot 1СО — отчёт самодиагностики ===');
-    lines.push(`Сформирован: ${new Date().toLocaleString('ru-RU')}`);
+    lines.push(`Сформирован: ${formatDateTime(new Date(), '', { seconds: true })}`);
     if (report.startedAt) lines.push(`Начало: ${report.startedAt}`);
     if (report.finishedAt) lines.push(`Окончание: ${report.finishedAt}`);
     if (meta.appVersion) lines.push(`Версия приложения: ${meta.appVersion}`);

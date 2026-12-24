@@ -9,19 +9,15 @@
  * отметка снимается. При запуске более свежая ожидающая копия побеждает запись из БД.
  */
 
+import { readJsonSetting, removeSetting, writeJsonSetting } from '../services/settings-store.js';
+
 export const PENDING_NOTES_KEY = 'copilot_client_notes_pending_v1';
 /** Резервная копия из saveClientData при недоступной БД. */
 export const LEGACY_FALLBACK_KEY = 'clientData';
 
 function readJson(key) {
-    try {
-        const raw = localStorage.getItem(key);
-        if (!raw) return null;
-        const v = JSON.parse(raw);
-        return v && typeof v === 'object' && typeof v.notes === 'string' ? v : null;
-    } catch {
-        return null;
-    }
+    const v = readJsonSetting(key);
+    return typeof v?.notes === 'string' ? v : null;
 }
 
 const ts = (rec) => {
@@ -55,24 +51,15 @@ export function readLocalNotesCandidates() {
 }
 
 export function writePendingNotes(notes) {
-    try {
-        localStorage.setItem(
-            PENDING_NOTES_KEY,
-            JSON.stringify({ notes: String(notes ?? ''), timestamp: new Date().toISOString() }),
-        );
-        return true;
-    } catch {
-        return false;
-    }
+    return writeJsonSetting(PENDING_NOTES_KEY, {
+        notes: String(notes ?? ''),
+        timestamp: new Date().toISOString(),
+    });
 }
 
 /** Вызывать после подтверждённой записи в БД. */
 export function clearPendingNotes() {
-    try {
-        localStorage.removeItem(PENDING_NOTES_KEY);
-    } catch {
-        /* ignore */
-    }
+    removeSetting(PENDING_NOTES_KEY);
 }
 
 /**

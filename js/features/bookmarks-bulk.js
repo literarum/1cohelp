@@ -6,6 +6,7 @@
  * Всё записывается атомарными транзакциями порциями; индекс поиска обновляется одним проходом.
  */
 
+import { yieldToMain } from '../utils/yield.js';
 import { State } from '../app/state.js';
 import { ARCHIVE_FOLDER_ID, RECENTLY_DELETED_STORE_NAME } from '../constants.js';
 import { markStoreChanged } from '../db/indexeddb.js';
@@ -90,7 +91,7 @@ export async function bulkDeleteBookmarks(ids, deps = {}) {
             console.error('[bookmarks-bulk] порция удаления не выполнена:', e);
             failed += chunk.length;
         }
-        await new Promise((r) => setTimeout(r, 0));
+        await yieldToMain();
     }
     if (doneIds.length && deps.removeFromIndex) {
         // Проход по индексу занимает секунды на больших базах — не задерживаем обновление списка
@@ -135,7 +136,7 @@ export async function bulkSetBookmarksArchived(ids, archive, deps = {}) {
         }
         await done;
         markChanged('bookmarks');
-        await new Promise((r) => setTimeout(r, 0));
+        await yieldToMain();
     }
     if (archive && changedIds.length && deps.removeFromIndex) {
         void Promise.resolve()

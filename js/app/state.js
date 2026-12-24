@@ -54,10 +54,6 @@ export const State = {
 
     // Состояние экспорта/импорта
     isExportOperationInProgress: false,
-    isExpectingExportFileDialog: false,
-    exportDialogInteractionComplete: false,
-    exportWatchdogTimerId: null,
-    exportWindowFocusHandlerInstance: null,
     importDialogInteractionComplete: false,
 
     // Состояние редактирования
@@ -75,7 +71,6 @@ export const State = {
     extLinkCategoryInfo: {},
     currentFavoritesCache: [],
     googleDocTimestamps: new Map(),
-    timestampUpdateInterval: null,
 
     // Текущая секция и алгоритм
     currentSection: 'main',

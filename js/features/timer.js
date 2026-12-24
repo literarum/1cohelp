@@ -1,9 +1,12 @@
 'use strict';
 
+import { formatTime } from '../utils/datetime.js';
 import { TIMER_STATE_KEY } from '../constants.js';
 import { State } from '../app/state.js';
 import { showNotification } from '../services/notification.js';
 import { isHeaderTimerShown, onHeaderTimerHidden } from '../ui/header-timer-visibility.js';
+import { isDebugEnabled, readSetting, writeJsonSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 // ============================================================================
 // TIMER SYSTEM
@@ -32,11 +35,7 @@ let timerExpiredAcked = false;
 
 /** Подробный лог только при localStorage.copilotDebug === '1'. */
 function dlog(...args) {
-    try {
-        if (localStorage.getItem('copilotDebug') === '1') console.log(...args);
-    } catch {
-        /* localStorage недоступен */
-    }
+    if (isDebugEnabled()) console.log(...args);
 }
 
 /** Секунды для отображения: округление ВВЕРХ (00:00 показывается только в момент окончания). */
@@ -188,20 +187,14 @@ function showReturnToClientModal() {
         acknowledgeTimerExpired();
         modal.classList.add('hidden');
         document.body.classList.remove('overflow-hidden', 'modal-open');
-        document.removeEventListener('keydown', onEscape);
+        offEscape();
         if (closeBtn) closeBtn.removeEventListener('click', onCloseClick);
     };
 
     const onCloseClick = () => close();
-    const onEscape = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            close();
-        }
-    };
 
     if (closeBtn) closeBtn.addEventListener('click', onCloseClick);
-    document.addEventListener('keydown', onEscape);
+    const offEscape = pushEscape(close, { element: modal });
 
     modal.classList.remove('hidden');
     document.body.classList.add('overflow-hidden', 'modal-open');
@@ -558,7 +551,7 @@ export function saveTimerState() {
             timeLeftVisualOnPause: !isTimerRunning ? timeLeftVisual : null,
             timeLeftMsOnPause: !isTimerRunning && pausedRemainingMs != null ? pausedRemainingMs : null,
         };
-        localStorage.setItem(TIMER_STATE_KEY, JSON.stringify(timerState));
+        writeJsonSetting(TIMER_STATE_KEY, timerState);
         dlog('Timer state saved:', timerState);
     } catch (error) {
         console.error('Ошибка сохранения состояния таймера в localStorage:', error);
@@ -570,7 +563,7 @@ export function saveTimerState() {
  */
 export function loadTimerState() {
     try {
-        const savedStateJSON = localStorage.getItem(TIMER_STATE_KEY);
+        const savedStateJSON = readSetting(TIMER_STATE_KEY);
         if (savedStateJSON) {
             const savedState = JSON.parse(savedStateJSON);
             dlog('Loaded timer state from localStorage:', savedState);
@@ -757,7 +750,7 @@ export function startTimerInternal() {
     updateTimerDisplay();
     saveTimerState();
     scheduleNextTick(targetEndTime - now);
-    dlog('Таймер запущен. targetEndTime:', new Date(targetEndTime).toLocaleTimeString('ru-RU'));
+    dlog('Таймер запущен. targetEndTime:', formatTime(targetEndTime, '', { seconds: true }));
 }
 
 /**
@@ -1354,13 +1347,14 @@ export function initTimerSystem() {
             : 'Секунды: клик или цифра — ввод, ↑/↓ или колесо — ±1 с (больше 59 переносится в минуты)';
     });
 
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && State.activeEditingUnitElement) {
+    pushEscape(() => cancelTimerEdit(), {
+        element: timerDisplayElement,
+        level: 'field',
+        isOpen: () => {
+            if (!State.activeEditingUnitElement) return false;
             const inputElement = timerDisplayElement.querySelector('input.timer-input-active');
-            if (inputElement && document.activeElement === inputElement) {
-                cancelTimerEdit();
-            }
-        }
+            return !!inputElement && document.activeElement === inputElement;
+        },
     });
 
     document.addEventListener('visibilitychange', () => {

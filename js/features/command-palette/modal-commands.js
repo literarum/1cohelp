@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatDateTime } from '../../utils/datetime.js';
 import { isEngineeringPassword } from '../engineering-access.js';
 
 /**
@@ -7,12 +8,13 @@ import { isEngineeringPassword } from '../engineering-access.js';
  */
 
 import { NavigationSource } from '../contextual-back-navigation.js';
+import { foldKey } from '../../utils/text.js';
 
 const NAV_FROM_PALETTE = { navigationSource: NavigationSource.PROGRAMMATIC };
 
 function normalizeText(s) {
     if (typeof s !== 'string') return '';
-    return s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    return foldKey(s);
 }
 
 /**
@@ -87,8 +89,8 @@ async function openHealthReportFlow() {
                 errors: [{ title: 'Ошибка', message: err?.message || String(err) }],
                 warnings: [],
                 checks: [],
-                startedAt: new Date().toLocaleString('ru-RU'),
-                finishedAt: new Date().toLocaleString('ru-RU'),
+                startedAt: formatDateTime(new Date(), '', { seconds: true }),
+                finishedAt: formatDateTime(new Date(), '', { seconds: true }),
                 success: false,
                 error: err?.message || String(err),
             });

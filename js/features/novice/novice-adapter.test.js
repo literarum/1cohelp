@@ -46,7 +46,7 @@ describe('дообучаемый слой поверх нейросети', () =
     });
 
     it('выучивает общую закономерность и включается по отложенным парам', async () => {
-        const res = await trainAdapter(warpedPairs(500), {
+        const res = await trainAdapter(warpedPairs(700), {
             rank: 16,
             epochs: 30,
             lr: 0.01,
@@ -54,7 +54,17 @@ describe('дообучаемый слой поверх нейросети', () =
         });
         expect(res.adapter).not.toBeNull();
         expect(res.after).toBeGreaterThan(res.before + 0.05);
-        expect(res.test).toBe(100);
+        expect(res.test).toBe(140);
+    });
+
+    it('150 пар: польза видна перекрёстной проверкой, случайные пары слой не включают', async () => {
+        const res = await trainAdapter(warpedPairs(150), { yieldEvery: 1000 });
+        expect(res.test).toBe(150);
+        expect(res.adapter).not.toBeNull();
+        expect(res.after).toBeGreaterThan(res.before);
+        const p = warpedPairs(150);
+        const mixed = p.map((x, i) => [x[0], p[(i + 61) % p.length][1]]);
+        expect((await trainAdapter(mixed, { yieldEvery: 1000 })).adapter).toBeNull();
     });
 
     it('нет закономерности — слой не включается', async () => {

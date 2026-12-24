@@ -1,6 +1,7 @@
 'use strict';
 
 import { ui } from '../ui/kit/recipes.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
 
 /**
  * Отдельное перетаскиваемое окно «Информация по обращению».
@@ -198,6 +199,7 @@ function createPanel() {
 
     panel = document.createElement('div');
     panel.id = 'clientNotesFloatingPanel';
+    pushEscape(closeClientNotesWindow, { element: panel });
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Информация по обращению — отдельное окно');
     panel.className =
@@ -306,8 +308,8 @@ function createPanel() {
         typeof createClientNotesInnPreview === 'function' &&
         typeof ensureInnPreviewStyles === 'function'
     ) {
-        document.addEventListener('keydown', onPanelKeydown);
-        document.addEventListener('keyup', onPanelKeyup);
+        listenKeys(onPanelKeydown);
+        listenKeys(onPanelKeyup, { type: 'keyup' });
         panelTextarea.addEventListener('blur', releasePanelInnPreview);
     }
 

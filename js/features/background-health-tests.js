@@ -1,5 +1,7 @@
 'use strict';
 
+import { every, runHeavy } from '../services/background.js';
+import { formatDateTime } from '../utils/datetime.js';
 import { waitForUserIdle } from '../utils/user-idle.js';
 import {
     CURRENT_SCHEMA_VERSION,
@@ -37,6 +39,7 @@ import { runLocalStorageHealthProbe } from './health-localstorage-probe.js';
 import { startDiagnosticsOverlay } from './diagnostics-ui.js';
 import { checkGoogleDocsConnection } from './google-docs.js';
 import { reportClipboardHealth } from './clipboard-health-probe.js';
+import { readJsonSetting } from '../services/settings-store.js';
 
 let deps = {};
 /** Счётчик циклов watchdog (interval) для периодического второго контура целостности данных */
@@ -171,7 +174,7 @@ export function setBackgroundHealthTestsDependencies(nextDeps) {
 }
 
 function nowLabel() {
-    return new Date().toLocaleString('ru-RU');
+    return formatDateTime(new Date(), '', { seconds: true });
 }
 
 function mergeRuntimeHubErrorsForReport(errors) {
@@ -371,12 +374,7 @@ export function initBackgroundHealthTestsSystem() {
             }
         }
 
-        try {
-            const raw = localStorage.getItem('clientData');
-            return raw ? JSON.parse(raw) : null;
-        } catch {
-            return null;
-        }
+        return readJsonSetting('clientData');
     };
 
     const runWatchdogCycle = async (source = 'interval') => {
@@ -768,7 +766,7 @@ export function initBackgroundHealthTestsSystem() {
         hud?.startTask?.(taskId, 'Фоновая диагностика', { weight: 0.4, total: 100 });
         updateHud(5);
 
-        (async () => {
+        await (async () => {
             try {
                 // Тесты 1–1.5: среда исполнения (единый модуль; второй контур дублируется в watchdog)
                 await runPlatformHealthProbeSuite(runWithTimeout, report, { probeTag: 'startup' });
@@ -1403,14 +1401,9 @@ export function initBackgroundHealthTestsSystem() {
                                 );
                                 hud?.finishTask?.('watchdog-first', false);
                             });
-                        initBackgroundHealthTestsSystem._watchdogIntervalId = setInterval(() => {
-                            runWatchdogCycle('interval').catch((err) => {
-                                console.error(
-                                    '[BackgroundHealthTests] Ошибка watchdog-цикла:',
-                                    err,
-                                );
-                            });
-                        }, WATCHDOG_INTERVAL_MS);
+                        every('diagnostics.watchdog', () => runWatchdogCycle('interval'), {
+                            ms: WATCHDOG_INTERVAL_MS,
+                        });
                     } catch (finalizeErr) {
                         console.error(
                             '[BackgroundHealthTests] Ошибка при финализации стартовой диагностики:',
@@ -1999,9 +1992,7 @@ export function initBackgroundHealthTestsSystem() {
 
     window.runManualFullDiagnostic = runManualFullDiagnostic;
 
-    setTimeout(() => {
-        start();
-    }, 1500);
+    void runHeavy('diagnostics.start', start, { delayMs: 1500, idle: null });
 }
 
 window.initBackgroundHealthTestsSystem = initBackgroundHealthTestsSystem;

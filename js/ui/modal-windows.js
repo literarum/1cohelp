@@ -28,6 +28,8 @@
 
 import { motionMs, MOTION_EASE } from '../utils/motion-pref.js';
 import { duration as motionDuration, easing as motionEasing } from './motion-engine.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { bindHotkey } from '../services/hotkeys.js';
 
 /** Запасной размер окна для чтения, если шрифт измерить нельзя (тесты, нет вёрстки). */
 export const WINDOW_COMFORT_W = 440;
@@ -117,20 +119,12 @@ function vh() {
 }
 
 function loadMemory() {
-    try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        return raw && typeof raw === 'object' ? raw : {};
-    } catch {
-        return {};
-    }
+    const raw = readJsonSetting(STORAGE_KEY, {});
+    return typeof raw === 'object' ? raw : {};
 }
 
 function saveMemory() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
-    } catch {
-        /* приватный режим — без запоминания */
-    }
+    writeJsonSetting(STORAGE_KEY, memory);
 }
 
 function rememberRect(overlay, rect) {
@@ -1510,18 +1504,19 @@ function activeWindow() {
     return list.sort((a, b) => (st(b).lastActive || 0) - (st(a).lastActive || 0))[0];
 }
 
-function onWindowHotkey(e) {
-    if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+/** Что сделать с активным окном по Alt+Shift+стрелке; null — сочетание сейчас не к месту. */
+function windowKeyTarget(e) {
     // В полях ввода Alt+Shift+стрелки выделяют текст (macOS) — не мешаем.
-    if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+    if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return null;
     const overlay = activeWindow();
-    if (!overlay || overlay.classList.contains('is-fullscreen')) return;
+    if (!overlay || overlay.classList.contains('is-fullscreen')) return null;
     const s = st(overlay);
     const next = nextZoneForKey(s.floating ? s.snap : null, e.key);
-    if (next === undefined) return;
-    e.preventDefault();
-    e.stopPropagation();
+    return next === undefined ? null : { overlay, next };
+}
+
+function onWindowHotkey(e) {
+    const { overlay, next } = windowKeyTarget(e);
     if (next === 'minimize') minimizeModal(overlay);
     else if (next === null) unsnap(overlay);
     else {
@@ -1550,7 +1545,7 @@ function ensureDock() {
         button('mw-tile', 'fa-table-columns', 'Разложить окна рядом', () => tileWindows()),
         button('mw-min-all', 'fa-window-minimize', 'Свернуть все окна в док', () => minimizeAll()),
         button('mw-restore-all', 'fa-window-restore', 'Вернуть окна из дока', () => restoreAll()),
-        button('mw-close-all', 'fa-xmark', 'Закрыть все окна', () => closeAllWindows()),
+        button('mw-close-all', 'fa-xmark', 'Закрыть все окна', () => closeAllHandler()),
     );
     dock.append(chips, tools);
     document.body.append(dock);
@@ -1658,6 +1653,43 @@ export function restoreAll() {
  * («есть несохранённые изменения») срабатывают как обычно.
  */
 let closingAll = false;
+/** Кнопка в доке делает то же, что Esc (js/ui/close-windows.js). */
+let closeAllHandler = () => closeAllWindows();
+
+export function setCloseAllHandler(fn) {
+    closeAllHandler = fn;
+}
+
+/**
+ * Окна движка для закрытия с клавиатуры. close есть у тех, кого закрывает только движок: копий,
+ * свёрнутых и ярлыков дока; pinned — закреплённая панель.
+ * @returns {{el: HTMLElement, close?: () => void, docked?: boolean, pinned?: boolean}[]}
+ */
+export function getManagedWindows() {
+    const out = getDockedOverlays().map((o) => ({
+        el: o,
+        docked: true,
+        close: () => {
+            closingAll = true;
+            try {
+                closeDocked(o);
+            } finally {
+                closingAll = false;
+            }
+        },
+    }));
+    for (const o of state.keys()) {
+        if (!o.isConnected || isDocked(o) || !isVisible(o)) continue;
+        if (state.get(o).closing) continue;
+        if (o.hasAttribute('data-mw-clone')) out.push({ el: o, close: () => closeCloneWindow(o) });
+    }
+    for (const [id, x] of external) {
+        const el = x.opts.element();
+        if (x.chip) out.push({ el, docked: true, close: () => closeExternal(id) });
+        else if (el && x.opts.isOpen()) out.push({ el, pinned: true });
+    }
+    return out;
+}
 
 export function closeAllWindows() {
     const list = [...windowsOnScreen(), ...getDockedOverlays()];
@@ -2271,8 +2303,10 @@ function freezeIdStyles(panel, copy, pairs) {
 
 function closeCloneWindow(overlay) {
     const s = state.get(overlay);
+    if (s) s.closing = true;
     const panel = s?.panel;
     const done = () => {
+        if (!state.has(overlay) && !overlay.isConnected) return;
         stack = stack.filter((o) => o !== overlay);
         state.delete(overlay);
         overlay.remove();
@@ -2290,6 +2324,8 @@ function closeCloneWindow(overlay) {
             ],
             { duration: motionDuration('fast'), easing: EASE_IN, fill: 'forwards' },
         ).onfinish = done;
+        // Анимацию могли отменить (окно двигали, вкладка в фоне) — копия не должна остаться.
+        setTimeout(done, motionDuration('fast') + 150);
     } else done();
 }
 
@@ -2653,7 +2689,9 @@ export function initModalWindows() {
     );
     document.addEventListener('dblclick', onPanelDblClick, true);
     document.addEventListener('click', onHeaderMaxClick, true);
-    document.addEventListener('keydown', onWindowHotkey, true);
+    for (const id of ['win.up', 'win.side', 'win.down']) {
+        bindHotkey(id, onWindowHotkey, { when: windowKeyTarget });
+    }
     document.addEventListener(
         'focusin',
         (e) => {

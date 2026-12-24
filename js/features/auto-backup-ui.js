@@ -6,6 +6,8 @@
  * сохраняется отдельной копией — откат возможен всегда.
  */
 
+import { formatDateTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import {
     getAutoBackupConfig,
     saveAutoBackupConfig,
@@ -20,16 +22,15 @@ import {
     isAutoBackupSupported,
 } from './auto-backup.js';
 import { promptBackupPassword, unwrapBackupText } from './backup-envelope.js';
-import { formatBytes } from './storage-guard.js';
 import { escapeHtml } from '../utils/html.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const MODAL_ID = 'autoBackupManagerModal';
 export const INTERVAL_OPTIONS = [6, 12, 24, 48, 168];
 export const KEEP_OPTIONS = [7, 14, 30, 60];
 
 const intervalLabel = (h) => (h === 168 ? 'раз в неделю' : h === 24 ? 'раз в сутки' : h === 48 ? 'раз в 2 суток' : `каждые ${h} ч`);
-const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
 function notify(msg, type = 'info', opts = {}) {
     window.NotificationService?.add?.(msg, type, opts);
@@ -89,7 +90,7 @@ async function render(root) {
     body.innerHTML = `
         <section class="so-block">
             <div class="so-row"><span>Папка</span><strong>${handle ? escapeHtml(handle.name) : 'не выбрана'}</strong></div>
-            <div class="so-row"><span>Последняя копия</span><strong>${cfg.lastBackupAt ? escapeHtml(new Date(cfg.lastBackupAt).toLocaleString('ru-RU')) : '—'}</strong></div>
+            <div class="so-row"><span>Последняя копия</span><strong>${escapeHtml(formatDateTime(cfg.lastBackupAt))}</strong></div>
             ${cfg.lastError ? `<div class="so-row"><span>Ошибка</span><strong class="so-warn">${escapeHtml(cfg.lastError)}</strong></div>` : ''}
             ${handle && !access ? '<p class="so-note">Браузер снял доступ к папке после перезапуска.</p>' : ''}
         </section>
@@ -111,7 +112,7 @@ async function render(root) {
             ${listError ? `<p class="so-warn">${escapeHtml(listError)}</p>` : ''}
             ${access && list.length === 0 && !listError ? '<p class="so-note">Пока нет копий.</p>' : ''}
             ${list.length ? `<table class="so-table"><thead><tr><th>Дата</th><th class="num">Размер</th><th></th></tr></thead><tbody>${list
-                .map((f) => `<tr><td>${escapeHtml(fmtDate(f.lastModified))}</td><td class="num">${f.size == null ? '—' : escapeHtml(formatBytes(f.size))}</td><td class="num"><button type="button" class="vc-chip" data-ab-restore="${escapeHtml(f.name)}">Восстановить</button></td></tr>`)
+                .map((f) => `<tr><td>${escapeHtml(formatDateTime(f.lastModified))}</td><td class="num">${f.size == null ? '—' : escapeHtml(formatBytes(f.size))}</td><td class="num"><button type="button" class="vc-chip" data-ab-restore="${escapeHtml(f.name)}">Восстановить</button></td></tr>`)
                 .join('')}</tbody></table>` : ''}
         </section>` : ''}`;
 }
@@ -137,7 +138,7 @@ export async function openAutoBackupManager() {
         </div>`;
     document.body.appendChild(root);
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.remove();
         try {
             last?.focus?.();
@@ -145,14 +146,7 @@ export async function openAutoBackupManager() {
             /* ignore */
         }
     };
-    function onKey(e) {
-        if (e.key === 'Escape' && !document.querySelector('[data-bp-pass]')) {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
     const refresh = () => render(root).catch((e) => console.warn('[auto-backup-ui] render', e));
 
     root.addEventListener('click', async (e) => {

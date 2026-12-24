@@ -262,7 +262,7 @@ describe('customization preview session and explicit persistence', () => {
     it('background upload previews locally, X discards, and explicit Save writes the new asset', async () => {
         const image = persistedImage;
         vi.stubGlobal('FileReader', class {
-            readAsDataURL() { this.result = 'data:image/png;base64,bmV3'; void this.onloadend(); }
+            readAsDataURL() { this.result = 'data:image/png;base64,bmV3'; void this.onload(); }
         });
         const upload = async () => {
             const input = root.querySelector('#backgroundImageInput');
@@ -343,7 +343,7 @@ describe('customization preview session and explicit persistence', () => {
         let finishRead;
         const image = persistedImage;
         vi.stubGlobal('FileReader', class {
-            readAsDataURL() { this.result = 'data:image/png;base64,bGF0ZQ=='; finishRead = () => this.onloadend(); }
+            readAsDataURL() { this.result = 'data:image/png;base64,bGF0ZQ=='; finishRead = () => this.onload(); }
         });
         const input = root.querySelector('#backgroundImageInput');
         Object.defineProperty(input, 'files', { configurable: true, value: [new File(['image'], 'image.png')] });
@@ -473,8 +473,8 @@ describe('customization preview session and explicit persistence', () => {
             expect(ask.hidden).toBe(false);
             expect(root.classList.contains('hidden')).toBe(false);
             expect(State.currentPreviewSettings.primaryColor).toBe('#16a34a');
-            // повторный Escape — вернуться к правке
-            expect(studio.requestClose('escape')).toBe(false);
+            // Escape — вернуться к правке
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
             expect(ask.hidden).toBe(true);
             x.click();
             await settle();
@@ -511,7 +511,8 @@ describe('customization preview session and explicit persistence', () => {
             getTopmostModal: modals => modals[0], requestCloseModal: () => true,
             closeSettingsStackModal: closeModal,
         });
-        await hotkeys.handleGlobalHotkey(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }));
+        hotkeys.setupHotkeys();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await settle();
         expect(root.classList.contains('hidden')).toBe(true);
         expect(State.currentPreviewSettings.primaryColor).toBe(persisted.primaryColor);

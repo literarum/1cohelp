@@ -11,6 +11,8 @@
  * версии приложения и старые бэкапы не теряли текст.
  */
 
+import { escapeHtml } from '../utils/text.js';
+
 export const ADDITIONAL_INFO_LEVELS = Object.freeze(['subtle', 'normal', 'strong']);
 
 export const ADDITIONAL_INFO_LEVEL_LABELS = Object.freeze({
@@ -101,15 +103,6 @@ export function additionalInfoPlainParts(step) {
 // ---------------------------------------------------------------------------
 const LEVEL_ICON = { subtle: 'fa-info', normal: 'fa-circle-info', strong: 'fa-triangle-exclamation' };
 
-function escapeHtmlLocal(s) {
-    return String(s ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
-
 /**
  * HTML плашки. Текст проходит через linkify (он экранирует), иначе — через экранирование.
  * @param {string} text
@@ -119,7 +112,7 @@ function escapeHtmlLocal(s) {
  */
 export function additionalInfoHtml(text, level, position, linkify) {
     const lvl = normalizeAdditionalInfoLevel(level);
-    const body = typeof linkify === 'function' ? linkify(text) : escapeHtmlLocal(text);
+    const body = typeof linkify === 'function' ? linkify(text) : escapeHtml(text);
     const icon = `<i class="fas ${LEVEL_ICON[lvl]} step-addinfo__icon" aria-hidden="true"></i>`;
     const sr = lvl === 'strong' ? '<span class="sr-only">Важно: </span>' : '';
     const role = lvl === 'strong' ? ' role="note" aria-label="Важная информация"' : '';
@@ -138,7 +131,7 @@ export function createAdditionalInfoElement(text, level, position, linkify) {
 // ---------------------------------------------------------------------------
 function levelRadios(position, uid) {
     return ADDITIONAL_INFO_LEVELS.map(
-        (lvl) => `<label class="step-addinfo-level step-addinfo-level--${lvl}" title="${escapeHtmlLocal(ADDITIONAL_INFO_LEVEL_HINTS[lvl])}">
+        (lvl) => `<label class="step-addinfo-level step-addinfo-level--${lvl}" title="${escapeHtml(ADDITIONAL_INFO_LEVEL_HINTS[lvl])}">
             <input type="radio" class="sr-only step-additional-info-${position}-level" name="addinfo-${position}-${uid}" value="${lvl}"${lvl === DEFAULT_LEVEL ? ' checked' : ''}>
             <span>${ADDITIONAL_INFO_LEVEL_LABELS[lvl]}</span>
         </label>`,

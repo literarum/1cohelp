@@ -1,5 +1,6 @@
 'use strict';
 
+import { yieldToMain } from '../utils/yield.js';
 import {
     DB_NAME,
     DB_VERSION,
@@ -9,6 +10,7 @@ import {
 import { storeConfigs } from './stores.js';
 import { State } from '../app/state.js';
 import { announceStoreWrite } from '../features/storage-guard.js';
+import { writeSession } from '../services/settings-store.js';
 
 // ============================================================================
 // ИНИЦИАЛИЗАЦИЯ БАЗЫ ДАННЫХ
@@ -114,17 +116,7 @@ export function initDB() {
                 `[initDB - onupgradeneeded] Обновление базы данных с версии ${e.oldVersion} до ${e.newVersion}`,
             );
 
-            try {
-                sessionStorage.setItem('dbJustUpgraded', 'true');
-                console.log(
-                    "[initDB - onupgradeneeded] Установлен флаг 'dbJustUpgraded' в sessionStorage.",
-                );
-            } catch (storageError) {
-                console.error(
-                    '[initDB - onupgradeneeded] Не удалось установить флаг в sessionStorage:',
-                    storageError,
-                );
-            }
+            writeSession('dbJustUpgraded', 'true');
 
             if (!transaction) {
                 console.error(
@@ -637,14 +629,6 @@ export async function getAllFromIndexWithKeyVariants(storeName, indexName, index
 // ============================================================================
 // ПАКЕТНЫЕ ОПЕРАЦИИ ДЛЯ БОЛЬШИХ ХРАНИЛИЩ (только добавление, семантика performDBOperation не меняется)
 // ============================================================================
-
-/** Уступает управление циклу событий (UI не «замерзает» на тяжёлых циклах). */
-export function yieldToMain() {
-    if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') {
-        return scheduler.yield();
-    }
-    return new Promise((resolve) => setTimeout(resolve, 0));
-}
 
 /**
  * Читает хранилище курсором порциями: onBatch(rows) вызывается на каждые batchSize записей,

@@ -5,6 +5,10 @@
  * индексация в общем поиске, экспорт/импорт только раздела.
  */
 
+import { callWorker } from '../services/background.js';
+import { yieldToMain } from '../utils/yield.js';
+import { MIME, downloadFile, readAsBuffer } from '../services/files.js';
+import { dayKey, formatDate, toDate } from '../utils/datetime.js';
 import { createMatcher as createSmartMatcher } from './smart-search.js';
 import { getSemanticIndex } from './semantic-engine.js';
 import { State } from '../app/state.js';
@@ -22,7 +26,6 @@ import {
     getAllKeysFromIndexedDB,
     getAllFromIndex,
     clearIndexedDBStore,
-    yieldToMain,
 } from '../db/indexeddb.js';
 import { createVirtualGrid, decorateCardForView } from '../utils/virtual-grid.js';
 import {
@@ -301,19 +304,8 @@ function readFileAsTextUtf8(file) {
  * @param {File} file
  * @returns {Promise<{ text: string, encoding: string }>}
  */
-function readFileAsTextDetected(file) {
-    return new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => {
-            try {
-                resolve(decodeTextBuffer(r.result));
-            } catch (e) {
-                reject(e);
-            }
-        };
-        r.onerror = () => reject(r.error || new Error('FileReader error'));
-        r.readAsArrayBuffer(file);
-    });
+async function readFileAsTextDetected(file) {
+    return decodeTextBuffer(await readAsBuffer(file));
 }
 
 /** Ключ времени записи: дата обращения (если извлечена) — иначе время загрузки файла. */
@@ -332,8 +324,9 @@ function formatRecordWhen(r) {
         const [y, m, d] = ed.ymd.split('-');
         return `${d}.${m}.${y}${ed.time ? ` ${ed.time}` : ''}`;
     }
-    const d = new Date((r && r.uploadedAt) || NaN);
-    return Number.isNaN(d.getTime()) ? 'без даты' : `без даты, загружено ${d.toLocaleDateString('ru-RU')}`;
+    return toDate(r?.uploadedAt)
+        ? `без даты, загружено ${formatDate(r.uploadedAt)}`
+        : 'без даты';
 }
 
 /** Поля записи версии 2 разборщика (общие для загрузки и переобработки). */
@@ -372,12 +365,7 @@ function buildRecordFromParsedRow(row, base) {
  * @returns {string}
  */
 export function pluralRuFiles(n) {
-    const abs = Math.abs(n);
-    const m10 = abs % 10;
-    const m100 = abs % 100;
-    if (m10 === 1 && m100 !== 11) return `${n} файл`;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return `${n} файла`;
-    return `${n} файлов`;
+    return `${n} ${pluralRu(n, ['файл', 'файла', 'файлов'])}`;
 }
 
 /**
@@ -385,12 +373,7 @@ export function pluralRuFiles(n) {
  * @returns {string}
  */
 export function pluralRuAppeals(n) {
-    const abs = Math.abs(n);
-    const m10 = abs % 10;
-    const m100 = abs % 100;
-    if (m10 === 1 && m100 !== 11) return `${n} обращение`;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return `${n} обращения`;
-    return `${n} обращений`;
+    return `${n} ${pluralRu(n, ['обращение', 'обращения', 'обращений'])}`;
 }
 
 /**
@@ -1201,7 +1184,6 @@ async function getClientAnalyticsFilesMeta() {
     return rows;
 }
 
-let parseWorkerSeq = 0;
 /**
  * Разбор крупного файла в Web Worker (UI не блокируется). Небольшие файлы и любые сбои воркера —
  * синхронный разбор в основном потоке (результат идентичен).
@@ -1213,24 +1195,11 @@ async function parseTxtOffMainThread(text, fileName) {
         return parseTxtIntoRecords(text, fileName);
     }
     try {
-        const worker = new Worker(new URL('./client-analytics-parse-worker.js', import.meta.url), {
-            type: 'module',
-        });
-        const id = ++parseWorkerSeq;
-        const rows = await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error('worker timeout')), 120000);
-            worker.onmessage = (e) => {
-                if (!e.data || e.data.id !== id) return;
-                clearTimeout(timer);
-                if (e.data.ok) resolve(e.data.rows);
-                else reject(new Error(e.data.error || 'worker error'));
-            };
-            worker.onerror = (e) => {
-                clearTimeout(timer);
-                reject(new Error(e && e.message ? e.message : 'worker failed'));
-            };
-            worker.postMessage({ id, text, fileName });
-        }).finally(() => worker.terminate());
+        const { rows } = await callWorker(
+            new URL('./client-analytics-parse-worker.js', import.meta.url),
+            { text, fileName },
+            { timeoutMs: 120000 },
+        );
         return rows;
     } catch (err) {
         console.warn('[client-analytics] разбор в воркере недоступен, основной поток:', err);
@@ -2854,17 +2823,11 @@ export function initClientAnalyticsUi() {
         exportBtn.addEventListener('click', async () => {
             try {
                 const data = await exportClientAnalyticsSection();
-                const blob = new Blob([JSON.stringify(data, null, 2)], {
-                    type: 'application/json;charset=utf-8',
-                });
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `client-analytics-export-${new Date().toLocaleDateString('sv-SE')}.json`;
-                a.click();
-                {
-                    const revokeHref = a.href;
-                    setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-                }
+                downloadFile(
+                    JSON.stringify(data, null, 2),
+                    `client-analytics-export-${dayKey(new Date())}.json`,
+                    MIME.json,
+                );
                 if (deps.showNotification)
                     deps.showNotification('Экспорт раздела сохранён', 'success');
             } catch (err) {
@@ -3151,7 +3114,8 @@ export function initClientAnalyticsUi() {
             if (moreMenu.open && !moreMenu.contains(e.target)) moreMenu.open = false;
         });
         moreMenu.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape' || !moreMenu.open) return;
+            if (!['Escape', 'Backspace'].includes(e.key) || !moreMenu.open) return;
+            e.preventDefault();
             e.stopPropagation();
             moreMenu.open = false;
             moreMenu.querySelector('summary').focus();

@@ -22,6 +22,7 @@
 import { prepareText } from '../search-text-utils.js';
 import { clip, maskPersonal, sentences } from './novice-text.js';
 import { runSliced, runSync } from './novice-slice.js';
+import { fold } from '../../utils/text.js';
 
 export const GRAPH_VERSION = 3;
 
@@ -58,10 +59,7 @@ const ACTION_ROOT_RE =
 export function isAction(text) {
     const s = String(text ?? '');
     if (ACTION_MARK_RE.test(s)) return true;
-    for (const w of s
-        .toLowerCase()
-        .replace(/ё/g, 'е')
-        .match(/\p{L}+/gu) || []) {
+    for (const w of fold(s).match(/\p{L}+/gu) || []) {
         if (w.length < 4 || !ACTION_ROOT_RE.test(w)) continue;
         if (/(?:ите|йте|ьте|те)$/.test(w)) return true;
         // «удали», «проверь», «настрой»; не «отправили», «сделали» (прошедшее время).
@@ -456,8 +454,33 @@ export function buildGraphAsync(facts, opts = {}, yieldFn) {
     return runSliced(graphSteps(facts, opts), yieldFn);
 }
 
+/** Разбор одного факта: зависит только от его текста и словаря сокращений. */
+function factParts(f, expand) {
+    const symptom = maskPersonal(f.symptom, { inn: true });
+    const cause = maskPersonal(f.cause || '', { inn: true });
+    const actions = (f.actions || []).map((a) => maskPersonal(a, { inn: true }));
+    const sstems = contentStems(`${symptom} ${quotedPhrases(symptom).join(' ')}`, expand);
+    const codes = errorCodes(symptom);
+    if (!codes.length && sstems.length < 2) return null;
+    return {
+        symptom,
+        cause,
+        actions,
+        sstems,
+        rstems: contentStems(symptom),
+        cstems: contentStems(cause || actions.join(' '), expand),
+        codes,
+        quotes: quotedPhrases(symptom).map((q) => prepareText(expand(q)).norm),
+    };
+}
+
+/** Без памяти между сборками: каждый раз заново. */
+const noMemo = (_, make) => make();
+
+/** opts.memo(ключ, make) — результат по элементу из прошлой сборки, если он не изменился. */
 function* graphSteps(facts, opts = {}) {
     const expand = opts.expand || ((t) => t);
+    const memo = opts.memo || noMemo;
     const nodes = [];
     const byStem = new Map();
     const byCode = new Map();
@@ -466,13 +489,11 @@ function* graphSteps(facts, opts = {}) {
     for (const f of facts || []) {
         yield;
         if (!f?.symptom || !(f.cause || f.actions?.length)) continue;
-        const symptom = maskPersonal(f.symptom, { inn: true });
-        const cause = maskPersonal(f.cause || '', { inn: true });
-        const actions = (f.actions || []).map((a) => maskPersonal(a, { inn: true }));
-        const sstems = contentStems(`${symptom} ${quotedPhrases(symptom).join(' ')}`, expand);
-        const codes = errorCodes(symptom);
-        if (!codes.length && sstems.length < 2) continue;
-        const cstems = contentStems(cause || actions.join(' '), expand);
+        const parts = memo(`f|${f.symptom}|${f.cause || ''}|${(f.actions || []).join('|')}`, () =>
+            factParts(f, expand),
+        );
+        if (!parts) continue;
+        const { symptom, cause, actions, sstems, rstems, cstems, codes, quotes } = parts;
         // Тот же симптом, та же причина из того же источника — один факт.
         const dupKey = `${f.src?.key || ''}|${signature(sstems)}|${signature(cstems)}`;
         if (seen.has(dupKey)) continue;
@@ -486,10 +507,10 @@ function* graphSteps(facts, opts = {}) {
             sstems,
             // Основы самого текста симптома, без раскрытия сокращений: «ЭП отсутствует» —
             // два слова, а не «электронная подпись отсутствует» (иначе совпадёт с любой «ЭП»).
-            rstems: contentStems(symptom),
+            rstems,
             cstems,
             codes,
-            quotes: quotedPhrases(symptom).map((q) => prepareText(expand(q)).norm),
+            quotes,
             src: { ...f.src, w: f.src?.w ?? 1 },
         });
         for (const s of sstems) {
@@ -702,11 +723,11 @@ export function collectFacts(src) {
 }
 
 /** То же частями, с отдачей управления браузеру (сборка знаний в приложении). */
-export function collectFactsAsync(src, yieldFn) {
-    return runSliced(factSteps(src), yieldFn);
+export function collectFactsAsync(src, yieldFn, memo) {
+    return runSliced(factSteps(src, memo), yieldFn);
 }
 
-function* factSteps(src) {
+function* factSteps(src, memo = noMemo) {
     const facts = [];
     const articles = new Map();
     for (const m of src.materials || []) {
@@ -726,7 +747,8 @@ function* factSteps(src) {
             ...(m.url ? { url: m.url } : {}),
             w: /^OLD\b/.test(m.title || '') ? 0.6 : 1,
         };
-        for (const f of extractFromArticle(m.title, parts.join('\n')))
+        const text = parts.join('\n');
+        for (const f of memo(`a|${m.title}|${text}`, () => extractFromArticle(m.title, text)))
             facts.push({ ...f, src: src0 });
     }
     for (const c of src.cases || []) {
@@ -734,7 +756,7 @@ function* factSteps(src) {
         if (!c?.answer || !c.text || c.ok === false) continue;
         yield;
         const kind = c.mentor ? 'mentor' : c.kind === 'colleague' ? 'colleague' : 'dialog';
-        for (const f of extractFromPair(c.text, c.answer))
+        for (const f of memo(`p|${c.text}|${c.answer}`, () => extractFromPair(c.text, c.answer)))
             facts.push({
                 ...f,
                 src: {

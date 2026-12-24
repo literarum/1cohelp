@@ -6,6 +6,7 @@
  */
 
 import { prepareText } from '../search-text-utils.js';
+import { fold, foldKey, htmlToLines, sentences } from '../../utils/text.js';
 
 const PHONE_RE = /(?<![\d])(?:\+7|8|7)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?![\d])/g;
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
@@ -32,21 +33,12 @@ export function maskPersonal(text, opts = {}) {
     return s;
 }
 
-/** Предложения с сохранением знаков препинания. */
-export function sentences(text) {
-    return String(text ?? '')
-        .replace(/\r/g, '')
-        .split(/(?<=[.!?…])\s+|\n+/)
-        .map((s) => s.trim())
-        .filter((s) => /\p{L}/u.test(s));
-}
+export { sentences };
 
 /** Слова в нижнем регистре (буквы, цифры, дефис внутри слова). */
 export function words(text) {
     return (
-        String(text ?? '')
-            .toLowerCase()
-            .replace(/ё/g, 'е')
+        fold(text)
             .match(/[\p{L}\d]+(?:-[\p{L}\d]+)*/gu) || []
     );
 }
@@ -84,11 +76,7 @@ export function hashText(t) {
 
 /** Ключ содержимого: хеш текста без различий в пробелах и регистре, плюс длина. */
 export function contentKey(text) {
-    const s = String(text ?? '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
-        .replace(/\s+/g, ' ')
-        .trim();
+    const s = foldKey(text);
     return `${hashText(s)}.${s.length.toString(36)}`;
 }
 
@@ -112,8 +100,5 @@ export function htmlToText(html) {
         t.innerHTML = src.replace(/<(br|\/p|\/div|\/li|\/h\d)\b[^>]*>/gi, '\n$&');
         return (t.content.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
     }
-    return src
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    return htmlToLines(src);
 }

@@ -4,10 +4,10 @@
 import { parseTxtIntoRecords } from './client-analytics-parse.js';
 
 self.onmessage = (e) => {
-    const { id, text, fileName } = e.data || {};
+    const { text, fileName } = e.data || {};
     try {
-        self.postMessage({ id, ok: true, rows: parseTxtIntoRecords(String(text || ''), fileName) });
+        self.postMessage({ type: 'done', rows: parseTxtIntoRecords(String(text || ''), fileName) });
     } catch (err) {
-        self.postMessage({ id, ok: false, error: String((err && err.message) || err) });
+        self.postMessage({ type: 'error', message: String((err && err.message) || err) });
     }
 };

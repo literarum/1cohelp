@@ -1,5 +1,7 @@
 'use strict';
 
+import { readJsonSetting, removeSetting, writeJsonSetting } from '../../services/settings-store.js';
+
 const RECENT_STORAGE_KEY = 'copilot1co_command_palette_recent';
 const MAX_RECENT = 10;
 
@@ -8,40 +10,26 @@ const MAX_RECENT = 10;
  * @returns {string[]}
  */
 export function getRecentIds() {
-    try {
-        const raw = localStorage.getItem(RECENT_STORAGE_KEY);
-        if (!raw) return [];
-        const arr = JSON.parse(raw);
-        return Array.isArray(arr) ? arr.slice(0, MAX_RECENT) : [];
-    } catch {
-        return [];
-    }
+    const saved = readJsonSetting(RECENT_STORAGE_KEY);
+    return Array.isArray(saved) ? saved.slice(0, MAX_RECENT) : [];
 }
 
 /**
- * Очищает список недавних результатов палитры в localStorage.
+ * Очищает список недавних результатов палитры.
  */
 export function clearRecentIds() {
-    try {
-        localStorage.removeItem(RECENT_STORAGE_KEY);
-    } catch {
-        // ignore
-    }
+    removeSetting(RECENT_STORAGE_KEY);
 }
 
 /**
- * Добавляет id выбранного результата в начало списка недавних и сохраняет в localStorage.
+ * Добавляет id выбранного результата в начало списка недавних и сохраняет.
  * @param {string} id - id результата (например 'action:openSettings', 'tab:main')
  */
 export function addRecentId(id) {
     if (!id || typeof id !== 'string') return;
     const ids = getRecentIds();
     const next = [id, ...ids.filter((x) => x !== id)].slice(0, MAX_RECENT);
-    try {
-        localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-        // ignore quota or other storage errors
-    }
+    writeJsonSetting(RECENT_STORAGE_KEY, next);
 }
 
 /**

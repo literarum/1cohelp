@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
 import { renderAppVersionLabel } from '../app/app-version.js';
 import { checkForAppUpdateNow } from '../app/pwa-register.js';
 import { syncNewYearEffectsGroupState } from './ui-settings-modal.js';
@@ -15,6 +16,8 @@ import {
     ensureFullscreenToggleForConfig,
 } from './modals-manager.js';
 import { Spinner } from './kit/feedback.js';
+import { pushEscape } from '../services/hotkeys.js';
+import { escapeHtml } from '../utils/text.js';
 
 let deps = {
     State: null,
@@ -345,15 +348,6 @@ export function initUISettingsModalHandlers() {
             });
         }
 
-        function escapeHtml(str) {
-            if (str == null || typeof str !== 'string') return '';
-            return str
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
-        }
-
         function showHealthReportModalFallback(report) {
             const modal = document.getElementById('healthReportModal');
             if (!modal) return;
@@ -493,22 +487,12 @@ export function initUISettingsModalHandlers() {
             });
             if (!healthReportModal.dataset.escapeAttached) {
                 healthReportModal.dataset.escapeAttached = '1';
-                document.addEventListener(
-                    'keydown',
-                    (e) => {
-                        if (e.key !== 'Escape') return;
-                        if (
-                            healthReportModal &&
-                            !healthReportModal.classList.contains('hidden') &&
-                            healthReportModal.style.display !== 'none'
-                        ) {
-                            healthReportModal.classList.add('hidden');
-                            healthReportModal.style.display = 'none';
-                            e.preventDefault();
-                            e.stopPropagation();
-                        }
+                pushEscape(
+                    () => {
+                        healthReportModal.classList.add('hidden');
+                        healthReportModal.style.display = 'none';
                     },
-                    true,
+                    { element: healthReportModal },
                 );
             }
         }
@@ -607,8 +591,8 @@ export function initUISettingsModalHandlers() {
                         errors: [{ title: 'Ошибка', message: err.message }],
                         warnings: [],
                         checks: [],
-                        startedAt: new Date().toLocaleString('ru-RU'),
-                        finishedAt: new Date().toLocaleString('ru-RU'),
+                        startedAt: formatDateTime(new Date(), '', { seconds: true }),
+                        finishedAt: formatDateTime(new Date(), '', { seconds: true }),
                         success: false,
                         error: err.message,
                     });

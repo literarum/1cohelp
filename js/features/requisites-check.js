@@ -1,5 +1,6 @@
 'use strict';
 
+import { copyToClipboard, readClipboardText } from '../utils/clipboard.js';
 import { isReducedMotion } from '../utils/motion-pref.js';
 
 /**
@@ -8,12 +9,11 @@ import { isReducedMotion } from '../utils/motion-pref.js';
  */
 
 import { scanRequisites, summarizeScan, buildScanReportText } from './requisites-scan.js';
+import { pushEscape } from '../services/hotkeys.js';
+import { escapeHtml as esc } from '../utils/text.js';
 
 const MODAL_ID = 'requisitesCheckModal';
 let lastFocus = null;
-
-const esc = (v) =>
-    String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 function toast(msg, type = 'success') {
     try {
@@ -22,27 +22,6 @@ function toast(msg, type = 'success') {
         if (typeof window.showNotification === 'function') window.showNotification(msg, type, { duration: 1800 });
     } catch {
         /* уведомление не критично */
-    }
-}
-
-async function copy(text, okMsg) {
-    try {
-        await navigator.clipboard.writeText(text);
-        toast(okMsg);
-    } catch {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-            document.execCommand('copy');
-            toast(okMsg);
-        } catch {
-            toast('Не удалось скопировать', 'error');
-        }
-        ta.remove();
     }
 }
 
@@ -122,7 +101,7 @@ export function openRequisitesCheck(initialText = '') {
     });
 
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.classList.add('is-leaving');
         const done = () => {
             root.remove();
@@ -137,14 +116,7 @@ export function openRequisitesCheck(initialText = '') {
         };
         setTimeout(done, isReducedMotion() ? 0 : 160);
     };
-    function onKey(e) {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
 
     root.addEventListener('click', (e) => {
         const target = e.target instanceof Element ? e.target : null;
@@ -153,19 +125,20 @@ export function openRequisitesCheck(initialText = '') {
         const c = target.closest('[data-rq-copy]');
         if (c) {
             const it = items[Number(c.getAttribute('data-rq-copy'))];
-            if (it) void copy(it.value, `${it.label} скопирован`);
+            if (it) void copyToClipboard(it.value, `${it.label} скопирован`);
         }
     });
     root.querySelector('#rqPaste').addEventListener('click', async () => {
-        try {
-            input.value = await navigator.clipboard.readText();
-            run();
-        } catch {
+        const text = await readClipboardText();
+        if (text === null) {
             toast('Браузер не разрешил прочитать буфер — вставьте текст через Ctrl+V', 'warning');
             input.focus();
+            return;
         }
+        input.value = text;
+        run();
     });
-    copyAll.addEventListener('click', () => void copy(buildScanReportText(items), 'Отчёт скопирован'));
+    copyAll.addEventListener('click', () => void copyToClipboard(buildScanReportText(items), 'Отчёт скопирован'));
 
     if (initialText) {
         input.value = String(initialText);

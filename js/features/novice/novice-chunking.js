@@ -111,12 +111,17 @@ export function segmentRoles(text) {
     return out;
 }
 
+/** «При отправке появляется сообщение…» — симптом, а не условие применения. */
+const SYMPTOM_RE =
+    /^(?:при|когда|если)(?=\s)[^:]{0,90}?(?:появля\p{L}*|возника\p{L}*|выда[её]т\p{L}*|выходит|выскакива\p{L}*|зависа\p{L}*|вылета\p{L}*|не\s+(?:отправля|уход|открыва|загружа|вид|проход|приход)\p{L}*)(?![\p{L}])/iu;
+
 function roleOf(s, section) {
     if (SOURCE_RE.test(s)) return 'source';
     if (EXCEPTION_RE.test(s)) return 'exceptions';
     if (ONLY_RE.test(s)) return 'conditions';
     if (CHECK_RE.test(s)) return 'checks';
     // Внутри раздела «Решение» условия «если…» — условия применения этого решения.
+    if (!section && SYMPTOM_RE.test(s) && !isAction(s)) return 'problem';
     if (CONDITION_RE.test(s))
         return section === 'solution' && isAction(s) ? 'solution' : 'conditions';
     if (section) return section;

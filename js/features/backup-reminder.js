@@ -7,6 +7,8 @@
  * при срабатывании — системное уведомление (если разрешено) + повтор тоста.
  */
 
+import { every, stopEvery } from '../services/background.js';
+import { formatDue, toDatetimeLocal } from '../utils/datetime.js';
 import { NotificationService } from '../services/notification.js';
 import {
     STORAGE_KEY_DEFER_UNTIL,
@@ -15,6 +17,8 @@ import {
     readDeferUntilMs,
     writeDeferUntilMs,
 } from './backup-reminder-defer.js';
+import { readNumberSetting, writeSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 export { STORAGE_KEY_DEFER_UNTIL } from './backup-reminder-defer.js';
 
@@ -25,6 +29,7 @@ export const STORAGE_KEY_FIRST_LAUNCH = 'copilot_backup_reminder_first_launch_v1
 export const STORAGE_KEY_LAST_SHOWN = 'copilot_backup_reminder_last_shown_v1';
 
 const TICK_MS = 60 * 1000;
+const REMINDER_JOB = 'backup.reminder';
 
 let _deps = {
     State: null,
@@ -33,8 +38,7 @@ let _deps = {
     saveUserPreferences: null,
 };
 
-let _intervalId = null;
-let _onVisibility = null;
+let _started = false;
 let _deferAlarmId = null;
 let _onStorage = null;
 
@@ -60,22 +64,11 @@ export function shouldShowBackupReminder(now, firstLaunchMs, lastShownMs, enable
 }
 
 function _readNum(key) {
-    try {
-        const v = localStorage.getItem(key);
-        if (v == null || v === '') return null;
-        const n = parseInt(v, 10);
-        return Number.isFinite(n) ? n : null;
-    } catch {
-        return null;
-    }
+    return readNumberSetting(key);
 }
 
 function _writeNum(key, n) {
-    try {
-        localStorage.setItem(key, String(n));
-    } catch {
-        /* второй контур: preferences */
-    }
+    writeSetting(key, n);
 }
 
 function _getOrInitFirstLaunch(now) {
@@ -159,16 +152,6 @@ function _syncDeferAlarmFromStorage() {
     }
 }
 
-function _pad2(n) {
-    return String(n).padStart(2, '0');
-}
-
-function _toDatetimeLocalValue(d) {
-    return `${d.getFullYear()}-${_pad2(d.getMonth() + 1)}-${_pad2(d.getDate())}T${_pad2(d.getHours())}:${_pad2(
-        d.getMinutes(),
-    )}`;
-}
-
 /**
  * @returns {Promise<number|null>} defer until UTC ms, or null if cancelled
  */
@@ -184,10 +167,10 @@ export function openBackupReminderDeferDialog() {
 
     const now = new Date();
     const min = new Date(now.getTime() + 60 * 1000);
-    input.min = _toDatetimeLocalValue(min);
+    input.min = toDatetimeLocal(min);
     let def = new Date(now.getTime() + 60 * 60 * 1000);
     if (def < min) def = new Date(min.getTime());
-    input.value = _toDatetimeLocalValue(def);
+    input.value = toDatetimeLocal(def);
 
     modal.classList.remove('hidden');
     document.body.classList.add('overflow-hidden', 'modal-open');
@@ -203,16 +186,8 @@ export function openBackupReminderDeferDialog() {
             confirmBtn.removeEventListener('click', onConfirm);
             cancelBtn.removeEventListener('click', onCancel);
             closeBtn?.removeEventListener('click', onCancel);
-            document.removeEventListener('keydown', onEscape, true);
+            offEscape();
             resolve(v);
-        };
-
-        const onEscape = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                finish(null);
-            }
         };
 
         const onInputKeydown = (e) => {
@@ -241,7 +216,7 @@ export function openBackupReminderDeferDialog() {
         confirmBtn.addEventListener('click', onConfirm);
         cancelBtn.addEventListener('click', onCancel);
         closeBtn?.addEventListener('click', onCancel);
-        document.addEventListener('keydown', onEscape, true);
+        const offEscape = pushEscape(() => finish(null), { element: modal });
         setTimeout(() => input.focus(), 0);
     });
 }
@@ -345,12 +320,7 @@ function _presentBackupReminderToast(opts = {}) {
                         }
                         writeDeferUntilMs(untilMs);
                         _armDeferAlarm(untilMs);
-                        const when = new Date(untilMs).toLocaleString('ru-RU', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                        });
+                        const when = formatDue(untilMs);
                         NS.add(`Напоминание отложено до ${when}.`, 'info', { duration: 5000 });
                     });
                 },
@@ -407,21 +377,8 @@ function _maybeShow() {
  * Запуск периодической проверки и реакции на возврат во вкладку.
  */
 export function initBackupReminderScheduler() {
-    if (_intervalId != null) return;
-
-    const tick = () => {
-        try {
-            _maybeShow();
-        } catch (e) {
-            console.error('[backup-reminder] tick:', e);
-        }
-    };
-
-    _intervalId = setInterval(tick, TICK_MS);
-    _onVisibility = () => {
-        if (document.visibilityState === 'visible') tick();
-    };
-    document.addEventListener('visibilitychange', _onVisibility);
+    if (_started) return;
+    _started = true;
 
     if (!_onStorage) {
         _onStorage = (e) => {
@@ -433,7 +390,7 @@ export function initBackupReminderScheduler() {
     }
 
     _syncDeferAlarmFromStorage();
-    tick();
+    every(REMINDER_JOB, _maybeShow, { ms: TICK_MS, now: true, onVisible: true });
 }
 
 /**
@@ -448,14 +405,8 @@ export function onBackupReminderReEnabled() {
 }
 
 export function __resetBackupReminderSchedulerForTests() {
-    if (_intervalId != null) {
-        clearInterval(_intervalId);
-        _intervalId = null;
-    }
-    if (_onVisibility) {
-        document.removeEventListener('visibilitychange', _onVisibility);
-        _onVisibility = null;
-    }
+    _started = false;
+    stopEvery(REMINDER_JOB);
     if (_onStorage) {
         window.removeEventListener('storage', _onStorage);
         _onStorage = null;

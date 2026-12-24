@@ -129,6 +129,8 @@ function signatureOf(query) {
 /** Сходство двух обращений: косинус множеств основ слов. */
 function overlap(a, b) {
     if (!a.length || !b.length) return 0;
+    // Одно слово («токен») ничего не говорит о другом, более подробном обращении.
+    if (Math.min(a.length, b.length) === 1 && a.length !== b.length) return 0;
     const set = new Set(a);
     let common = 0;
     for (const x of b) if (set.has(x)) common++;
@@ -141,7 +143,7 @@ function overlap(a, b) {
  */
 function recordDislike(learning, { kind, item, query, sig, weight, now }) {
     const q = signatureOf(query);
-    if (q.length < 2) return;
+    if (!q.length) return;
     const list = Array.isArray(learning.dislikes) ? learning.dislikes : [];
     const prev = list.find(
         (d) => d.k === kind && d.i === item && overlap(d.q, q) >= DISLIKE_SAME_SIM,
@@ -171,7 +173,7 @@ export function appealDislikes(learning, query, now = Date.now(), sig = null) {
     const list = learning?.dislikes;
     if (!Array.isArray(list) || !list.length) return out;
     const q = signatureOf(query);
-    if (q.length < 2) return out;
+    if (!q.length) return out;
     for (const d of list) {
         const sim = overlap(d.q || [], q);
         if (sim < DISLIKE_MIN_SIM) continue;

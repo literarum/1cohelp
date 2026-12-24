@@ -9,6 +9,7 @@
  * приложения, период. Слева — лента по месяцам с подсветкой версии, которая сейчас на экране.
  */
 
+import { pluralRu as plural } from '../utils/plural.js';
 import { escapeHtml } from '../utils/html.js';
 import { copyToClipboard } from '../utils/clipboard.js';
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
@@ -25,7 +26,6 @@ import {
     groupByMonth,
     highlightTerms,
     latestRelease,
-    plural,
     releaseToText,
     stats,
 } from './changelog-model.js';
@@ -42,6 +42,7 @@ import {
     markWhatsNewSeen,
     setWhatsNewEnabled,
 } from './whats-new.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
 
 export const CHANGELOG_MODAL_ID = 'changelogModal';
 
@@ -358,27 +359,8 @@ function wire() {
             modal.querySelector('#changelogFeed').scrollTop = 0;
         }, 140);
     });
-    // Escape: сначала очищает непустой поиск, затем закрывает журнал. Перехват на window
-    // (раньше общего обработчика полей поиска, который иначе «съедает» Escape в поле).
-    window.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key !== 'Escape' || e.defaultPrevented) return;
-            if (!modal || modal.classList.contains('hidden')) return;
-            const a = document.activeElement;
-            if (a && a !== document.body && !modal.contains(a)) return; // активно другое окно
-            e.preventDefault();
-            e.stopPropagation();
-            if (a === search && search.value) {
-                search.value = '';
-                filters.query = '';
-                render();
-                return;
-            }
-            closeChangelog();
-        },
-        true,
-    );
+    // Непустой поиск первым нажатием очищает общий слой полей поиска (hotkeys-handler.js).
+    pushEscape(closeChangelog, { element: () => modal });
 
     modal.querySelector('#changelogArea').addEventListener('change', (e) => {
         filters.area = e.target.value;
@@ -442,7 +424,7 @@ function wire() {
     });
 
     // «/» — к поиску (как на GitHub и в Linear), пока журнал открыт и фокус не в поле.
-    document.addEventListener('keydown', (e) => {
+    listenKeys((e) => {
         if (!modal || modal.classList.contains('hidden')) return;
         if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
         const a = /** @type {HTMLElement|null} */ (document.activeElement);

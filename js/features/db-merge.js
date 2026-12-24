@@ -11,6 +11,8 @@
  *  5) Применение MergePlan с ремаппингом ID и обновлением UI/поиска.
  */
 
+import { formatDateTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { createMergeWorkspace } from './db-merge-transaction.js';
 import { createDbMergeUi } from './db-merge-ui.js';
 import { State } from '../app/state.js';
@@ -23,6 +25,7 @@ import {
     saveToIndexedDB,
 } from '../db/indexeddb.js';
 import { base64ToBlob } from '../utils/helpers.js';
+import { localStore } from '../services/settings-store.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setDbMergeDependencies)
@@ -2156,7 +2159,7 @@ export function buildMergeReportText(args) {
     const when = a.completedAt || new Date().toISOString();
     const lines = [
         'ОТЧЁТ О СЛИЯНИИ БАЗЫ ДАННЫХ — Copilot 1СО',
-        `Дата: ${new Date(when).toLocaleString('ru-RU')}`,
+        `Дата: ${formatDateTime(when, '—', { seconds: true })}`,
         `Файл: ${a.sourceFileName || 'Файл без имени'}`,
         `Резервная копия перед слиянием: ${
             a.backupOutcome === 'skipped_by_user'
@@ -2263,7 +2266,7 @@ function normalizeStoredMergeHistoryEntry(raw) {
  * @returns {DbMergeHistoryEntry[]}
  */
 export function loadMergeHistoryEntries(storageLike) {
-    const storage = storageLike ?? globalThis.localStorage;
+    const storage = storageLike ?? localStore();
     if (!storage || typeof storage.getItem !== 'function') return [];
     try {
         const raw = storage.getItem(DB_MERGE_HISTORY_STORAGE_KEY);
@@ -2288,7 +2291,7 @@ export function loadMergeHistoryEntries(storageLike) {
  * @param {{ setItem: (k: string, v: string) => void }} storageLike
  */
 function saveMergeHistoryEntries(entries, storageLike) {
-    const storage = storageLike ?? globalThis.localStorage;
+    const storage = storageLike ?? localStore();
     if (!storage || typeof storage.setItem !== 'function') return;
     const trimmed = entries.slice(0, DB_MERGE_HISTORY_MAX_ENTRIES);
     const doc = { v: DB_MERGE_HISTORY_DOC_VERSION, entries: trimmed };
@@ -2303,7 +2306,7 @@ export function appendMergeHistoryEntry(entry, storageLike) {
     if (!entry || entry.v !== 1) return;
     const normalized = normalizeStoredMergeHistoryEntry(entry);
     if (!normalized) return;
-    const storage = storageLike ?? globalThis.localStorage;
+    const storage = storageLike ?? localStore();
     const prev = loadMergeHistoryEntries(storage);
     const next = [normalized, ...prev.filter((e) => e.id !== normalized.id)].slice(
         0,
@@ -2976,13 +2979,6 @@ function mergePreviewBlobOf(record) {
     return null;
 }
 
-function formatMergeBytes(n) {
-    if (!Number.isFinite(n) || n <= 0) return '—';
-    if (n < 1024) return `${n} Б`;
-    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ`;
-    return `${(n / 1024 / 1024).toFixed(1)} МБ`;
-}
-
 /**
  * Превью вложений, которые будут ДОБАВЛЕНЫ слиянием (только новые из файла):
  * миниатюры скриншотов и список PDF. Возвращает функцию освобождения object URL.
@@ -3029,7 +3025,7 @@ export function renderMergeAttachmentPreview(container, storeDiffs) {
                 img.alt = 'Скриншот из файла слияния';
                 img.loading = 'lazy';
                 img.style.cssText = 'width:100%;height:100%;object-fit:cover;';
-                img.title = `${formatMergeBytes(blob.size)} — нажмите, чтобы открыть крупнее`;
+                img.title = `${formatBytes(blob.size)} — нажмите, чтобы открыть крупнее`;
                 cell.style.cursor = 'zoom-in';
                 cell.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
                 cell.appendChild(img);
@@ -3058,7 +3054,7 @@ export function renderMergeAttachmentPreview(container, storeDiffs) {
             nm.textContent = `📄 ${rec?.name || rec?.fileName || 'документ.pdf'}`;
             nm.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
             const sz = document.createElement('span');
-            sz.textContent = formatMergeBytes(blob ? blob.size : 0);
+            sz.textContent = blob ? formatBytes(blob.size) : '—';
             sz.style.opacity = '.7';
             const openBtn = document.createElement('button');
             openBtn.type = 'button';

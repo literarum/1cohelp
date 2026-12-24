@@ -7,6 +7,9 @@
  * обложка и оглавление для экспорта всех закладок.
  */
 
+import { formatDateLong } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
+import { pluralRu } from '../utils/plural.js';
 import { bookmarkContentBlocks, referencedShotIds } from './bookmark-pdf-content.js';
 
 // ------------------------------------------------------------------ макет страницы
@@ -631,12 +634,6 @@ function pill(d, text, x, y, { bg = C.accentSoft, fg = C.accent, size = 8.5 } = 
     return w;
 }
 
-function formatDate(value) {
-    const t = value ? new Date(value) : null;
-    if (!t || Number.isNaN(t.getTime())) return '';
-    return t.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-}
-
 /**
  * Шапка: надзаголовок, заголовок, мета (папка, дата, теги), ссылка.
  * @param {'single'|'entry'} variant
@@ -661,9 +658,9 @@ function drawBookmarkHeader(d, bookmark, { variant = 'single', folderName = '' }
     // Мета-строка
     const meta = [];
     if (folderName) meta.push(`Папка: ${folderName}`);
-    const date = formatDate(bookmark.dateAdded || bookmark.createdAt);
+    const date = formatDateLong(bookmark.dateAdded || bookmark.createdAt, '');
     if (date) meta.push(`Добавлена ${date}`);
-    const updated = formatDate(bookmark.dateUpdated || bookmark.updatedAt);
+    const updated = formatDateLong(bookmark.dateUpdated || bookmark.updatedAt, '');
     if (updated && updated !== date) meta.push(`изменена ${updated}`);
     if (meta.length) {
         d.ensure(16);
@@ -758,20 +755,12 @@ function sectionTitle(d, text) {
     d.y -= 12;
 }
 
-function formatSize(bytes) {
-    const n = Number(bytes) || 0;
-    if (n < 1024) return `${n} Б`;
-    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} КБ`;
-    const mb = n / (1024 * 1024);
-    return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} МБ`;
-}
-
 function drawAttachments(d, pdfFiles) {
     if (!Array.isArray(pdfFiles) || !pdfFiles.length) return;
     sectionTitle(d, `Вложения · ${pdfFiles.length}`);
     for (const pdf of pdfFiles) {
         const name = String(pdf?.filename || 'file.pdf').trim();
-        const size = formatSize(pdf?.size || pdf?.blob?.size);
+        const size = formatBytes(pdf?.size || pdf?.blob?.size || 0);
         const h = 30;
         d.ensure(h + 6);
         const y = d.y - h;
@@ -920,16 +909,9 @@ function drawCover(d, { count, folders, date }) {
     drawEyebrow(d, 'Copilot 1CO', x, PAGE.h - 150, C.accent, 9);
     d.text('Закладки', { x, y: PAGE.h - 210, font: d.f.sansBold, size: 46, color: C.ink });
     d.line(x, PAGE.h - 232, x + 54, PAGE.h - 232, 2.4, C.accent);
-    const plural = (n, a, b, c) => {
-        const m10 = n % 10;
-        const m100 = n % 100;
-        if (m10 === 1 && m100 !== 11) return a;
-        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return b;
-        return c;
-    };
     const sub =
-        `${count} ${plural(count, 'закладка', 'закладки', 'закладок')}` +
-        (folders ? `  ·  ${folders} ${plural(folders, 'папка', 'папки', 'папок')}` : '');
+        `${count} ${pluralRu(count, 'закладка', 'закладки', 'закладок')}` +
+        (folders ? `  ·  ${folders} ${pluralRu(folders, 'папка', 'папки', 'папок')}` : '');
     d.text(sub, { x, y: PAGE.h - 262, font: d.f.serif, size: 14, color: C.body });
     d.text(`Экспорт от ${date}`, { x, y: M.bottom + 10, font: d.f.sans, size: 9, color: C.muted });
     return page;
@@ -1095,11 +1077,7 @@ export async function renderAllBookmarksPdf({
         title: 'Закладки',
         runningTitle: 'Закладки',
     });
-    const date = new Date().toLocaleDateString('ru-RU', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-    });
+    const date = formatDateLong(new Date());
     drawCover(d, {
         count: list.length,
         folders: groups.filter((g) => g.name !== 'Без папки').length,

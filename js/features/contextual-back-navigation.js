@@ -6,6 +6,7 @@
  */
 
 import { State } from '../app/state.js';
+import { readSession, writeSession } from '../services/settings-store.js';
 
 const STORAGE_KEY = 'copilot1co_ctx_nav_stack_v1';
 const SCHEMA_VERSION = 1;
@@ -143,7 +144,6 @@ export function clearNavigationStack() {
 }
 
 function persistStackToSessionStorage() {
-    if (typeof sessionStorage === 'undefined') return;
     try {
         const payload = {
             v: SCHEMA_VERSION,
@@ -153,20 +153,19 @@ function persistStackToSessionStorage() {
                 ts: e.ts,
             })),
         };
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        writeSession(STORAGE_KEY, JSON.stringify(payload));
     } catch (e) {
         console.warn('[contextual-back] sessionStorage persist failed', e);
     }
 }
 
 function hydrateStackFromSessionStorage() {
-    if (typeof sessionStorage === 'undefined') return;
     try {
-        const raw = sessionStorage.getItem(STORAGE_KEY);
+        const raw = readSession(STORAGE_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (!parsed || parsed.v !== SCHEMA_VERSION || !Array.isArray(parsed.entries)) {
-            sessionStorage.removeItem(STORAGE_KEY);
+            writeSession(STORAGE_KEY, null);
             return;
         }
         memoryStack = parsed.entries
@@ -187,11 +186,7 @@ function hydrateStackFromSessionStorage() {
         }
     } catch (e) {
         console.warn('[contextual-back] sessionStorage hydrate failed', e);
-        try {
-            sessionStorage.removeItem(STORAGE_KEY);
-        } catch (_) {
-            /* ignore */
-        }
+        writeSession(STORAGE_KEY, null);
     }
 }
 
@@ -320,11 +315,5 @@ export function scheduleScrollRestore(scrollRestore, delayMs) {
 /** Тестовый сброс */
 export function __resetForTests() {
     memoryStack = [];
-    try {
-        if (typeof sessionStorage !== 'undefined') {
-            sessionStorage.removeItem(STORAGE_KEY);
-        }
-    } catch (_) {
-        /* ignore */
-    }
+    writeSession(STORAGE_KEY, null);
 }

@@ -1,5 +1,7 @@
 'use strict';
 
+import { yieldToMain } from './yield.js';
+
 /**
  * Большой JSON частями. JSON.stringify на базе в десятки мегабайт держит страницу сотни
  * миллисекунд подряд; здесь та же строка выдаётся кусками, а между кусками интерфейс отвечает.
@@ -15,12 +17,6 @@ const JOIN_CHARS = 65536;
 const MAX_DEPTH = 4;
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-
-/** Отдать управление браузеру. */
-export function pause() {
-    if (typeof globalThis.scheduler?.yield === 'function') return globalThis.scheduler.yield();
-    return new Promise((r) => setTimeout(r, 0));
-}
 
 const isPlain = (v) =>
     v !== null &&
@@ -87,7 +83,7 @@ export async function eachJsonChunk(value, onChunk, sliceMs = 12) {
             onChunk(at || end < chunk.length ? chunk.slice(at, end) : chunk);
             at = end;
             if (now() - t > sliceMs) {
-                await pause();
+                await yieldToMain();
                 t = now();
             }
         }

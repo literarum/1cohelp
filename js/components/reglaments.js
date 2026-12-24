@@ -5,6 +5,7 @@
  * Модуль для работы с регламентами: CRUD операции, отображение, модальные окна.
  */
 
+import { formatDate } from '../utils/datetime.js';
 import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
@@ -763,12 +764,8 @@ export async function showReglamentDetail(reglamentId) {
             const categoryName = categoryInfo
                 ? categoryInfo.title
                 : reglament.category || 'Без категории';
-            const dateAdded = reglament.dateAdded
-                ? new Date(reglament.dateAdded).toLocaleDateString('ru-RU')
-                : 'Неизвестно';
-            const dateUpdated = reglament.dateUpdated
-                ? new Date(reglament.dateUpdated).toLocaleDateString('ru-RU')
-                : null;
+            const dateAdded = formatDate(reglament.dateAdded, 'Неизвестно');
+            const dateUpdated = formatDate(reglament.dateUpdated, null);
 
             let metaParts = [
                 `ID: ${reglament.id}`,

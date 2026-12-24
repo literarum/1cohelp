@@ -4,17 +4,13 @@
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 // ============================================================================
 
-/**
- * Экранирует специальные символы для регулярных выражений
- */
-export function escapeRegExp(string) {
-    if (typeof string !== 'string') return '';
-    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+export { escapeRegExp };
 
 /**
  * Конвертирует Base64 строку в Blob
  */
+
+import { escapeRegExp, htmlToLine } from './text.js';
 export function base64ToBlob(base64, mimeType = '') {
     if (!base64 || typeof base64 !== 'string') {
         console.error(`Ошибка конвертации Base64 в Blob: Передана невалидная строка Base64.`);
@@ -49,16 +45,6 @@ export function base64ToBlob(base64, mimeType = '') {
     }
 }
 
-/** Удаляет HTML-теги (включая самозакрывающиеся) для безопасного текста в экспорте/textarea */
-function stripHtmlTags(s) {
-    if (typeof s !== 'string') return '';
-    return s
-        .replace(/<[^>]*\/?>/g, ' ')
-        .replace(/<[^>]*$/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
 /**
  * Форматирует данные примера для textarea
  */
@@ -68,9 +54,9 @@ export function formatExampleForTextarea(exampleData) {
     }
 
     if (typeof exampleData === 'object' && exampleData !== null && exampleData.type === 'list') {
-        const intro = exampleData.intro ? stripHtmlTags(String(exampleData.intro)) + '\n' : '';
+        const intro = exampleData.intro ? htmlToLine(String(exampleData.intro)) + '\n' : '';
         const items = Array.isArray(exampleData.items)
-            ? exampleData.items.map((item) => `- ${stripHtmlTags(String(item))}`).join('\n')
+            ? exampleData.items.map((item) => `- ${htmlToLine(String(item))}`).join('\n')
             : '';
         return (intro + items).trim();
     }

@@ -13,6 +13,7 @@
  */
 
 import { stemWord } from './search-normalize.js';
+import { escapeRegExp } from '../utils/text.js';
 
 // ---------------------------------------------------------------------------
 // Символы
@@ -298,14 +299,6 @@ export function classifyText(text) {
 export const TOPIC_LABELS = Object.fromEntries(TOPICS.map((t) => [t.id, t.label]));
 export const INTENT_LABELS = { ...Object.fromEntries(INTENTS.map((t) => [t.id, t.label])), other: 'Прочее / не определено' };
 
-/** Предложения (для статистики длины). */
-export function splitSentences(text) {
-    return String(text ?? '')
-        .split(/(?<=[.!?…])\s+|\n+/)
-        .map((s) => s.trim())
-        .filter((s) => /\p{L}/u.test(s));
-}
-
 // ---------------------------------------------------------------------------
 // Пользовательские темы
 // ---------------------------------------------------------------------------
@@ -315,10 +308,6 @@ let ACTIVE_TOPICS = TOPICS.slice();
 /** Темы, участвующие в рубрикации сейчас. */
 export function activeTopics() {
     return ACTIVE_TOPICS;
-}
-
-function escapeRe(s) {
-    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -336,7 +325,7 @@ export function compileTopicKeywords(words) {
         .map((w) =>
             w
                 .split(/\s+/)
-                .map((part) => escapeRe(part).replace(/\\\*/g, '\\p{L}*'))
+                .map((part) => escapeRegExp(part).replace(/\\\*/g, '\\p{L}*'))
                 .join('[\\p{L}\\d-]*\\s+'),
         );
     if (!alts.length) return null;

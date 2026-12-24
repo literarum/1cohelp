@@ -7,6 +7,7 @@
 
 import { getRuntimeHubIssueCount } from './runtime-issue-hub.js';
 import { shouldSkipHealthInteractiveGeometry } from './ui-health-surface-registry.js';
+import { readSetting } from '../services/settings-store.js';
 
 export const HEALTH_BUTTON_SWEEP_TAB_IDS = Object.freeze([
     'main',
@@ -202,7 +203,7 @@ export async function runFullButtonHealthSweep(deps, report, runWithTimeout, opt
         (deps.State &&
             typeof deps.State.currentSection === 'string' &&
             deps.State.currentSection) ||
-        (typeof localStorage !== 'undefined' && localStorage.getItem('lastActiveTabCopilot1CO')) ||
+        readSetting('lastActiveTabCopilot1CO') ||
         'main';
 
     /** @type {string[]} */

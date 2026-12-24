@@ -3,6 +3,7 @@
 import { TRAINING_TRACKS } from './training-curriculum.js';
 import { TRAINING_PROGRESS_BACKUP_KEY } from '../constants.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 const PROGRESS_ID = 'default';
 
@@ -168,13 +169,7 @@ export async function loadTrainingProgress(State) {
     } catch (e) {
         console.warn('[training-store] IndexedDB read failed, trying localStorage mirror', e);
     }
-    let mirror = null;
-    try {
-        const raw = localStorage.getItem(TRAINING_PROGRESS_BACKUP_KEY);
-        mirror = raw ? JSON.parse(raw) : null;
-    } catch {
-        mirror = null;
-    }
+    const mirror = readJsonSetting(TRAINING_PROGRESS_BACKUP_KEY);
 
     const hasDb = fromDb && typeof fromDb === 'object';
     const hasMirror = mirror && typeof mirror === 'object';
@@ -208,11 +203,7 @@ export async function saveTrainingProgress(State, progress) {
         ...normalizeTrainingProgress(progress),
         updatedAt: new Date().toISOString(),
     };
-    try {
-        localStorage.setItem(TRAINING_PROGRESS_BACKUP_KEY, JSON.stringify(payload));
-    } catch (e) {
-        console.warn('[training-store] localStorage mirror failed', e);
-    }
+    writeJsonSetting(TRAINING_PROGRESS_BACKUP_KEY, payload);
     try {
         if (State?.db) {
             await saveToIndexedDB('trainingProgress', payload);

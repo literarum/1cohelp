@@ -17,6 +17,8 @@ import { stems } from './novice-text.js';
 
 export const ROLES = Object.freeze({
     question: 'Вопрос',
+    guess: 'Предположение',
+    fix: 'Исправление чужого ответа',
     clarify: 'Уточнение',
     answer: 'Ответ',
     instruction: 'Инструкция',
@@ -35,6 +37,23 @@ const ANNOUNCE_RE =
 const CHATTER_RE =
     /^(?:\)+|\(+|ок|окей|ага|угу|ясно|понял\p{L}*|спасибо\p{L}*|спс|пасиб\p{L}*|хорошо|да|нет|лол|ахах\p{L}*|\p{Emoji_Presentation}+)[\s!.)]*$/iu;
 
+/** «Возможно, нужно обновить», «может, дело в сертификате» — догадка, а не проверенный совет. */
+const GUESS_RE =
+    /^(?:а\s+|ну\s+)?(?:возможно|может(?:\s+быть)?(?!\s+(?:кто|ли))|наверн(?:ое|о|яка)|скорее\s+всего|вероятно|видимо|похоже|думаю|кажется|вроде(?:\s+бы)?|по\s+идее|предполагаю|попробу[йе]\p{L}*\s+может|я\s+бы\s+попробовал\p{L}*)(?![\p{L}])/iu;
+const GUESS_TAIL_RE =
+    /(?<![\p{L}])(?:но\s+)?(?:не\s+увер\p{L}*|могу\s+ошиб\p{L}*|но\s+это\s+не\s+точно|точно\s+не\s+знаю)(?![\p{L}])/iu;
+/** Поправка: «нет, это не так», «неверно, тут нужно…», «не надо обновлять, проверьте…». */
+const FIX_RE =
+    /^(?:нет[,.\s]+)?(?:это\s+не\s*(?:верно|так|правильно)|не\s*(?:верно|правильно)(?=\s*(?:[,.!—-]|$))|не\s+(?:надо|нужно|стоит)\s+так|вы\s+ошибаетесь|ошибаешься|ошибаетесь|вы\s+не\s+правы|ты\s+не\s+прав\p{L}*)(?=[\s,.!—-]|$)/iu;
+
+/** Догадка ли это («возможно, …», «… но не уверен»). */
+export const isGuess = (text) => {
+    const s = String(text ?? '').trim();
+    return GUESS_RE.test(s) || GUESS_TAIL_RE.test(s);
+};
+/** Поправка ли это к чужому ответу. */
+export const isCorrection = (text) => FIX_RE.test(String(text ?? '').trim());
+
 /**
  * Роль сообщения.
  * @param {string} text
@@ -49,6 +68,8 @@ export function messageRole(text) {
     if (out < 0) return 'refute';
     if (QUESTION_END_RE.test(s))
         return s.length <= 60 && CLARIFY_RE.test(s) ? 'clarify' : 'question';
+    if (isCorrection(s)) return 'fix';
+    if (isGuess(s)) return 'guess';
     if (isAction(s)) return 'instruction';
     return 'answer';
 }

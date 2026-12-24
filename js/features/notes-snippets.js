@@ -8,9 +8,11 @@
  * Фразы хранятся в базе (preferences, id «notesSnippets») и попадают в экспорт/слияние.
  */
 
+import { formatDate, formatTime } from '../utils/datetime.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { extractInns } from './appeal-archive.js';
 import { escapeHtml } from '../utils/html.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 export const SNIPPETS_ID = 'notesSnippets';
 export const DEFAULT_SNIPPETS = Object.freeze([
@@ -19,15 +21,13 @@ export const DEFAULT_SNIPPETS = Object.freeze([
     { key: 'перезвон', title: 'Перезвонить', text: 'Перезвонить клиенту {дата} в ' },
 ]);
 
-const pad2 = (n) => String(n).padStart(2, '0');
-
 /** Подстановка переменных. */
 export function expandSnippet(text, notes, now = new Date()) {
     const inn = extractInns(notes)[0] || '';
     return String(text ?? '')
         .replace(/\{ИНН\}/gi, inn)
-        .replace(/\{дата\}/gi, `${pad2(now.getDate())}.${pad2(now.getMonth() + 1)}.${now.getFullYear()}`)
-        .replace(/\{время\}/gi, `${pad2(now.getHours())}:${pad2(now.getMinutes())}`);
+        .replace(/\{дата\}/gi, formatDate(now))
+        .replace(/\{время\}/gi, formatTime(now));
 }
 
 /** Ключи без пробелов, в нижнем регистре; пустые записи отбрасываются. */
@@ -237,17 +237,10 @@ export async function openSnippetsEditor() {
         });
     };
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.remove();
     };
-    function onKey(e) {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
     root.addEventListener('click', async (e) => {
         const t = e.target instanceof Element ? e.target : null;
         if (!t) return;

@@ -2,6 +2,7 @@
 
 import { isEngineeringPassword } from '../engineering-access.js';
 import { isHeaderTimerShown } from '../../ui/header-timer-visibility.js';
+import { foldKey } from '../../utils/text.js';
 
 /**
  * Провайдер глобальных действий приложения.
@@ -245,7 +246,7 @@ const ACTION_KEYWORDS = {
 
 function normalizeText(s) {
     if (typeof s !== 'string') return '';
-    return s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    return foldKey(s);
 }
 
 /**

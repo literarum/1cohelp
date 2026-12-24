@@ -11,6 +11,7 @@
  *  • детерминированность: одинаковая база → одинаковые кластеры и порядок.
  */
 
+import { dayKey } from '../utils/datetime.js';
 import {
     describe,
     histogram,
@@ -63,7 +64,6 @@ import {
     tokenizeDetailed,
     classifyText,
     wordShingles,
-    splitSentences,
     activeTopics,
     setCustomTopics,
     INTENTS,
@@ -73,7 +73,7 @@ import {
 } from './client-analytics-text.js';
 import { describeInn, kppReason, regionByCode, phoneInfo } from './client-analytics-registry.js';
 import { innConfidence, CA_PARSER_VERSION } from './client-analytics-parse.js';
-import { editDistance } from './search-text-utils.js';
+import { editDistance, sentences } from '../utils/text.js';
 import { computeFrogInsights, buildFrogIndex as buildFrogIndexLocal, matchRecordToFrogs as matchFrogLocal } from './client-analytics-frogs.js';
 import { forecastDaily } from './client-analytics-forecast.js';
 import { dayInfo, deadlinesBetween, workdaysToNextDeadline, isCalendarKnown } from './client-analytics-calendar.js';
@@ -102,11 +102,7 @@ export function dayNumToYmd(n) {
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-function localYmd(iso) {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return null;
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+const localYmd = (iso) => dayKey(iso) || null;
 
 /**
  * Эффективная дата записи: дата обращения из текста → из шапки/имени файла → дата загрузки.
@@ -246,7 +242,7 @@ export function computeInsights(records, opts = {}) {
         docTokens[i] = stems;
         lenChars.push(q.length);
         lenWords.push(wordsCount);
-        sentencesPerRec.push(splitSentences(q).length);
+        sentencesPerRec.push(sentences(q).length);
         countChars(q, charClass, letterCounts);
         if (i % Math.max(1, Math.floor(n / 60)) === 0) heapsCurve.push({ n: totalContent, v: tf.size });
 
@@ -1609,7 +1605,7 @@ export function xrayRecord(rec, ctx = {}) {
         words: tokens.filter((t) => !t.numeric).length,
         contentWords: content.length,
         stopWords: tokens.filter((t) => t.stop).length,
-        sentences: splitSentences(q).length,
+        sentences: sentences(q).length,
         classification: { ...cls, topicLabels: cls.topics.map((t) => TOPIC_LABELS[t]), intentLabel: INTENT_LABELS[cls.intent] },
         date: effectiveDate(rec),
         inn: rec && rec.inn ? { ...describeInn(rec.inn), valid: innConfidence(rec.inn) === 'high' } : null,

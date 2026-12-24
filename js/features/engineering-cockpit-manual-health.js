@@ -1,5 +1,7 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
+
 /**
  * Тот же контракт отчёта, что у настроек и палитры команд при сбое ручного прогона.
  * @param {unknown} err
@@ -10,8 +12,8 @@ export function buildManualDiagnosticFailureReport(err) {
         errors: [{ title: 'Ошибка', message: err?.message || String(err) }],
         warnings: [],
         checks: [],
-        startedAt: new Date().toLocaleString('ru-RU'),
-        finishedAt: new Date().toLocaleString('ru-RU'),
+        startedAt: formatDateTime(new Date(), '', { seconds: true }),
+        finishedAt: formatDateTime(new Date(), '', { seconds: true }),
         success: false,
         error: err?.message || String(err),
     };

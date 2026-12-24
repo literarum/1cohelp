@@ -12,6 +12,13 @@
  *  • Обучение    — что выучено из базы, загрузка переписок, переобучение.
  */
 
+import { WorkerUnavailable, callWorker, openWorker, runHeavy } from '../../services/background.js';
+import { yieldToMain } from '../../utils/yield.js';
+import { MIME, downloadFile } from '../../services/files.js';
+import { copyToClipboard } from '../../utils/clipboard.js';
+import { formatDate } from '../../utils/datetime.js';
+import { formatBytes } from '../../utils/format.js';
+import { pluralRu } from '../../utils/plural.js';
 import { h, icon } from '../../ui/kit/dom.js';
 import * as V from './novice-learn-view.js';
 import { showAppConfirm } from '../../ui/app-confirm-modal.js';
@@ -56,6 +63,7 @@ import {
 } from '../../ui/modal-windows.js';
 import { checkFacts, factIndexOf } from './novice-facts.js';
 import { checkStatements, findContradictions, statementIndexOf } from './novice-claims.js';
+import { dictionaryRow } from './novice-dictionary.js';
 import { memoryLayers } from './novice-memory.js';
 import { rewriteText, diffWords, TONES, BUILTIN_PHRASES, ruleKey } from './novice-rewrite.js';
 import {
@@ -112,11 +120,14 @@ import {
     serializeProfile,
 } from './novice-profile.js';
 import { runSliced, runSync } from './novice-slice.js';
-import { jsonBytes, pause } from '../../utils/json-chunks.js';
+import { jsonBytes } from '../../utils/json-chunks.js';
 import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
+import { readSetting, writeSetting } from '../../services/settings-store.js';
+import { listenKeys, pushEscape } from '../../services/hotkeys.js';
+import { escapeRegExp, fold } from '../../utils/text.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
@@ -255,7 +266,9 @@ let revalidateTimer = null;
 const signature = () =>
     SOURCE_STORES.filter((s) => s !== 'preferences')
         .map((s) => getStoreVersion(s))
-        .join('.');
+        .join('.') + (builtInEnabled() ? '' : '|no-builtin');
+/** База изменилась после последней сборки знаний. */
+const outdated = () => !!state.knowledge && signature() !== state.signature;
 const notesField = () =>
     /** @type {HTMLTextAreaElement|null} */ (document.getElementById('clientNotes'));
 /**
@@ -286,19 +299,10 @@ function currentNotes() {
  */
 const BUILTIN_KEY = 'novice.builtInKnowledge';
 export function builtInEnabled() {
-    try {
-        return localStorage.getItem(BUILTIN_KEY) !== 'off';
-    } catch {
-        return true;
-    }
+    return readSetting(BUILTIN_KEY) !== 'off';
 }
 function setBuiltInEnabled(on) {
-    try {
-        if (on) localStorage.removeItem(BUILTIN_KEY);
-        else localStorage.setItem(BUILTIN_KEY, 'off');
-    } catch {
-        /* хранилище недоступно — выбор действует до перезагрузки */
-    }
+    writeSetting(BUILTIN_KEY, on ? null : 'off');
 }
 
 /**
@@ -309,19 +313,10 @@ function setBuiltInEnabled(on) {
 const NEURAL_KEY = 'novice.builtInNeural';
 const NEURAL_URL = new URL('../../../assets/novice-model/e5-ru.bin', import.meta.url).href;
 function builtInNeuralEnabled() {
-    try {
-        return localStorage.getItem(NEURAL_KEY) !== 'off';
-    } catch {
-        return true;
-    }
+    return readSetting(NEURAL_KEY) !== 'off';
 }
 function setBuiltInNeuralEnabled(on) {
-    try {
-        if (on) localStorage.removeItem(NEURAL_KEY);
-        else localStorage.setItem(NEURAL_KEY, 'off');
-    } catch {
-        /* хранилище недоступно — выбор действует до перезагрузки */
-    }
+    writeSetting(NEURAL_KEY, on ? null : 'off');
 }
 
 /** Скачать и подключить встроенную нейросеть. false — не вышло (причина в state.neuralError). */
@@ -338,8 +333,8 @@ async function installNeural() {
         await neural().installBuiltin(NEURAL_URL, ({ loaded, total }) =>
             step(
                 total > loaded
-                    ? `Скачиваю модель: ${mb(loaded)} из ${mb(total)}`
-                    : `Скачиваю модель: ${mb(loaded)}`,
+                    ? `Скачиваю модель: ${formatBytes(loaded)} из ${formatBytes(total)}`
+                    : `Скачиваю модель: ${formatBytes(loaded)}`,
             ),
         );
         return true;
@@ -371,9 +366,15 @@ async function connectNeural(k) {
 }
 
 async function ensureKnowledge(force = false) {
-    const sig = `${signature()}${builtInEnabled() ? '' : '|no-builtin'}`;
+    const sig = signature();
     if (!force && state.knowledge && state.signature === sig) return state.knowledge;
-    if (state.building) return state.building;
+    if (state.building) {
+        if (!force) return state.building;
+        // Идущая сборка началась до изменения и его не учтёт: нужна ещё одна после неё (общая
+        // для всех, кто её ждёт).
+        await state.building.catch(() => {});
+        if (state.building) return state.building;
+    }
     state.building = (async () => {
         try {
             state.learning = await loadLearning();
@@ -401,6 +402,20 @@ async function ensureKnowledge(force = false) {
     })();
     syncStatus();
     return state.building;
+}
+
+/**
+ * Переобучить помощника после изменения его данных. Прежние знания остаются в работе до конца
+ * сборки: подсказки посреди разговора не сменяются экраном ожидания.
+ */
+function relearn() {
+    state.signature = '';
+    return ensureKnowledge(true);
+}
+
+/** Показать результат там, где специалист сейчас: с подсказок на «Обучение» не уводит. */
+function showRelearned() {
+    if (state.tab !== 'reply') render();
 }
 
 // ---------------------------------------------------------------------------
@@ -502,53 +517,21 @@ function scheduleDeepTraining() {
         deepTimer = null;
         const k = state.knowledge;
         if (!k || state.deepJob) return;
-        const input = await runSliced(deepInputSteps(k), pause);
+        const input = await runSliced(deepInputSteps(k), yieldToMain);
         if (k !== state.knowledge || state.deepJob) return;
         if (deepStale(input)) trainDeepModel(input).catch(() => {});
     }, 4000);
 }
 
-let deepWorker = null;
 /** Обучение в фоновом потоке; без него — здесь же, частями. */
-function deepCall(msg, onProgress) {
-    if (deepWorker === null && typeof Worker !== 'undefined') {
-        try {
-            deepWorker = new Worker(new URL('./novice-deep-worker.js', import.meta.url), {
-                type: 'module',
-            });
-        } catch {
-            deepWorker = false;
-        }
+async function deepCall(msg, onProgress) {
+    try {
+        const url = new URL('./novice-deep-worker.js', import.meta.url);
+        return (await callWorker(url, msg, { onProgress })).model;
+    } catch (e) {
+        if (!(e instanceof WorkerUnavailable)) throw e;
+        return trainFromStore(msg, { onProgress, tick: yieldToMain });
     }
-    if (deepWorker) {
-        return new Promise((resolve, reject) => {
-            const done = () => {
-                deepWorker.removeEventListener('message', onMsg);
-                deepWorker.removeEventListener('error', onErr);
-            };
-            const onMsg = (e) => {
-                const d = e.data || {};
-                if (d.type === 'progress') return onProgress(d);
-                done();
-                if (d.type === 'error') reject(new Error(d.message));
-                else resolve(d.model);
-            };
-            const onErr = (err) => {
-                done();
-                deepWorker.terminate();
-                deepWorker = false;
-                err.preventDefault?.();
-                deepCall(msg, onProgress).then(resolve, reject);
-            };
-            deepWorker.addEventListener('message', onMsg);
-            deepWorker.addEventListener('error', onErr);
-            deepWorker.postMessage(msg);
-        });
-    }
-    return (async () => {
-        const { yieldToBrowser } = await import('./novice-knowledge.js');
-        return trainFromStore(msg, { onProgress, tick: yieldToBrowser });
-    })();
 }
 
 const DEEP_STEPS = [
@@ -653,13 +636,11 @@ async function exportProfile() {
         );
         return;
     }
-    const blob = new Blob([JSON.stringify(profile)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: `profil-obucheniya-${profile.meta.createdAt}.json` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    downloadFile(
+        JSON.stringify(profile),
+        `profil-obucheniya-${profile.meta.createdAt}.json`,
+        MIME.json,
+    );
     const parts = [
         profile.language && `язык (${profile.language.kept.toLocaleString('ru-RU')} основ слов)`,
         profile.ranking && 'порядок выдачи',
@@ -694,8 +675,7 @@ async function importProfile(file) {
     }
     setProfile(data);
     state.deep = chooseLanguage(state.deepOwn, state.profileDeep);
-    state.knowledge = null;
-    await ensureKnowledge(true);
+    await relearn();
     if (r.warnings.length) notify.warning(`Профиль загружен частично: ${r.warnings.join('; ')}.`);
     else
         notify.success(
@@ -708,8 +688,7 @@ async function removeProfile() {
     await cacheRemove(MODEL_CACHE, [PROFILE_URL()]).catch(() => {});
     setProfile(null);
     state.deep = chooseLanguage(state.deepOwn, null);
-    state.knowledge = null;
-    await ensureKnowledge(true);
+    await relearn();
     if (state.tab === 'learn') renderLearn();
 }
 
@@ -799,6 +778,7 @@ let dockWin = null;
 let win = null;
 /** Полоса состояния под шапкой: что помощник делает сейчас (на любой вкладке). */
 let statusEl = null;
+let offEscape = null;
 
 /** Окном сейчас управляет движок: свободное окно на широком экране (не телефон, не справа). */
 function engineManaged() {
@@ -950,12 +930,7 @@ function buildShell() {
         ),
         body,
     );
-    root.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented && !root.querySelector('.nv-ghost-active')) {
-            e.stopPropagation();
-            closeNovicePanel();
-        }
-    });
+    offEscape = pushEscape(closeNovicePanel, { element: () => win, isOpen: isNovicePanelOpen });
     win = h(
         'div',
         {
@@ -983,7 +958,7 @@ function buildShell() {
         title: 'Помощник',
         kicker: 'Панель',
         icon: 'fa-hands-helping',
-        element: () => root,
+        element: () => win,
         // Свободным окном док управляет как обычным окном (ярлык движка), здесь — закреплённым.
         isOpen: () => isNovicePanelOpen() && !engineManaged(),
         show: () => openNovicePanel(),
@@ -1009,6 +984,8 @@ function syncStatus() {
     if (!statusEl || statusFrame) return;
     statusFrame = requestAnimationFrame(() => {
         statusFrame = 0;
+        // Помощника успели выключить до этого кадра.
+        if (!statusEl) return;
         const st = statusNow();
         statusEl.hidden = !st;
         if (!st) return;
@@ -1111,14 +1088,6 @@ function setSub(text, title = '') {
     if (!el) return;
     el.textContent = text;
     el.title = title;
-}
-
-function pluralRu(n, one, few, many) {
-    const a = Math.abs(n) % 100;
-    const b = a % 10;
-    if (a > 10 && a < 20) return many;
-    if (b > 1 && b < 5) return few;
-    return b === 1 ? one : many;
 }
 
 /**
@@ -1351,8 +1320,6 @@ function requestNeuralQuery() {
         });
 }
 
-const mb = (bytes) =>
-    `${(bytes / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
 
 function updateNeuralProgress() {
     refreshLearnHero();
@@ -1406,12 +1373,7 @@ function signal(kind, item, sig) {
     }).then((l) => (state.learning = l));
 }
 
-function copyText(text, what = 'Скопировано') {
-    navigator.clipboard?.writeText(text).then(
-        () => notify.success(what),
-        () => notify.warning('Не удалось скопировать: браузер не дал доступ к буферу обмена.'),
-    );
-}
+const copyText = (text, what = 'Скопировано') => void copyToClipboard(text, what);
 
 function displayWord(stem) {
     const k = state.knowledge;
@@ -1500,7 +1462,7 @@ function materialNotes(m) {
     if (m.applies?.exceptions)
         rows.push(['Не применяется', clip(m.applies.exceptions, 160), 'nv-item-note']);
     if (m.changedAt && m.previous) {
-        const when = new Date(m.changedAt).toLocaleDateString('ru-RU');
+        const when = formatDate(m.changedAt);
         const what = [
             m.previous.was ? `было «${clip(m.previous.was, 90)}»` : '',
             m.previous.now ? `стало «${clip(m.previous.now, 90)}»` : '',
@@ -1883,7 +1845,8 @@ function renderHints() {
     if (materials.length) {
         // Уверенные — сразу; остальное свёрнуто. Уверенных нет — два ближайших.
         const sure = materials.filter((m) => m.sure !== false);
-        const first = sure.length ? sure : materials.slice(0, 2);
+        // Ответа, похоже, нет совсем — ближайшее свёрнуто, но доступно одним нажатием.
+        const first = a.none ? [] : sure.length && !a.weak ? sure : materials.slice(0, 2);
         const rest = materials.filter((m) => !first.includes(m));
         parts.push(
             section(
@@ -1894,14 +1857,10 @@ function renderHints() {
                           'p',
                           { class: 'nv-weak', role: 'note' },
                           icon('fas fa-circle-question'),
-                          h(
-                              'span',
-                              null,
-                              'Точного ответа в базе, похоже, нет — ниже ближайшее. Ответьте на вопросы выше или в «Диагностике»: подбор станет точнее.',
-                          ),
+                          h('span', null, weakNote(a)),
                       )
                     : null,
-                materialList(first),
+                first.length ? materialList(first) : null,
                 rest.length ? moreMaterials(rest, first.length > 0) : null,
             ),
         );
@@ -2080,6 +2039,15 @@ function renderHints() {
             ),
         );
     body.replaceChildren(...parts);
+}
+
+/** Почему найденному не стоит доверять целиком: сначала проверяемый факт, потом оценка. */
+function weakNote(a) {
+    if (a.missingError)
+        return `Ошибки «${clip(a.missingError, 90)}» в базе нет. Ниже — похожие случаи: решение может отличаться.`;
+    if (a.none)
+        return 'Ответа на это обращение в базе, похоже, нет. Уточните у клиента текст ошибки, где и на каком шаге она появляется.';
+    return 'Точного ответа в базе, похоже, нет — ниже ближайшее. Ответьте на вопросы выше или в «Диагностике»: подбор станет точнее.';
 }
 
 /**
@@ -2832,6 +2800,8 @@ const STATEMENT_HEAD = {
     refuted: (t) => `В базе сказано обратное: «${clip(t, 90)}» — сверьте`,
     conditional: (t) =>
         `В базе обратное, но с условием: «${clip(t, 90)}» — уточните, подходит ли случай клиента`,
+    otherChannel: (t) =>
+        `«${clip(t, 90)}»: в базе для этого документа указан другой канал — сверьте`,
     conflict: (t) => `Источники в базе расходятся по «${clip(t, 90)}» — сверьте, какой актуален`,
     outdated: (t) =>
         `«${clip(t, 90)}» подтверждается только устаревшим материалом — проверьте, действует ли`,
@@ -3086,7 +3056,7 @@ export function resultView(r, original, onAccept, onCancel, opts = {}) {
 /** Позиция слова целиком (кириллица: границы по буквам, а не \b). */
 function findWord(text, w, from = 0) {
     const re = new RegExp(
-        `(?<![\\p{L}\\d])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+        `(?<![\\p{L}\\d])${escapeRegExp(w)}(?![\\p{L}\\d])`,
         'gu',
     );
     re.lastIndex = from;
@@ -3260,10 +3230,10 @@ function completionFor(before) {
     if (s?.completion?.trim()) return s.completion;
     const tail = (before.split(/(?<=[.!?…])\s+|\n/).pop() || '').trimStart();
     if (tail.length < 4) return null;
-    const low = tail.toLowerCase().replace(/ё/g, 'е');
+    const low = fold(tail);
     for (const item of k.bank?.items || []) {
         const t = String(item.text || '');
-        if (t.length > tail.length + 2 && t.toLowerCase().replace(/ё/g, 'е').startsWith(low))
+        if (t.length > tail.length + 2 && fold(t).startsWith(low))
             return t.slice(tail.length);
     }
     return null;
@@ -3723,10 +3693,15 @@ export function buildLine(build) {
             continue;
         }
         let how = '';
+        if (v.settled) {
+            // Одна правка словарь базы не меняет — он прежний.
+            kept++;
+            continue;
+        }
         if (v.reusedWeights) how = 'прежние веса';
         else if (v.background) how = 'в фоне';
         else if (v.incremental != null)
-            how = `${name === 'materials' ? 'дописано' : 'дообучение'}: ${v.incremental}`;
+            how = `${name === 'materials' ? 'обновлено' : 'дообучение'}: ${v.incremental}`;
         else if (v.made != null) how = `новых ${v.made}, из прошлой сборки ${v.reused}`;
         done.push(`${label}${how ? ` (${how})` : ''}${v.ms >= 50 ? ` ${sec(v.ms)}` : ''}`);
     }
@@ -3988,6 +3963,7 @@ function overviewPage(k, learning) {
                     ),
                 }),
             ),
+            dictionaryRow(k),
             losses.length
                 ? V.row({
                       ic: 'fa-triangle-exclamation',
@@ -4026,9 +4002,8 @@ async function forget(question, action) {
     )
         return;
     await action();
-    state.knowledge = null;
-    await ensureKnowledge(true);
-    switchTab('learn');
+    await relearn();
+    showRelearned();
 }
 
 const forgetRow = (title, onClick) =>
@@ -4340,7 +4315,7 @@ function neuralGroup() {
                                       ? 'Прежняя версия приложения'
                                       : 'Поставляется с приложением',
                             ],
-                            ['Размер', mb(info.bytes)],
+                            ['Размер', formatBytes(info.bytes)],
                             [
                                 'Устройство',
                                 `${V.num(info.layers)} ${pluralRu(info.layers, 'слой', 'слоя', 'слоёв')}, вектор из ${V.num(info.hidden)} чисел, словарь ${V.num(info.vocab)}`,
@@ -4605,6 +4580,10 @@ function technicalFacts(k) {
     return V.facts(
         [
             ['Версия приложения', APP_VERSION],
+            v.model && [
+                'Версии знаний',
+                `алгоритмы — ${v.model.slice(0, 6)}, материалы — ${v.corpus}, обращения — ${v.cases}, индекс — ${v.index}; оценок — ${V.num(feedbackSummary(state.learning).total)}`,
+            ],
             v.deep && [
                 'Язык базы',
                 `${V.when(v.deep.trainedAt)}, ${V.num(v.deep.base)} материалов и ${V.num(v.deep.chat)} текстов переписок${deepStale(input) ? '; данные изменились, обновится в фоне' : ''}`,
@@ -4841,8 +4820,7 @@ async function importKbFiles(files) {
             `Не удалось прочитать: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? '…' : ''}`,
         );
     if (total) {
-        state.knowledge = null;
-        await ensureKnowledge(true);
+        await relearn();
         notify.success(
             `Выучено статей и разделов: ${total.toLocaleString('ru-RU')}.${changed ? ` Изменилось с прошлой загрузки: ${changed.toLocaleString('ru-RU')} (прежние версии сохранены).` : ''}${skipped ? ` Картинки и другие файлы без текста пропущены: ${skipped}.` : ''}`,
         );
@@ -4953,64 +4931,51 @@ const nextFrame = () =>
 // Разбор переписок — в фоновом потоке (Web Worker); без него — тот же код здесь.
 let chatWorker = null;
 let localChats = null;
-function chatCall(msg, onProgress) {
-    if (chatWorker === null && typeof Worker !== 'undefined') {
+async function chatCall(msg, onProgress) {
+    if (!localChats) {
+        chatWorker ||= openWorker(new URL('./novice-chat-worker.js', import.meta.url));
         try {
-            chatWorker = new Worker(new URL('./novice-chat-worker.js', import.meta.url), {
-                type: 'module',
-            });
-        } catch {
-            chatWorker = false;
+            const r = await chatWorker.call(msg, { onProgress });
+            if (msg.op === 'learn') stopChatWorker();
+            return r;
+        } catch (e) {
+            stopChatWorker();
+            if (!(e instanceof WorkerUnavailable)) throw e;
+            // Разобранные переписки были в памяти потока — без них учиться не на чем.
+            if (msg.op === 'learn')
+                throw new Error('фоновая обработка прервалась, загрузите файлы ещё раз', {
+                    cause: e,
+                });
         }
     }
-    if (chatWorker) {
-        return new Promise((resolve, reject) => {
-            const onMsg = (e) => {
-                const d = e.data || {};
-                if (d.type === 'progress') return onProgress(d);
-                chatWorker.removeEventListener('message', onMsg);
-                chatWorker.removeEventListener('error', onErr);
-                if (d.type === 'error') reject(new Error(d.message));
-                else resolve(d);
-            };
-            const onErr = (err) => {
-                chatWorker.removeEventListener('message', onMsg);
-                chatWorker.removeEventListener('error', onErr);
-                // Поток не запустился (старый браузер, политика) — работаем здесь.
-                chatWorker.terminate();
-                chatWorker = false;
-                err.preventDefault?.();
-                chatCall(msg, onProgress).then(resolve, reject);
-            };
-            chatWorker.addEventListener('message', onMsg);
-            chatWorker.addEventListener('error', onErr);
-            chatWorker.postMessage(msg);
-        });
+    // Поток не запустился (старый браузер, политика) — работаем здесь.
+    const mod = await import('./novice-chat-import.js');
+    await nextFrame();
+    if (msg.op === 'parse') {
+        const r = await mod.parseChatFiles(msg.files, onProgress);
+        localChats = r.chats;
+        return {
+            type: 'parsed',
+            kind: r.kind,
+            chats: r.chats.length,
+            messages: r.messages,
+            failed: r.failed,
+        };
     }
-    return (async () => {
-        const mod = await import('./novice-chat-import.js');
-        await nextFrame();
-        if (msg.op === 'parse') {
-            const r = await mod.parseChatFiles(msg.files, onProgress);
-            localChats = r.chats;
-            return {
-                type: 'parsed',
-                kind: r.kind,
-                chats: r.chats.length,
-                messages: r.messages,
-                failed: r.failed,
-            };
-        }
-        const corpus = mod.learnChats(localChats || [], msg.kind, onProgress);
-        let deepCorpus = null;
-        try {
-            deepCorpus = await addToCorpus(msg.store, corpusFromChats(localChats || []));
-        } catch {
-            /* корпус не сохранился — эти чаты выучены без глубокой модели */
-        }
-        localChats = null;
-        return { type: 'learned', corpus, deepCorpus };
-    })();
+    const corpus = mod.learnChats(localChats || [], msg.kind, onProgress);
+    let deepCorpus = null;
+    try {
+        deepCorpus = await addToCorpus(msg.store, corpusFromChats(localChats || []));
+    } catch {
+        /* корпус не сохранился — эти чаты выучены без глубокой модели */
+    }
+    localChats = null;
+    return { type: 'learned', corpus, deepCorpus };
+}
+
+function stopChatWorker() {
+    chatWorker?.stop();
+    chatWorker = null;
 }
 
 const CHAT_STEPS = [
@@ -5028,7 +4993,7 @@ async function importFiles(files) {
         title: 'Загрузка переписок',
         steps: CHAT_STEPS.slice(0, 2),
         current: 'read',
-        detail: `${files.length === 1 ? files[0].name : `Файлов: ${files.length}`} · ${(size / 1048576).toFixed(1)} МБ`,
+        detail: `${files.length === 1 ? files[0].name : `Файлов: ${files.length}`} · ${formatBytes(size)}`,
         pct: null,
         startedAt: Date.now(),
     });
@@ -5116,19 +5081,18 @@ async function retrainWithJob() {
             startedAt: Date.now(),
         });
     else setJob({ current: 'train', detail: '' });
-    state.knowledge = null;
     const orig = state.stage;
     const watch = setInterval(() => {
         if (job && state.stage && state.stage !== job.detail) setJob({ detail: state.stage });
     }, 250);
     try {
-        await ensureKnowledge(true);
+        await relearn();
     } finally {
         clearInterval(watch);
         state.stage = orig;
         setJob(null);
     }
-    switchTab('learn');
+    showRelearned();
 }
 
 /** «Переработать загруженное»: всё выученное — заново через текущие алгоритмы. */
@@ -5187,6 +5151,9 @@ function onNotesInput(e) {
         () => {
             if (state.tab === 'hints' && state.knowledge) renderHints();
             else if (state.tab === 'diag' && state.knowledge) renderDiag();
+            // Закладку или регламент добавили при открытом помощнике — учесть их, не дожидаясь
+            // повторного открытия.
+            if (outdated()) scheduleRevalidate();
         },
         newCall
             ? 120
@@ -5220,7 +5187,7 @@ function onRemoteWrite() {
 function scheduleRevalidate() {
     clearTimeout(revalidateTimer);
     revalidateTimer = setTimeout(async () => {
-        if (!root || root.hidden || state.building || signature() === state.signature) return;
+        if (!root || root.hidden || state.building || !outdated()) return;
         try {
             await ensureKnowledge(true);
             if (state.tab !== 'reply') render();
@@ -5259,12 +5226,15 @@ export function openNovicePanel(tab) {
     syncStatus();
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
-    document.addEventListener('keyup', onNotesCaret, true);
+    offCaretKeys = listenKeys(onNotesCaret, { phase: 'capture', type: 'keyup' });
     document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
-    if (state.knowledge && signature() !== state.signature) scheduleRevalidate();
+    if (outdated()) scheduleRevalidate();
     dockWin?.sync();
 }
+
+/** Отписка от перемещений курсора в заметках. */
+let offCaretKeys = null;
 
 export function closeNovicePanel() {
     if (!root || root.hidden) return;
@@ -5277,7 +5247,7 @@ export function closeNovicePanel() {
     const btn = document.getElementById('noviceAssistantBtn');
     btn?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('input', onNotesInput, true);
-    document.removeEventListener('keyup', onNotesCaret, true);
+    offCaretKeys?.();
     document.removeEventListener('mouseup', onNotesCaret, true);
     if (root.contains(document.activeElement)) btn?.focus();
     dockWin?.sync();
@@ -5324,7 +5294,7 @@ export function getSpeller() {
             const fresh = k.lexicon.filter(([w]) => !sp.freq.has(w));
             for (let i = 0; i < fresh.length; i += 150) {
                 addWorkWords(sp, fresh.slice(i, i + 150));
-                await new Promise((r) => setTimeout(r, 0));
+                await yieldToMain();
             }
         }
         return sp;
@@ -5354,4 +5324,6 @@ export function destroyNovicePanel() {
     root = null;
     body = null;
     statusEl = null;
+    offEscape?.();
+    offEscape = null;
 }

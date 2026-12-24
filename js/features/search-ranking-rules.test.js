@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { applyRankingRules, evaluateRules, queryTerms, boundedEditDistance } from './search-ranking-rules.js';
+import { applyRankingRules, evaluateRules, queryTerms } from './search-ranking-rules.js';
+import { editDistance } from '../utils/text.js';
 
 describe('правила ранжирования (words → typo → proximity → attribute → exactness)', () => {
     it('расстояние Дамерау — Левенштейна с ограничением', () => {
-        expect(boundedEditDistance('рутокен', 'рутокне', 1)).toBe(1); // перестановка
-        expect(boundedEditDistance('пароль', 'парль', 1)).toBe(1);
-        expect(boundedEditDistance('пароль', 'сертификат', 2)).toBe(3);
+        expect(editDistance('рутокен', 'рутокне', 1)).toBe(1); // перестановка
+        expect(editDistance('пароль', 'парль', 1)).toBe(1);
+        expect(editDistance('пароль', 'сертификат', 2)).toBe(3);
     });
     it('слова запроса: служебные выброшены, последнее — префикс', () => {
         const t = queryTerms('как сменить пароль от лк');

@@ -19,6 +19,7 @@
  */
 
 import { ruStem } from './novice-stem.js';
+import { fold } from '../../utils/text.js';
 
 /** Сколько выученных из действий ассоциаций хранить. */
 export const MAX_LEARNED = 1500;
@@ -49,9 +50,7 @@ const STOP = new Set(
 /** Основы значимых слов текста (без чисел, коротких и служебных слов). */
 export function assocTerms(text) {
     const out = new Map();
-    for (const m of String(text ?? '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    for (const m of fold(text)
         .matchAll(/[\p{L}][\p{L}\d-]*/gu)) {
         const w = m[0];
         if (w.length < 3 || STOP.has(w)) continue;

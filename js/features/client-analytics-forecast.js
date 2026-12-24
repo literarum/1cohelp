@@ -1,5 +1,7 @@
 'use strict';
 
+import { addDaysYmd } from '../utils/datetime.js';
+
 /**
  * Прогноз числа обращений по дням (для планирования смен).
  *
@@ -194,12 +196,6 @@ export function calendarAdjust(y, dates, dayInfo) {
         // рабочая суббота: без истории считаем её обычным рабочим днём (коэффициент к будней — 1)
         wsRatio: wsRatios.length >= 2 ? med(wsRatios) : 1,
     };
-}
-
-function addDaysYmd(ymd, n) {
-    const d = new Date(`${ymd}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + n);
-    return d.toISOString().slice(0, 10);
 }
 
 /**

@@ -1,5 +1,6 @@
 'use strict';
 
+import { MIME, downloadFile } from '../services/files.js';
 import { State } from '../app/state.js';
 import {
     answeredInSaved,
@@ -67,6 +68,8 @@ import {
     openUserCurriculumEditorModal,
 } from './training-ui-modals.js';
 import { openMentorQuizPackEditorModal } from './training-mentor-modals.js';
+import { listenKeys } from '../services/hotkeys.js';
+import { htmlToLine } from '../utils/text.js';
 
 /** @type {{ showNotification?: function, showAppConfirm?: function }} */
 let deps = {};
@@ -401,7 +404,7 @@ export function initTrainingSystem() {
     });
 
     // Горячие клавиши повторения: 1–4 — оценка, пробел — показать ответ (только пока видна карточка)
-    document.addEventListener('keydown', (e) => {
+    listenKeys((e) => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
         const mount = document.getElementById('trainingMount');
         if (!mount || mount.offsetParent === null) return;
@@ -815,10 +818,7 @@ async function handleImportReglamentPrompt() {
     const items = list.map((r) => ({
         id: r.id,
         label: r.title || 'Без названия',
-        subtitle: (r.content || '')
-            .replace(/<[^>]+>/g, ' ')
-            .trim()
-            .slice(0, 100),
+        subtitle: htmlToLine(r.content).slice(0, 100),
         _raw: r,
     }));
     openTrainingPickModal({
@@ -826,10 +826,7 @@ async function handleImportReglamentPrompt() {
         items,
         onPick: async (it) => {
             const r = it._raw;
-            const excerpt = (r.content || '')
-                .replace(/<[^>]+>/g, ' ')
-                .trim()
-                .slice(0, 400);
+            const excerpt = htmlToLine(r.content).slice(0, 400);
             await addSrsCard({
                 front: r.title || 'Регламент',
                 back: excerpt || '(нет текста)',
@@ -1000,23 +997,6 @@ async function openWeakNotePrompt(trackId, stepId) {
 }
 
 /**
- * @param {string} filename
- * @param {string} text
- */
-function downloadTextAsFile(filename, text) {
-    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-}
-
-/**
  * @param {string | null} packId
  */
 async function openMentorEditorFlow(packId) {
@@ -1067,7 +1047,7 @@ async function handleMentorExportPack(packId) {
             .replace(/[^\w\-\u0400-\u04FF]+/g, '_')
             .replace(/_+/g, '_')
             .slice(0, 72);
-        downloadTextAsFile(`copilot1co-mentor-quiz_${safe}.json`, json);
+        downloadFile(json, `copilot1co-mentor-quiz_${safe}.json`, MIME.json);
         logTrainingEvent('info', 'MENTOR_PACK_EXPORT', packId);
         deps.showNotification?.('Файл сохранён — отправьте его ученику', 'success', { duration: 2200 });
     } catch (e) {

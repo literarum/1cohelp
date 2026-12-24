@@ -5,6 +5,7 @@
  * Содержит логику работы с избранным: добавление, удаление, отображение, навигация
  */
 
+import { formatDate } from '../utils/datetime.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import { rankItems } from './smart-search.js';
 import { renderSearchHint } from './search-hint.js';
@@ -378,7 +379,7 @@ export async function renderFavoritesPage() {
                     </div>
                     <div class="actions-container absolute top-2 right-2 z-10 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">${favButtonHTML}</div>
                     <div class="mt-auto pt-2 border-t border-gray-200 dark:border-gray-600 flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
-                        <span>Добавлено: ${new Date(fav.dateAdded).toLocaleDateString('ru-RU')}</span>
+                        <span>Добавлено: ${formatDate(fav.dateAdded)}</span>
                         <button class="${ui('btn accent icon-sm round', 'go-to-original-btn inline-flex items-center')}" title="Перейти к оригиналу">
                             <i class="fas fa-external-link-square-alt"></i> <span class="ml-1 hidden sm:inline">Перейти</span>
                         </button>
@@ -915,14 +916,6 @@ export function bindFavoritesControlsOnce() {
         if (!el || el.id !== 'favoritesSearchInput') return;
         document.getElementById('clearFavoritesSearchBtn')?.classList.toggle('hidden', el.value.trim() === '');
         rerender(180);
-    });
-    document.addEventListener('keydown', (e) => {
-        const el = e.target;
-        if (!el || el.id !== 'favoritesSearchInput' || e.key !== 'Escape' || !el.value) return;
-        e.stopPropagation();
-        el.value = '';
-        document.getElementById('clearFavoritesSearchBtn')?.classList.add('hidden');
-        rerender(0);
     });
     document.addEventListener('click', async (e) => {
         const t = e.target instanceof Element ? e.target : null;

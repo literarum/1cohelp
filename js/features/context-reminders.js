@@ -1,8 +1,10 @@
 'use strict';
 
+import { every } from '../services/background.js';
+import { formatDue, toDatetimeLocal } from '../utils/datetime.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import { reminderModalConfig } from '../config.js';
-import { toggleModalFullscreen, getVisibleModals, getTopmostModal } from '../ui/modals-manager.js';
+import { toggleModalFullscreen, getVisibleModals } from '../ui/modals-manager.js';
 import { escapeHtml } from '../utils/html.js';
 import { NotificationService } from '../services/notification.js';
 import { saveReminderRow, getAllRemindersFromDB, deleteReminderById } from '../db/reminders.js';
@@ -18,6 +20,7 @@ import {
     REMINDER_CONTEXT_TYPE_LABELS,
 } from './context-reminders-core.js';
 import { ui } from '../ui/kit/recipes.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 /** @type {import('../services/notification.js').showNotification | null} */
 let deps = {
@@ -42,18 +45,6 @@ export function setContextRemindersDependencies(d) {
 
 function reminderModalEl() {
     return document.getElementById('reminderModal');
-}
-
-function formatDueRu(iso) {
-    const t = Date.parse(iso || '');
-    if (!Number.isFinite(t)) return '—';
-    return new Date(t).toLocaleString('ru-RU', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
 }
 
 function isOverdue(iso, nowMs = Date.now()) {
@@ -137,25 +128,8 @@ export async function runReminderDueCheck() {
     }
 }
 
-let reminderIntervalId = null;
-let reminderBound = false;
-
 export function scheduleReminderChecks() {
-    if (reminderIntervalId) clearInterval(reminderIntervalId);
-    reminderIntervalId = window.setInterval(() => {
-        runReminderDueCheck().catch(() => {});
-    }, 60 * 1000);
-
-    if (!reminderBound) {
-        reminderBound = true;
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
-                runReminderDueCheck().catch(() => {});
-            }
-        });
-    }
-
-    runReminderDueCheck().catch(() => {});
+    every('reminders.due', runReminderDueCheck, { ms: 60 * 1000, now: true, onVisible: true });
 }
 
 /**
@@ -220,16 +194,7 @@ function isArchiveModalOpen() {
 
 function formatCompletedRu(row) {
     const iso = row.completedAt || row.updatedAt || row.dueAt;
-    const t = Date.parse(iso || '');
-    return Number.isFinite(t)
-        ? new Date(t).toLocaleString('ru-RU', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-          })
-        : '—';
+    return formatDue(iso);
 }
 
 function renderReminderArchiveList(done) {
@@ -263,7 +228,7 @@ function renderReminderArchiveList(done) {
   </div>
   <div class="reminder-archive-details hidden mt-2 pt-2 border-t border-gray-100 dark:border-gray-700 text-sm text-gray-700 dark:text-gray-300 space-y-1">
     ${ctx ? `<p class="text-xs text-gray-500 dark:text-gray-400">${ctx}</p>` : ''}
-    <p><i class="far fa-clock mr-1 opacity-70"></i>Срок был: ${escapeHtml(formatDueRu(row.dueAt))}</p>
+    <p><i class="far fa-clock mr-1 opacity-70"></i>Срок был: ${escapeHtml(formatDue(row.dueAt))}</p>
     ${row.note ? `<p class="whitespace-pre-wrap">${escapeHtml(row.note)}</p>` : '<p class="text-gray-400">Без заметки.</p>'}
   </div>
 </article>`;
@@ -378,17 +343,7 @@ function bindReminderArchive() {
     m.addEventListener('mousedown', (e) => {
         if (e.target === m || e.target.parentElement === m) closeReminderArchive();
     });
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key !== 'Escape' || !isArchiveModalOpen()) return;
-            // Поверх может быть окно подтверждения — тогда Esc принадлежит ему.
-            if (document.querySelector('[data-critical-confirm]')) return;
-            e.preventDefault();
-            closeReminderArchive();
-        },
-        true,
-    );
+    pushEscape(closeReminderArchive, { element: m, isOpen: isArchiveModalOpen });
     document
         .getElementById('reminderArchiveClearBtn')
         ?.addEventListener('click', () => void clearReminderArchive());
@@ -432,7 +387,7 @@ function renderReminderCard(row, archived = false) {
     const ctxLine = row.contextLabel
         ? `${escapeHtml(ctxType ? `${ctxType}: ` : '')}${escapeHtml(row.contextLabel)}`
         : escapeHtml(ctxType || '');
-    const due = formatDueRu(row.dueAt);
+    const due = formatDue(row.dueAt);
     const overdue = !archived && row.status === 'pending' && isOverdue(row.dueAt);
     const cardCls = overdue
         ? 'reminder-card reminder-card--overdue border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800/90 rounded-xl p-4 shadow-sm'
@@ -536,9 +491,7 @@ export function openReminderModal(options = {}) {
     if (!Number.isFinite(dueDate.getTime())) {
         dueDate = addCalendarDaysUtc(base, 7);
     }
-    const pad = (n) => String(n).padStart(2, '0');
-    const localStr = `${dueDate.getFullYear()}-${pad(dueDate.getMonth() + 1)}-${pad(dueDate.getDate())}T${pad(dueDate.getHours())}:${pad(dueDate.getMinutes())}`;
-    dueInput.value = localStr;
+    dueInput.value = toDatetimeLocal(dueDate);
     const repeatSelect = modal.querySelector('#reminderFormRepeat');
     if (repeatSelect) repeatSelect.value = normalizeRepeat(options.repeat);
 
@@ -583,8 +536,7 @@ function applyQuickDueDays(days) {
     if (!dueInput) return;
     const n = Math.max(0, Math.floor(Number(days)) || 0);
     const d = addCalendarDaysUtc(new Date(), n);
-    const pad = (x) => String(x).padStart(2, '0');
-    dueInput.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    dueInput.value = toDatetimeLocal(d);
 }
 
 async function submitReminderForm() {
@@ -673,7 +625,7 @@ async function markReminderDone(id) {
         row.updatedAt = row.lastDoneAt;
         toastShownThisSession.delete(String(id));
         await saveReminderRow(row);
-        deps.showNotification?.(`Выполнено. Следующее — ${formatDueRu(next)}.`, 'success', 3500);
+        deps.showNotification?.(`Выполнено. Следующее — ${formatDue(next)}.`, 'success', 3500);
         await renderRemindersPage();
         await runReminderDueCheck();
         return;
@@ -812,24 +764,7 @@ export function initContextRemindersSystem() {
         modal._bound = true;
         if (!modal._reminderEscapeBound) {
             modal._reminderEscapeBound = true;
-            document.addEventListener(
-                'keydown',
-                (e) => {
-                    if (e.key !== 'Escape') return;
-                    const m = reminderModalEl();
-                    if (!m || m.classList.contains('hidden')) return;
-                    // Если поверх открыта другая модалка (подтверждение и т.п.) — Escape принадлежит ей
-                    try {
-                        const top = getTopmostModal(getVisibleModals());
-                        if (top && top !== m) return;
-                    } catch (_) {
-                        /* ignore */
-                    }
-                    e.preventDefault();
-                    closeReminderModal();
-                },
-                true,
-            );
+            pushEscape(() => closeReminderModal(), { element: reminderModalEl });
         }
         modal
             .querySelector('#reminderModalCloseBtn')

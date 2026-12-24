@@ -1,5 +1,7 @@
 'use strict';
 
+import { listenKeys } from '../services/hotkeys.js';
+
 /**
  * Сквозная клавиатурная доступность (делегирование на document, без привязки к модулям):
  * - стрелки/Home/End в любом [role="tablist"] переводят фокус и активируют вкладку;
@@ -89,7 +91,7 @@ let installed = false;
 export function initA11yKeyboard() {
     if (installed || typeof document === 'undefined') return;
     installed = true;
-    document.addEventListener('keydown', (e) => {
+    listenKeys((e) => {
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
         if (handleTablistKeydown(e)) return;
         handleFileTriggerKeydown(e);

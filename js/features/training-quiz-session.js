@@ -16,6 +16,9 @@
 
 import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.js';
 import { isReducedMotion } from '../utils/motion-pref.js';
+import { readJsonSetting, removeSetting, writeJsonSetting } from '../services/settings-store.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
+import { escapeHtml as esc } from '../utils/text.js';
 
 /** @typedef {'sure' | 'unsure' | 'guess'} Confidence */
 
@@ -162,28 +165,25 @@ function signature(questions) {
 export function saveQuizSession(key, s, now = Date.now()) {
     const { optionOrder, queue, results } = s;
     const pos = s.pos + (s.last ? 1 : 0);
-    try {
-        localStorage.setItem(
-            SAVE_PREFIX + key,
-            JSON.stringify({ sig: signature(s.questions), optionOrder, queue, results, pos, spent: now - s.startedAt }),
-        );
-    } catch {
-        // хранилище недоступно или заполнено — тест продолжается без запоминания места
-    }
+    // Не записалось — тест продолжается без запоминания места.
+    writeJsonSetting(SAVE_PREFIX + key, {
+        sig: signature(s.questions),
+        optionOrder,
+        queue,
+        results,
+        pos,
+        spent: now - s.startedAt,
+    });
 }
 
 export function clearQuizSession(key) {
-    try {
-        localStorage.removeItem(SAVE_PREFIX + key);
-    } catch {
-        /* хранилище недоступно */
-    }
+    removeSetting(SAVE_PREFIX + key);
 }
 
 /** Продолжить с того же места; null, если нечего продолжать или вопросы изменились. */
 export function restoreQuizSession(key, questions, now = Date.now()) {
     try {
-        const raw = JSON.parse(localStorage.getItem(SAVE_PREFIX + key) || 'null');
+        const raw = readJsonSetting(SAVE_PREFIX + key);
         const fresh = createQuizSession(questions, { shuffle: false, now });
         if (!raw || raw.sig !== signature(fresh.questions) || !(raw.pos > 0)) return null;
         return {
@@ -207,14 +207,6 @@ export const answeredInSaved = (key, questions) =>
 // Интерфейс
 // ---------------------------------------------------------------------------
 const MODAL_ID = 'trainingQuizSessionModal';
-
-function esc(s) {
-    return String(s ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
 
 function fmtDuration(ms) {
     const sec = Math.round(ms / 1000);
@@ -272,7 +264,8 @@ export function openQuizSession(cfg) {
     const counter = /** @type {HTMLElement} */ (modal.querySelector('[data-role="counter"]'));
 
     function close() {
-        document.removeEventListener('keydown', onKey, true);
+        offKeys();
+        offEscape();
         deactivateModalFocus(modal);
         modal.remove();
         if (!document.querySelector('[role="dialog"][aria-modal="true"]:not(.hidden)')) document.body.classList.remove('overflow-hidden', 'modal-open');
@@ -453,12 +446,7 @@ export function openQuizSession(cfg) {
     });
 
     function onKey(e) {
-        if (!document.body.contains(modal)) return document.removeEventListener('keydown', onKey, true);
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            return close();
-        }
+        if (!document.body.contains(modal)) return offKeys();
         const tag = e.target instanceof Element ? e.target.tagName : '';
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         if (isSessionDone(session)) return;
@@ -491,7 +479,8 @@ export function openQuizSession(cfg) {
             e.preventDefault();
         }
     }
-    document.addEventListener('keydown', onKey, true);
+    const offKeys = listenKeys(onKey, { phase: 'capture' });
+    const offEscape = pushEscape(close, { element: modal });
 
     if (isSessionDone(session)) renderSummary();
     else renderQuestion();

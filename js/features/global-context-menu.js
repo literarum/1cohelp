@@ -5,6 +5,7 @@
  * Резервный контур: Shift+ПКМ или поля ввода → нативное меню браузера.
  */
 
+import { copyToClipboard } from '../utils/clipboard.js';
 import { openCommandPalette } from './command-palette/index.js';
 import { toggleActiveSectionView, getViewToggleLabelForContextMenu } from '../ui/view-manager.js';
 import { toggleTimer, resetTimer, getTimerRunning } from './timer.js';
@@ -71,15 +72,6 @@ function collectContext(target) {
     ctxSelectionText = sel.length > 0 && sel.length <= 500 ? sel : '';
     if (ctxSelectionText) ctx.selection = ctxSelectionText;
     return ctx.card || ctx.selection ? ctx : undefined;
-}
-
-async function copyText(text, okMsg) {
-    try {
-        await navigator.clipboard.writeText(text);
-        NotificationService.add(okMsg, 'success', { duration: 2000 });
-    } catch {
-        NotificationService.add('Не удалось скопировать в буфер обмена', 'error', { duration: 3000 });
-    }
 }
 
 /** Копия закладки без вложений (скриншоты/PDF принадлежат оригиналу и не разделяются). */
@@ -256,7 +248,7 @@ function runAction(id) {
                 break;
             case 'ctx-copy-url': {
                 const u = ctxCardEl ? cardUrl(ctxCardEl) : '';
-                if (u) void copyText(u, 'Ссылка скопирована');
+                if (u) void copyToClipboard(u, 'Ссылка скопирована');
                 break;
             }
             case 'ctx-edit':
@@ -278,7 +270,7 @@ function runAction(id) {
                 void addSelectionInnToBlacklist(ctxSelectionText);
                 break;
             case 'ctx-copy-selection':
-                if (ctxSelectionText) void copyText(ctxSelectionText, 'Текст скопирован');
+                if (ctxSelectionText) void copyToClipboard(ctxSelectionText, 'Текст скопирован');
                 break;
             case 'ctx-search-selection': {
                 const input = document.getElementById('searchInput');
@@ -374,7 +366,7 @@ function openGlobalContextMenuAt(clientX, clientY, target) {
         const buttonsList = menuEl.querySelectorAll('button[role="menuitem"]');
         const indices = getEnabledButtonIndices(menuEl);
 
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' || e.key === 'Backspace') {
             e.preventDefault();
             closeGlobalContextMenu();
             return;

@@ -11,7 +11,6 @@ import {
     readAdditionalInfoEditor,
     normalizeAdditionalInfoFields,
     buildAdditionalInfoFields,
-    additionalInfoPlainParts,
 } from './step-additional-info.js';
 import { ui } from '../ui/kit/recipes.js';
 
@@ -60,12 +59,6 @@ export function setAlgorithmsDependencies(deps) {
 /**
  * Рендерит карточки алгоритмов для секции
  */
-const safeEscapeForEmpty = (text) =>
-    String(text ?? '').replace(
-        /[&<>"']/g,
-        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
-
 export async function renderAlgorithmCards(section) {
     if (!algorithms) {
         console.error('[renderAlgorithmCards] algorithms не инициализирован');
@@ -97,7 +90,7 @@ export async function renderAlgorithmCards(section) {
         const sectionName = getSectionName(section) || `Раздел ${section}`;
         container.innerHTML = `<div class="col-span-full text-center py-6 text-gray-500 dark:text-gray-400">
             <i class="fas fa-folder-open text-3xl opacity-40 mb-2" aria-hidden="true"></i>
-            <p class="mb-1">В разделе «${safeEscapeForEmpty(sectionName)}» пока нет алгоритмов.</p>
+            <p class="mb-1">В разделе «${escapeHtml(sectionName)}» пока нет алгоритмов.</p>
             <p class="text-sm">Нажмите «Добавить», чтобы создать первый алгоритм.</p>
         </div>`;
         if (typeof applyCurrentView === 'function') applyCurrentView(containerId);
@@ -185,143 +178,6 @@ export async function renderAlgorithmCards(section) {
     );
 }
 
-/**
- * Получает текстовое представление алгоритма для поиска
- */
-export function getAlgorithmText(algoData) {
-    const texts = {};
-    if (!algoData || typeof algoData !== 'object') {
-        return texts;
-    }
-
-    const cleanHtml = (text) =>
-        typeof text === 'string'
-            ? text
-                  .replace(/<[^>]*>/g, ' ')
-                  .replace(/\s+/g, ' ')
-                  .trim()
-            : '';
-
-    if (algoData.title && typeof algoData.title === 'string') {
-        const cleanedTitle = cleanHtml(algoData.title);
-        if (cleanedTitle) texts.title = cleanedTitle;
-    }
-
-    let descriptionText = '';
-    if (algoData.description && typeof algoData.description === 'string') {
-        descriptionText = cleanHtml(algoData.description);
-    }
-
-    if (algoData.section && typeof getSectionName === 'function') {
-        const sectionNameText = getSectionName(algoData.section);
-        if (
-            sectionNameText &&
-            sectionNameText !== 'Основной' &&
-            (!descriptionText ||
-                !descriptionText.toLowerCase().includes(sectionNameText.toLowerCase()))
-        ) {
-            if (descriptionText) {
-                descriptionText += ` ${sectionNameText}`;
-            } else {
-                descriptionText = sectionNameText;
-            }
-            texts.sectionNameForAlgo = sectionNameText;
-        }
-        if (algoData.section !== 'main') {
-            texts.sectionIdForAlgo = algoData.section;
-        }
-    }
-
-    if (descriptionText) {
-        texts.description = descriptionText;
-    }
-
-    const stepsTextParts = [];
-    if (algoData.steps && Array.isArray(algoData.steps)) {
-        algoData.steps.forEach((step) => {
-            if (!step || typeof step !== 'object') return;
-
-            if (step.title && typeof step.title === 'string') {
-                const cleanedStepTitle = cleanHtml(step.title);
-                if (cleanedStepTitle) stepsTextParts.push(cleanedStepTitle);
-            }
-
-            if (step.description) {
-                if (typeof step.description === 'string') {
-                    const cleanedStepDesc = cleanHtml(step.description);
-                    if (cleanedStepDesc) stepsTextParts.push(cleanedStepDesc);
-                } else if (
-                    typeof step.description === 'object' &&
-                    step.description.type === 'list'
-                ) {
-                    if (step.description.intro && typeof step.description.intro === 'string') {
-                        const cleanedIntro = cleanHtml(step.description.intro);
-                        if (cleanedIntro) stepsTextParts.push(cleanedIntro);
-                    }
-                    if (Array.isArray(step.description.items)) {
-                        step.description.items.forEach((item) => {
-                            let itemText = '';
-                            if (typeof item === 'string') {
-                                itemText = cleanHtml(item);
-                            } else if (item && typeof item.text === 'string') {
-                                itemText = cleanHtml(item.text);
-                            } else if (item && typeof item === 'object') {
-                                try {
-                                    itemText = cleanHtml(JSON.stringify(item));
-                                } catch {
-                                    // ignore non-serializable values during index preparation
-                                }
-                            }
-                            if (itemText) stepsTextParts.push(itemText);
-                        });
-                    }
-                }
-            }
-
-            if (step.example) {
-                const exampleAsText = formatExampleForTextarea(step.example);
-                if (exampleAsText && typeof exampleAsText === 'string') {
-                    const cleanedExample = cleanHtml(exampleAsText);
-                    if (cleanedExample) stepsTextParts.push(cleanedExample);
-                }
-            }
-
-            for (const part of additionalInfoPlainParts(step)) {
-                const cleanedAddInfo = cleanHtml(part);
-                if (cleanedAddInfo) stepsTextParts.push(cleanedAddInfo);
-            }
-        });
-    }
-    const aggregatedStepsText = stepsTextParts.filter((part) => part && part.length > 0).join(' ');
-    if (aggregatedStepsText) {
-        texts.steps = aggregatedStepsText;
-    }
-
-    for (const key in algoData) {
-        if (
-            Object.prototype.hasOwnProperty.call(algoData, key) &&
-            typeof algoData[key] === 'string'
-        ) {
-            const excludedKeys = [
-                'id',
-                'title',
-                'description',
-                'section',
-                'dateAdded',
-                'dateUpdated',
-                'type',
-                'aggregated_steps_content',
-            ];
-            if (!excludedKeys.includes(key) && texts[key] === undefined && !key.startsWith('_')) {
-                const cleanedValue = cleanHtml(algoData[key]);
-                if (cleanedValue) {
-                    texts[key] = cleanedValue;
-                }
-            }
-        }
-    }
-    return texts;
-}
 
 /**
  * Рендерит все алгоритмы
@@ -546,6 +402,12 @@ export function normalizeAlgorithmSteps(stepsArray) {
 // ФУНКЦИИ РЕДАКТИРОВАНИЯ АЛГОРИТМОВ
 // ============================================================================
 
+/** После перетаскивания список «Группа» шага показывает блок, в котором он теперь стоит. */
+export function syncStepGroupSelect(stepDiv) {
+    const sel = stepDiv?.querySelector?.('.step-group-id');
+    if (sel) sel.value = stepDiv.closest('.edit-main-algo-group-block')?.dataset.groupId || '';
+}
+
 /**
  * Внутренняя инициализация Sortable по контейнеру (вызывается при наличии библиотеки).
  * @param {HTMLElement} containerElement
@@ -572,7 +434,8 @@ function doInitStepSorting(containerElement, isMainAlgoWithGroups, SortableLib) 
         chosenClass: 'sortable-chosen',
         dragClass: 'sortable-drag',
 
-        onEnd: function (_evt) {
+        onEnd: function (evt) {
+            if (isMainAlgoWithGroups) syncStepGroupSelect(evt?.item);
             if (updateStepNumbers) {
                 updateStepNumbers(containerElement);
             } else if (typeof window.updateStepNumbers === 'function') {
@@ -610,14 +473,7 @@ function doInitStepSorting(containerElement, isMainAlgoWithGroups, SortableLib) 
                 dragClass: 'sortable-drag',
                 group: 'steps',
                 onEnd: function (evt) {
-                    const stepDiv = evt && evt.item;
-                    if (stepDiv) {
-                        const block = stepDiv.closest('.edit-main-algo-group-block');
-                        if (block && block.dataset.groupId) {
-                            const sel = stepDiv.querySelector('.step-group-id');
-                            if (sel) sel.value = block.dataset.groupId;
-                        }
-                    }
+                    syncStepGroupSelect(evt?.item);
                     if (updateStepNumbers) {
                         updateStepNumbers(containerElement);
                     } else if (typeof window.updateStepNumbers === 'function') {

@@ -154,6 +154,34 @@ export class Posting {
         this.tw.push(v);
     }
 
+    /**
+     * Убрать документ и (или) вписать другой вес под тем же номером: список этого слова
+     * переписывается в «хвост», остальные списки не трогаются.
+     */
+    set(di, v) {
+        const ti = [];
+        const tw = [];
+        let put = v === undefined;
+        for (let k = 0, n = this.size; k < n; k++) {
+            const id = this.idAt(k);
+            if (!put && id >= di) {
+                ti.push(di);
+                tw.push(v);
+                put = true;
+            }
+            if (id === di) continue;
+            ti.push(id);
+            tw.push(this.wAt(k));
+        }
+        if (!put) {
+            ti.push(di);
+            tw.push(v);
+        }
+        this.n = 0;
+        this.ti = ti;
+        this.tw = tw;
+    }
+
     *[Symbol.iterator]() {
         for (let k = 0, n = this.size; k < n; k++) yield [this.idAt(k), this.wAt(k)];
     }
@@ -246,40 +274,111 @@ export class SemanticIndex {
         return index;
     }
 
+    /** Разбор документа: основы полей и взвешенные частоты. */
+    _readDoc(d) {
+        const fields = (d.fields || []).map(normField);
+        // Телефоны в любом виде («+7 (912) 345-67-89») — ещё и сплошными цифрами.
+        const digits = [];
+        for (const f of fields) for (const v of phoneDigitVariants(f.text)) digits.push(v);
+        if (digits.length) fields.push({ text: [...new Set(digits)].join(' '), weight: 1 });
+        const prepFields = [];
+        const tf = new Map();
+        let len = 0;
+        for (const f of fields) {
+            const p = prepareText(f.text);
+            const stems = p.stems;
+            // Нормализованный текст поля не хранится: поиск идёт по основам, а копия
+            // текста каждого документа удваивала память индекса.
+            prepFields.push({ stems, w: f.weight });
+            len += stems.length;
+            for (let i = 0; i < stems.length; i++) {
+                const st = stems[i];
+                if (!st || st.length < 1) continue;
+                if (this.conflate && st.length >= 3) {
+                    const cls = this.conflate(p.words[i]);
+                    if (cls && cls.length >= 3) {
+                        let set = this.morph.get(cls);
+                        if (!set) this.morph.set(cls, (set = new Set()));
+                        set.add(st);
+                    }
+                }
+                tf.set(st, (tf.get(st) || 0) + f.weight);
+                if (!this.display.has(st)) this.display.set(st, p.words[i]);
+            }
+        }
+        return {
+            doc: { id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: [...tf.keys()] },
+            tf,
+        };
+    }
+
+    /**
+     * Правка одного документа без пересборки индекса: переписываются списки только его слов.
+     * Числа (df, средняя длина, веса) — те же, что после полной сборки.
+     * @returns {boolean} false — такого документа нет
+     */
+    replaceDoc(d) {
+        const di = this.docs.findIndex((x) => x.id === d.id);
+        if (di < 0) return false;
+        const { doc, tf } = this._readDoc(d);
+        this._swapDoc(di, doc, tf);
+        this._resetDerived();
+        return true;
+    }
+
+    /** Удаление документа: на его место встаёт последний, номера остальных не меняются. */
+    removeDoc(id) {
+        const di = this.docs.findIndex((x) => x.id === id);
+        if (di < 0) return false;
+        const last = this.docs.length - 1;
+        const moved = this.docs[last];
+        const tf = new Map(moved.tfKeys.map((st) => [st, this.post.get(st).get(last)]));
+        this._swapDoc(last, null, new Map());
+        if (di !== last) this._swapDoc(di, moved, tf);
+        this.docs.length = last;
+        this.N = last;
+        this.avgLen = last ? this.totalLen / last : 1;
+        this._resetDerived();
+        return true;
+    }
+
+    /** Документ di заменяется другим (или пустым местом). */
+    _swapDoc(di, doc, tf) {
+        const old = this.docs[di];
+        const touch = (st, v) => {
+            let p = this.post.get(st);
+            if (!p) this.post.set(st, (p = new Posting(this._store)));
+            const before = p.ti ? p.ti.length : 0;
+            p.set(di, v);
+            this._tail += p.ti.length - before;
+            if (p.size) this.df.set(st, p.size);
+            else {
+                this.post.delete(st);
+                this.df.delete(st);
+                this.display.delete(st);
+                for (const set of this.morph.values()) set.delete(st);
+            }
+        };
+        for (const st of old.tfKeys) if (!tf.has(st)) touch(st, undefined);
+        for (const [st, v] of tf) touch(st, v);
+        this.totalLen += (doc?.len || 0) - old.len;
+        this.docs[di] = doc || { id: undefined, fields: [], len: 0, tfKeys: [] };
+        this.avgLen = this.N ? this.totalLen / this.N : 1;
+    }
+
+    /** Производные словари пересчитаются по запросу. */
+    _resetDerived() {
+        this._vocab = null;
+        this._byLen = null;
+        this.assocBuilt = false;
+        this._assocGen = null;
+        this.assoc = new Map();
+    }
+
     /** Добавление документов; генератор отдаёт управление после каждого документа. */
     *_indexDocs(docs) {
         for (let di = this.docs.length, k = 0; k < docs.length; di++, k++) {
-            const d = docs[k];
-            const fields = (d.fields || []).map(normField);
-            // Телефоны в любом виде («+7 (912) 345-67-89») — ещё и сплошными цифрами.
-            const digits = [];
-            for (const f of fields) for (const v of phoneDigitVariants(f.text)) digits.push(v);
-            if (digits.length) fields.push({ text: [...new Set(digits)].join(' '), weight: 1 });
-            const prepFields = [];
-            const tf = new Map();
-            let len = 0;
-            for (const f of fields) {
-                const p = prepareText(f.text);
-                const stems = p.stems;
-                // Нормализованный текст поля не хранится: поиск идёт по основам, а копия
-                // текста каждого документа удваивала память индекса.
-                prepFields.push({ stems, w: f.weight });
-                len += stems.length;
-                for (let i = 0; i < stems.length; i++) {
-                    const st = stems[i];
-                    if (!st || st.length < 1) continue;
-                    if (this.conflate && st.length >= 3) {
-                        const cls = this.conflate(p.words[i]);
-                        if (cls && cls.length >= 3) {
-                            let set = this.morph.get(cls);
-                            if (!set) this.morph.set(cls, (set = new Set()));
-                            set.add(st);
-                        }
-                    }
-                    tf.set(st, (tf.get(st) || 0) + f.weight);
-                    if (!this.display.has(st)) this.display.set(st, p.words[i]);
-                }
-            }
+            const { doc, tf } = this._readDoc(docs[k]);
             for (const [st, v] of tf) {
                 let m = this.post.get(st);
                 if (!m) {
@@ -292,8 +391,8 @@ export class SemanticIndex {
             }
             // Основы документа — массивом (частоты уже в post): Map на каждый документ занимал
             // втрое больше памяти, а читаются только сами основы.
-            this.docs.push({ id: d.id, fields: prepFields, len: Math.max(1, len), tfKeys: [...tf.keys()] });
-            this.totalLen += Math.max(1, len);
+            this.docs.push(doc);
+            this.totalLen += doc.len;
             this.N = this.docs.length;
             this.avgLen = this.N ? this.totalLen / this.N : 1;
             yield;
@@ -306,7 +405,8 @@ export class SemanticIndex {
 
     /** Переписать все списки документов в общие типизированные массивы (по частям). */
     *_compactSteps() {
-        const total = this._store.ids.length + this._tail;
+        let total = 0;
+        for (const p of this.post.values()) total += p.size;
         const store = { ids: new Int32Array(total), w: new Float64Array(total) };
         let at = 0;
         let step = 0;

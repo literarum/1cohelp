@@ -261,7 +261,8 @@ html.dark .ac-status[data-state='error'] i {
 
 /* Широкая панель (развёрнуто на весь экран): навигация слева */
 @container acs (min-width: 55rem) {
-    .ac-looks {
+    /* Вес выше общего правила .ac-looks ниже по файлу — иначе три колонки были бы и здесь. */
+    .ac-panes .ac-looks {
         grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
     }
     .ac-body {
@@ -279,7 +280,9 @@ html.dark .ac-status[data-state='error'] i {
         padding: 0.65rem 0.8rem;
     }
     .ac-pane {
-        max-width: 46rem;
+        width: 100%;
+        max-width: 52rem;
+        margin-inline: auto;
     }
 }
 

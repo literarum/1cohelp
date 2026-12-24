@@ -6,8 +6,10 @@
  * копирование отчёта для техподдержки.
  */
 
+import { MIME, downloadFile } from '../services/files.js';
+import { copyText } from '../utils/clipboard.js';
 import { escapeHtml } from '../utils/html.js';
-import { localFileTimestamp } from '../utils/datetime.js';
+import { formatDateTime, localFileTimestamp } from '../utils/datetime.js';
 import {
     DIAGNOSTIC_LAYERS,
     DIAGNOSTIC_LAYER_ORDER,
@@ -26,6 +28,8 @@ import {
     getGoogleDocsConnectionState,
     runGoogleDocsConnectivityProbes,
 } from './google-docs.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const HISTORY_KEY = 'copilot1co:dx-history';
 const HISTORY_MAX = 8;
@@ -42,57 +46,12 @@ function toast(message, type = 'info') {
     }
 }
 
-async function copyText(text) {
-    try {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
-        }
-    } catch {
-        /* fallback ниже */
-    }
-    try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        return ok;
-    } catch {
-        return false;
-    }
-}
-
-function downloadText(text, filename) {
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
 function readHistory() {
-    try {
-        const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-        return Array.isArray(raw) ? raw : [];
-    } catch {
-        return [];
-    }
+    const saved = readJsonSetting(HISTORY_KEY);
+    return Array.isArray(saved) ? saved : [];
 }
 function writeHistory(list) {
-    try {
-        localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-HISTORY_MAX)));
-    } catch {
-        /* не критично */
-    }
+    writeJsonSetting(HISTORY_KEY, list.slice(-HISTORY_MAX));
 }
 
 /** Приводит отчёт к спискам с уровнем (error/warn/info) без дублей. */
@@ -179,14 +138,7 @@ export function startDiagnosticsOverlay(opts = {}) {
         opts.onCancel?.();
     };
     cancelBtn.addEventListener('click', doCancel);
-    const onKey = (e) => {
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            doCancel();
-        }
-    };
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(doCancel, { element: root });
     requestAnimationFrame(() => root.classList.add('is-visible'));
     cancelBtn.focus({ preventScroll: true });
 
@@ -223,7 +175,7 @@ export function startDiagnosticsOverlay(opts = {}) {
         close() {
             if (closed) return;
             closed = true;
-            document.removeEventListener('keydown', onKey, true);
+            offEscape();
             root.classList.remove('is-visible');
             root.classList.add('is-leaving');
             document.body.classList.remove('dx-running');
@@ -380,7 +332,7 @@ export function showDiagnosticsReport(report, opts = {}) {
         const cur = diagnoses.map((d) => ({ key: issueKey(d), title: d.title, level: d.level }));
         if (prev) {
             cmp = compareIssueSets(prev.issues, cur);
-            prevAt = new Date(prev.at).toLocaleString('ru-RU');
+            prevAt = formatDateTime(prev.at);
         }
         hist.push({ at: Date.now(), issues: cur, ok: ok.length, errors: errors.length, warnings: warnings.length });
         writeHistory(hist);
@@ -535,7 +487,7 @@ function buildSupportText() {
     ];
     try {
         const hist = readHistory();
-        extra.push(`История проверок: ${hist.length} (последняя: ${hist.length ? new Date(hist[hist.length - 1].at).toLocaleString('ru-RU') : '—'})`);
+        extra.push(`История проверок: ${hist.length} (последняя: ${formatDateTime(hist.at(-1)?.at)})`);
     } catch {
         /* ignore */
     }
@@ -580,7 +532,11 @@ function wireReport(body) {
         if (a === 'copy') {
             toast((await copyText(buildSupportText())) ? 'Отчёт скопирован — вставьте его в обращение в поддержку.' : 'Не удалось скопировать отчёт.', 'info');
         } else if (a === 'download') {
-            downloadText(buildSupportText(), `copilot-diagnostic-${localFileTimestamp(new Date())}.txt`);
+            downloadFile(
+                buildSupportText(),
+                `copilot-diagnostic-${localFileTimestamp()}.txt`,
+                MIME.text,
+            );
         } else if (a === 'rerun') {
             runDiagnosticsFlow();
         } else if (a === 'recheck') {
@@ -616,16 +572,10 @@ function bindModalChrome(modal) {
         modal.style.display = 'none';
     };
     document.getElementById('healthReportModalClose')?.addEventListener('click', close);
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key !== 'Escape' || activeOverlay) return;
-            if (modal.classList.contains('hidden') || modal.style.display === 'none') return;
-            // выше стоящие модалки (z>85) сами обработают Esc
-            close();
-        },
-        false,
-    );
+    if (!modal.dataset.escapeAttached) {
+        modal.dataset.escapeAttached = '1';
+        pushEscape(close, { element: modal });
+    }
 }
 
 // ============================================================================
@@ -654,7 +604,7 @@ export function runDiagnosticsFlow() {
                 errors: [{ title: 'Ручной прогон', message: err?.message || String(err), system: 'runtime' }],
                 warnings: [],
                 checks: [],
-                finishedAt: new Date().toLocaleString('ru-RU'),
+                finishedAt: formatDateTime(new Date(), '', { seconds: true }),
             }, { fresh: true });
             return null;
         } finally {

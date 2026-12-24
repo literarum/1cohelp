@@ -255,6 +255,7 @@ function renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer) {
             } else if (e.key === 'Escape' && g.isNew) {
                 e.preventDefault();
                 algorithm.groups.splice(idx, 1);
+                if (editStepsContainer) dissolveGroup(editStepsContainer, g.id);
                 renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer);
             }
         });
@@ -265,7 +266,8 @@ function renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer) {
         });
 
         deleteBtn.addEventListener('click', () => {
-            algorithm.groups.splice(idx, 1);
+            const [gone] = algorithm.groups.splice(idx, 1);
+            if (gone && editStepsContainer) dissolveGroup(editStepsContainer, gone.id);
             renderMainAlgoGroupsPanel(container, algorithm, editStepsContainer);
         });
         listEl.appendChild(row);
@@ -313,6 +315,149 @@ function syncMainAlgoGroupTitleFromBlock(groupId, rawTitle) {
 }
 
 /**
+ * Блок группы в редакторе: заголовок (переименование, сворачивание) и место для шагов.
+ * @param {{id:string, title?:string}} group
+ * @param {HTMLElement} editStepsContainer
+ * @param {Node|null} [before] перед чем вставить (по умолчанию — в конец)
+ * @returns {HTMLElement} место для шагов
+ */
+function createGroupBlock(group, editStepsContainer, before = null) {
+    const block = document.createElement('div');
+    block.className =
+        'edit-main-algo-group-block edit-main-algo-group-block-closed mb-4 border border-gray-200 dark:border-gray-600 rounded-lg overflow-hidden bg-gray-50 dark:bg-gray-800/50';
+    block.dataset.groupId = group.id;
+
+    const header = document.createElement('div');
+    header.className =
+        'edit-main-algo-group-header flex items-center gap-2 p-2 bg-gray-100 dark:bg-gray-700 cursor-grab border-b border-gray-200 dark:border-gray-600';
+    header.innerHTML = `
+    <i class="fas fa-grip-vertical main-algo-group-drag-handle text-gray-400 dark:text-gray-500 shrink-0" title="Перетащить группу"></i>
+    <button type="button" class="${ui('btn ghost none', 'edit-main-algo-group-toggle shrink-0 p-0.5')}" aria-label="Развернуть группу" title="Развернуть"><i class="fas fa-chevron-down edit-main-algo-group-chevron transition-transform"></i></button>
+    <input type="text" class="edit-main-algo-group-title-input font-medium text-gray-800 dark:text-gray-200 flex-1 min-w-0 bg-transparent border border-transparent rounded px-1.5 py-0.5 hover:border-gray-300 dark:hover:border-gray-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" value="${escapeHtml(group.title || group.id)}" aria-label="Название группы" title="Нажмите, чтобы переименовать группу" spellcheck="false">
+`;
+    const headerTitleInput = header.querySelector('.edit-main-algo-group-title-input');
+    if (headerTitleInput) {
+        ['click', 'mousedown', 'pointerdown'].forEach((evt) =>
+            headerTitleInput.addEventListener(evt, (e) => e.stopPropagation()),
+        );
+        headerTitleInput.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter' || e.key === 'Escape') {
+                e.preventDefault();
+                headerTitleInput.blur();
+            }
+        });
+        headerTitleInput.addEventListener('input', () => {
+            syncMainAlgoGroupTitleFromBlock(group.id, headerTitleInput.value);
+        });
+        headerTitleInput.addEventListener('blur', () => {
+            if (!headerTitleInput.value.trim()) {
+                headerTitleInput.value = group.id;
+                syncMainAlgoGroupTitleFromBlock(group.id, '');
+            }
+        });
+    }
+
+    const body = document.createElement('div');
+    body.className = 'edit-main-algo-group-steps p-2 space-y-2';
+
+    const toggleGroup = () => {
+        block.classList.toggle('edit-main-algo-group-block-closed');
+        const closed = block.classList.contains('edit-main-algo-group-block-closed');
+        const toggleBtn = block.querySelector('.edit-main-algo-group-toggle');
+        if (toggleBtn) {
+            toggleBtn.setAttribute(
+                'aria-label',
+                closed ? 'Развернуть группу' : 'Свернуть группу',
+            );
+            toggleBtn.setAttribute('title', closed ? 'Развернуть' : 'Свернуть');
+        }
+        const chevron = block.querySelector('.edit-main-algo-group-chevron');
+        if (chevron) chevron.style.transform = closed ? 'rotate(-90deg)' : '';
+    };
+
+    const chevron = block.querySelector('.edit-main-algo-group-chevron');
+    if (chevron) chevron.style.transform = 'rotate(-90deg)';
+
+    header.querySelector('.edit-main-algo-group-toggle')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleGroup();
+    });
+    header.addEventListener('click', (e) => {
+        if (e.target.closest('.main-algo-group-drag-handle')) return;
+        if (e.target.closest('.edit-main-algo-group-toggle')) return;
+        toggleGroup();
+    });
+
+    block.appendChild(header);
+    block.appendChild(body);
+    editStepsContainer.insertBefore(block, before);
+    return body;
+}
+
+const groupBlocks = (container) =>
+    Array.from(container.querySelectorAll('.edit-main-algo-group-block'));
+
+/**
+ * Перенести шаг в группу, выбранную в его списке. Группа сохраняется по блоку, в котором стоит
+ * шаг, поэтому у только что созданной группы блок появляется здесь же, на месте шага.
+ */
+export function moveStepToGroup(editStepsContainer, stepDiv, groupId, groups) {
+    const home = stepDiv.closest('.edit-main-algo-group-block');
+    if ((home?.dataset.groupId || '') === (groupId || '')) return;
+    const group = groupId ? groups.find((g) => g.id === groupId) : null;
+    if (!group) {
+        // Из группы — сразу за её блок: порядок остальных шагов не меняется.
+        if (home) home.after(stepDiv);
+    } else {
+        const block = groupBlocks(editStepsContainer).find((b) => b.dataset.groupId === groupId);
+        let body = block?.querySelector('.edit-main-algo-group-steps');
+        if (!body) {
+            body = createGroupBlock(group, editStepsContainer, home ? home.nextSibling : stepDiv);
+            // Новый блок — раскрыт: видно, куда попал шаг.
+            body.parentElement.querySelector('.edit-main-algo-group-toggle')?.click();
+            initStepSorting?.(editStepsContainer, true);
+        }
+        body.appendChild(stepDiv);
+    }
+    updateStepNumbers?.(editStepsContainer);
+}
+
+/** Группу удалили — её шаги остаются на своих местах, без группы. */
+export function dissolveGroup(editStepsContainer, groupId) {
+    for (const block of groupBlocks(editStepsContainer)) {
+        if (block.dataset.groupId !== groupId) continue;
+        for (const step of Array.from(block.querySelectorAll('.edit-step'))) {
+            const sel = step.querySelector('.step-group-id');
+            if (sel) sel.value = '';
+            block.before(step);
+        }
+        block.remove();
+    }
+    updateStepNumbers?.(editStepsContainer);
+}
+
+/** Выбор группы в списке шага — один обработчик на все шаги, и на добавленные позже. */
+function attachGroupSelectDelegate(editStepsContainer, algorithm) {
+    editStepsContainer._mainAlgoGroups = () => algorithm.groups || [];
+    if (editStepsContainer.dataset.groupSelectDelegate) return;
+    editStepsContainer.dataset.groupSelectDelegate = '1';
+    editStepsContainer.addEventListener('change', (e) => {
+        const sel = e.target;
+        if (!sel?.classList?.contains('step-group-id')) return;
+        const stepDiv = sel.closest('.edit-step');
+        if (stepDiv)
+            moveStepToGroup(
+                editStepsContainer,
+                stepDiv,
+                sel.value.trim(),
+                editStepsContainer._mainAlgoGroups(),
+            );
+    });
+}
+
+/**
  * Реорганизует шаги главного алгоритма в визуальные группы и инициализирует перетаскивание
  * @param {HTMLElement} editStepsContainer - контейнер #editSteps
  * @param {Array<HTMLElement>} stepDivs - массив элементов .edit-step
@@ -355,79 +500,7 @@ function reorganizeMainAlgoStepsIntoGroups(
             currentGroupId = gid;
             const group = groupMetaById.get(gid);
 
-            const block = document.createElement('div');
-            block.className =
-                'edit-main-algo-group-block edit-main-algo-group-block-closed mb-4 border border-gray-200 dark:border-gray-600 rounded-lg overflow-hidden bg-gray-50 dark:bg-gray-800/50';
-            block.dataset.groupId = group.id;
-
-            const header = document.createElement('div');
-            header.className =
-                'edit-main-algo-group-header flex items-center gap-2 p-2 bg-gray-100 dark:bg-gray-700 cursor-grab border-b border-gray-200 dark:border-gray-600';
-            header.innerHTML = `
-            <i class="fas fa-grip-vertical main-algo-group-drag-handle text-gray-400 dark:text-gray-500 shrink-0" title="Перетащить группу"></i>
-            <button type="button" class="${ui('btn ghost none', 'edit-main-algo-group-toggle shrink-0 p-0.5')}" aria-label="Развернуть группу" title="Развернуть"><i class="fas fa-chevron-down edit-main-algo-group-chevron transition-transform"></i></button>
-            <input type="text" class="edit-main-algo-group-title-input font-medium text-gray-800 dark:text-gray-200 flex-1 min-w-0 bg-transparent border border-transparent rounded px-1.5 py-0.5 hover:border-gray-300 dark:hover:border-gray-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" value="${escapeHtml(group.title || group.id)}" aria-label="Название группы" title="Нажмите, чтобы переименовать группу" spellcheck="false">
-        `;
-            const headerTitleInput = header.querySelector('.edit-main-algo-group-title-input');
-            if (headerTitleInput) {
-                ['click', 'mousedown', 'pointerdown'].forEach((evt) =>
-                    headerTitleInput.addEventListener(evt, (e) => e.stopPropagation()),
-                );
-                headerTitleInput.addEventListener('keydown', (e) => {
-                    e.stopPropagation();
-                    if (e.key === 'Enter' || e.key === 'Escape') {
-                        e.preventDefault();
-                        headerTitleInput.blur();
-                    }
-                });
-                headerTitleInput.addEventListener('input', () => {
-                    syncMainAlgoGroupTitleFromBlock(group.id, headerTitleInput.value);
-                });
-                headerTitleInput.addEventListener('blur', () => {
-                    if (!headerTitleInput.value.trim()) {
-                        headerTitleInput.value = group.id;
-                        syncMainAlgoGroupTitleFromBlock(group.id, '');
-                    }
-                });
-            }
-
-            const body = document.createElement('div');
-            body.className = 'edit-main-algo-group-steps p-2 space-y-2';
-
-            const toggleGroup = () => {
-                block.classList.toggle('edit-main-algo-group-block-closed');
-                const closed = block.classList.contains('edit-main-algo-group-block-closed');
-                const toggleBtn = block.querySelector('.edit-main-algo-group-toggle');
-                if (toggleBtn) {
-                    toggleBtn.setAttribute(
-                        'aria-label',
-                        closed ? 'Развернуть группу' : 'Свернуть группу',
-                    );
-                    toggleBtn.setAttribute('title', closed ? 'Развернуть' : 'Свернуть');
-                }
-                const chevron = block.querySelector('.edit-main-algo-group-chevron');
-                if (chevron) chevron.style.transform = closed ? 'rotate(-90deg)' : '';
-            };
-
-            const chevron = block.querySelector('.edit-main-algo-group-chevron');
-            if (chevron) chevron.style.transform = 'rotate(-90deg)';
-
-            header.querySelector('.edit-main-algo-group-toggle')?.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                toggleGroup();
-            });
-            header.addEventListener('click', (e) => {
-                if (e.target.closest('.main-algo-group-drag-handle')) return;
-                if (e.target.closest('.edit-main-algo-group-toggle')) return;
-                toggleGroup();
-            });
-
-            block.appendChild(header);
-            block.appendChild(body);
-            editStepsContainer.appendChild(block);
-
-            currentGroupBody = body;
+            currentGroupBody = createGroupBlock(group, editStepsContainer);
         }
 
         if (currentGroupBody) {
@@ -436,34 +509,6 @@ function reorganizeMainAlgoStepsIntoGroups(
             editStepsContainer.appendChild(stepDiv);
         }
     }
-
-    const moveStepToGroup = (stepDiv, groupId) => {
-        const sel = stepDiv.querySelector('.step-group-id');
-        if (sel) sel.value = groupId || '';
-
-        if (!groupId) {
-            const firstBlock = editStepsContainer.querySelector('.edit-main-algo-group-block');
-            if (firstBlock) {
-                editStepsContainer.insertBefore(stepDiv, firstBlock);
-            } else {
-                editStepsContainer.appendChild(stepDiv);
-            }
-        } else {
-            const targetBody = editStepsContainer.querySelector(
-                `.edit-main-algo-group-block[data-group-id="${groupId}"] .edit-main-algo-group-steps`,
-            );
-            if (targetBody) targetBody.appendChild(stepDiv);
-        }
-        if (typeof updateStepNumbersFn === 'function') updateStepNumbersFn(editStepsContainer);
-    };
-
-    editStepsContainer.querySelectorAll('.edit-step').forEach((stepDiv) => {
-        const sel = stepDiv.querySelector('.step-group-id');
-        if (!sel) return;
-        sel.addEventListener('change', () => {
-            moveStepToGroup(stepDiv, sel.value.trim() || null);
-        });
-    });
 
     if (typeof initStepSortingFn === 'function') {
         initStepSortingFn(editStepsContainer, true);
@@ -794,6 +839,7 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                         editStepsContainerElement,
                     );
                 }
+                attachGroupSelectDelegate(editStepsContainerElement, algorithm);
                 attachPhoneNumbersDelegate(editStepsContainerElement);
                 attachNumbersModeVisibilityDelegate(editStepsContainerElement);
             }

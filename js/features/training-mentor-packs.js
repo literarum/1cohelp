@@ -13,6 +13,7 @@ import {
     newUserTrackId,
     newUserStepId,
 } from './training-user-curriculum.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 export const MENTOR_QUIZ_EXPORT_KIND = 'mentorQuizPack';
 export const MENTOR_QUIZ_SCHEMA_VERSION = 1;
@@ -95,28 +96,17 @@ export function normalizeMentorQuizPack(raw) {
 }
 
 function writeMirror(packs) {
-    try {
-        const payload = {
-            schemaVersion: MENTOR_QUIZ_SCHEMA_VERSION,
-            packs,
-            updatedAt: new Date().toISOString(),
-        };
-        localStorage.setItem(TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY, JSON.stringify(payload));
-    } catch (e) {
-        console.warn('[training-mentor-packs] localStorage mirror failed', e);
-    }
+    writeJsonSetting(TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY, {
+        schemaVersion: MENTOR_QUIZ_SCHEMA_VERSION,
+        packs,
+        updatedAt: new Date().toISOString(),
+    });
 }
 
 function readMirrorPacks() {
-    try {
-        const raw = localStorage.getItem(TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY);
-        if (!raw) return [];
-        const p = JSON.parse(raw);
-        const arr = Array.isArray(p?.packs) ? p.packs : [];
-        return arr.map(normalizeMentorQuizPack).filter(Boolean);
-    } catch {
-        return [];
-    }
+    const saved = readJsonSetting(TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY);
+    const list = Array.isArray(saved?.packs) ? saved.packs : [];
+    return list.map(normalizeMentorQuizPack).filter(Boolean);
 }
 
 /**

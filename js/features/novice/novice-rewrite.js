@@ -14,7 +14,9 @@
  * Смысл текста правила не меняют: только слова и форма, которые однозначно заменяются.
  */
 
+import { pluralRu as plural } from '../../utils/plural.js';
 import { stems } from './novice-text.js';
+import { escapeRegExp, fold } from '../../utils/text.js';
 
 export const TONES = Object.freeze({
     professional: { id: 'professional', label: 'Профессионально' },
@@ -582,14 +584,6 @@ const CLOSING_RE =
     /(обращайтесь|будем рады помочь|хорошего дня|всего доброго|пишите|остались вопросы)[^.!?]*[.!?]?\s*$/i;
 
 const capitalize = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-const escapeRe = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const plural = (n, one, few, many) => {
-    const m10 = n % 10;
-    const m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-};
 
 /** Регистр замены — как у найденного слова (первая буква или всё слово). */
 function matchCase(found, repl) {
@@ -612,9 +606,7 @@ function matchCase(found, repl) {
  * в результате), копят отрицательные отзывы; уверенно отвергнутые «Обработать» не делает.
  */
 export const ruleKey = (from, to) =>
-    `${String(from).toLowerCase().replace(/ё/g, 'е').trim()}→${String(to)
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    `${fold(from).trim()}→${fold(to)
         .trim()}`;
 
 /** Отвергнутые правки текущего вызова rewriteText (JS однопоточный — достаточно модуля). */
@@ -625,7 +617,7 @@ const skipped = (from, to) => Boolean(skipRules?.size) && skipRules.has(ruleKey(
 /** От правки слова отказались — советы по нему тоже не показываются. */
 const skippedWord = (w) => {
     if (!skipRules?.size) return false;
-    const head = `${String(w).toLowerCase().replace(/ё/g, 'е').trim()}→`;
+    const head = `${fold(w).trim()}→`;
     for (const k of skipRules) if (k.startsWith(head)) return true;
     return false;
 };
@@ -952,6 +944,17 @@ function addCommas(text, changes) {
         changes.push({ from: `${prev} ${w}`, to: `${prev}, ${w}`, reason: 'пунктуация' });
         return `,${sp}${w}`;
     });
+    // Действие и его исход — две части: «переставлял не помогло» → «переставлял, не помогло».
+    s = s.replace(
+        /(?<=\p{L}л(?:а|о|и|ся|ась|ось|ись)?)([ \t]+)(не\s+помогло|ошибка\s+осталась)(?![\p{L}])/gu,
+        (m, sp, w, offset, whole) => {
+            const prev = (whole.slice(Math.max(0, offset - 24), offset).match(/(\p{L}+)$/u) || [])[1];
+            // Глагол прошедшего времени, а не «было не помогло» и не короткое слово.
+            if (!prev || prev.length < 5) return m;
+            changes.push({ from: `${prev} ${w}`, to: `${prev}, ${w}`, reason: 'пунктуация' });
+            return `,${sp}${w}`;
+        },
+    );
     // «пожалуйста» в середине предложения выделяется запятыми с обеих сторон.
     s = s.replace(
         /(?<=[\p{L}\d»"\uE000-\uF7FF])([ \t]+)пожалуйста(?![\p{L}])/gu,
@@ -1137,7 +1140,7 @@ function applyLearnedImperatives(text, list, changes) {
     const map = list instanceof Map ? list : new Map(list.map(([a, b]) => [a, b]));
     if (!map.size) return text;
     return text.replace(/(?<![\p{L}\d-])\p{L}{3,}(?![\p{L}\d-])/gu, (w) => {
-        const to0 = map.get(w.toLowerCase().replace(/ё/g, 'е'));
+        const to0 = map.get(fold(w));
         if (!to0) return w;
         const to = matchCase(w, to0);
         if (to === w || skipped(w, to)) return w;
@@ -1154,7 +1157,7 @@ function applyLearnedJargon(text, list, speller, changes) {
     if (!speller?.ready) return text;
     const map = list instanceof Map ? list : new Map(list.map((x) => [x[0], x[1]]));
     return text.replace(/(?<![\p{L}\d-])\p{L}{3,}(?![\p{L}\d-])/gu, (w) => {
-        const to0 = map.get(w.toLowerCase().replace(/ё/g, 'е'));
+        const to0 = map.get(fold(w));
         if (!to0 || speller.check(w).ok) return w;
         const to = matchCase(w, to0);
         if (to === w || skipped(w, to)) return w;
@@ -1260,7 +1263,7 @@ export function lostInvariants(before, after) {
     const names = counts(a.match(NAME_RE) || []);
     for (const [x, n] of names) {
         const re = new RegExp(
-            `(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+            `(?<![\\p{L}\\d])${escapeRegExp(x)}(?![\\p{L}\\d])`,
             'gu',
         );
         if ((b.match(re) || []).length < n) lost.push(x);
@@ -1377,7 +1380,7 @@ function rewriteCore(text, opts) {
     for (const b of banned) {
         const phrase = String(b?.phrase || '').trim();
         if (!phrase || phrase.length < 2) continue;
-        const m = word(escapeRe(phrase).replace(/\\s+/g, '\\s+')).exec(s);
+        const m = word(escapeRegExp(phrase).replace(/\\s+/g, '\\s+')).exec(s);
         if (!m || advised.has(m[0].toLowerCase()) || skippedWord(m[0])) continue;
         advised.add(m[0].toLowerCase());
         const times = b.count > 1 ? ` (${b.count} ${plural(b.count, 'раз', 'раза', 'раз')})` : '';

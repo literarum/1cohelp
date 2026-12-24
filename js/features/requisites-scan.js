@@ -14,6 +14,7 @@ import {
     validateAccount,
     validateEmail,
 } from './xml-analyzer-ids.js';
+import { fold } from '../utils/text.js';
 
 export const REQUISITE_KIND_LABELS = {
     inn: 'ИНН',
@@ -30,7 +31,7 @@ const LABEL_RE =
     /(ИНН|КПП|ОГРНИП|ОГРН|БИК|СНИЛС|р\/с|р\.\s?с\.|расч[её]тн\w*\s+сч[её]т|к\/с|к\.\s?с\.|корр?\.?\s*сч[её]т|корреспондентск\w*\s+сч[её]т)\s*[:№#=\-–—]?\s*(\d[\d \-]{6,28}\d|[0-9A-Z]{9})(?![0-9A-Za-z])/gi;
 
 const LABEL_KIND = (label) => {
-    const l = label.toLowerCase().replace(/ё/g, 'е');
+    const l = fold(label);
     if (l === 'инн') return 'inn';
     if (l === 'кпп') return 'kpp';
     if (l.startsWith('огрн')) return 'ogrn';

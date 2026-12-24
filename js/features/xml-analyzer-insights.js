@@ -5,6 +5,8 @@
  * сравнение двух документов, экспорт (CSV/JSON/текст для тикета).
  */
 
+import { formatDate, formatDateTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { NODE_KIND, decodeXmlEntities } from './xml-analyzer-model.js';
 import {
     REQUISITE_LABELS,
@@ -224,7 +226,7 @@ export function buildFindings({ doc, requisites, sign, meta = {}, now = new Date
             const t = new Date(sig.signingTime);
             const v = real[0].validity;
             if (!Number.isNaN(t.getTime()) && v && v.notAfter && v.notBefore && (t > v.notAfter || t < v.notBefore)) {
-                push('error', `Подпись создана ${t.toLocaleString('ru-RU')} вне срока действия сертификата.`, sig.node);
+                push('error', `Подпись создана ${formatDateTime(t, '', { seconds: true })} вне срока действия сертификата.`, sig.node);
             }
         }
     }
@@ -233,7 +235,7 @@ export function buildFindings({ doc, requisites, sign, meta = {}, now = new Date
             const real = cms.certs.filter((c) => !c.error)[0];
             if (s.signingTime && real && real.validity && real.validity.notAfter) {
                 if (s.signingTime > real.validity.notAfter || s.signingTime < real.validity.notBefore) {
-                    push('error', `CMS-подпись создана ${s.signingTime.toLocaleString('ru-RU')} вне срока действия сертификата.`, cms.node);
+                    push('error', `CMS-подпись создана ${formatDateTime(s.signingTime, '', { seconds: true })} вне срока действия сертификата.`, cms.node);
                 }
             }
         }
@@ -396,19 +398,13 @@ export function requisitesToCsvRows(requisites) {
 
 const LEVEL_MARK = { error: '[ОШИБКА]', warn: '[ВНИМАНИЕ]', info: '[инфо]', ok: '[ОК]' };
 
-function fmtBytes(b) {
-    if (b < 1024) return b + ' Б';
-    if (b < 1048576) return (b / 1024).toFixed(1) + ' КБ';
-    return (b / 1048576).toFixed(1) + ' МБ';
-}
-
 export function buildTextReport({ doc, requisites, sign, findings, meta = {}, now = new Date() }) {
     const st = doc.stats();
     const L = [];
     L.push('ОТЧЁТ АНАЛИЗА XML');
-    L.push(`Дата анализа: ${now.toLocaleString('ru-RU')}`);
+    L.push(`Дата анализа: ${formatDateTime(now, '—', { seconds: true })}`);
     if (meta.fileName) L.push(`Файл: ${meta.fileName}`);
-    L.push(`Размер: ${fmtBytes(meta.size ?? doc.src.length)}; узлов: ${st.nodes.toLocaleString('ru-RU')}; глубина: ${st.maxDepth}`);
+    L.push(`Размер: ${formatBytes(meta.size ?? doc.src.length)}; узлов: ${st.nodes.toLocaleString('ru-RU')}; глубина: ${st.maxDepth}`);
     L.push(`Корневой элемент: ${st.rootName || '—'}${st.rootNamespace ? ` (пространство имён ${st.rootNamespace})` : ''}`);
     if (meta.encodingUsed || (doc.decl && doc.decl.encoding)) {
         L.push(`Кодировка: ${meta.encodingUsed || '—'}${doc.decl && doc.decl.encoding ? ` (в декларации: ${doc.decl.encoding})` : ''}`);
@@ -436,16 +432,12 @@ export function buildTextReport({ doc, requisites, sign, findings, meta = {}, no
             L.push(`  Отпечаток SHA-1: ${c.thumbprint}`);
             L.push(`  Серийный номер: ${c.serialNumber}`);
             L.push(`  Издатель: ${(c.issuer && (c.issuer.CN || c.issuer.O)) || '—'}`);
-            L.push(`  Срок: ${fmtDate(c.validity.notBefore)} — ${fmtDate(c.validity.notAfter)} (${v.label})`);
+            L.push(`  Срок: ${formatDate(c.validity.notBefore)} — ${formatDate(c.validity.notAfter)} (${v.label})`);
         }
     }
     L.push('');
     L.push('Сформировано анализатором XML «Copilot 1СО».');
     return L.join('\n');
-}
-
-function fmtDate(d) {
-    return d ? new Date(d).toLocaleDateString('ru-RU') : '—';
 }
 
 /** Версия/схема формата по типичным атрибутам корня. */

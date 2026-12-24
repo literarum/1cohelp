@@ -3,6 +3,7 @@
 
 import { getVisibleModals } from './modals-manager.js';
 import { attachDragToDismiss } from './touch-gestures.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 export const MOBILE_QUERY = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)';
 
@@ -198,17 +199,7 @@ export function initMobileShell() {
     };
 
     backdrop.addEventListener('click', () => closeSheet());
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key === 'Escape' && sheetOpen) {
-                e.preventDefault();
-                e.stopPropagation();
-                closeSheet();
-            }
-        },
-        true,
-    );
+    pushEscape(() => closeSheet(), { element: sheet, isOpen: () => sheetOpen });
     attachDragToDismiss(sheet, {
         canStart: (e) => {
             if (e.target.closest && e.target.closest('.mobile-sheet-handle, .mobile-sheet-title')) return true;

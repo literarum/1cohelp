@@ -7,6 +7,8 @@
  * Подключается первым импортом script.js.
  */
 
+import { localStore } from '../services/settings-store.js';
+
 /** Ключи, которые пишет только уже поработавшее приложение (не оверлей и не ранние скрипты). */
 export const PROFILE_MARKER_KEYS = Object.freeze([
     'lastActiveTabCopilot1CO',
@@ -30,9 +32,7 @@ export function detectExistingProfile(storage) {
 }
 
 const snapshot = Object.freeze({
-    existingProfile: detectExistingProfile(
-        typeof localStorage !== 'undefined' ? localStorage : null,
-    ),
+    existingProfile: detectExistingProfile(localStore()),
 });
 
 /** @returns {{ existingProfile: boolean }} */

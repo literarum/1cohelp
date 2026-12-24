@@ -1,5 +1,7 @@
 'use strict';
 
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
+
 /**
  * Неразрушающее кадрирование изображения закладки.
  * Возвращает Promise с областью {x,y,w,h} в долях исходника, null (без кадра) или undefined (отмена).
@@ -245,7 +247,8 @@ export function openBookmarkImageCrop({ src, crop, ratio: knownRatio, title = '�
         canvas.addEventListener('pointercancel', onPointerUp);
 
         const finish = (result) => {
-            window.removeEventListener('keydown', onKey, true);
+            offKeys();
+            offEscape();
             window.removeEventListener('resize', onResize);
             overlay.remove();
             try {
@@ -260,12 +263,6 @@ export function openBookmarkImageCrop({ src, crop, ratio: knownRatio, title = '�
             finish(full ? null : { ...rect });
         };
         const onKey = (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                finish(undefined);
-                return;
-            }
             if (e.key === 'Tab') {
                 // Фокус остаётся внутри окна.
                 const focusables = Array.from(overlay.querySelectorAll('button, [tabindex="0"]'));
@@ -293,7 +290,8 @@ export function openBookmarkImageCrop({ src, crop, ratio: knownRatio, title = '�
             render();
         };
         const onResize = () => fitCanvas();
-        window.addEventListener('keydown', onKey, true);
+        const offKeys = listenKeys(onKey, { phase: 'capture' });
+        const offEscape = pushEscape(() => finish(undefined), { element: overlay });
         window.addEventListener('resize', onResize);
         resetBtn.addEventListener('click', () => {
             aspectKey = 'free';

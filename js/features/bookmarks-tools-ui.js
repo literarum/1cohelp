@@ -5,10 +5,13 @@
  * сохранённые фильтры («умные папки»). Панель создаётся программно над списком закладок.
  */
 
+import { yieldToMain } from '../utils/yield.js';
+import { formatDate } from '../utils/datetime.js';
 import { escapeHtml } from '../utils/html.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { State } from '../app/state.js';
 import { findDuplicateBookmarkGroups, mergeDuplicateBookmarks } from './bookmarks-bulk.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const SAVED_FILTERS_PREF_ID = 'bookmarkSavedFilters';
 
@@ -142,18 +145,15 @@ function promptName(defaultName) {
 // Дубликаты
 // ----------------------------------------------------------------------------
 
+let offDupEscape = null;
+
 function closeDuplicatesModal() {
     const m = document.getElementById('bookmarkDuplicatesModal');
     if (m) {
         m.remove();
-        document.removeEventListener('keydown', onDupKeydown, true);
+        offDupEscape?.();
+        offDupEscape = null;
         document.getElementById('bookmarkDuplicatesBtn')?.focus();
-    }
-}
-function onDupKeydown(e) {
-    if (e.key === 'Escape') {
-        e.stopPropagation();
-        closeDuplicatesModal();
     }
 }
 
@@ -170,7 +170,7 @@ async function openDuplicatesModal() {
 <div class="bm-modal-foot"><button type="button" class="bm-tools-btn bm-tools-btn--primary" data-merge-all hidden>Объединить все группы</button>
 <button type="button" class="bm-tools-btn" data-close>Закрыть</button></div></div>`;
     document.body.appendChild(modal);
-    document.addEventListener('keydown', onDupKeydown, true);
+    offDupEscape = pushEscape(closeDuplicatesModal, { element: modal });
     modal.addEventListener('click', (e) => {
         if (e.target === modal || e.target.closest('[data-close]')) closeDuplicatesModal();
     });
@@ -201,7 +201,7 @@ async function openDuplicatesModal() {
                         (b, i) => `<label class="bm-dup-row">
 <input type="radio" name="keep-${gi}" value="${b.id}" ${i === 0 ? 'checked' : ''} />
 <span class="bm-dup-title">${escapeHtml(b.title || 'Без названия')}</span>
-<span class="bm-dup-meta">${escapeHtml(b.url || '')}${b.dateAdded ? ' · ' + escapeHtml(new Date(b.dateAdded).toLocaleDateString('ru-RU')) : ''}</span></label>`,
+<span class="bm-dup-meta">${escapeHtml(b.url || '')}${b.dateAdded ? ` · ${formatDate(b.dateAdded)}` : ''}</span></label>`,
                     )
                     .join('');
                 return `<section class="bm-dup-group" data-gi="${gi}"><div class="bm-dup-head"><strong>${escapeHtml(g.key)}</strong>
@@ -260,7 +260,7 @@ async function openDuplicatesModal() {
                 n++;
                 if (n % 20 === 0) {
                     sub.textContent = `Объединено групп: ${n} из ${list.length}…`;
-                    await new Promise((r) => setTimeout(r, 0));
+                    await yieldToMain();
                 }
             }
             groups = [];

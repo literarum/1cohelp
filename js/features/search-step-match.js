@@ -7,14 +7,9 @@
  */
 
 import { getStepContentAsText } from '../utils/helpers.js';
+import { escapeRegExp, fold, htmlToLine } from '../utils/text.js';
 
-const norm = (s) =>
-    String(s ?? '')
-        .replace(/<[^>]*>/g, ' ')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
-        .replace(/\s+/g, ' ')
-        .trim();
+const norm = (s) => fold(htmlToLine(s));
 
 /** Слова запроса без #тегов и служебных символов. */
 export function queryWords(query) {
@@ -49,28 +44,25 @@ export function findBestMatchingStep(steps, query) {
         let score = 0;
         for (const w of words) {
             // Совпадение по началу слова (поиск префиксный, как и индекс).
-            const re = new RegExp(`(^|[^a-zа-я0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+            const re = new RegExp(`(^|[^a-zа-я0-9])${escapeRegExp(w)}`, 'i');
             if (re.test(title)) score += 3;
             else if (re.test(body)) score += 1;
         }
         if (score > 0 && (!best || score > best.score)) best = { index, score, step, body };
     });
     if (!best) return null;
-    const rawTitle = String(best.step.title || '').replace(/<[^>]*>/g, '').trim();
+    const rawTitle = htmlToLine(best.step.title);
     const firstWord = queryWords(query)[0];
-    let snippet = best.body;
-    const pos = firstWord ? snippet.indexOf(firstWord) : -1;
-    if (pos > 60) snippet = `…${snippet.slice(pos - 40)}`;
+    let text = '';
+    try {
+        text = htmlToLine(getStepContentAsText(best.step));
+    } catch {
+        text = best.body;
+    }
+    // Номер буквы найден в тексте без регистра — в исходном он тот же, если длина совпала.
+    const pos = firstWord && text.length === best.body.length ? best.body.indexOf(firstWord) : -1;
+    let snippet = pos > 60 ? `…${text.slice(pos - 40)}` : text;
     if (snippet.length > 160) snippet = `${snippet.slice(0, 157)}…`;
-    // Возвращаем исходный регистр, если сниппет — начало текста.
-    const original = (() => {
-        try {
-            return String(getStepContentAsText(best.step) || '').replace(/\s+/g, ' ').trim();
-        } catch {
-            return '';
-        }
-    })();
-    if (pos <= 60 && original) snippet = original.length > 160 ? `${original.slice(0, 157)}…` : original;
     return { index: best.index, title: rawTitle, snippet };
 }
 

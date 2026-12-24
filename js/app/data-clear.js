@@ -5,14 +5,8 @@
  * Вынесено из script.js
  */
 
-import {
-    DB_NAME,
-    TIMER_STATE_KEY,
-    BLACKLIST_WARNING_ACCEPTED_KEY,
-    USER_PREFERENCES_KEY,
-    CATEGORY_INFO_KEY,
-    SEDO_CONFIG_KEY,
-} from '../constants.js';
+import { DB_NAME } from '../constants.js';
+import { clearOwnStorage } from '../services/settings-store.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ
@@ -20,8 +14,6 @@ import {
 
 let State = null;
 
-/** Ключи localStorage, которые создаёт само приложение. */
-const OWN_KEY = /^(?:copilot|mainAlgo|xmlAnalyzer|novice\.|ac\.studio|searchMetrics|extLinksCategory|compatUnknownStores)/i;
 /** Кэш обученных моделей помощника (novice-panel.js, MODEL_CACHE). */
 const ASSISTANT_CACHE = 'copilot-novice-models-v1';
 
@@ -54,62 +46,8 @@ export async function clearAllApplicationData(progressCallback) {
 
     try {
         updateAndReportProgress(5, 'Очистка локального хранилища...');
-        const localStorageKeys = [
-            'clientData',
-            'employeeExtension',
-            'viewPreferences',
-            TIMER_STATE_KEY,
-            'uiSettingsModalOrder',
-            'lastActiveTabCopilot1CO',
-            BLACKLIST_WARNING_ACCEPTED_KEY,
-            USER_PREFERENCES_KEY,
-            CATEGORY_INFO_KEY,
-            SEDO_CONFIG_KEY,
-            'copilotIsReloadingAfterClear',
-        ];
-        localStorageKeys.forEach((key) => {
-            if (localStorage.getItem(key) !== null) {
-                localStorage.removeItem(key);
-                console.log(`Removed key from LocalStorage: ${key}`);
-            } else {
-                console.log(`Key not found in LocalStorage, skipping removal: ${key}`);
-            }
-        });
-
-        const appPrefix = 'Copilot1CO_';
-        const keysToRemoveWithPrefix = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key && key.startsWith(appPrefix)) {
-                keysToRemoveWithPrefix.push(key);
-            }
-        }
-        keysToRemoveWithPrefix.forEach((key) => {
-            localStorage.removeItem(key);
-            console.log(`Removed prefixed key from LocalStorage: ${key}`);
-        });
-
-        // Резервные зеркала «Учёбы» и прочие ключи пространства имён copilot1co: (ниже по регистру, чем Copilot1CO_)
-        // — иначе после deleteDatabase() данные восстанавливаются из localStorage при следующей загрузке.
-        const copilotNsPrefix = 'copilot1co:';
-        const keysCopilotNamespace = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key && key.startsWith(copilotNsPrefix)) {
-                keysCopilotNamespace.push(key);
-            }
-        }
-        keysCopilotNamespace.forEach((key) => {
-            localStorage.removeItem(key);
-            console.log(`Removed copilot1co-namespaced key from LocalStorage: ${key}`);
-        });
-
-        // Всё остальное, что приложение хранит у себя: история поиска, черновики, шрифты, блокировка,
-        // журнал слияний, отчёты XML… Чужие ключи этого же адреса (другие страницы) не трогаем.
-        Object.keys(localStorage)
-            .filter((key) => OWN_KEY.test(key))
-            .forEach((key) => localStorage.removeItem(key));
-
+        // Чужие записи этого же адреса (другие страницы) не трогаем.
+        clearOwnStorage();
         console.log('LocalStorage очищен.');
     } catch (error) {
         console.error('Error clearing LocalStorage:', error);

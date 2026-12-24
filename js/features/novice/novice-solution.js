@@ -21,22 +21,8 @@
  */
 
 import { SYMPTOM_RE, contentStems, isAction } from './novice-graph.js';
+import { fold, sentences } from '../../utils/text.js';
 
-/** Сокращения, после точки в которых предложение не кончается: «СФР (бывш. ФСС)», «рег. номер». */
-const ABBR_RE =
-    /(?:^|[\s(«"])(?:бывш|рег|т\.\s?[депк]|т|д|др|пр|напр|см|стр|ч|г|гг|им|ул|св|эл|вкл|искл|руб|тыс|млн|шт|мин|сек|прим|п|пп|ст|гл|рис|табл|ред|изм|сокр|т\.\s?н)\.$/iu;
-
-/** Предложения статьи (сокращения с точкой предложение не обрывают). */
-function sentences(text) {
-    const parts = String(text ?? '').split(/(?<=[.!?…])\s+(?=[«"(\p{Lu}\d])/u);
-    const out = [];
-    for (const p of parts) {
-        const prev = out[out.length - 1];
-        if (prev && ABBR_RE.test(prev)) out[out.length - 1] = `${prev} ${p}`;
-        else out.push(p);
-    }
-    return out.map((x) => x.trim()).filter((x) => /\p{L}/u.test(x));
-}
 
 /** Виды материалов, в которых бывают шаги решения. */
 const SOLUTION_KINDS = new Set(['kb', 'bookmark', 'pdf', 'reglament', 'algorithm', 'step']);
@@ -271,9 +257,7 @@ function startsWithAction(t) {
     );
     if (need && [need[1], need[2]].some((w) => w && verbWord(w.toLowerCase()))) return true;
     const ws =
-        String(t)
-            .toLowerCase()
-            .replace(/ё/g, 'е')
+        fold(t)
             .match(/\p{L}+/gu) || [];
     if (!ws.length) return false;
     if (verbWord(ws[0]) || NOUN_ACTION_RE.test(ws[0])) return true;

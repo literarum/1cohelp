@@ -6,6 +6,7 @@
  * @see https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/estimate
  */
 
+import { formatBytes } from '../utils/format.js';
 import {
     getRuntimeTelemetrySupportSnapshot,
     RUNTIME_LONGTASK_RECORD_MIN_MS,
@@ -17,11 +18,6 @@ import { getPwaRuntimeSnapshot } from '../app/pwa-register.js';
  * @param {number} bytes
  * @returns {string}
  */
-function formatMb(bytes) {
-    if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return '—';
-    return `${Math.round(bytes / 1024 / 1024)} МБ`;
-}
-
 /**
  * @param {(p: Promise<unknown>, ms: number) => Promise<unknown>} runWithTimeout
  * @param {{ probeTag?: 'startup'|'manual'|'watchdog' }} [opts]
@@ -165,8 +161,8 @@ export async function collectPlatformHealthProbeRows(runWithTimeout, opts = {}) 
             if (quota > 0 && percent >= 98) level = 'error';
             else if (quota > 0 && percent >= 90) level = 'warn';
 
-            const usageMb = formatMb(usage);
-            const quotaMb = quota > 0 ? formatMb(quota) : 'квота недоступна';
+            const usageMb = formatBytes(usage);
+            const quotaMb = quota > 0 ? formatBytes(quota) : 'квота недоступна';
             let msg = `Занято ${percentLabel} (${usageMb} / ${quotaMb}).`;
             if (level === 'error') msg += ' Риск отказа записи в IndexedDB.';
             else if (level === 'warn') msg += ' Возможны сбои сохранения.';
@@ -232,7 +228,7 @@ export async function collectPlatformHealthProbeRows(runWithTimeout, opts = {}) 
             rows.push({
                 level,
                 title: 'Память JS (heap)',
-                message: `used ${formatMb(used)}, limit ${formatMb(lim)} (${pct.toFixed(1)}%).`,
+                message: `used ${formatBytes(used)}, limit ${formatBytes(lim)} (${pct.toFixed(1)}%).`,
             });
         }
     } catch (err) {

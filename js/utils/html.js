@@ -1,21 +1,13 @@
 'use strict';
 
-import { escapeRegExp } from './helpers.js';
 import { splitAppLinkTokens, appLinkAnchorHtml } from '../features/app-links.js';
+import { escapeHtml, escapeRegExp } from './text.js';
 
 // ============================================================================
 // УТИЛИТЫ ДЛЯ РАБОТЫ С HTML И ТЕКСТОМ
 // ============================================================================
 
-/**
- * Экранирует HTML символы в тексте
- */
-export function escapeHtml(text) {
-    if (typeof text !== 'string') return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
+export { escapeHtml };
 
 /**
  * Алиас для escapeHtml (для совместимости)
@@ -81,9 +73,7 @@ export function highlightText(text, tokensToHighlight) {
 
     const nonEmptyTokens = tokensToHighlight.filter(Boolean);
     if (nonEmptyTokens.length === 0) return escapeHTML(text);
-    const escapedTokens = nonEmptyTokens.map((token) =>
-        token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-    );
+    const escapedTokens = nonEmptyTokens.map(escapeRegExp);
 
     escapedTokens.sort((a, b) => b.length - a.length);
 

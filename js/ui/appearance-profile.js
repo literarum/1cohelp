@@ -10,8 +10,9 @@
  * Чистые функции (buildAppearanceProfile / parseAppearanceProfile) не зависят от DOM.
  */
 
+import { MIME, downloadFile } from '../services/files.js';
 import { sanitizeUserPreferences } from '../app/user-preferences-sanitize.js';
-import { localFileTimestamp } from '../utils/datetime.js';
+import { dayKey } from '../utils/datetime.js';
 import { getBackgroundImagePreview } from '../features/background-image.js';
 import { sanitizeFontSettings, FONT_DEFAULTS, loadFontSettings, saveFontSettings } from './font-settings.js';
 
@@ -134,17 +135,6 @@ async function applyAndReload({ appearance, fonts, replace, background, sessionT
     setTimeout(() => window.location.reload(), 900);
 }
 
-function download(name, text) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
 function buildSection() {
     const sec = document.createElement('section');
     sec.className = 'app-customization-section appearance-profile-section';
@@ -181,7 +171,11 @@ function buildSection() {
                     new Date(),
                     { background: getBackgroundImagePreview(), looks: studio?.getMyLooks?.() },
                 );
-                download(`oformlenie-${localFileTimestamp(new Date(), { seconds: false }).slice(0, 10)}.json`, JSON.stringify(profile, null, 2));
+                downloadFile(
+                    JSON.stringify(profile, null, 2),
+                    `oformlenie-${dayKey(new Date())}.json`,
+                    MIME.json,
+                );
             } else if (act === 'import') {
                 sec.querySelector('[data-ap-file]').click();
             } else if (act === 'reset') {

@@ -425,7 +425,11 @@ import {
 import { initBackgroundStatusHUD } from './js/ui/background-status-hud.js';
 
 // UI modules from PR11
-import { setEscapeHandlerDependencies } from './js/ui/escape-handler.js';
+import {
+    addEscapeHandler,
+    removeEscapeHandler,
+    setEscapeHandlerDependencies,
+} from './js/ui/escape-handler.js';
 import {
     setUnsavedConfirmModalDependencies,
     showUnsavedConfirmModal as showUnsavedConfirmModalModule,
@@ -435,7 +439,6 @@ import {
     shouldConfirmBeforeClose,
 } from './js/ui/unsaved-changes-registry.js';
 import {
-    setAppConfirmModalDependencies,
     showAppConfirm as showAppConfirmModule,
 } from './js/ui/app-confirm-modal.js';
 import { setBackupReminderDependencies } from './js/features/backup-reminder.js';
@@ -870,7 +873,6 @@ import {
     handleNoInnLinkEvent as handleNoInnLinkEventModule,
     handleNoInnLinkClick as handleNoInnLinkClickModule,
     navigateBackWithinApp as navigateBackWithinAppModule,
-    handleGlobalHotkey as handleGlobalHotkeyModule,
 } from './js/ui/hotkeys-handler.js';
 
 import {
@@ -973,7 +975,7 @@ initEngineeringCockpit();
 // State.isTabsOverflowCheckRunning, State.tabsOverflowCheckCount, State.updateVisibleTabsRetryCount, State.tabsResizeTimeout
 // State.sedoFullscreenEscapeHandler
 // State.blacklistEntryModalInstance, State.currentBlacklistWarningOverlay, State.allBlacklistEntriesCache, State.currentBlacklistSearchQuery, State.currentBlacklistSort
-// State.isExportOperationInProgress, State.isExpectingExportFileDialog, State.exportDialogInteractionComplete, State.exportWatchdogTimerId, State.exportWindowFocusHandlerInstance
+// State.isExportOperationInProgress
 // State.importDialogInteractionComplete
 // State.activeEditingUnitElement, State.timerElements, State.initialBookmarkFormState
 // State.isExpectingFileDialog, State.windowFocusHandlerInstance
@@ -1160,47 +1162,6 @@ const _SAVE_BUTTON_SELECTORS =
 // hasBlockingModalsOpen, getTopmostModal теперь импортируются из js/ui/modals-manager.js
 const _hasBlockingModalsOpen = hasBlockingModalsOpenModule;
 const getTopmostModal = getTopmostModalModule;
-
-// Escape handlers для модальных окон
-function addEscapeHandler(modalElement) {
-    if (!modalElement || modalElement._escapeHandlerInstance) return;
-
-    const handleEscape = (event) => {
-        if (event.key === 'Escape') {
-            const visibleModals = getVisibleModals();
-            const topmost = getTopmostModal(visibleModals);
-            if (topmost && topmost.id === modalElement.id) {
-                // Любое окно закрывается через единую проверку несохранённых изменений:
-                // раньше Esc в формах алгоритма/закладки закрывал их молча, и введённое терялось.
-                if (typeof requestCloseModal === 'function' && requestCloseModal(modalElement) === false) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    return;
-                }
-                if (
-                    modalElement.id === 'appCustomizationModal' ||
-                    modalElement.id === 'customizeUIModal'
-                ) {
-                    closeSettingsStackModal(modalElement);
-                    event.stopPropagation();
-                    return;
-                }
-                modalElement.classList.add('hidden');
-                removeEscapeHandler(modalElement);
-                event.stopPropagation();
-            }
-        }
-    };
-
-    modalElement._escapeHandlerInstance = handleEscape;
-    document.addEventListener('keydown', handleEscape);
-}
-
-function removeEscapeHandler(modalElement) {
-    if (!modalElement || !modalElement._escapeHandlerInstance) return;
-    document.removeEventListener('keydown', modalElement._escapeHandlerInstance);
-    delete modalElement._escapeHandlerInstance;
-}
 
 /**
  * Подключает обработчик Escape для закрытия модального окна деталей закладки.
@@ -3106,17 +3067,6 @@ function _navigateBackWithinApp() {
     return navigateBackWithinAppModule();
 }
 
-// handleGlobalHotkey теперь импортируется из js/ui/hotkeys-handler.js
-function _handleGlobalHotkey(event) {
-    return handleGlobalHotkeyModule(event);
-}
-
-// ============================================================================
-// handleGlobalHotkey - MIGRATED to js/ui/hotkeys-handler.js
-// ============================================================================
-// Оригинальная функция handleGlobalHotkey была здесь, но теперь мигрирована в модуль
-// Старая версия функции handleGlobalHotkey была удалена после миграции в js/ui/hotkeys-handler.js
-
 function parseRgbFromCssColorBookmarkModal(color) {
     const m = String(color || '').match(/rgba?\(([^)]+)\)/i);
     if (!m) return null;
@@ -3686,6 +3636,10 @@ function requestCloseModal(modal) {
         return true;
     };
 
+    // «Оформление» спрашивает в своём подвале, там же можно и сохранить.
+    if (modal.id === 'appCustomizationModal') {
+        return window.__copilotCustomizationStudio?.requestClose?.() !== false;
+    }
     if (shouldConfirmBeforeClose(modal)) {
         return confirmAndClose();
     }
@@ -3701,8 +3655,9 @@ function initUnsavedChangesRegistry() {
         typeof hasChanges === 'function' ? hasChanges('add') : false,
     );
     registerModalDirtyCheck('customizeUIModal', () => Boolean(State && State.isUISettingsDirty));
-    // Студия оформления откатывает предпросмотр при закрытии без явного сохранения.
-    registerModalDirtyCheck('appCustomizationModal', () => false);
+    registerModalDirtyCheck('appCustomizationModal', () =>
+        Boolean(window.__copilotCustomizationStudio?.isDirty?.()),
+    );
     registerModalDirtyCheck('bookmarkModal', (modal) => {
         try {
             const form = modal.querySelector('#bookmarkForm');
@@ -3890,7 +3845,7 @@ function applyClientNotesFontSize() {
 
 // createClientNotesInnPreview теперь импортируется из js/features/client-data.js
 function createClientNotesInnPreview(textarea) {
-    return createClientNotesInnPreviewModule(textarea, escapeHtml, getVisibleModals);
+    return createClientNotesInnPreviewModule(textarea, getVisibleModals);
 }
 
 // initClientDataSystem и ensureInnPreviewStyles импортируются из js/features/client-data-init.js
@@ -4189,11 +4144,6 @@ setBookmarksDependencies({
 console.log('[script.js] Зависимости модуля Bookmarks установлены');
 
 // App confirm/alert modal (универсальная замена confirm/alert)
-setAppConfirmModalDependencies({
-    addEscapeHandler,
-    removeEscapeHandler,
-    getVisibleModals,
-});
 console.log('[script.js] Зависимости модуля App Confirm Modal установлены');
 
 // Unsaved confirm modal (для выхода из модалок без сохранения)
@@ -4622,12 +4572,10 @@ warmupAfterBoot(loadingOverlayManager, [
 setHotkeysDependencies({
     showNoInnModal,
     showNotification,
-    handleGlobalHotkey: handleGlobalHotkeyModule, // Теперь импортируется из модуля
     openCommandPalette,
     openEngineeringCockpit,
     forceReloadApp,
     hasBlockingModalsOpen: hasBlockingModalsOpenModule,
-    // Dependencies for handleGlobalHotkey
     State,
     CLIENT_NOTES_MAX_FONT_SIZE,
     CLIENT_NOTES_MIN_FONT_SIZE,
@@ -4670,7 +4618,10 @@ setEngineeringCockpitDependencies({
 });
 
 // Escape Handler Dependencies (PR11)
-setEscapeHandlerDependencies({ getVisibleModals, getTopmostModal, requestCloseModal });
+setEscapeHandlerDependencies({
+    requestCloseModal,
+    closeSettingsStackModal,
+});
 
 // Header Buttons Dependencies (PR11)
 setHeaderButtonsDependencies({ setActiveTab });

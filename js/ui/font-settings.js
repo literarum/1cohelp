@@ -8,6 +8,12 @@
  */
 
 import { applyScaleToBreakpoints } from './scale-breakpoints.js';
+import {
+    onSettingRestored,
+    readJsonSetting,
+    removeSetting,
+    writeJsonSetting,
+} from '../services/settings-store.js';
 
 export const FONT_STORAGE_KEY = 'copilot.fonts.v1';
 
@@ -52,12 +58,7 @@ export function sanitizeFontSettings(raw) {
 
 export function loadFontSettings() {
     if (previewSettings) return { ...previewSettings };
-    try {
-        const raw = window.localStorage.getItem(FONT_STORAGE_KEY);
-        return sanitizeFontSettings(raw ? JSON.parse(raw) : null);
-    } catch {
-        return { ...FONT_DEFAULTS };
-    }
+    return sanitizeFontSettings(readJsonSetting(FONT_STORAGE_KEY));
 }
 
 export function saveFontSettings(s) {
@@ -70,12 +71,7 @@ export function saveFontSettings(s) {
 }
 
 function writeFontSettings(s) {
-    try {
-        window.localStorage.setItem(FONT_STORAGE_KEY, JSON.stringify(sanitizeFontSettings(s)));
-        return true;
-    } catch {
-        return false;
-    }
+    return writeJsonSetting(FONT_STORAGE_KEY, sanitizeFontSettings(s));
 }
 
 export function beginFontSettingsPreview() {
@@ -183,11 +179,17 @@ export function remountFontSettings() {
     return mountSection(loadFontSettings());
 }
 
+/** Шрифты из резервной копии действуют сразу, без перезагрузки. */
+onSettingRestored(FONT_STORAGE_KEY, () => {
+    applyFontSettings(loadFontSettings());
+    remountFontSettings();
+});
+
 export function initFontSettings() {
     try {
         const q = new URLSearchParams(window.location.search);
         if (q.get('resetFonts') === '1' || q.get('resetUi') === '1') {
-            window.localStorage.removeItem(FONT_STORAGE_KEY);
+            removeSetting(FONT_STORAGE_KEY);
         }
     } catch {
         /* ignore */

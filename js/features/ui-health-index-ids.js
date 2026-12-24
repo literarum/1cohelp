@@ -309,6 +309,7 @@ export const INDEX_HTML_UNIQUE_ELEMENT_IDS = Object.freeze([
     'healthReportModal',
     'healthReportModalBody',
     'healthReportModalClose',
+    'hotkeysList',
     'hotkeysModal',
     'hue-handle',
     'hue-slider',

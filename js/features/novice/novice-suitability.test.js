@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { stems } from './novice-text.js';
 import {
+    ANSWER,
     SURE,
+    answerChance,
+    errorTexts,
     queryStemShare,
     queryStemsOf,
     relevanceChance,
     selectSuitable,
     suitability,
     titleCoverage,
+    unknownError,
+    windowShare,
 } from './novice-suitability.js';
 
 // Вымышленная мини-база: df слов и число материалов.
@@ -145,5 +150,64 @@ describe('уверенность в материале', () => {
         const qs = queryStemsOf('до сих пор нет протокола', index);
         expect(qs.map((x) => x.st).join(' ')).not.toMatch(/сих|пор/);
         expect(queryStemShare('протокол не пришёл', qs)).toBeGreaterThan(0);
+    });
+});
+
+describe('есть ли ответ вообще', () => {
+    const row = (lexical, score, more = {}) => ({
+        title: 'Отчёт',
+        score,
+        neural: 0,
+        suitability: { lexical, code: false },
+        ...more,
+    });
+    const chance = (list, neural = true) => answerChance(list, { neural, precision: () => 0 });
+
+    it('пусто — 0; слабое совпадение ниже порогов, сильное — выше', () => {
+        expect(chance([])).toBe(0);
+        expect(chance([row(0, 1), row(0, 1)])).toBeLessThan(ANSWER.none);
+        expect(chance([row(1, 6, { neural: 0.9 }), row(0.2, 2)])).toBeGreaterThan(ANSWER.near);
+        expect(chance([row(0, 1), row(0, 1)], false)).toBeLessThan(ANSWER.none);
+        expect(ANSWER.none).toBeLessThan(ANSWER.near);
+    });
+
+    it('код ошибки или прошлая помощь — прямое подтверждение', () => {
+        expect(chance([row(0, 1, { suitability: { lexical: 0, code: true } })])).toBe(0.95);
+        expect(chance([row(0, 1), row(0, 1, { learned: true })])).toBe(0.95);
+    });
+
+    it('errorTexts: кавычки, «ошибка: …», строка сообщения; пересказ — не ошибка', () => {
+        expect(errorTexts('пишет «Не найден маршрут к складу выгрузки»')).toEqual([
+            'Не найден маршрут к складу выгрузки',
+        ]);
+        expect(errorTexts('Ошибка: лоток выгрузки занят другим процессом')).toHaveLength(1);
+        expect(errorTexts('Клиент ждёт\nНе удалось открыть лоток выгрузки')).toEqual([
+            'Не удалось открыть лоток выгрузки',
+        ]);
+        expect(errorTexts('клиент спрашивает, как продлить подпись')).toEqual([]);
+        expect(errorTexts(null)).toEqual([]);
+    });
+
+    const q = (t) => [...new Set(stems(t))].map((st) => ({ st, w: 1 }));
+
+    it('windowShare: слова рядом считаются, разбросанные по длинному тексту — нет', () => {
+        const words = 'лоток выгрузки занят процессом';
+        expect(windowShare(`Если ${words}, закройте программу`, q(words))).toBe(1);
+        const gap = ' прочий текст раздела'.repeat(30);
+        expect(
+            windowShare(`лоток${gap} выгрузки${gap} занят${gap} процессом`, q(words)),
+        ).toBeLessThan(0.6);
+        expect(windowShare('текст', [])).toBe(0);
+    });
+
+    it('unknownError: текста нет в базе — он и возвращается; есть или короткий — пусто', () => {
+        const notes = 'пишет «Лоток выгрузки занят другим процессом»';
+        const base = (text) => ({ stemsOf: q, find: () => [{ title: 'Статья', text }] });
+        expect(unknownError(notes, base('Как продлить подпись'))).toBe(
+            'Лоток выгрузки занят другим процессом',
+        );
+        expect(unknownError(notes, base('Если лоток выгрузки занят другим процессом'))).toBe('');
+        expect(unknownError('пишет «Неизвестный лоток»', base('Подпись'))).toBe('');
+        expect(unknownError('как продлить подпись', base('Подпись'))).toBe('');
     });
 });

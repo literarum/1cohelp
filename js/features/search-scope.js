@@ -9,6 +9,9 @@
  *   -архив            — исключить результаты, где есть слово «архив».
  */
 
+import { localStore } from '../services/settings-store.js';
+import { fold } from '../utils/text.js';
+
 /** Группы источников (разделов) и типы результатов, которые в них входят. */
 export const SEARCH_SOURCE_GROUPS = Object.freeze({
     algorithms: ['main', 'algorithm'],
@@ -31,9 +34,7 @@ export function sourceGroupOf(result) {
 }
 
 const norm = (s) =>
-    String(s || '')
-        .toLowerCase()
-        .replace(/ё/g, 'е')
+    fold(s)
         .replace(/[\s ]+/g, ' ')
         .trim();
 
@@ -111,16 +112,16 @@ export function applySearchScope(results, scope = {}) {
 
 // ---------------------------------------------------------------- настройки панели
 
-const STORAGE_KEY = 'copilotSearchScopeV1';
+export const SEARCH_SCOPE_KEY = 'copilotSearchScopeV1';
 
 /** Настройки по умолчанию: все разделы, без точной фразы. */
 export function defaultSearchScopeSettings() {
     return { sources: [...SEARCH_SOURCE_KEYS], exactPhrase: false, fields: null };
 }
 
-export function loadSearchScopeSettings(storage = globalThis.localStorage) {
+export function loadSearchScopeSettings(storage = localStore()) {
     try {
-        const parsed = JSON.parse(storage?.getItem(STORAGE_KEY) || 'null');
+        const parsed = JSON.parse(storage?.getItem(SEARCH_SCOPE_KEY) || 'null');
         if (!parsed || typeof parsed !== 'object') return defaultSearchScopeSettings();
         const sources = Array.isArray(parsed.sources)
             ? parsed.sources.filter((s) => SEARCH_SOURCE_KEYS.includes(s))
@@ -135,9 +136,9 @@ export function loadSearchScopeSettings(storage = globalThis.localStorage) {
     }
 }
 
-export function saveSearchScopeSettings(settings, storage = globalThis.localStorage) {
+export function saveSearchScopeSettings(settings, storage = localStore()) {
     try {
-        storage?.setItem(STORAGE_KEY, JSON.stringify(settings));
+        storage?.setItem(SEARCH_SCOPE_KEY, JSON.stringify(settings));
     } catch {
         /* приватный режим / квота — настройки просто не запомнятся */
     }

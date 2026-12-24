@@ -14,6 +14,7 @@ import {
 import { ONBOARDING_AUTO_OFFER_STORAGE_KEY, USER_PREFERENCES_KEY } from '../constants.js';
 import { sanitizeUserPreferences } from './user-preferences-sanitize.js';
 import { getFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
+import { readSetting, writeSetting } from '../services/settings-store.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ
@@ -42,16 +43,7 @@ function inferOnboardingAutoPromptConsumed(prefs, defaults) {
     if (!prefs || typeof prefs !== 'object') return false;
     if (prefs.onboardingTourCompleted === true) return true;
     if (prefs.onboardingTourAutoPromptConsumed === true) return true;
-    try {
-        if (
-            typeof localStorage !== 'undefined' &&
-            localStorage.getItem(ONBOARDING_AUTO_OFFER_STORAGE_KEY) === '1'
-        ) {
-            return true;
-        }
-    } catch {
-        /* ignore */
-    }
+    if (readSetting(ONBOARDING_AUTO_OFFER_STORAGE_KEY) === '1') return true;
     const ext = prefs.employeeExtension != null ? String(prefs.employeeExtension).trim() : '';
     if (ext.length > 0) return true;
     if (prefs.welcomeTextShownInitially === true) return true;
@@ -291,13 +283,7 @@ export async function loadUserPreferences() {
             defaultPreferences,
         );
         if (finalSettings.onboardingTourAutoPromptConsumed) {
-            try {
-                if (typeof localStorage !== 'undefined') {
-                    localStorage.setItem(ONBOARDING_AUTO_OFFER_STORAGE_KEY, '1');
-                }
-            } catch {
-                /* ignore */
-            }
+            writeSetting(ONBOARDING_AUTO_OFFER_STORAGE_KEY, '1');
         }
 
         normalizeBirthdayModeUserPreference(finalSettings);

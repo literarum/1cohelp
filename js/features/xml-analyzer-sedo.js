@@ -1,3 +1,4 @@
+import { MIME, downloadFile } from '../services/files.js';
 import { DEFAULT_SEDO_DATA } from './sedo.js';
 
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -331,16 +332,9 @@ function sourceSection(data) {
     const serialized = JSON.stringify(data, null, 2);
     const download = node('button', 'xa-btn', 'Скачать исходный JSON');
     download.type = 'button';
-    download.addEventListener('click', () => {
-        const url = URL.createObjectURL(
-            new Blob([serialized], { type: 'application/json;charset=utf-8' }),
-        );
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'sfr-exchange.json';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
+    download.addEventListener('click', () =>
+        downloadFile(serialized, 'sfr-exchange.json', MIME.json),
+    );
     section.append(download, node('pre', 'xa-raw-json', serialized));
     return section;
 }

@@ -7,6 +7,8 @@
  * appealArchive (входит в экспорт и слияние), с поиском, просмотром и возвратом в поле.
  */
 
+import { copyToClipboard } from '../utils/clipboard.js';
+import { formatDateTime } from '../utils/datetime.js';
 import { State } from '../app/state.js';
 import {
     saveToIndexedDB,
@@ -18,6 +20,8 @@ import { escapeHtml } from '../utils/html.js';
 import { isValidInn10Checksum, isValidInn12Checksum } from './client-analytics-parse.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import { ui } from '../ui/kit/recipes.js';
+import { bindHotkey, pushEscape } from '../services/hotkeys.js';
+import { fold } from '../utils/text.js';
 
 export const ARCHIVE_STORE = 'appealArchive';
 const MODAL_ID = 'appealArchiveModal';
@@ -51,11 +55,10 @@ export function buildArchiveRecord(notes, now = new Date()) {
 
 /** Поиск по архиву: все слова запроса должны встретиться (без учёта регистра и ё/е). */
 export function filterArchive(records, query) {
-    const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е');
-    const words = norm(query).split(/\s+/).filter(Boolean);
+    const words = fold(query).split(/\s+/).filter(Boolean);
     if (!words.length) return records;
     return records.filter((r) => {
-        const hay = norm(`${r.notes} ${(r.inns || []).join(' ')}`);
+        const hay = fold(`${r.notes} ${(r.inns || []).join(' ')}`);
         return words.every((w) => hay.includes(w));
     });
 }
@@ -104,8 +107,7 @@ async function loadRecords() {
     return all.sort((a, b) => String(b.archivedAt).localeCompare(String(a.archivedAt)));
 }
 
-const fmt = (iso) =>
-    new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmt = (iso) => formatDateTime(iso, 'без даты');
 
 function renderList(root, records, query) {
     const list = root.querySelector('[data-aa-list]');
@@ -162,7 +164,7 @@ export async function openAppealArchive() {
     refresh();
     q.addEventListener('input', refresh);
     const close = () => {
-        document.removeEventListener('keydown', onKey, true);
+        offEscape();
         root.remove();
         try {
             last?.focus?.();
@@ -170,14 +172,7 @@ export async function openAppealArchive() {
             /* ignore */
         }
     };
-    function onKey(e) {
-        if (e.key === 'Escape' && !document.querySelector('#appConfirmModal:not(.hidden)')) {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const offEscape = pushEscape(close, { element: root });
     root.addEventListener('click', async (e) => {
         const t = e.target instanceof Element ? e.target : null;
         if (!t) return;
@@ -188,12 +183,7 @@ export async function openAppealArchive() {
         const rec = await getFromIndexedDB(ARCHIVE_STORE, id);
         if (!rec) return;
         if (act === 'copy') {
-            try {
-                await navigator.clipboard.writeText(rec.notes);
-                notify('Текст обращения скопирован.', 'success', { duration: 2500 });
-            } catch {
-                notify('Не удалось скопировать.', 'error');
-            }
+            await copyToClipboard(rec.notes, 'Текст обращения скопирован.');
         } else if (act === 'restore') {
             const ta = document.getElementById('clientNotes');
             if (!ta) return;
@@ -252,12 +242,7 @@ export function initAppealArchiveButtons() {
         mk('newAppealBtn', 'fa-file-circle-plus', 'Новое обращение: отправить текущее в архив (Alt+Shift+N)', () => void startNewAppeal()),
         mk('openAppealArchiveBtn', 'fa-box-archive', 'Архив обращений', () => void openAppealArchive()),
     );
-    document.addEventListener('keydown', (e) => {
-        if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') {
-            e.preventDefault();
-            void startNewAppeal();
-        }
-    });
+    bindHotkey('notes.archive', () => void startNewAppeal());
 }
 
 if (typeof window !== 'undefined') {

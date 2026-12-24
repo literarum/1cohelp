@@ -7,6 +7,8 @@
 
 import { TRAINING_USER_CURRICULUM_BACKUP_KEY } from '../constants.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { htmlToLine } from '../utils/text.js';
 
 const MAX_BODY_LEN = 50000;
 const MAX_TITLE_LEN = 500;
@@ -181,17 +183,7 @@ export function sanitizeTrainingBodyHtml(html) {
 export function isRichTextMeaningfullyEmpty(html) {
     const s = sanitizeTrainingBodyHtml(typeof html === 'string' ? html : '');
     if (!s) return true;
-    if (typeof document !== 'undefined') {
-        const div = document.createElement('div');
-        div.innerHTML = s;
-        const t = div.textContent || '';
-        return !t.replace(/\u00a0/g, ' ').trim();
-    }
-    return !s
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    return !htmlToLine(s);
 }
 
 /**
@@ -288,28 +280,17 @@ export function dedupeStepIds(steps) {
 }
 
 function writeMirror(tracks) {
-    try {
-        const payload = {
-            schemaVersion: 1,
-            tracks,
-            updatedAt: new Date().toISOString(),
-        };
-        localStorage.setItem(TRAINING_USER_CURRICULUM_BACKUP_KEY, JSON.stringify(payload));
-    } catch (e) {
-        console.warn('[training-user-curriculum] localStorage mirror failed', e);
-    }
+    writeJsonSetting(TRAINING_USER_CURRICULUM_BACKUP_KEY, {
+        schemaVersion: 1,
+        tracks,
+        updatedAt: new Date().toISOString(),
+    });
 }
 
 function readMirrorTracks() {
-    try {
-        const raw = localStorage.getItem(TRAINING_USER_CURRICULUM_BACKUP_KEY);
-        if (!raw) return [];
-        const p = JSON.parse(raw);
-        const arr = Array.isArray(p?.tracks) ? p.tracks : [];
-        return arr.map(normalizeUserTrackRecord).filter(Boolean);
-    } catch {
-        return [];
-    }
+    const saved = readJsonSetting(TRAINING_USER_CURRICULUM_BACKUP_KEY);
+    const list = Array.isArray(saved?.tracks) ? saved.tracks : [];
+    return list.map(normalizeUserTrackRecord).filter(Boolean);
 }
 
 /**

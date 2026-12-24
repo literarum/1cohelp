@@ -8,6 +8,9 @@
  * каждый необычный символ (кодовая точка), темы, намерение, срочность, разбор ИНН/КПП.
  */
 
+import { callWorker } from '../services/background.js';
+import { downloadFile } from '../services/files.js';
+import { addDaysYmd } from '../utils/datetime.js';
 import {
     comparePeriods,
     computeInsights,
@@ -38,6 +41,8 @@ import { formatRussianPhoneForDisplay } from './client-analytics-parse.js';
 import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.js';
 import { regionByCode } from './client-analytics-registry.js';
 import { buildFrogIndex, matchRecordToFrogs, FROG_VIA_LABELS, FROG_LEVEL_LABELS } from './client-analytics-frogs.js';
+import { onSettingRestored, readSetting, writeSetting } from '../services/settings-store.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const MODAL_ID = 'clientAnalyticsInsightsModal';
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -65,11 +70,7 @@ const PERIODS = [
 ];
 
 function readExpertPref() {
-    try {
-        return localStorage.getItem(EXPERT_KEY) === '1';
-    } catch {
-        return false;
-    }
+    return readSetting(EXPERT_KEY) === '1';
 }
 
 /** @type {{ loadRecords?: Function, loadFiles?: Function, loadBlacklistInns?: Function, openInnHistory?: Function, reprocess?: Function, notify?: Function }} */
@@ -123,81 +124,37 @@ function slimRecord(r) {
     };
 }
 
-/** id сообщений воркеру — отдельный счётчик: st.seq означает «актуальный расчёт» и не должен сдвигаться. */
-let workerSeq = 0;
-
-function runInsights(records, opts, onProgress) {
-    const slim = records.map(slimRecord);
-    if (typeof Worker === 'undefined' || slim.length < 1500) {
-        return Promise.resolve(computeInsights(slim, { ...opts, onProgress }));
+/** Расчёт в потоке; если он недоступен или упал — здесь же. */
+async function compute(msg, here, onProgress) {
+    try {
+        const url = new URL('./client-analytics-insights-worker.js', import.meta.url);
+        return (await callWorker(url, msg, { onProgress })).result;
+    } catch (e) {
+        console.warn('[client-analytics] аналитика в основном потоке:', e?.message || e);
+        return here();
     }
-    return new Promise((resolve) => {
-        let worker;
-        try {
-            worker = new Worker(new URL('./client-analytics-insights-worker.js', import.meta.url), { type: 'module' });
-        } catch {
-            resolve(computeInsights(slim, { ...opts, onProgress }));
-            return;
-        }
-        const id = ++workerSeq;
-        const fallback = (why) => {
-            console.warn('[client-analytics] аналитика в основном потоке:', why);
-            worker.terminate();
-            resolve(computeInsights(slim, { ...opts, onProgress }));
-        };
-        worker.onmessage = (e) => {
-            const d = e.data || {};
-            if (d.id !== id) return;
-            if (d.progress) {
-                onProgress(d.phase, d.pct);
-                return;
-            }
-            worker.terminate();
-            if (d.ok) resolve(d.result);
-            else fallback(d.error);
-        };
-        worker.onerror = (e) => fallback((e && e.message) || 'worker error');
-        worker.postMessage({ id, records: slim, opts });
-    });
 }
 
-function runCompare(records, A, B) {
+async function runInsights(records, opts, onProgress) {
+    const slim = records.map(slimRecord);
+    const here = () => computeInsights(slim, { ...opts, onProgress });
+    if (slim.length < 1500) return here();
+    return compute({ records: slim, opts }, here, (p) => onProgress(p.phase, p.pct));
+}
+
+async function runCompare(records, A, B) {
     const slim = records.map(slimRecord);
     const opts = { blacklistEntries: st.frogEntries, customTopics: st.customTopics };
-    if (typeof Worker === 'undefined' || slim.length < 3000) return Promise.resolve(comparePeriods(slim, A, B, opts));
-    return new Promise((resolve) => {
-        let worker;
-        try {
-            worker = new Worker(new URL('./client-analytics-insights-worker.js', import.meta.url), { type: 'module' });
-        } catch {
-            resolve(comparePeriods(slim, A, B, opts));
-            return;
-        }
-        const id = ++workerSeq;
-        worker.onmessage = (e) => {
-            const d = e.data || {};
-            if (d.id !== id || d.progress) return;
-            worker.terminate();
-            resolve(d.ok ? d.result : comparePeriods(slim, A, B, opts));
-        };
-        worker.onerror = () => {
-            worker.terminate();
-            resolve(comparePeriods(slim, A, B, opts));
-        };
-        worker.postMessage({ id, kind: 'compare', records: slim, A, B, opts });
-    });
+    const here = () => comparePeriods(slim, A, B, opts);
+    if (slim.length < 3000) return here();
+    return compute({ kind: 'compare', records: slim, A, B, opts }, here);
 }
 
 /** Периоды по умолчанию: последние 30 дней против предыдущих 30 (по последней дате выборки). */
 function defaultCompareRange(I) {
     const to = I.overview.to;
     if (!to) return null;
-    const shift = (ymd, d) => {
-        const x = new Date(`${ymd}T00:00:00Z`);
-        x.setUTCDate(x.getUTCDate() + d);
-        return x.toISOString().slice(0, 10);
-    };
-    return { A: { from: shift(to, -59), to: shift(to, -30) }, B: { from: shift(to, -29), to } };
+    return { A: { from: addDaysYmd(to, -59), to: addDaysYmd(to, -30) }, B: { from: addDaysYmd(to, -29), to } };
 }
 
 async function doCompare() {
@@ -238,9 +195,7 @@ function applyFilter(records, f) {
         }
         if (max) {
             const days = Number(f.period);
-            const dt = new Date(`${max}T00:00:00Z`);
-            dt.setUTCDate(dt.getUTCDate() - days + 1);
-            from = dt.toISOString().slice(0, 10);
+            from = addDaysYmd(max, 1 - days);
             to = max;
         }
     }
@@ -485,23 +440,8 @@ function bindModal(modal) {
         const drill = t.closest('[data-ca-drill]');
         if (drill) return openDrill(drill.getAttribute('data-ca-drill'), drill.getAttribute('aria-label') || drill.getAttribute('data-tip') || '');
     });
-    // Escape перехватывается на уровне документа (фаза захвата): если фокус «упал» на <body>
-    // (кнопку, по которой кликнули, перерисовали), событие иначе уходило глобальному обработчику,
-    // и он закрывал всё окно аналитики вместо панели записей.
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (e.key !== 'Escape' || modal.classList.contains('hidden')) return;
-            // поверх аналитики открыто другое окно (история клиента, жаба, подтверждение) — пусть закроется оно
-            const above = ['clientAnalyticsDetailModal', 'blacklistDetailModal', 'appConfirmModal', 'clientAnalyticsAssignModal'].some((id) => {
-                const m = document.getElementById(id);
-                return m && !m.classList.contains('hidden') && m.getAttribute('aria-hidden') !== 'true';
-            });
-            if (above) return;
-            // открытый выпадающий список (кастомный select) закрывается своим обработчиком
-            if (document.querySelector('.cs-wrap.cs-open')) return;
-            e.preventDefault();
-            e.stopImmediatePropagation();
+    pushEscape(
+        () => {
             const menu = document.getElementById('caInsMoreMenu');
             if (menu && !menu.hidden) {
                 setMoreMenu(false);
@@ -514,12 +454,15 @@ function bindModal(modal) {
                 openDetails.querySelector('summary')?.focus();
                 return;
             }
-            const drawer = document.getElementById('caInsDrawer');
-            if (drawer && !drawer.hidden) closeDrawer();
-            else closeClientAnalyticsInsights();
+            return false;
         },
-        true,
+        { element: modal, level: 'popup' },
     );
+    pushEscape(closeDrawer, {
+        element: () => document.getElementById('caInsDrawer'),
+        isOpen: () => document.getElementById('caInsDrawer')?.hidden === false,
+    });
+    pushEscape(closeClientAnalyticsInsights, { element: modal });
     modal.addEventListener('keydown', (e) => {
         const perBtn = e.target instanceof Element ? e.target.closest('[data-ins-period]') : null;
         if (perBtn && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
@@ -662,14 +605,15 @@ function syncExpertUi() {
 
 function setExpert(on) {
     st.expert = !!on;
-    try {
-        localStorage.setItem(EXPERT_KEY, st.expert ? '1' : '0');
-    } catch {
-        /* приватный режим браузера — настройка живёт до закрытия */
-    }
+    writeSetting(EXPERT_KEY, st.expert ? '1' : '0');
     syncExpertUi();
     selectTab(st.tab);
 }
+
+onSettingRestored(EXPERT_KEY, () => {
+    st.expert = readExpertPref();
+    if (document.getElementById(MODAL_ID)) syncExpertUi();
+});
 
 function syncFilterCount() {
     const el = document.querySelector(`#${MODAL_ID} [data-role="filter-count"]`);
@@ -864,12 +808,6 @@ const LEVEL_TEXT = { good: 'хорошо', info: 'к сведению', warning:
 // Сводка (простой режим): одна главная цифра, четыре показателя, выводы обычным языком,
 // один график, главные темы и конкретные действия. Статистика — в экспертном режиме.
 // ---------------------------------------------------------------------------
-function shiftYmd(ymd, days) {
-    const x = new Date(`${ymd}T00:00:00Z`);
-    x.setUTCDate(x.getUTCDate() + days);
-    return x.toISOString().slice(0, 10);
-}
-
 function daysBetween(a, b) {
     return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000) + 1;
 }
@@ -885,7 +823,7 @@ export function periodDelta(allRecords, filter, overview, filterFn = applyFilter
     let curTo;
     if (filter.period === 'all') {
         curTo = overview.to;
-        curFrom = shiftYmd(curTo, -29);
+        curFrom = addDaysYmd(curTo, -29);
         if (curFrom <= overview.from) return null; // данных меньше чем на два окна
     } else if (filter.period === 'custom') {
         if (!filter.from || !filter.to || filter.from > filter.to) return null;
@@ -893,11 +831,11 @@ export function periodDelta(allRecords, filter, overview, filterFn = applyFilter
         curTo = filter.to;
     } else {
         curTo = overview.to;
-        curFrom = shiftYmd(curTo, -(Number(filter.period) || 30) + 1);
+        curFrom = addDaysYmd(curTo, -(Number(filter.period) || 30) + 1);
     }
     const days = daysBetween(curFrom, curTo);
-    const prevTo = shiftYmd(curFrom, -1);
-    const prevFrom = shiftYmd(prevTo, -days + 1);
+    const prevTo = addDaysYmd(curFrom, -1);
+    const prevFrom = addDaysYmd(prevTo, -days + 1);
     const base = { ...filter, period: 'custom' };
     const cur = filterFn(allRecords, { ...base, from: curFrom, to: curTo }).length;
     const prev = filterFn(allRecords, { ...base, from: prevFrom, to: prevTo }).length;
@@ -1869,9 +1807,7 @@ function resolveDrill(key) {
             title = `Дата: ${fmt.date(arg)}`;
             break;
         case 'week': {
-            const end = new Date(`${arg}T00:00:00Z`);
-            end.setUTCDate(end.getUTCDate() + 6);
-            const to = end.toISOString().slice(0, 10);
+            const to = addDaysYmd(arg, 6);
             ids = byDate((d) => d.ymd >= arg && d.ymd <= to);
             title = `Неделя ${fmt.date(arg)} — ${fmt.date(to)}`;
             break;
@@ -2171,17 +2107,7 @@ async function reprocessAll(btn) {
     }
 }
 
-function download(name, mime, text) {
-    const blob = new Blob([text], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
+const download = (name, mime, text) => downloadFile(text, name, mime);
 
 function stamp() {
     const d = new Date();

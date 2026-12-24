@@ -1,3 +1,4 @@
+import { readAsDataUrl } from '../services/files.js';
 import { Spinner } from '../ui/kit/feedback.js';
 /**
  * Background Image Module
@@ -232,31 +233,27 @@ export function setupBackgroundImageControls() {
 
         try {
             const processedBlob = await deps.processImageFile(file);
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-                const dataUrl = reader.result;
-                try {
-                    if (session && session !== previewSession) return;
-                    if (session) {
-                        session.current = dataUrl;
-                        document.getElementById('appCustomizationModal')?.dispatchEvent(new Event('customization-preview-change'));
-                    }
-                    else await deps.saveToIndexedDB('preferences', {
-                        id: 'customBackgroundImage',
-                        value: dataUrl,
-                    });
-                    applyCustomBackgroundImage(dataUrl);
-                    deps.showNotification(session ? 'Предпросмотр фона готов. Нажмите «Сохранить», чтобы оставить изменение.' : 'Фоновое изображение успешно установлено.', 'success');
-                } catch (dbError) {
-                    console.error('Ошибка сохранения фона в DB:', dbError);
-                    deps.showNotification('Не удалось сохранить фон.', 'error');
-                } finally {
-                    uploadBtn.disabled = false;
-                    uploadBtn.innerHTML = uploadBtnOriginalText;
-                    fileInput.value = '';
+            const dataUrl = await readAsDataUrl(processedBlob);
+            try {
+                if (session && session !== previewSession) return;
+                if (session) {
+                    session.current = dataUrl;
+                    document.getElementById('appCustomizationModal')?.dispatchEvent(new Event('customization-preview-change'));
                 }
-            };
-            reader.readAsDataURL(processedBlob);
+                else await deps.saveToIndexedDB('preferences', {
+                    id: 'customBackgroundImage',
+                    value: dataUrl,
+                });
+                applyCustomBackgroundImage(dataUrl);
+                deps.showNotification(session ? 'Предпросмотр фона готов. Нажмите «Сохранить», чтобы оставить изменение.' : 'Фоновое изображение успешно установлено.', 'success');
+            } catch (dbError) {
+                console.error('Ошибка сохранения фона в DB:', dbError);
+                deps.showNotification('Не удалось сохранить фон.', 'error');
+            } finally {
+                uploadBtn.disabled = false;
+                uploadBtn.innerHTML = uploadBtnOriginalText;
+                fileInput.value = '';
+            }
         } catch (processError) {
             console.error('Ошибка обработки изображения:', processError);
             deps.showNotification('Ошибка обработки изображения.', 'error');

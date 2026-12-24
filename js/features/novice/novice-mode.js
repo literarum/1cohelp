@@ -1,5 +1,8 @@
 'use strict';
 
+import { runHeavy } from '../../services/background.js';
+import { bindHotkey, listenKeys } from '../../services/hotkeys.js';
+
 /**
  * Режим новичка (настройка «Режим новичка», noviceMode).
  *
@@ -53,16 +56,13 @@ export function applyNoviceMode(on) {
 const PREWARM_DELAY_MS = 4000;
 
 function schedulePrewarm() {
-    setTimeout(async () => {
-        try {
-            const { waitForUserIdle } = await import('../../utils/user-idle.js');
-            await waitForUserIdle({ quietMs: 1500, maxWaitMs: 20000 });
-            if (!enabled) return;
-            await (await panelModule()).prewarmNoviceKnowledge();
-        } catch {
-            /* изучит при первом открытии */
-        }
-    }, PREWARM_DELAY_MS);
+    void runHeavy(
+        'assistant.knowledge',
+        async () => {
+            if (enabled) await (await panelModule()).prewarmNoviceKnowledge();
+        },
+        { delayMs: PREWARM_DELAY_MS, idle: { quietMs: 1500, maxWaitMs: 20000 } },
+    );
 }
 
 function wire() {
@@ -72,9 +72,12 @@ function wire() {
     document.getElementById('noviceAssistantBtn')?.addEventListener('click', () => {
         panelModule().then((m) => m.toggleNovicePanel());
     });
-    document.addEventListener('keydown', onKeydown, true);
+    bindHotkey('assistant.toggle', () => panelModule().then((m) => m.toggleNovicePanel()), {
+        when: () => enabled,
+    });
+    bindHotkey('assistant.polish', polishSelection, { when: () => enabled });
     document.addEventListener('mouseup', scheduleChip, true);
-    document.addEventListener('keyup', onKeyup, true);
+    listenKeys(onKeyup, { phase: 'capture', type: 'keyup' });
     document.addEventListener(
         'focusout',
         () => setTimeout(() => !chip?.matches(':focus-within') && hideChip(), 120),
@@ -87,27 +90,17 @@ function wire() {
     });
 }
 
-function onKeydown(e) {
-    if (!enabled) return;
-    if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.shiftKey) return;
-    if (e.code === 'KeyH') {
-        e.preventDefault();
-        e.stopPropagation();
-        panelModule().then((m) => m.toggleNovicePanel());
-    } else if (e.code === 'KeyP') {
-        const sel = captureSelection();
-        e.preventDefault();
-        e.stopPropagation();
-        if (!sel) {
-            import('../../ui/kit/notify.js').then(({ notify }) =>
-                notify.info(
-                    'Выделите текст в поле ввода и нажмите Ctrl+Alt+P — помощник сделает его деловым.',
-                ),
-            );
-            return;
-        }
-        openPopover(sel);
+function polishSelection() {
+    const sel = captureSelection();
+    if (!sel) {
+        import('../../ui/kit/notify.js').then(({ notify }) =>
+            notify.info(
+                'Выделите текст в поле ввода и нажмите Ctrl+Alt+P — помощник сделает его деловым.',
+            ),
+        );
+        return;
     }
+    openPopover(sel);
 }
 
 function onKeyup(e) {

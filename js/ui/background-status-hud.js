@@ -1,7 +1,10 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
 import { getRuntimeHubIssuesForHealth } from '../features/runtime-issue-hub.js';
 import { duration as motionDuration, transition as motionTransition } from './motion-engine.js';
+import { onKeyActivity, pushEscape } from '../services/hotkeys.js';
+import { escapeHtml } from '../utils/text.js';
 
 /** Заголовок основной карточки HUD (единый источник для UI и тестов). */
 export const BG_HUD_MAIN_HEADINGS = Object.freeze({
@@ -329,12 +332,8 @@ export function initBackgroundStatusHUD() {
     function renderWatchdogInfo() {
         if (!STATE.watchdogInfoEl) return;
         const { displayStatus, displaySeverity } = getResolvedWatchdogLineDisplay();
-        const lastRunStr = STATE.watchdog.lastRunAt
-            ? new Date(STATE.watchdog.lastRunAt).toLocaleString('ru-RU')
-            : '—';
-        const lastAutosave = STATE.watchdog.lastAutosaveAt
-            ? new Date(STATE.watchdog.lastAutosaveAt).toLocaleString('ru-RU')
-            : '—';
+        const lastRunStr = formatDateTime(STATE.watchdog.lastRunAt);
+        const lastAutosave = formatDateTime(STATE.watchdog.lastAutosaveAt);
         const dotClass =
             displaySeverity === 'error'
                 ? 'is-error'
@@ -428,7 +427,7 @@ export function initBackgroundStatusHUD() {
             STATE.dismissFallbackTimer = null;
         }
         document.removeEventListener('mousemove', STATE._onActivity);
-        document.removeEventListener('keydown', STATE._onActivity);
+        STATE._offKeys?.();
         document.removeEventListener('touchstart', STATE._onActivity);
         document.removeEventListener('scroll', STATE._onActivity);
         STATE._onActivity = null;
@@ -611,27 +610,13 @@ export function initBackgroundStatusHUD() {
         });
         if (!modal.dataset.escapeCloseAttached) {
             modal.dataset.escapeCloseAttached = '1';
-            document.addEventListener(
-                'keydown',
-                (e) => {
-                    if (e.key !== 'Escape') return;
-                    const m = document.getElementById('bg-hud-details-modal');
-                    if (!m || m.style.display !== 'flex') return;
-                    m.style.display = 'none';
-                    e.preventDefault();
+            pushEscape(
+                () => {
+                    modal.style.display = 'none';
                 },
-                true,
+                { element: modal },
             );
         }
-    }
-
-    function escapeHtml(str) {
-        if (str == null || typeof str !== 'string') return '';
-        return str
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
     }
 
     function openDiagnosticsModal() {
@@ -720,9 +705,7 @@ export function initBackgroundStatusHUD() {
         const { displayStatus: fallbackWdStatus, displaySeverity: fallbackWdSeverity } =
             getResolvedWatchdogLineDisplay();
         const watchdogLabel = watchdogStatusLabel(fallbackWdSeverity);
-        const lastAutosave = STATE.watchdog.lastAutosaveAt
-            ? new Date(STATE.watchdog.lastAutosaveAt).toLocaleString('ru-RU')
-            : '—';
+        const lastAutosave = formatDateTime(STATE.watchdog.lastAutosaveAt);
         const summaryOkClass =
             errorsForReport.length === 0
                 ? 'health-report-summary-ok'
@@ -835,7 +818,7 @@ export function initBackgroundStatusHUD() {
             }, DISMISS_AFTER_ACTIVITY_DELAY_MS);
         };
         document.addEventListener('mousemove', STATE._onActivity, { once: false, passive: true });
-        document.addEventListener('keydown', STATE._onActivity, { once: false });
+        STATE._offKeys = onKeyActivity(STATE._onActivity);
         document.addEventListener('touchstart', STATE._onActivity, { once: false, passive: true });
         document.addEventListener('scroll', STATE._onActivity, { once: false, passive: true });
     }

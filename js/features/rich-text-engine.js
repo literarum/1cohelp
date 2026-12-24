@@ -1035,7 +1035,7 @@ export function mountRichTextEditor(plain, options = {}) {
     };
     document.addEventListener('pointerdown', onOutside, true);
     moreRow.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' || event.key === 'Backspace') {
             event.preventDefault();
             event.stopPropagation();
             closeMore();

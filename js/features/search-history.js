@@ -6,17 +6,14 @@
  */
 
 import { escapeHtml } from '../utils/html.js';
+import { readJsonSetting, removeSetting, writeJsonSetting } from '../services/settings-store.js';
 
 export const HISTORY_KEY = 'copilot.searchHistory.v1';
 export const HISTORY_MAX = 8;
 
 export function readSearchHistory() {
-    try {
-        const v = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-        return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).slice(0, HISTORY_MAX) : [];
-    } catch {
-        return [];
-    }
+    const v = readJsonSetting(HISTORY_KEY);
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).slice(0, HISTORY_MAX) : [];
 }
 
 /** Добавить запрос в начало, без повторов (без учёта регистра), не больше HISTORY_MAX. */
@@ -28,19 +25,11 @@ export function pushQuery(list, query) {
 }
 
 export function recordSearchQuery(query) {
-    try {
-        localStorage.setItem(HISTORY_KEY, JSON.stringify(pushQuery(readSearchHistory(), query)));
-    } catch {
-        /* ignore */
-    }
+    writeJsonSetting(HISTORY_KEY, pushQuery(readSearchHistory(), query));
 }
 
 export function clearSearchHistory() {
-    try {
-        localStorage.removeItem(HISTORY_KEY);
-    } catch {
-        /* ignore */
-    }
+    removeSetting(HISTORY_KEY);
 }
 
 /**

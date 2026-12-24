@@ -5,10 +5,8 @@
  *  • «Возможно, вы искали «…»» — нажатие подставляет исправленный запрос;
  *  • «Показаны результаты, близкие по смыслу» — когда точных совпадений нет/мало.
  */
-function esc(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-}
 
+import { escapeHtml as esc } from '../utils/text.js';
 /**
  * @param {string} hintId id элемента подсказки
  * @param {HTMLElement|null} beforeEl перед каким элементом вставить

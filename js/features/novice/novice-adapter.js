@@ -1,5 +1,7 @@
 'use strict';
 
+import { yieldToMain } from '../../utils/yield.js';
+
 /**
  * Дообучаемый слой поверх нейросетевой модели смысла предложений.
  *
@@ -74,7 +76,7 @@ export async function adaptAllAsync(ad, vecs, { chunk = 256, isStale } = {}) {
         const end = Math.min(vecs.length, i + chunk);
         for (let j = i; j < end; j++) out[j] = adapt(ad, vecs[j]);
         if (end < vecs.length) {
-            await new Promise((res) => setTimeout(res, 0));
+            await yieldToMain();
             if (isStale?.()) return null;
         }
     }
@@ -97,15 +99,17 @@ export function pairRecall(pairs, f = (v) => v, k = 5) {
     return hits.length ? hits.filter(Boolean).length / hits.length : 0;
 }
 
-/** Для каждой пары: свой ответ среди первых k (true/false). */
-function pairHits(pairs, f = (v) => v, k = 5) {
-    const qs = pairs.map((p) => f(p[0]));
-    const as = pairs.map((p) => f(p[1]));
-    return qs.map((q, i) => {
-        const own = dot(q, as[i]);
+/** Для каждой пары: свой ответ среди первых k (true/false); pool — среди каких ответов искать. */
+function pairHits(pairs, f = (v) => v, k = 5, pool = pairs.map((p) => p[1])) {
+    const as = new Map(pool.map((v) => [v, f(v)]));
+    return pairs.map((p) => {
+        const q = f(p[0]);
+        const own = dot(q, as.get(p[1]));
         let above = 0;
-        for (let j = 0; j < as.length && above < k; j++)
-            if (j !== i && dot(q, as[j]) > own) above++;
+        for (const [v, a] of as) {
+            if (above >= k) break;
+            if (v !== p[1] && dot(q, a) > own) above++;
+        }
         return above < k;
     });
 }
@@ -147,8 +151,16 @@ export function significantGain(before, after, { z = 2, minGain = 0.02 } = {}) {
     return w - l >= Math.max(1, z * Math.sqrt(w + l), minGain * before.length);
 }
 
+/** До стольких пар решение принимается перекрёстной проверкой, а не по одной отложенной части. */
+const CV_MAX_PAIRS = 600;
+const CV_FOLDS = 5;
+
 /**
  * Обучить слой на парах векторов.
+ *
+ * Проверка: на больших наборах — отложенная пятая часть. На 150–200 парах в ней всего 30–40, и
+ * даже прирост 85 % → 92 % не отличить от случайного, поэтому там пять проходов: каждая пара
+ * один раз проверяется слоем, который её статьи не видел, а включённый слой учится на всех.
  * @param {Array<[Float32Array, Float32Array]>} pairs [вопрос, ответ], векторы нормированы
  * @param {{ rank?:number, epochs?:number, batch?:number, lr?:number, tau?:number,
  *   decay?:number, holdout?:number, seed?:number, minGain?:number, k?:number,
@@ -161,26 +173,83 @@ export async function trainAdapter(pairs, o = {}) {
     const n = pairs.length;
     const empty = { adapter: null, before: 0, after: 0, train: 0, test: 0 };
     if (n < 40) return empty;
-    const d = pairs[0][0].length;
-    const r = Math.min(o.rank ?? 32, d);
-    const epochs = o.epochs ?? 12;
-    const bs = Math.min(o.batch ?? 48, n);
-    const lr = o.lr ?? 2e-3;
-    const tau = o.tau ?? 0.05;
-    const decay = o.decay ?? 1e-3;
     const rand = rng(o.seed ?? 7);
-    // Пары перемешиваются и делятся на обучение и проверку.
-    const order = [...pairs.keys()];
-    for (let i = n - 1; i > 0; i--) {
-        const j = Math.floor(rand() * (i + 1));
-        [order[i], order[j]] = [order[j], order[i]];
+    const k = o.k ?? 5;
+    const share = (h) => h.filter(Boolean).length / h.length;
+    const force = o.minGain != null && o.minGain < 0;
+    const gained = (b, a) => force || significantGain(b, a, { minGain: o.minGain ?? 0.02 });
+
+    if (n <= CV_MAX_PAIRS && !force) {
+        const before = [];
+        const after = [];
+        // Ищем среди всех статей, как в работе: среди трёх десятков своя находится и так.
+        const pool = pairs.map((p) => p[1]);
+        for (const { train, test } of answerFolds(pairs, CV_FOLDS, rand)) {
+            const ad = await fitAdapter(train, rand, o);
+            if (!ad) return empty;
+            before.push(...pairHits(test, undefined, k, pool));
+            after.push(...pairHits(test, (v) => adapt(ad, v), k, pool));
+        }
+        const res = {
+            adapter: null,
+            before: share(before),
+            after: share(after),
+            train: n,
+            test: n,
+        };
+        if (!gained(before, after)) return res;
+        const adapter = await fitAdapter([...pairs], rand, o);
+        return adapter ? { ...res, adapter } : empty;
     }
+
+    // Пары перемешиваются и делятся на обучение и проверку.
+    const order = shuffled([...pairs.keys()], rand);
     const nTest = Math.max(20, Math.round(n * (o.holdout ?? 0.2)));
     const test = order.slice(0, nTest).map((i) => pairs[i]);
     const train = order.slice(nTest).map((i) => pairs[i]);
-    const k = o.k ?? 5;
     const hitsBefore = pairHits(test, undefined, k);
-    const before = hitsBefore.filter(Boolean).length / test.length;
+    const adapter = await fitAdapter(train, rand, o);
+    if (!adapter) return empty;
+    const hitsAfter = pairHits(test, (v) => adapt(adapter, v), k);
+    return {
+        // Включается, только если на отложенных парах стало лучше не случайно.
+        adapter: gained(hitsBefore, hitsAfter) ? adapter : null,
+        before: share(hitsBefore),
+        after: share(hitsAfter),
+        train: train.length,
+        test: test.length,
+    };
+}
+
+function shuffled(a, rand) {
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+
+/** Части для перекрёстной проверки: пары с одной и той же статьёй всегда в одной части. */
+function answerFolds(pairs, count, rand) {
+    const groups = new Map();
+    for (const p of pairs) groups.set(p[1], [...(groups.get(p[1]) || []), p]);
+    const parts = Array.from({ length: count }, () => []);
+    for (const g of shuffled([...groups.values()], rand))
+        parts.reduce((a, b) => (b.length < a.length ? b : a)).push(...g);
+    return parts
+        .map((test, i) => ({ test, train: parts.filter((_, j) => j !== i).flat() }))
+        .filter((f) => f.test.length && f.train.length > 1);
+}
+
+/** Обучить слой на всех переданных парах; null — знания пересобраны, слой не нужен. */
+async function fitAdapter(train, rand, o) {
+    const d = train[0][0].length;
+    const r = Math.min(o.rank ?? 32, d);
+    const epochs = o.epochs ?? 12;
+    const bs = Math.min(o.batch ?? 48, train.length);
+    const lr = o.lr ?? 2e-3;
+    const tau = o.tau ?? 0.05;
+    const decay = o.decay ?? 1e-3;
 
     const A = new Float32Array(d * r);
     const B = new Float32Array(r * d);
@@ -253,7 +322,7 @@ export async function trainAdapter(pairs, o = {}) {
         }
     };
 
-    const yieldEvery = o.yieldEvery ?? 2;
+    const yieldEvery = o.yieldEvery ?? 1;
     let batches = 0;
     for (let e = 0; e < epochs; e++) {
         for (let i = train.length - 1; i > 0; i--) {
@@ -314,21 +383,13 @@ export async function trainAdapter(pairs, o = {}) {
             adam(B, gB, mB, vB, lr);
             if (++batches % yieldEvery === 0) {
                 // Отдать управление интерфейсу; знания пересобраны — обучение не нужно.
-                await new Promise((res) => setTimeout(res, 0));
-                if (o.isStale?.()) return empty;
+                await yieldToMain();
+                if (o.isStale?.()) return null;
             }
         }
     }
     // Сила слоя: доля выученной поправки (1 — вся). Меньше — ближе к исходной модели.
     const strength = o.strength ?? 1;
     if (strength !== 1) for (let i = 0; i < A.length; i++) A[i] *= strength;
-    const adapter = { d, r, A, B };
-    const hitsAfter = pairHits(test, (v) => adapt(adapter, v), k);
-    const after = hitsAfter.filter(Boolean).length / test.length;
-    // Включается, только если на отложенных парах стало лучше не случайно.
-    const ok =
-        o.minGain != null && o.minGain < 0
-            ? true
-            : significantGain(hitsBefore, hitsAfter, { minGain: o.minGain ?? 0.02 });
-    return { adapter: ok ? adapter : null, before, after, train: train.length, test: test.length };
+    return { d, r, A, B };
 }

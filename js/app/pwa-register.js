@@ -1,6 +1,9 @@
 'use strict';
 
+import { every } from '../services/background.js';
+import { formatDateTime } from '../utils/datetime.js';
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
+import { onKeyActivity } from '../services/hotkeys.js';
 
 /** Как часто проверять наличие новой версии, пока вкладка открыта. */
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
@@ -40,7 +43,7 @@ function markInteracted() {
 }
 if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', markInteracted, { capture: true, once: true });
-    window.addEventListener('keydown', markInteracted, { capture: true, once: true });
+    onKeyActivity(markInteracted, { once: true });
 }
 
 function reloadOnce() {
@@ -79,9 +82,7 @@ export function requestWorkerVersion(worker, timeoutMs = 1500) {
 function prettyVersion(raw) {
     const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(String(raw || ''));
     if (!m) return raw ? String(raw) : '';
-    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
-    const p = (n) => String(n).padStart(2, '0');
-    return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return formatDateTime(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])));
 }
 
 /**
@@ -374,15 +375,14 @@ export function initPwaShell() {
             check();
             if (!window.__COPILOT_PWA_LIFECYCLE_REFRESH__) {
                 window.__COPILOT_PWA_LIFECYCLE_REFRESH__ = true;
-                document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible') check();
-                });
                 window.addEventListener('focus', check);
                 window.addEventListener('online', check);
                 // Вкладка может часами оставаться открытой без событий фокуса.
-                setInterval(() => {
-                    if (document.visibilityState === 'visible') check();
-                }, PWA_UPDATE_CHECK_INTERVAL_MS);
+                every('app.update', check, {
+                    ms: PWA_UPDATE_CHECK_INTERVAL_MS,
+                    skipHidden: true,
+                    onVisible: true,
+                });
             }
         })
         .catch((err) => {

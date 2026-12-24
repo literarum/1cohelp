@@ -5,6 +5,7 @@
  * Каноническое состояние — HSL в памяти; слайдеры только отображают и задают его (без рассинхрона с style.left).
  */
 
+import { copyToClipboard } from '../utils/clipboard.js';
 import { deriveThemeBackgroundPairFromHex } from './preview-settings.js';
 import {
     normalizeHex6,
@@ -354,17 +355,7 @@ function bindHexInputAndCopyControls() {
                     ? hslToHex(pickerHsl.h, pickerHsl.s, pickerHsl.l)
                     : '';
             const text = hex.toUpperCase();
-            try {
-                if (navigator.clipboard?.writeText) {
-                    await navigator.clipboard.writeText(text);
-                } else if (inp) {
-                    inp.value = text;
-                    inp.select();
-                    document.execCommand('copy');
-                }
-            } catch {
-                /* ignore */
-            }
+            await copyToClipboard(text, `Код цвета ${text} скопирован`);
         });
     }
 }

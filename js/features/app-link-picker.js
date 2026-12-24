@@ -30,6 +30,8 @@ import {
     isWindowableOverlay,
     minimizeModal,
 } from '../ui/modal-windows.js';
+import { bindHotkey, listenKeys, pushEscape } from '../services/hotkeys.js';
+import { escapeHtml } from '../utils/text.js';
 
 const LINKABLE_TYPES = new Set(APP_LINK_TYPES);
 
@@ -50,14 +52,6 @@ async function getSearch() {
     return searchModule;
 }
 
-function escapeHtml(s) {
-    return String(s ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
 // ---------------------------------------------------------------------------
 // Окно выбора объекта
 // ---------------------------------------------------------------------------
@@ -72,7 +66,7 @@ export function closeAppLinkPicker(reason = 'cancel') {
     if (!picker) return;
     const p = picker;
     picker = null;
-    window.removeEventListener('keydown', p.onKey, true);
+    p.offKeys();
     document.removeEventListener('pointerdown', p.onOutside, true);
     p.el.remove();
     try {
@@ -233,12 +227,6 @@ export function openAppLinkPicker(opts) {
 
     const onKey = (e) => {
         if (!picker || picker.el !== el) return;
-        if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            closeAppLinkPicker('cancel');
-            return;
-        }
         if (e.target !== input) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
@@ -257,9 +245,14 @@ export function openAppLinkPicker(opts) {
     const onOutside = (e) => {
         if (!el.contains(e.target)) closeAppLinkPicker('cancel');
     };
-    window.addEventListener('keydown', onKey, true);
+    const offList = listenKeys(onKey, { phase: 'capture' });
+    const offEscape = pushEscape(() => closeAppLinkPicker('cancel'), { element: el, level: 'popup' });
+    const offKeys = () => {
+        offList();
+        offEscape();
+    };
     document.addEventListener('pointerdown', onOutside, true);
-    picker = { el, onKey, onOutside, onClose: opts.onClose };
+    picker = { el, offKeys, onOutside, onClose: opts.onClose };
 
     input.value = opts.query || '';
     render(input.value);
@@ -402,17 +395,9 @@ export function initAppLinks() {
     // Плавающей кнопки «Ссылка» у поля больше нет: она висела поверх текста в правом нижнем
     // углу. В оформленном тексте ссылка — кнопка на панели форматирования (rich-text-engine.js),
     // в простых полях — «[[» или Ctrl+Shift+K.
-    document.addEventListener(
-        'keydown',
-        (e) => {
-            if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.code !== 'KeyK') return;
-            if (!isLinkField(e.target) || isAppLinkPickerOpen()) return;
-            e.preventDefault();
-            e.stopPropagation();
-            openForField(e.target);
-        },
-        true,
-    );
+    bindHotkey('text.appLink', (e) => openForField(e.target), {
+        when: (e) => isLinkField(e.target) && !isAppLinkPickerOpen(),
+    });
     document.addEventListener(
         'input',
         (e) => {

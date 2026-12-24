@@ -1,5 +1,7 @@
 'use strict';
 
+import { formatBytes } from '../utils/format.js';
+import { readAsDataUrl } from '../services/files.js';
 import { getAllFromIndexWithKeyVariants } from '../db/indexeddb.js';
 import {
     BOOKMARK_PDF_FONTS,
@@ -158,14 +160,6 @@ function formatUrlForDisplay(url) {
     return String(url).trim();
 }
 
-/** Размер вложения для текста экспорта PDF (КБ/МБ, согласовано с UI вложений). */
-function formatPdfExportSize(bytes) {
-    const n = typeof bytes === 'number' && bytes > 0 ? bytes : 0;
-    if (n < 1024) return `${n} Б`;
-    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} КБ`;
-    const mb = n / (1024 * 1024);
-    return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} МБ`;
-}
 
 /**
  * Заголовок, поясняющая подпись и маркированный список вложений для extractPdfContent.
@@ -192,7 +186,7 @@ function appendBookmarkPdfExportSection(host, pdfFiles) {
             typeof pdf?.filename === 'string' && pdf.filename.trim()
                 ? pdf.filename.trim()
                 : 'file.pdf';
-        const sizeLabel = formatPdfExportSize(pdf?.size || (pdf?.blob && pdf.blob.size) || 0);
+        const sizeLabel = formatBytes(pdf?.size || (pdf?.blob && pdf.blob.size) || 0);
         li.textContent = `${name} — ${sizeLabel}`;
         listEl.appendChild(li);
     });
@@ -248,19 +242,6 @@ function getDescriptionParagraphsForExport(description) {
     return [normalized.trim()];
 }
 
-function blobToDataUrl(blob) {
-    return new Promise((resolve, reject) => {
-        if (!(blob instanceof Blob)) {
-            reject(new Error('Not a Blob'));
-            return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('FileReader failed'));
-        reader.readAsDataURL(blob);
-    });
-}
-
 async function loadBookmarkScreenshots(bookmarkId) {
     try {
         const allForParent = await getAllFromIndexWithKeyVariants(
@@ -308,7 +289,7 @@ export async function appendBookmarkScreenshotsForPdfExport(host, screenshots) {
         }
         if (blob instanceof Blob) {
             try {
-                const dataUrl = await blobToDataUrl(blob);
+                const dataUrl = await readAsDataUrl(blob);
                 if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
                     imageDataUrls.push(dataUrl);
                 }

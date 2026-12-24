@@ -8,6 +8,7 @@
 
 import { cleanDisplayText } from './client-analytics-text.js';
 import { stripCallSeparators } from './client-notes-calls.js';
+import { escapeRegExp } from '../utils/text.js';
 
 /** Версия разборщика: записи со старой версией можно переобработать из исходного текста файла. */
 export const CA_PARSER_VERSION = 4;
@@ -439,7 +440,7 @@ function rankInn(d) {
 export function extractQuestionFromAppealBody(text, inn, kpp, phones) {
     if (!text) return '';
     const lines = text.split(/\r?\n/).map((l) => l.trim());
-    const innEsc = inn ? inn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+    const innEsc = inn ? escapeRegExp(inn) : '';
     const filtered = lines.filter((line) => {
         if (!line) return false;
         if (/^ИНН\s*[\d\s]+$/i.test(line)) return false;
@@ -462,7 +463,7 @@ export function extractQuestionFromAppealBody(text, inn, kpp, phones) {
             .trim();
     }
     if (kpp) {
-        const kppEsc = kpp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const kppEsc = escapeRegExp(kpp);
         joined = joined
             .replace(new RegExp(`(?:КПП|кпп)\\s*[:№]?\\s*${kppEsc}`, 'g'), ' ')
             .replace(new RegExp(`\\b${kppEsc}\\b`, 'g'), ' ')
@@ -470,7 +471,7 @@ export function extractQuestionFromAppealBody(text, inn, kpp, phones) {
             .trim();
     }
     for (const p of phones || []) {
-        const pe = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const pe = escapeRegExp(p);
         joined = joined.replace(new RegExp(`\\b${pe}\\b`, 'g'), ' ');
         joined = joined.replace(new RegExp(`\\b8${p.slice(1)}\\b`, 'g'), ' ');
     }
