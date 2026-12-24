@@ -14,6 +14,7 @@
  * и не мешает работе: появляется в простое, закрывается Esc, щелчком по фону или кнопкой.
  */
 
+import { pluralRu as plural } from '../utils/plural.js';
 import { escapeHtml } from '../utils/html.js';
 import { getBootProfile } from '../app/boot-profile.js';
 import { getVisibleModals } from '../ui/modals-manager.js';
@@ -24,7 +25,6 @@ import {
     latestRelease,
     releasesSince,
     compareVersions,
-    plural,
     formatDateShort,
 } from './changelog-model.js';
 import { groupedChangesHtml, versionBadgeHtml, dateHtml } from './changelog-render.js';

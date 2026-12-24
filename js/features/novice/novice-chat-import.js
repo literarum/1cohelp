@@ -9,6 +9,7 @@
  * Обезличивание: в выученное не попадают имена участников, даты и названия чатов.
  */
 
+import { formatBytes } from '../../utils/format.js';
 import { parseChatExport, guessOperator, detectChatKind, buildCorpus } from './novice-dialogs.js';
 import { minePhones } from './novice-routing.js';
 import { chatFacts } from './novice-chat-meaning.js';
@@ -25,7 +26,7 @@ export async function parseChatFiles(files, onProgress = () => {}) {
     let i = 0;
     for (const f of files) {
         i++;
-        const mb = f.size ? ` (${(f.size / 1048576).toFixed(1)} МБ)` : '';
+        const mb = f.size ? ` (${formatBytes(f.size)})` : '';
         onProgress({ step: 'read', done: i - 1, total: files.length, detail: `${f.name}${mb}` });
         try {
             const text = await f.text();

@@ -5,6 +5,7 @@
  * и поиск подписей XMLDSig/сертификатов в любом XML-документе.
  */
 
+import { formatDate as fmt } from '../utils/datetime.js';
 import { NODE_KIND } from './xml-analyzer-model.js';
 
 // ---------------------------------------------------------------------------
@@ -444,7 +445,6 @@ export function certValidityState(validity, now = new Date(), soonDays = 30) {
     const nb = validity && validity.notBefore ? new Date(validity.notBefore) : null;
     const na = validity && validity.notAfter ? new Date(validity.notAfter) : null;
     if (!na || Number.isNaN(na.getTime())) return { state: 'unknown', days: null, label: 'срок действия неизвестен' };
-    const fmt = (d) => d.toLocaleDateString('ru-RU');
     if (nb && !Number.isNaN(nb.getTime()) && now < nb) {
         return { state: 'notyet', days: Math.ceil((nb - now) / 86400000), label: `ещё не действует (с ${fmt(nb)})` };
     }

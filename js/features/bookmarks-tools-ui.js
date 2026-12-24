@@ -5,6 +5,7 @@
  * сохранённые фильтры («умные папки»). Панель создаётся программно над списком закладок.
  */
 
+import { formatDate } from '../utils/datetime.js';
 import { escapeHtml } from '../utils/html.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { State } from '../app/state.js';
@@ -199,7 +200,7 @@ async function openDuplicatesModal() {
                         (b, i) => `<label class="bm-dup-row">
 <input type="radio" name="keep-${gi}" value="${b.id}" ${i === 0 ? 'checked' : ''} />
 <span class="bm-dup-title">${escapeHtml(b.title || 'Без названия')}</span>
-<span class="bm-dup-meta">${escapeHtml(b.url || '')}${b.dateAdded ? ' · ' + escapeHtml(new Date(b.dateAdded).toLocaleDateString('ru-RU')) : ''}</span></label>`,
+<span class="bm-dup-meta">${escapeHtml(b.url || '')}${b.dateAdded ? ` · ${formatDate(b.dateAdded)}` : ''}</span></label>`,
                     )
                     .join('');
                 return `<section class="bm-dup-group" data-gi="${gi}"><div class="bm-dup-head"><strong>${escapeHtml(g.key)}</strong>

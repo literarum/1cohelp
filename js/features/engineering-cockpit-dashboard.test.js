@@ -5,7 +5,6 @@ import {
     buildOverview,
     buildSettings,
     describePwa,
-    formatBytes,
     formatUptime,
     groupErrorEntries,
 } from './engineering-cockpit-dashboard.js';
@@ -18,10 +17,6 @@ const mount = (nodes) => {
 
 describe('инженерный режим: экраны', () => {
     it('объёмы и время — человеческим языком', () => {
-        expect(formatBytes(512)).toBe('512 Б');
-        expect(formatBytes(2048)).toBe('2.0 КБ');
-        expect(formatBytes(-1)).toBe('—');
-        expect(formatBytes(NaN)).toBe('—');
         expect(formatUptime(9000)).toBe('9 с');
         expect(formatUptime(125000)).toBe('2 мин');
         expect(formatUptime(3 * 3600000 + 60000)).toBe('3 ч 1 мин');

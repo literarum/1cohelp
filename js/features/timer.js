@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatTime } from '../utils/datetime.js';
 import { TIMER_STATE_KEY } from '../constants.js';
 import { State } from '../app/state.js';
 import { showNotification } from '../services/notification.js';
@@ -749,7 +750,7 @@ export function startTimerInternal() {
     updateTimerDisplay();
     saveTimerState();
     scheduleNextTick(targetEndTime - now);
-    dlog('Таймер запущен. targetEndTime:', new Date(targetEndTime).toLocaleTimeString('ru-RU'));
+    dlog('Таймер запущен. targetEndTime:', formatTime(targetEndTime, '', { seconds: true }));
 }
 
 /**

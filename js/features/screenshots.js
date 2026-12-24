@@ -5,6 +5,7 @@
  * Содержит функции для просмотра, рендеринга и управления скриншотами
  */
 
+import { readAsDataUrl } from '../services/files.js';
 import { State } from '../app/state.js';
 import { getAllFromIndexWithKeyVariants, getFromIndexedDB } from '../db/indexeddb.js';
 import { ui } from '../ui/kit/recipes.js';
@@ -1275,16 +1276,14 @@ export function renderScreenshotIcon(algorithmId, stepIndex, hasScreenshots = fa
  * @returns {Promise<Blob>} - Обработанный и сжатый Blob
  */
 export async function processImageFile(fileOrBlob) {
+    if (!(fileOrBlob instanceof Blob)) {
+        throw new Error('Предоставленные данные не являются файлом или Blob.');
+    }
+    const source = await readAsDataUrl(fileOrBlob).catch(() => {
+        throw new Error('Не удалось прочитать файл изображения.');
+    });
     return new Promise((resolve, reject) => {
-        if (!(fileOrBlob instanceof Blob)) {
-            return reject(new Error('Предоставленные данные не являются файлом или Blob.'));
-        }
         const img = new Image();
-        const reader = new FileReader();
-        reader.onload = (e_reader) => {
-            if (!e_reader.target || typeof e_reader.target.result !== 'string') {
-                return reject(new Error('Не удалось прочитать данные файла изображения.'));
-            }
             img.onload = () => {
                 const canvas = document.createElement('canvas');
                 const MAX_WIDTH = 1280,
@@ -1352,10 +1351,7 @@ export async function processImageFile(fileOrBlob) {
             };
             img.onerror = (_err) =>
                 reject(new Error('Не удалось загрузить данные изображения в Image объект.'));
-            img.src = e_reader.target.result;
-        };
-        reader.onerror = (_err) => reject(new Error('Не удалось прочитать файл изображения.'));
-        reader.readAsDataURL(fileOrBlob);
+            img.src = source;
     });
 }
 

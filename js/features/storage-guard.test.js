@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
     describeChangedStores,
-    formatBytes,
     evaluateQuota,
     handleChannelMessage,
     initStorageGuard,
@@ -12,13 +11,6 @@ import {
 
 describe('storage-guard', () => {
     beforeEach(() => __resetStorageGuardForTests());
-
-    it('formatBytes', () => {
-        expect(formatBytes(512)).toBe('512 Б');
-        expect(formatBytes(1536).replace(/\s/g, ' ')).toBe('1,5 КБ');
-        expect(formatBytes(5 * 1024 * 1024)).toMatch(/^5 МБ$/);
-        expect(formatBytes(-1)).toBe('—');
-    });
 
     it('evaluateQuota', () => {
         expect(evaluateQuota({ usage: 90, quota: 100 }).warn).toBe(true);

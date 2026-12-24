@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
 import { waitForUserIdle } from '../utils/user-idle.js';
 import {
     CURRENT_SCHEMA_VERSION,
@@ -172,7 +173,7 @@ export function setBackgroundHealthTestsDependencies(nextDeps) {
 }
 
 function nowLabel() {
-    return new Date().toLocaleString('ru-RU');
+    return formatDateTime(new Date(), '', { seconds: true });
 }
 
 function mergeRuntimeHubErrorsForReport(errors) {

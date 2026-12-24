@@ -6,6 +6,10 @@
  * Все данные из файла выводятся только через textContent (innerHTML не используется).
  */
 
+import { downloadFile } from '../services/files.js';
+import { copyText } from '../utils/clipboard.js';
+import { formatDateTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { pushEscape } from '../services/hotkeys.js';
 import {
     NODE_KIND,
@@ -60,51 +64,8 @@ export function h(tag, props, ...kids) {
     return el;
 }
 
-export async function copyText(text) {
-    const s = String(text ?? '');
-    try {
-        if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(s);
-            return true;
-        }
-    } catch {
-        // падаем на запасной вариант
-    }
-    try {
-        const ta = document.createElement('textarea');
-        ta.value = s;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        return ok;
-    } catch {
-        return false;
-    }
-}
-
-export function downloadData(fileName, data, mime = 'text/plain;charset=utf-8') {
-    const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-
 function fmtNum(n) {
     return Number(n).toLocaleString('ru-RU');
-}
-
-export function fmtSize(b) {
-    if (b < 1024) return `${b} Б`;
-    if (b < 1048576) return `${(b / 1024).toFixed(1)} КБ`;
-    return `${(b / 1048576).toFixed(1)} МБ`;
 }
 
 function safeFileBase(name) {
@@ -720,7 +681,7 @@ export function createExplorerView(ctx) {
     function buildHeader() {
         const st = doc ? doc.stats() : null;
         const chips = [];
-        if (meta.size !== undefined) chips.push(['fa-weight-hanging', fmtSize(meta.size)]);
+        if (meta.size !== undefined) chips.push(['fa-weight-hanging', formatBytes(meta.size)]);
         if (st) {
             chips.push(['fa-circle-nodes', `${fmtNum(st.elements)} эл.`]);
             chips.push(['fa-layer-group', `глубина ${st.maxDepth}`]);
@@ -734,7 +695,7 @@ export function createExplorerView(ctx) {
         if (doc) {
             actions.appendChild(button('Копировать сводку', { icon: 'fa-copy', title: 'Скопировать текстовую сводку анализа для тикета', onclick: () => copy(textReport(), 'Сводка скопирована — вставьте её в тикет') }));
             actions.appendChild(button('JSON', { icon: 'fa-file-code', title: 'Скачать документ как JSON', onclick: exportJson }));
-            actions.appendChild(button('Сводка .txt', { icon: 'fa-file-arrow-down', title: 'Скачать сводку анализа текстовым файлом', onclick: () => downloadData(`${safeFileBase(meta.fileName)}_сводка.txt`, '﻿' + textReport()) }));
+            actions.appendChild(button('Сводка .txt', { icon: 'fa-file-arrow-down', title: 'Скачать сводку анализа текстовым файлом', onclick: () => downloadFile(`${safeFileBase(meta.fileName)}_сводка.txt`, '﻿' + textReport()) }));
         }
         return h(
             'div',
@@ -757,7 +718,7 @@ export function createExplorerView(ctx) {
     function exportJson() {
         try {
             const json = JSON.stringify(ctx.originalJson ?? nodeToJson(doc, 0), null, 2);
-            downloadData(`${safeFileBase(meta.fileName)}.json`, json, 'application/json;charset=utf-8');
+            downloadFile(`${safeFileBase(meta.fileName)}.json`, json, 'application/json;charset=utf-8');
         } catch (e) {
             say(`Не удалось выгрузить JSON: ${e.message}`, 'error');
         }
@@ -842,7 +803,7 @@ export function createExplorerView(ctx) {
                     actions: button('CSV', {
                         icon: 'fa-file-csv',
                         title: 'Скачать реквизиты в CSV',
-                        onclick: () => downloadData(`${safeFileBase(meta.fileName)}_реквизиты.csv`, '﻿' + toCsv(requisitesToCsvRows(requisites)), 'text/csv;charset=utf-8'),
+                        onclick: () => downloadFile(`${safeFileBase(meta.fileName)}_реквизиты.csv`, '﻿' + toCsv(requisitesToCsvRows(requisites)), 'text/csv;charset=utf-8'),
                     }),
                 }),
             );
@@ -858,7 +819,7 @@ export function createExplorerView(ctx) {
                 kv('Корневой элемент', st.rootName || '—', { mono: true }),
                 kv('Пространство имён корня', st.rootNamespace || (st.rootName ? 'не задано' : ''), { mono: true }),
                 kv('Версия / схема формата', formatVersionOf(doc), { mono: true }),
-                kv('Размер', fmtSize(meta.size ?? doc.src.length)),
+                kv('Размер', formatBytes(meta.size ?? doc.src.length)),
                 kv('Кодировка', meta.encodingUsed ? `${meta.encodingUsed}${doc.decl && doc.decl.encoding ? ` (декларация: ${doc.decl.encoding})` : ''}` : doc.decl && doc.decl.encoding),
                 kv('Версия XML', doc.decl && doc.decl.version),
                 kv('Элементов', fmtNum(st.elements)),
@@ -1145,7 +1106,7 @@ export function createExplorerView(ctx) {
             if (k === NODE_KIND.ELEMENT) {
                 const acts = h('div', { class: 'xa-det-acts' });
                 acts.appendChild(button('Копировать XML', { icon: 'fa-code', title: 'Копировать фрагмент XML', onclick: () => { const s = serializeNode(doc, n); copy(s.text, s.truncated ? 'Фрагмент скопирован (обрезан по размеру)' : 'Фрагмент XML скопирован'); } }));
-                acts.appendChild(button('Скачать XML', { icon: 'fa-download', onclick: () => downloadData(`${safeFileBase(doc.name(n))}.xml`, serializeNode(doc, n, { maxChars: 50_000_000 }).text, 'application/xml;charset=utf-8') }));
+                acts.appendChild(button('Скачать XML', { icon: 'fa-download', onclick: () => downloadFile(`${safeFileBase(doc.name(n))}.xml`, serializeNode(doc, n, { maxChars: 50_000_000 }).text, 'application/xml;charset=utf-8') }));
                 acts.appendChild(button('Как JSON', { icon: 'fa-file-code', onclick: () => copy(JSON.stringify(nodeToJson(doc, n), null, 2), 'JSON скопирован') }));
                 const rep = doc.first[n] >= 0 ? repeatedChildren(doc, n) : [];
                 if (rep.length > 1) {
@@ -1284,9 +1245,9 @@ export function createExplorerView(ctx) {
                 h('h4', { class: 'xa-table-title xa-mono', text: title }),
                 h('div', { class: 'xa-table-tools' },
                     ftxt,
-                    button('CSV', { icon: 'fa-file-csv', title: 'Скачать таблицу в CSV (Excel)', onclick: () => downloadData(`${safeFileBase(meta.fileName)}_${safeFileBase(title.split('/').pop())}.csv`, '﻿' + toCsv(tableToCsvRows(table, view)), 'text/csv;charset=utf-8') }),
+                    button('CSV', { icon: 'fa-file-csv', title: 'Скачать таблицу в CSV (Excel)', onclick: () => downloadFile(`${safeFileBase(meta.fileName)}_${safeFileBase(title.split('/').pop())}.csv`, '﻿' + toCsv(tableToCsvRows(table, view)), 'text/csv;charset=utf-8') }),
                     button('Копировать', { icon: 'fa-copy', title: 'Копировать таблицу (вставляется в Excel)', onclick: () => copy(tableToCsvRows(table, view.slice(0, 20000)).map((r) => r.map((c) => String(c).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'), 'Таблица скопирована') }),
-                    button('JSON', { icon: 'fa-file-code', onclick: () => downloadData(`${safeFileBase(meta.fileName)}_таблица.json`, JSON.stringify(view.map((n) => Object.fromEntries(table.columns.map((c) => [c.label, cellText(n, table.columns.indexOf(c))]))), null, 2), 'application/json;charset=utf-8') }),
+                    button('JSON', { icon: 'fa-file-code', onclick: () => downloadFile(`${safeFileBase(meta.fileName)}_таблица.json`, JSON.stringify(view.map((n) => Object.fromEntries(table.columns.map((c) => [c.label, cellText(n, table.columns.indexOf(c))]))), null, 2), 'application/json;charset=utf-8') }),
                 ),
             );
             draw();
@@ -1330,7 +1291,7 @@ export function createExplorerView(ctx) {
             body.appendChild(kv('Алгоритмы хеширования', cms.digestAlgorithms.join(', ')));
             cms.signers.forEach((s, i) => {
                 body.appendChild(kv(`Подписант ${i + 1}`, s.error || [(s.issuer && (s.issuer.CN || s.issuer.O)) || '', s.serialNumber ? `серия ${s.serialNumber}` : ''].filter(Boolean).join(', ')));
-                if (s.signingTime) body.appendChild(kv('Время подписания', s.signingTime.toLocaleString('ru-RU')));
+                if (s.signingTime) body.appendChild(kv('Время подписания', formatDateTime(s.signingTime, '', { seconds: true })));
                 if (s.signatureAlgorithm) body.appendChild(kv('Алгоритм', s.signatureAlgorithm));
             });
             if (doc && cms.node) body.appendChild(button('Показать в дереве', { icon: 'fa-location-crosshairs', onclick: () => locate(cms.node) }));
@@ -1367,8 +1328,8 @@ export function createExplorerView(ctx) {
             kv('Email', s.E),
         ]);
         section('Срок действия и издатель', [
-            kv('Действителен с', c.validity.notBefore ? new Date(c.validity.notBefore).toLocaleString('ru-RU') : ''),
-            kv('Действителен по', c.validity.notAfter ? new Date(c.validity.notAfter).toLocaleString('ru-RU') : '', { level: lvl === 'ok' ? null : lvl }),
+            kv('Действителен с', formatDateTime(c.validity.notBefore, '', { seconds: true })),
+            kv('Действителен по', formatDateTime(c.validity.notAfter, '', { seconds: true }), { level: lvl === 'ok' ? null : lvl }),
             kv('Издатель', c.issuer && (c.issuer.CN || c.issuer.O)),
             kv('Организация-издатель', c.issuer?.O && c.issuer.CN && c.issuer.O !== c.issuer.CN ? c.issuer.O : ''),
         ]);
@@ -1397,7 +1358,7 @@ export function createExplorerView(ctx) {
     function downloadBase64(b64, name) {
         const bytes = base64ToBytes(b64);
         if (!bytes) return say('Данные сертификата повреждены', 'error');
-        downloadData(name, new Blob([bytes], { type: 'application/x-x509-ca-cert' }));
+        downloadFile(name, new Blob([bytes], { type: 'application/x-x509-ca-cert' }));
     }
 
     // ---------- Сравнение ----------
@@ -1474,7 +1435,7 @@ export function createExplorerView(ctx) {
             const ftxt = h('input', { type: 'search', class: 'xa-input xa-input-sm', placeholder: 'Фильтр по пути/значению…', 'aria-label': 'Фильтр различий' });
             const modes = [['all', 'Все'], ['changed', 'Изменено'], ['added', 'Добавлено'], ['removed', 'Удалено']];
             const mbtns = modes.map(([id, label]) => h('button', { type: 'button', class: 'xa-seg' + (id === mode ? ' xa-seg-on' : ''), onclick: () => { mode = id; mbtns.forEach((b, i) => b.classList.toggle('xa-seg-on', modes[i][0] === id)); paint(); } }, label));
-            filterBar.append(...mbtns, ftxt, button('CSV', { icon: 'fa-file-csv', onclick: () => downloadData(`сравнение_${safeFileBase(meta.fileName)}_${safeFileBase(other.name)}.csv`, '﻿' + toCsv(diffToCsvRows(diff)), 'text/csv;charset=utf-8') }));
+            filterBar.append(...mbtns, ftxt, button('CSV', { icon: 'fa-file-csv', onclick: () => downloadFile(`сравнение_${safeFileBase(meta.fileName)}_${safeFileBase(other.name)}.csv`, '﻿' + toCsv(diffToCsvRows(diff)), 'text/csv;charset=utf-8') }));
             function paint() {
                 const ql = q.toLowerCase();
                 const frag = document.createDocumentFragment();

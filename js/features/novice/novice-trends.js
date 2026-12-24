@@ -17,6 +17,7 @@
  * (пакетная выгрузка) считаются один раз.
  */
 
+import { dayKey as isoDay } from '../../utils/datetime.js';
 import { ruStem } from './novice-stem.js';
 
 const DAY = 86400000;
@@ -73,10 +74,6 @@ function poissonTail(k, lam) {
     return Math.max(0, 1 - cdf);
 }
 
-const isoDay = (t) => {
-    const d = new Date(t);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 /**
  * Всплески обращений к дате now.

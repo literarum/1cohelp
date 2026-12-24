@@ -29,6 +29,7 @@
  *          статья» он находит статью чаще, чем без него, и это не случайность.
  */
 
+import { dayKey } from '../../utils/datetime.js';
 import { RANK_FEATURES } from './novice-reranker.js';
 import { tokens } from './novice-deep.js';
 import { nameFormList, isProfane } from './novice-chat-mining.js';
@@ -301,7 +302,7 @@ export function buildProfile(src = {}) {
         id: '',
         meta: {
             appVersion: src.appVersion || '',
-            createdAt: new Date(now).toISOString().slice(0, 10),
+            createdAt: dayKey(now),
             counts: countsOnly(src.counts),
         },
         language: lang ? { model: lang.model, kept: lang.kept, dropped: lang.dropped } : null,

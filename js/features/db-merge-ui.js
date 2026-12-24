@@ -8,6 +8,9 @@
  * а разбор отдельных записей спрятан внутрь раздела для тех, кому он нужен.
  */
 
+import { MIME, downloadFile } from '../services/files.js';
+import { dayKey, formatDate, formatDateTime } from '../utils/datetime.js';
+import { pluralRu as plural } from '../utils/plural.js';
 import { escapeHtml } from '../utils/html.js';
 
 /** Разделы в том виде, в каком их знает пользователь. Порядок — порядок на экране. */
@@ -131,13 +134,6 @@ const CHOICES = [
 const SHOWN_NAMES = 8;
 const SHOWN_CONFLICTS = 40;
 
-export function plural(n, [one, few, many]) {
-    const m10 = n % 10;
-    const m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-}
 const RECORDS = ['запись', 'записи', 'записей'];
 const num = (n) => Number(n || 0).toLocaleString('ru-RU');
 const count = (n, forms) => `${num(n)} ${plural(n, forms)}`;
@@ -255,7 +251,7 @@ export function plainValue(value) {
     if (typeof value === 'object') return null;
     const s = String(value);
     if (/^\d{4}-\d\d-\d\dT/.test(s) && !Number.isNaN(Date.parse(s))) {
-        return new Date(s).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+        return formatDateTime(s);
     }
     return (
         s
@@ -552,9 +548,9 @@ export function createDbMergeUi(root, api) {
         return `<details class="dbm-history"><summary>Прошлые слияния</summary><ul id="dbMergeHistoryList">${list
             .slice(0, 10)
             .map((e) => {
-                const d = new Date(e.completedAt);
+                const done = formatDate(e.completedAt, '');
                 const added = e.plannedInserts || 0;
-                return `<li><span>${escapeHtml(e.sourceFileName || 'Файл')}</span><small>${Number.isNaN(d.getTime()) ? '' : `${d.toLocaleDateString('ru-RU')} · `}${added ? `добавлено ${num(added)}` : 'без новых записей'}</small></li>`;
+                return `<li><span>${escapeHtml(e.sourceFileName || 'Файл')}</span><small>${done ? `${done} · ` : ''}${added ? `добавлено ${num(added)}` : 'без новых записей'}</small></li>`;
             })
             .join('')}</ul></details>`;
     };
@@ -614,8 +610,7 @@ export function createDbMergeUi(root, api) {
             if (text === null) throw new Error('DbMergePasswordCancelled');
             st.text = text;
             try {
-                const d = new Date(JSON.parse(text).exportDate);
-                st.exportedAt = Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('ru-RU');
+                st.exportedAt = formatDate(JSON.parse(text).exportDate, null);
             } catch {
                 st.exportedAt = null;
             }
@@ -737,18 +732,8 @@ export function createDbMergeUi(root, api) {
         view.innerHTML = '';
     };
 
-    const downloadReport = () => {
-        const url = URL.createObjectURL(
-            new Blob([st.report], { type: 'text/plain;charset=utf-8' }),
-        );
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Отчёт о слиянии ${new Date().toLocaleDateString('ru-RU')}.txt`;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-    };
+    const downloadReport = () =>
+        downloadFile(st.report, `Отчёт о слиянии ${dayKey(new Date())}.txt`, MIME.text);
 
     // ------------------------------------------------------------------ события
 

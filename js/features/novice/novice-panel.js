@@ -12,6 +12,11 @@
  *  • Обучение    — что выучено из базы, загрузка переписок, переобучение.
  */
 
+import { MIME, downloadFile } from '../../services/files.js';
+import { copyToClipboard } from '../../utils/clipboard.js';
+import { formatDate } from '../../utils/datetime.js';
+import { formatBytes } from '../../utils/format.js';
+import { pluralRu } from '../../utils/plural.js';
 import { h, icon } from '../../ui/kit/dom.js';
 import * as V from './novice-learn-view.js';
 import { showAppConfirm } from '../../ui/app-confirm-modal.js';
@@ -322,8 +327,8 @@ async function installNeural() {
         await neural().installBuiltin(NEURAL_URL, ({ loaded, total }) =>
             step(
                 total > loaded
-                    ? `Скачиваю модель: ${mb(loaded)} из ${mb(total)}`
-                    : `Скачиваю модель: ${mb(loaded)}`,
+                    ? `Скачиваю модель: ${formatBytes(loaded)} из ${formatBytes(total)}`
+                    : `Скачиваю модель: ${formatBytes(loaded)}`,
             ),
         );
         return true;
@@ -637,13 +642,11 @@ async function exportProfile() {
         );
         return;
     }
-    const blob = new Blob([JSON.stringify(profile)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: `profil-obucheniya-${profile.meta.createdAt}.json` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    downloadFile(
+        JSON.stringify(profile),
+        `profil-obucheniya-${profile.meta.createdAt}.json`,
+        MIME.json,
+    );
     const parts = [
         profile.language && `язык (${profile.language.kept.toLocaleString('ru-RU')} основ слов)`,
         profile.ranking && 'порядок выдачи',
@@ -1095,14 +1098,6 @@ function setSub(text, title = '') {
     el.title = title;
 }
 
-function pluralRu(n, one, few, many) {
-    const a = Math.abs(n) % 100;
-    const b = a % 10;
-    if (a > 10 && a < 20) return many;
-    if (b > 1 && b < 5) return few;
-    return b === 1 ? one : many;
-}
-
 /**
  * «Сейчас часто обращаются»: всплески похожих обращений за последние дни (novice-trends.js).
  * Специалист заранее знает о массовой проблеме и не ищет решение с нуля.
@@ -1333,8 +1328,6 @@ function requestNeuralQuery() {
         });
 }
 
-const mb = (bytes) =>
-    `${(bytes / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
 
 function updateNeuralProgress() {
     refreshLearnHero();
@@ -1388,12 +1381,7 @@ function signal(kind, item, sig) {
     }).then((l) => (state.learning = l));
 }
 
-function copyText(text, what = 'Скопировано') {
-    navigator.clipboard?.writeText(text).then(
-        () => notify.success(what),
-        () => notify.warning('Не удалось скопировать: браузер не дал доступ к буферу обмена.'),
-    );
-}
+const copyText = (text, what = 'Скопировано') => void copyToClipboard(text, what);
 
 function displayWord(stem) {
     const k = state.knowledge;
@@ -1482,7 +1470,7 @@ function materialNotes(m) {
     if (m.applies?.exceptions)
         rows.push(['Не применяется', clip(m.applies.exceptions, 160), 'nv-item-note']);
     if (m.changedAt && m.previous) {
-        const when = new Date(m.changedAt).toLocaleDateString('ru-RU');
+        const when = formatDate(m.changedAt);
         const what = [
             m.previous.was ? `было «${clip(m.previous.was, 90)}»` : '',
             m.previous.now ? `стало «${clip(m.previous.now, 90)}»` : '',
@@ -4322,7 +4310,7 @@ function neuralGroup() {
                                       ? 'Прежняя версия приложения'
                                       : 'Поставляется с приложением',
                             ],
-                            ['Размер', mb(info.bytes)],
+                            ['Размер', formatBytes(info.bytes)],
                             [
                                 'Устройство',
                                 `${V.num(info.layers)} ${pluralRu(info.layers, 'слой', 'слоя', 'слоёв')}, вектор из ${V.num(info.hidden)} чисел, словарь ${V.num(info.vocab)}`,
@@ -5010,7 +4998,7 @@ async function importFiles(files) {
         title: 'Загрузка переписок',
         steps: CHAT_STEPS.slice(0, 2),
         current: 'read',
-        detail: `${files.length === 1 ? files[0].name : `Файлов: ${files.length}`} · ${(size / 1048576).toFixed(1)} МБ`,
+        detail: `${files.length === 1 ? files[0].name : `Файлов: ${files.length}`} · ${formatBytes(size)}`,
         pct: null,
         startedAt: Date.now(),
     });

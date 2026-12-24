@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatBytes } from '../utils/format.js';
 import { onKeyActivity } from '../services/hotkeys.js';
 
 /**
@@ -71,19 +72,6 @@ export function describeChangedStores(storeNames) {
     return labels.join(', ');
 }
 
-/** Байты → «12,3 МБ». */
-export function formatBytes(bytes) {
-    if (!Number.isFinite(bytes) || bytes < 0) return '—';
-    const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
-    let v = bytes;
-    let i = 0;
-    while (v >= 1024 && i < units.length - 1) {
-        v /= 1024;
-        i += 1;
-    }
-    const digits = i === 0 || v >= 100 ? 0 : 1;
-    return `${v.toLocaleString('ru-RU', { maximumFractionDigits: digits, minimumFractionDigits: 0 })} ${units[i]}`;
-}
 
 /**
  * @param {{usage?:number, quota?:number}|null|undefined} estimate

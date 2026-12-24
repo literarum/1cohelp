@@ -1,5 +1,6 @@
 'use strict';
 
+import { MIME, downloadFile } from '../services/files.js';
 import { State } from '../app/state.js';
 import {
     answeredInSaved,
@@ -1001,23 +1002,6 @@ async function openWeakNotePrompt(trackId, stepId) {
 }
 
 /**
- * @param {string} filename
- * @param {string} text
- */
-function downloadTextAsFile(filename, text) {
-    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-}
-
-/**
  * @param {string | null} packId
  */
 async function openMentorEditorFlow(packId) {
@@ -1068,7 +1052,7 @@ async function handleMentorExportPack(packId) {
             .replace(/[^\w\-\u0400-\u04FF]+/g, '_')
             .replace(/_+/g, '_')
             .slice(0, 72);
-        downloadTextAsFile(`copilot1co-mentor-quiz_${safe}.json`, json);
+        downloadFile(json, `copilot1co-mentor-quiz_${safe}.json`, MIME.json);
         logTrainingEvent('info', 'MENTOR_PACK_EXPORT', packId);
         deps.showNotification?.('Файл сохранён — отправьте его ученику', 'success', { duration: 2200 });
     } catch (e) {

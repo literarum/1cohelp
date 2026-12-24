@@ -1,5 +1,7 @@
 'use strict';
 
+import { addDaysYmd } from '../utils/datetime.js';
+
 /**
  * Производственный календарь РФ (пятидневная неделя) и сроки отчётности — для интерпретации
  * динамики обращений: праздники, перенесённые выходные, рабочие субботы и «дни сдачи».
@@ -72,7 +74,7 @@ export function dayInfo(ymd) {
         if (!name) {
             // праздник, выпавший на выходной, переносится на ближайший рабочий день после него
             for (let back = 1; back <= 2 && !name; back++) {
-                const prev = addDays(ymd, -back).slice(5);
+                const prev = addDaysYmd(ymd, -back).slice(5);
                 if (HOLIDAY_NAMES[prev]) name = `${HOLIDAY_NAMES[prev]} (перенос)`;
             }
         }
@@ -85,16 +87,10 @@ export function isWorkingDay(ymd) {
     return dayInfo(ymd).working;
 }
 
-function addDays(ymd, n) {
-    const d = new Date(`${ymd}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + n);
-    return d.toISOString().slice(0, 10);
-}
-
 /** Срок, выпавший на нерабочий день, переносится на ближайший следующий рабочий (ст. 6.1 НК РФ). */
 export function shiftToWorkingDay(ymd) {
     let d = ymd;
-    for (let i = 0; i < 14 && !isWorkingDay(d); i++) d = addDays(d, 1);
+    for (let i = 0; i < 14 && !isWorkingDay(d); i++) d = addDaysYmd(d, 1);
     return d;
 }
 
@@ -129,7 +125,7 @@ export function deadlinesBetween(from, to) {
     const tm = Number(to.slice(5, 7));
     // захватываем месяц после конца диапазона: срок 25-го может сместиться за пределы месяца
     for (let guard = 0; guard < 200 && (y < ty || (y === ty && m <= tm + 1)); guard++) {
-        for (const d of deadlinesForMonth(y, m)) if (d.date >= from && d.date <= addDays(to, 7)) out.push(d);
+        for (const d of deadlinesForMonth(y, m)) if (d.date >= from && d.date <= addDaysYmd(to, 7)) out.push(d);
         m++;
         if (m > 12) {
             m = 1;
@@ -150,7 +146,7 @@ export function workdaysToNextDeadline(ymd, deadlines, kind = 'report') {
     let n = 0;
     let d = ymd;
     for (let i = 0; i < 40 && d < next.date; i++) {
-        d = addDays(d, 1);
+        d = addDaysYmd(d, 1);
         if (isWorkingDay(d)) n++;
     }
     return d === next.date ? n : null;

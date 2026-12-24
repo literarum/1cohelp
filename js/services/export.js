@@ -1,5 +1,6 @@
 'use strict';
 
+import { MIME, downloadFile, readAsDataUrl } from './files.js';
 import { NotificationService } from './notification.js';
 import { getFromIndexedDB, getAllFromIndex, getAllFromIndexedDB } from '../db/indexeddb.js';
 
@@ -662,16 +663,7 @@ export function getPdfExportProgress() {
 
 /** Скачивание готового PDF. */
 export function downloadPdfBytes(bytes, filename) {
-    const blob = new Blob([bytes], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
-    a.hidden = true;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadFile(bytes, filename.endsWith('.pdf') ? filename : `${filename}.pdf`, MIME.pdf);
 }
 
 export const ExportService = {
@@ -740,14 +732,6 @@ export const ExportService = {
 
             let sectionStepDataUrls = null;
             let allScreenshotsCount = 0;
-            const blobToDataUrl = (blob) =>
-                new Promise((resolve, reject) => {
-                    if (!(blob instanceof Blob)) return reject(new Error('Not a Blob'));
-                    const r = new FileReader();
-                    r.onload = () => resolve(r.result);
-                    r.onerror = () => reject(new Error('FileReader failed'));
-                    r.readAsDataURL(blob);
-                });
 
             if (context.type === 'algorithm' && context.data && Array.isArray(context.data.steps)) {
                 const stepsInClone = clone.querySelectorAll('.algorithm-step');
@@ -784,7 +768,7 @@ export const ExportService = {
                         }
                         if (blob instanceof Blob) {
                             try {
-                                dataUrlsAlgo.push(await blobToDataUrl(blob));
+                                dataUrlsAlgo.push(await readAsDataUrl(blob));
                             } catch {
                                 /* ignore */
                             }
@@ -890,7 +874,7 @@ export const ExportService = {
                         }
                         if (blob instanceof Blob) {
                             try {
-                                dataUrls.push(await blobToDataUrl(blob));
+                                dataUrls.push(await readAsDataUrl(blob));
                             } catch {
                                 /* ignore */
                             }
@@ -1075,16 +1059,7 @@ export const ExportService = {
                 isAlgorithmSection: context.type === 'algorithm-section',
             });
 
-            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = finalFilename;
-            a.click();
-            {
-                const revokeHref = url;
-                setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-            }
+            downloadFile(pdfBytes, finalFilename, MIME.pdf);
 
             if (loadingOverlayManager) loadingOverlayManager.updateProgress(90, 'Готово.');
             NotificationService.add('Документ успешно экспортирован в PDF.', 'success');

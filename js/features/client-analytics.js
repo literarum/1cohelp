@@ -5,6 +5,8 @@
  * индексация в общем поиске, экспорт/импорт только раздела.
  */
 
+import { MIME, downloadFile, readAsBuffer } from '../services/files.js';
+import { dayKey, formatDate, toDate } from '../utils/datetime.js';
 import { createMatcher as createSmartMatcher } from './smart-search.js';
 import { getSemanticIndex } from './semantic-engine.js';
 import { State } from '../app/state.js';
@@ -301,19 +303,8 @@ function readFileAsTextUtf8(file) {
  * @param {File} file
  * @returns {Promise<{ text: string, encoding: string }>}
  */
-function readFileAsTextDetected(file) {
-    return new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => {
-            try {
-                resolve(decodeTextBuffer(r.result));
-            } catch (e) {
-                reject(e);
-            }
-        };
-        r.onerror = () => reject(r.error || new Error('FileReader error'));
-        r.readAsArrayBuffer(file);
-    });
+async function readFileAsTextDetected(file) {
+    return decodeTextBuffer(await readAsBuffer(file));
 }
 
 /** Ключ времени записи: дата обращения (если извлечена) — иначе время загрузки файла. */
@@ -332,8 +323,9 @@ function formatRecordWhen(r) {
         const [y, m, d] = ed.ymd.split('-');
         return `${d}.${m}.${y}${ed.time ? ` ${ed.time}` : ''}`;
     }
-    const d = new Date((r && r.uploadedAt) || NaN);
-    return Number.isNaN(d.getTime()) ? 'без даты' : `без даты, загружено ${d.toLocaleDateString('ru-RU')}`;
+    return toDate(r?.uploadedAt)
+        ? `без даты, загружено ${formatDate(r.uploadedAt)}`
+        : 'без даты';
 }
 
 /** Поля записи версии 2 разборщика (общие для загрузки и переобработки). */
@@ -372,12 +364,7 @@ function buildRecordFromParsedRow(row, base) {
  * @returns {string}
  */
 export function pluralRuFiles(n) {
-    const abs = Math.abs(n);
-    const m10 = abs % 10;
-    const m100 = abs % 100;
-    if (m10 === 1 && m100 !== 11) return `${n} файл`;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return `${n} файла`;
-    return `${n} файлов`;
+    return `${n} ${pluralRu(n, ['файл', 'файла', 'файлов'])}`;
 }
 
 /**
@@ -385,12 +372,7 @@ export function pluralRuFiles(n) {
  * @returns {string}
  */
 export function pluralRuAppeals(n) {
-    const abs = Math.abs(n);
-    const m10 = abs % 10;
-    const m100 = abs % 100;
-    if (m10 === 1 && m100 !== 11) return `${n} обращение`;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return `${n} обращения`;
-    return `${n} обращений`;
+    return `${n} ${pluralRu(n, ['обращение', 'обращения', 'обращений'])}`;
 }
 
 /**
@@ -2854,17 +2836,11 @@ export function initClientAnalyticsUi() {
         exportBtn.addEventListener('click', async () => {
             try {
                 const data = await exportClientAnalyticsSection();
-                const blob = new Blob([JSON.stringify(data, null, 2)], {
-                    type: 'application/json;charset=utf-8',
-                });
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `client-analytics-export-${new Date().toLocaleDateString('sv-SE')}.json`;
-                a.click();
-                {
-                    const revokeHref = a.href;
-                    setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-                }
+                downloadFile(
+                    JSON.stringify(data, null, 2),
+                    `client-analytics-export-${dayKey(new Date())}.json`,
+                    MIME.json,
+                );
                 if (deps.showNotification)
                     deps.showNotification('Экспорт раздела сохранён', 'success');
             } catch (err) {

@@ -9,6 +9,7 @@
  * приложения, период. Слева — лента по месяцам с подсветкой версии, которая сейчас на экране.
  */
 
+import { pluralRu as plural } from '../utils/plural.js';
 import { escapeHtml } from '../utils/html.js';
 import { copyToClipboard } from '../utils/clipboard.js';
 import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
@@ -25,7 +26,6 @@ import {
     groupByMonth,
     highlightTerms,
     latestRelease,
-    plural,
     releaseToText,
     stats,
 } from './changelog-model.js';

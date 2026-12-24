@@ -16,6 +16,8 @@
  * изменились (версии хранилищ, запись в соседней вкладке, новые переписки).
  */
 
+import { dayKey as isoDay } from '../../utils/datetime.js';
+import { pluralRu as plural } from '../../utils/plural.js';
 import { SemanticIndex } from '../semantic-engine.js';
 import { ASSET_QUERY_VERSION } from '../../constants-pwa.js';
 import { prepareText } from '../search-text-utils.js';
@@ -1008,7 +1010,6 @@ export async function collectSources(deps) {
         ['facts', 'lostFacts'],
     ])
         if (dialogs?.dropped?.[from] > 0) bump(to, dialogs.dropped[from]);
-    const isoDay = (t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
     let colleague = 0;
     /** Вопросы, на которые наставник ответил ссылкой, — для ассоциаций (в конце сборки). */
     const refPairs = [];
@@ -3760,14 +3761,6 @@ function smartAnswers(k, qv, lexical, notes = '', neural = new Set()) {
             seen.add(t);
             return true;
         });
-}
-
-function plural(n, one, few, many) {
-    const a = Math.abs(n) % 100;
-    const b = a % 10;
-    if (a > 10 && a < 20) return many;
-    if (b > 1 && b < 5) return few;
-    return b === 1 ? one : many;
 }
 
 /** Ассоциации из действий специалиста: перестраиваются только при изменении списка. */

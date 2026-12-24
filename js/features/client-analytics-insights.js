@@ -11,6 +11,7 @@
  *  • детерминированность: одинаковая база → одинаковые кластеры и порядок.
  */
 
+import { dayKey } from '../utils/datetime.js';
 import {
     describe,
     histogram,
@@ -102,11 +103,7 @@ export function dayNumToYmd(n) {
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
-function localYmd(iso) {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return null;
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+const localYmd = (iso) => dayKey(iso) || null;
 
 /**
  * Эффективная дата записи: дата обращения из текста → из шапки/имени файла → дата загрузки.

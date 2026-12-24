@@ -34,7 +34,7 @@ describe('renderMergeAttachmentPreview', () => {
         expect(host.querySelectorAll('img').length).toBe(24);
         expect(host.textContent).toContain('и ещё 6');
         expect(host.textContent).toContain('a.pdf');
-        expect(host.textContent).toContain('2.0 КБ');
+        expect(host.textContent).toContain('2 КБ');
         expect(createObjectURL).toHaveBeenCalledTimes(24);
         expect(revokeObjectURL).not.toHaveBeenCalled();
         release();

@@ -11,6 +11,8 @@
  *  5) Применение MergePlan с ремаппингом ID и обновлением UI/поиска.
  */
 
+import { formatDateTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { createMergeWorkspace } from './db-merge-transaction.js';
 import { createDbMergeUi } from './db-merge-ui.js';
 import { State } from '../app/state.js';
@@ -2157,7 +2159,7 @@ export function buildMergeReportText(args) {
     const when = a.completedAt || new Date().toISOString();
     const lines = [
         'ОТЧЁТ О СЛИЯНИИ БАЗЫ ДАННЫХ — Copilot 1СО',
-        `Дата: ${new Date(when).toLocaleString('ru-RU')}`,
+        `Дата: ${formatDateTime(when, '—', { seconds: true })}`,
         `Файл: ${a.sourceFileName || 'Файл без имени'}`,
         `Резервная копия перед слиянием: ${
             a.backupOutcome === 'skipped_by_user'
@@ -2977,13 +2979,6 @@ function mergePreviewBlobOf(record) {
     return null;
 }
 
-function formatMergeBytes(n) {
-    if (!Number.isFinite(n) || n <= 0) return '—';
-    if (n < 1024) return `${n} Б`;
-    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ`;
-    return `${(n / 1024 / 1024).toFixed(1)} МБ`;
-}
-
 /**
  * Превью вложений, которые будут ДОБАВЛЕНЫ слиянием (только новые из файла):
  * миниатюры скриншотов и список PDF. Возвращает функцию освобождения object URL.
@@ -3030,7 +3025,7 @@ export function renderMergeAttachmentPreview(container, storeDiffs) {
                 img.alt = 'Скриншот из файла слияния';
                 img.loading = 'lazy';
                 img.style.cssText = 'width:100%;height:100%;object-fit:cover;';
-                img.title = `${formatMergeBytes(blob.size)} — нажмите, чтобы открыть крупнее`;
+                img.title = `${formatBytes(blob.size)} — нажмите, чтобы открыть крупнее`;
                 cell.style.cursor = 'zoom-in';
                 cell.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
                 cell.appendChild(img);
@@ -3059,7 +3054,7 @@ export function renderMergeAttachmentPreview(container, storeDiffs) {
             nm.textContent = `📄 ${rec?.name || rec?.fileName || 'документ.pdf'}`;
             nm.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
             const sz = document.createElement('span');
-            sz.textContent = formatMergeBytes(blob ? blob.size : 0);
+            sz.textContent = blob ? formatBytes(blob.size) : '—';
             sz.style.opacity = '.7';
             const openBtn = document.createElement('button');
             openBtn.type = 'button';

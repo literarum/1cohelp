@@ -5,6 +5,7 @@
  * Единая точка входа: поиск по алгоритмам, XML‑отчётам, ошибкам, глобальный поиск по индексу и глобальные действия.
  */
 
+import { formatDateTime } from '../../utils/datetime.js';
 import { runSearch, runSearchWithGlobal } from './search.js';
 import { handleSearchResultClick } from '../search.js';
 import { executeModalPaletteCommand } from './modal-commands.js';
@@ -78,8 +79,8 @@ function selectResult(result) {
                             errors: [{ title: 'Ошибка', message: err?.message || String(err) }],
                             warnings: [],
                             checks: [],
-                            startedAt: new Date().toLocaleString('ru-RU'),
-                            finishedAt: new Date().toLocaleString('ru-RU'),
+                            startedAt: formatDateTime(new Date(), '', { seconds: true }),
+                            finishedAt: formatDateTime(new Date(), '', { seconds: true }),
                             success: false,
                             error: err?.message || String(err),
                         });

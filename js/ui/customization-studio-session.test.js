@@ -262,7 +262,7 @@ describe('customization preview session and explicit persistence', () => {
     it('background upload previews locally, X discards, and explicit Save writes the new asset', async () => {
         const image = persistedImage;
         vi.stubGlobal('FileReader', class {
-            readAsDataURL() { this.result = 'data:image/png;base64,bmV3'; void this.onloadend(); }
+            readAsDataURL() { this.result = 'data:image/png;base64,bmV3'; void this.onload(); }
         });
         const upload = async () => {
             const input = root.querySelector('#backgroundImageInput');
@@ -343,7 +343,7 @@ describe('customization preview session and explicit persistence', () => {
         let finishRead;
         const image = persistedImage;
         vi.stubGlobal('FileReader', class {
-            readAsDataURL() { this.result = 'data:image/png;base64,bGF0ZQ=='; finishRead = () => this.onloadend(); }
+            readAsDataURL() { this.result = 'data:image/png;base64,bGF0ZQ=='; finishRead = () => this.onload(); }
         });
         const input = root.querySelector('#backgroundImageInput');
         Object.defineProperty(input, 'files', { configurable: true, value: [new File(['image'], 'image.png')] });

@@ -5,6 +5,7 @@
  * Содержит логику экспорта БД в JSON и импорта из JSON файлов
  */
 
+import { MIME, readAsBase64, readAsText, saveFile } from '../services/files.js';
 import { State } from '../app/state.js';
 import { concatBytes, jsonBytes } from '../utils/json-chunks.js';
 import { localFileTimestamp } from '../utils/datetime.js';
@@ -1105,69 +1106,13 @@ export async function handleImportFileChange(e) {
         `[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Файл "${file.name}" выбран. Начало чтения.`,
     );
 
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-        let importResult = {
-            success: false,
-            message: 'Произошла неизвестная ошибка во время импорта.',
-        };
-        try {
-            // Сжатые/зашифрованные копии (backup-envelope): распаковка с запросом пароля.
-            const { unwrapBackupText } = await import('./backup-envelope.js');
-            const plain = await unwrapBackupText(event.target.result);
-            if (plain === null) {
-                importResult = { success: false, message: 'Импорт отменён: пароль не введён.' };
-                return;
-            }
-            importResult = await _processActualImport(plain);
-        } catch (error) {
-            console.error(
-                '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Ошибка из _processActualImport:',
-                error,
-            );
-            importResult = {
-                success: false,
-                message: `Критическая ошибка импорта: ${error.message || 'Неизвестная ошибка'}`,
-            };
-        } finally {
-            if (importResult.success) {
-                console.log(
-                    '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Импорт успешен.',
-                );
-            } else {
-                const errorNotificationId = 'import-failed-in-handler-focus-final';
-                const existingErrorNotification =
-                    deps.NotificationService?.activeImportantNotifications?.has(
-                        errorNotificationId,
-                    ) ||
-                    document.querySelector(
-                        `.notification-item.notification-type-error[data-id^="import-"]`,
-                    );
-                if (!existingErrorNotification) {
-                    deps.NotificationService?.add(
-                        importResult.message || 'Импорт данных не удался. Проверьте консоль.',
-                        'error',
-                        { important: true, duration: 10000, id: errorNotificationId },
-                    );
-                }
-                console.log(
-                    '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Импорт не удался.',
-                );
-            }
-
-            if (deps.loadingOverlayManager?.overlayElement) {
-                console.warn(
-                    '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Оверлей все еще активен после _processActualImport. Принудительное скрытие.',
-                );
-                deps.loadingOverlayManager.updateProgress(100);
-                await deps.loadingOverlayManager.hideAndDestroy();
-            }
-            if (deps.importFileInput) deps.importFileInput.value = '';
-        }
-    };
-    reader.onerror = async () => {
+    let text;
+    try {
+        text = await readAsText(file);
+    } catch (error) {
         console.error(
-            '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Ошибка чтения файла FileReader.error',
+            '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Ошибка чтения файла:',
+            error,
         );
         deps.NotificationService?.add('Ошибка чтения файла.', 'error', {
             important: true,
@@ -1178,8 +1123,66 @@ export async function handleImportFileChange(e) {
             await deps.loadingOverlayManager.hideAndDestroy();
         }
         if (deps.importFileInput) deps.importFileInput.value = '';
+        return;
+    }
+
+    let importResult = {
+        success: false,
+        message: 'Произошла неизвестная ошибка во время импорта.',
     };
-    reader.readAsText(file);
+    try {
+        // Сжатые/зашифрованные копии (backup-envelope): распаковка с запросом пароля.
+        const { unwrapBackupText } = await import('./backup-envelope.js');
+        const plain = await unwrapBackupText(text);
+        if (plain === null) {
+            importResult = { success: false, message: 'Импорт отменён: пароль не введён.' };
+            return;
+        }
+        importResult = await _processActualImport(plain);
+    } catch (error) {
+        console.error(
+            '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Ошибка из _processActualImport:',
+            error,
+        );
+        importResult = {
+            success: false,
+            message: `Критическая ошибка импорта: ${error.message || 'Неизвестная ошибка'}`,
+        };
+    } finally {
+        if (importResult.success) {
+            console.log(
+                '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Импорт успешен.',
+            );
+        } else {
+            const errorNotificationId = 'import-failed-in-handler-focus-final';
+            const existingErrorNotification =
+                deps.NotificationService?.activeImportantNotifications?.has(
+                    errorNotificationId,
+                ) ||
+                document.querySelector(
+                    `.notification-item.notification-type-error[data-id^="import-"]`,
+                );
+            if (!existingErrorNotification) {
+                deps.NotificationService?.add(
+                    importResult.message || 'Импорт данных не удался. Проверьте консоль.',
+                    'error',
+                    { important: true, duration: 10000, id: errorNotificationId },
+                );
+            }
+            console.log(
+                '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Импорт не удался.',
+            );
+        }
+
+        if (deps.loadingOverlayManager?.overlayElement) {
+            console.warn(
+                '[handleImportFileChange v_FOCUS_HANDLER_AWARE_FINAL_FULL] Оверлей все еще активен после _processActualImport. Принудительное скрытие.',
+            );
+            deps.loadingOverlayManager.updateProgress(100);
+            await deps.loadingOverlayManager.hideAndDestroy();
+        }
+        if (deps.importFileInput) deps.importFileInput.value = '';
+    }
 }
 
 // ============================================================================
@@ -2289,14 +2292,9 @@ export async function _processActualImport(jsonString) {
 // ============================================================================
 
 /** @param {Blob} blob */
-function blobToBase64ForExport(blob) {
-    return new Promise((resolve, reject) => {
-        if (!(blob instanceof Blob)) return resolve(null);
-        const reader = new FileReader();
-        reader.onerror = (e) => reject(e.target.error);
-        reader.onload = () => resolve({ base64: reader.result.split(',')[1], type: blob.type });
-        reader.readAsDataURL(blob);
-    });
+async function blobToBase64ForExport(blob) {
+    if (!(blob instanceof Blob)) return null;
+    return { base64: (await readAsBase64(blob)) || undefined, type: blob.type };
 }
 
 /**
@@ -2567,138 +2565,33 @@ export async function exportAllData(options = {}) {
         const exportFileName = `${
             isForcedBackupMode ? '1C_Support_Guide_Backup_' : '1C_Support_Guide_Export_'
         }${timestamp}.json`;
-        const dataBlob = new Blob([JSON.stringify(exportData, null, 2)], {
-            type: 'application/json;charset=utf-8',
-        });
-
-        State.isExpectingExportFileDialog = true;
-        State.exportDialogInteractionComplete = false;
-
-        State.exportWatchdogTimerId = setTimeout(() => {
-            if (
-                State.exportWatchdogTimerId &&
-                State.isExpectingExportFileDialog &&
-                !State.exportDialogInteractionComplete
-            ) {
-                console.warn('[Export Watchdog] Сработал таймаут ожидания диалога сохранения.');
-                deps.NotificationService?.add(
-                    'Экспорт отменен: превышено время ожидания.',
-                    'warning',
-                    {
-                        duration: 7000,
-                        id: 'export-cancelled-timeout',
-                    },
-                );
-                functionResult = false;
-                State.isExpectingExportFileDialog = false;
-                if (State.exportWindowFocusHandlerInstance) {
-                    window.removeEventListener('focus', State.exportWindowFocusHandlerInstance);
-                    State.exportWindowFocusHandlerInstance = null;
-                }
-            }
-        }, DIALOG_WATCHDOG_TIMEOUT_NEW);
-
         try {
-            if (window.showSaveFilePicker) {
-                console.log('[exportAllData] Используется File System Access API.');
-                if (State.exportWindowFocusHandlerInstance) {
-                    window.removeEventListener('focus', State.exportWindowFocusHandlerInstance);
-                    State.exportWindowFocusHandlerInstance = null;
-                }
-                const handle = await window.showSaveFilePicker({
-                    suggestedName: exportFileName,
-                    types: [
-                        { description: 'JSON Files', accept: { 'application/json': ['.json'] } },
+            const result = await saveFile(JSON.stringify(exportData, null, 2), exportFileName, {
+                mime: MIME.json,
+                description: 'Резервная копия Copilot 1СО',
+            });
+            functionResult = result !== 'cancelled';
+            if (!isForcedBackupMode) {
+                const [msg, type, id] = {
+                    saved: ['Данные успешно сохранены в файл.', 'success', 'export-success-fsapi'],
+                    downloaded: [
+                        `Файл «${exportFileName}» передан в загрузки браузера.`,
+                        'success',
+                        'export-success-download',
                     ],
-                });
-                State.exportDialogInteractionComplete = true;
-                const writable = await handle.createWritable();
-                await writable.write(dataBlob);
-                await writable.close();
-                if (!isForcedBackupMode)
-                    deps.NotificationService?.add('Данные успешно сохранены в файл.', 'success', {
-                        id: 'export-success-fsapi',
-                    });
-                functionResult = true;
-            } else {
-                console.log(
-                    '[exportAllData] File System Access API не поддерживается, используется резервный метод.',
-                );
-                if (State.exportWindowFocusHandlerInstance)
-                    window.removeEventListener('focus', State.exportWindowFocusHandlerInstance);
-                State.exportWindowFocusHandlerInstance = () => {
-                    if (
-                        State.isExpectingExportFileDialog &&
-                        !State.exportDialogInteractionComplete
-                    ) {
-                        console.log(
-                            '[Export Focus Handler] Диалог ожидался, но взаимодействие не завершено. Считаем отменой.',
-                        );
-                        if (!isForcedBackupMode)
-                            deps.NotificationService?.add(
-                                'Экспорт отменен пользователем.',
-                                'info',
-                                {
-                                    duration: 5000,
-                                    id: 'export-cancelled-by-user-focus',
-                                },
-                            );
-                        functionResult = false;
-                    }
-                    if (State.exportWindowFocusHandlerInstance) {
-                        window.removeEventListener('focus', State.exportWindowFocusHandlerInstance);
-                        State.exportWindowFocusHandlerInstance = null;
-                    }
-                };
-                window.addEventListener('focus', State.exportWindowFocusHandlerInstance);
-                const dataUri = URL.createObjectURL(dataBlob);
-                const linkElement = document.createElement('a');
-                linkElement.href = dataUri;
-                linkElement.download = exportFileName;
-                document.body.appendChild(linkElement);
-                linkElement.click();
-                document.body.removeChild(linkElement);
-                setTimeout(() => {
-                    if (!State.exportDialogInteractionComplete) {
-                        State.exportDialogInteractionComplete = true;
-                        if (functionResult !== false) {
-                            functionResult = true;
-                            if (!isForcedBackupMode)
-                                deps.NotificationService?.add(
-                                    'Экспорт данных инициирован.',
-                                    'success',
-                                );
-                        }
-                    }
-                    URL.revokeObjectURL(dataUri);
-                }, 1000);
-                // Дождаться таймера: иначе функция вернёт false до установки functionResult (бэкап «не удался»)
-                await new Promise((resolve) => setTimeout(resolve, 1100));
+                    cancelled: ['Экспорт отменен пользователем.', 'info', 'export-cancelled-user-fsapi'],
+                }[result];
+                deps.NotificationService?.add(msg, type, { id });
             }
         } catch (err) {
-            State.exportDialogInteractionComplete = true;
-            if (err.name === 'AbortError') {
-                console.log(
-                    '[exportAllData] Экспорт отменен пользователем (File System Access API).',
+            console.error('[exportAllData] Ошибка сохранения файла:', err);
+            if (!isForcedBackupMode)
+                deps.NotificationService?.add(
+                    `Ошибка сохранения файла: ${err?.message || err}.`,
+                    'error',
+                    { important: true, id: 'export-save-file-picker-failed' },
                 );
-                if (!isForcedBackupMode)
-                    deps.NotificationService?.add('Экспорт отменен пользователем.', 'info', {
-                        id: 'export-cancelled-user-fsapi',
-                    });
-                functionResult = false;
-            } else {
-                console.error('[exportAllData] Ошибка сохранения файла:', err);
-                if (!isForcedBackupMode)
-                    deps.NotificationService?.add(
-                        `Ошибка сохранения файла: ${err.message}.`,
-                        'error',
-                        {
-                            important: true,
-                            id: 'export-save-file-picker-failed',
-                        },
-                    );
-                functionResult = false;
-            }
+            functionResult = false;
         }
     } catch (error) {
         console.error('[exportAllData] Критическая ошибка в процессе экспорта:', error);
@@ -2711,13 +2604,7 @@ export async function exportAllData(options = {}) {
             );
         }
     } finally {
-        if (State.exportWatchdogTimerId) clearTimeout(State.exportWatchdogTimerId);
-        if (State.exportWindowFocusHandlerInstance)
-            window.removeEventListener('focus', State.exportWindowFocusHandlerInstance);
         State.isExportOperationInProgress = false;
-        State.isExpectingExportFileDialog = false;
-        State.exportWindowFocusHandlerInstance = null;
-        State.exportWatchdogTimerId = null;
         console.log(
             `[exportAllData FINALLY] Процесс экспорта завершен. Возвращаемое значение будет: ${functionResult}`,
         );

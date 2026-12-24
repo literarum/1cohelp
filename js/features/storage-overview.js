@@ -5,10 +5,11 @@
  * постоянное хранение, автобэкап. Открывается из палитры команд.
  */
 
+import { formatBytes } from '../utils/format.js';
 import { State } from '../app/state.js';
 import { performDBOperation, countInIndexedDB } from '../db/indexeddb.js';
 import { escapeHtml } from '../utils/html.js';
-import { formatBytes, evaluateQuota, ensurePersistentStorage } from './storage-guard.js';
+import { evaluateQuota, ensurePersistentStorage } from './storage-guard.js';
 import { collectAlgorithmIdsFromAlgorithmsStore } from './data-integrity-pass.js';
 import { getAllKeysFromIndexedDB, getFromIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
 import { pushEscape } from '../services/hotkeys.js';

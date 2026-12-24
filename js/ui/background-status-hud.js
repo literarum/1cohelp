@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
 import { getRuntimeHubIssuesForHealth } from '../features/runtime-issue-hub.js';
 import { duration as motionDuration, transition as motionTransition } from './motion-engine.js';
 import { onKeyActivity, pushEscape } from '../services/hotkeys.js';
@@ -330,12 +331,8 @@ export function initBackgroundStatusHUD() {
     function renderWatchdogInfo() {
         if (!STATE.watchdogInfoEl) return;
         const { displayStatus, displaySeverity } = getResolvedWatchdogLineDisplay();
-        const lastRunStr = STATE.watchdog.lastRunAt
-            ? new Date(STATE.watchdog.lastRunAt).toLocaleString('ru-RU')
-            : '—';
-        const lastAutosave = STATE.watchdog.lastAutosaveAt
-            ? new Date(STATE.watchdog.lastAutosaveAt).toLocaleString('ru-RU')
-            : '—';
+        const lastRunStr = formatDateTime(STATE.watchdog.lastRunAt);
+        const lastAutosave = formatDateTime(STATE.watchdog.lastAutosaveAt);
         const dotClass =
             displaySeverity === 'error'
                 ? 'is-error'
@@ -716,9 +713,7 @@ export function initBackgroundStatusHUD() {
         const { displayStatus: fallbackWdStatus, displaySeverity: fallbackWdSeverity } =
             getResolvedWatchdogLineDisplay();
         const watchdogLabel = watchdogStatusLabel(fallbackWdSeverity);
-        const lastAutosave = STATE.watchdog.lastAutosaveAt
-            ? new Date(STATE.watchdog.lastAutosaveAt).toLocaleString('ru-RU')
-            : '—';
+        const lastAutosave = formatDateTime(STATE.watchdog.lastAutosaveAt);
         const summaryOkClass =
             errorsForReport.length === 0
                 ? 'health-report-summary-ok'

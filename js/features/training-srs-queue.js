@@ -15,6 +15,7 @@
  *    чтобы выученные в один день карточки не скапливались в один день повторения.
  */
 
+import { dayKey } from '../utils/datetime.js';
 import {
     gradeToRating,
     fsrsStep,
@@ -38,10 +39,7 @@ export const MATURE_INTERVAL_DAYS = 21;
  * @returns {string} YYYY-MM-DD в локальном часовом поясе
  */
 export function localDayKey(ts) {
-    const d = new Date(ts);
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${d.getFullYear()}-${m}-${day}`;
+    return dayKey(ts);
 }
 
 /**

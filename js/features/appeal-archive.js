@@ -7,6 +7,8 @@
  * appealArchive (входит в экспорт и слияние), с поиском, просмотром и возвратом в поле.
  */
 
+import { copyToClipboard } from '../utils/clipboard.js';
+import { formatDateTime } from '../utils/datetime.js';
 import { State } from '../app/state.js';
 import {
     saveToIndexedDB,
@@ -105,8 +107,7 @@ async function loadRecords() {
     return all.sort((a, b) => String(b.archivedAt).localeCompare(String(a.archivedAt)));
 }
 
-const fmt = (iso) =>
-    new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmt = (iso) => formatDateTime(iso, 'без даты');
 
 function renderList(root, records, query) {
     const list = root.querySelector('[data-aa-list]');
@@ -182,12 +183,7 @@ export async function openAppealArchive() {
         const rec = await getFromIndexedDB(ARCHIVE_STORE, id);
         if (!rec) return;
         if (act === 'copy') {
-            try {
-                await navigator.clipboard.writeText(rec.notes);
-                notify('Текст обращения скопирован.', 'success', { duration: 2500 });
-            } catch {
-                notify('Не удалось скопировать.', 'error');
-            }
+            await copyToClipboard(rec.notes, 'Текст обращения скопирован.');
         } else if (act === 'restore') {
             const ta = document.getElementById('clientNotes');
             if (!ta) return;

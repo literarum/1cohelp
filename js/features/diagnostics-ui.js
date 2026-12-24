@@ -6,8 +6,10 @@
  * копирование отчёта для техподдержки.
  */
 
+import { MIME, downloadFile } from '../services/files.js';
+import { copyText } from '../utils/clipboard.js';
 import { escapeHtml } from '../utils/html.js';
-import { localFileTimestamp } from '../utils/datetime.js';
+import { formatDateTime, localFileTimestamp } from '../utils/datetime.js';
 import {
     DIAGNOSTIC_LAYERS,
     DIAGNOSTIC_LAYER_ORDER,
@@ -42,43 +44,6 @@ function toast(message, type = 'info') {
     } catch {
         /* ignore */
     }
-}
-
-async function copyText(text) {
-    try {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
-        }
-    } catch {
-        /* fallback ниже */
-    }
-    try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        return ok;
-    } catch {
-        return false;
-    }
-}
-
-function downloadText(text, filename) {
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function readHistory() {
@@ -367,7 +332,7 @@ export function showDiagnosticsReport(report, opts = {}) {
         const cur = diagnoses.map((d) => ({ key: issueKey(d), title: d.title, level: d.level }));
         if (prev) {
             cmp = compareIssueSets(prev.issues, cur);
-            prevAt = new Date(prev.at).toLocaleString('ru-RU');
+            prevAt = formatDateTime(prev.at);
         }
         hist.push({ at: Date.now(), issues: cur, ok: ok.length, errors: errors.length, warnings: warnings.length });
         writeHistory(hist);
@@ -522,7 +487,7 @@ function buildSupportText() {
     ];
     try {
         const hist = readHistory();
-        extra.push(`История проверок: ${hist.length} (последняя: ${hist.length ? new Date(hist[hist.length - 1].at).toLocaleString('ru-RU') : '—'})`);
+        extra.push(`История проверок: ${hist.length} (последняя: ${formatDateTime(hist.at(-1)?.at)})`);
     } catch {
         /* ignore */
     }
@@ -567,7 +532,11 @@ function wireReport(body) {
         if (a === 'copy') {
             toast((await copyText(buildSupportText())) ? 'Отчёт скопирован — вставьте его в обращение в поддержку.' : 'Не удалось скопировать отчёт.', 'info');
         } else if (a === 'download') {
-            downloadText(buildSupportText(), `copilot-diagnostic-${localFileTimestamp(new Date())}.txt`);
+            downloadFile(
+                buildSupportText(),
+                `copilot-diagnostic-${localFileTimestamp()}.txt`,
+                MIME.text,
+            );
         } else if (a === 'rerun') {
             runDiagnosticsFlow();
         } else if (a === 'recheck') {
@@ -635,7 +604,7 @@ export function runDiagnosticsFlow() {
                 errors: [{ title: 'Ручной прогон', message: err?.message || String(err), system: 'runtime' }],
                 warnings: [],
                 checks: [],
-                finishedAt: new Date().toLocaleString('ru-RU'),
+                finishedAt: formatDateTime(new Date(), '', { seconds: true }),
             }, { fresh: true });
             return null;
         } finally {

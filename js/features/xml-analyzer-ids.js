@@ -1,5 +1,7 @@
 'use strict';
 
+import { formatDate } from '../utils/datetime.js';
+
 /**
  * Валидаторы российских реквизитов и эвристика «Ключевые реквизиты» для любого XML.
  */
@@ -271,7 +273,7 @@ export function checkRequisite(kind, value, ctx = {}) {
         case 'date': {
             const r = parseDateValue(v);
             return r.ok
-                ? { status: 'ok', note: r.date.toLocaleDateString('ru-RU') }
+                ? { status: 'ok', note: formatDate(r.date) }
                 : { status: v ? 'error' : 'info', note: r.reason };
         }
         case 'amount': {

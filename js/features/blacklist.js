@@ -9,7 +9,7 @@ import { enter } from '../ui/motion-engine.js';
  */
 
 import { State } from '../app/state.js';
-import { localFileTimestamp } from '../utils/datetime.js';
+import { dayKey, formatDate, formatDateTime, formatTime, localFileTimestamp } from '../utils/datetime.js';
 import { wrapMatchesEscaped } from '../utils/html.js';
 import { smartFilterItems } from './smart-search.js';
 
@@ -477,9 +477,7 @@ export function renderBlacklistTable(entries) {
         }
         levelHtml = `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${levelColorClass}" title="Уровень ${level}: ${levelText}">${level}</span>`;
 
-        const dateAddedStr = entry.dateAdded
-            ? new Date(entry.dateAdded).toLocaleDateString('ru-RU')
-            : 'N/A';
+        const dateAddedStr = formatDate(entry.dateAdded);
 
         const escHtml = deps.escapeHtml || ((s) => s);
 
@@ -642,15 +640,9 @@ export async function exportBlacklistToExcel() {
             const s = String(val);
             return /^[\s]*[=+\-@\t\r]/.test(s) ? "'" + s : s;
         };
-        const fmtDate = (iso) => {
-            if (!iso) return '';
-            const d = new Date(iso);
-            if (Number.isNaN(d.getTime())) return '';
-            const pad = (x) => String(x).padStart(2, '0');
-            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-                d.getHours(),
-            )}-${pad(d.getMinutes())}`;
-        };
+
+        // Год впереди: в Excel такой столбец сортируется по времени.
+        const dayKeyTime = (v) => `${dayKey(v)} ${formatTime(v)}`.trim();
 
         const grouped = { 1: [], 2: [], 3: [] };
         for (const e of entries) {
@@ -660,7 +652,7 @@ export async function exportBlacklistToExcel() {
                 ИНН: sanitizeExcelText(e.inn || ''),
                 Телефон: sanitizeExcelText(e.phone || ''),
                 Уровень: levelLabel(lvl),
-                'Дата добавления': fmtDate(e.dateAdded || e.dateUpdated),
+                'Дата добавления': dayKeyTime(e.dateAdded || e.dateUpdated),
                 Примечание: sanitizeExcelText(e.notes || ''),
             });
         }
@@ -883,9 +875,7 @@ export async function showBlacklistDetailModal(entryId) {
                 </div>
                  <div>
                     <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Дата добавления</dt>
-                    <dd class="mt-1 text-base text-gray-900 dark:text-gray-200">${new Date(
-                        entry.dateAdded,
-                    ).toLocaleString('ru-RU')}</dd>
+                    <dd class="mt-1 text-base text-gray-900 dark:text-gray-200">${formatDateTime(entry.dateAdded, 'не указана')}</dd>
                 </div>
             </dl>
             <div id="blacklistDetailAppeals"></div>

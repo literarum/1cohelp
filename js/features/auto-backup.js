@@ -10,6 +10,7 @@
  * - Пока автобэкап исправен, напоминание о ручном бэкапе не показывается.
  */
 
+import { formatDateTime, localFileTimestamp } from '../utils/datetime.js';
 import { State } from '../app/state.js';
 import { buildExportDataObjectFromDb } from './import-export.js';
 import { wrapBackup, deriveBackupKey, newSalt, PBKDF2_ITERATIONS } from './backup-envelope.js';
@@ -34,8 +35,7 @@ export function isAutoBackupSupported() {
 
 /** Имя файла по локальному времени: copilot-1co-backup_2026-11-16_14-05.json */
 export function buildBackupFileName(date = new Date()) {
-    const p = (n) => String(n).padStart(2, '0');
-    return `${AUTO_BACKUP_FILE_PREFIX}${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}_${p(date.getHours())}-${p(date.getMinutes())}.json`;
+    return `${AUTO_BACKUP_FILE_PREFIX}${localFileTimestamp(date, { seconds: false })}.json`;
 }
 
 /**
@@ -350,7 +350,7 @@ export async function describeAutoBackupStatus() {
     if (!isAutoBackupSupported()) return 'не поддерживается браузером';
     const cfg = await getAutoBackupConfig();
     if (!cfg.enabled || !cfg.dirHandle) return 'выключен';
-    const last = cfg.lastBackupAt ? new Date(cfg.lastBackupAt).toLocaleString('ru-RU') : 'ещё не было';
+    const last = formatDateTime(cfg.lastBackupAt, 'ещё не было');
     return `папка «${cfg.dirHandle.name}», последняя копия: ${last}${cfg.lastError ? `, ошибка: ${cfg.lastError}` : ''}`;
 }
 

@@ -5,8 +5,9 @@
  * Содержит функции для сохранения, загрузки, экспорта и очистки данных клиента
  */
 
+import { MIME, saveFile } from '../services/files.js';
 import { State } from '../app/state.js';
-import { localFileTimestamp } from '../utils/datetime.js';
+import { formatTime, localFileTimestamp } from '../utils/datetime.js';
 import { clearPendingNotes } from './client-notes-guard.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
@@ -55,7 +56,7 @@ export function setClientNotesSaveStatus(state) {
     if (!el) return;
     el.dataset.state = state;
     if (state === 'saved') {
-        const t = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        const t = formatTime(new Date());
         el.textContent = `Сохранено в ${t}`;
         el.title = 'Заметки сохраняются автоматически';
     } else if (state === 'dirty') {
@@ -176,69 +177,16 @@ export async function exportClientDataToTxt() {
     }
 
     const filename = `Обращение_1С_${localFileTimestamp(new Date())}.txt`;
-    const blob = new Blob([notes], { type: 'text/plain;charset=utf-8' });
-
-    if (window.showSaveFilePicker) {
-        try {
-            const handle = await window.showSaveFilePicker({
-                suggestedName: filename,
-                types: [
-                    {
-                        description: 'Текстовые файлы',
-                        accept: { 'text/plain': ['.txt'] },
-                    },
-                ],
-            });
-            const writable = await handle.createWritable();
-            await writable.write(blob);
-            await writable.close();
-            if (deps.showNotification) {
-                deps.showNotification('Файл успешно сохранен');
-            }
-            console.log('Экспорт текста клиента через File System Access API завершен успешно.');
-        } catch (err) {
-            if (err.name === 'AbortError') {
-                console.log('Сохранение файла отменено пользователем.');
-                if (deps.showNotification) {
-                    deps.showNotification('Сохранение файла отменено', 'info');
-                }
-            } else {
-                console.error(
-                    'Ошибка сохранения через File System Access API, используем fallback:',
-                    err,
-                );
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(blob);
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                {
-                    const revokeHref = link.href;
-                    setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-                }
-                if (deps.showNotification) {
-                    deps.showNotification('Файл успешно сохранен (fallback)');
-                }
-                console.log('Экспорт текста клиента через data URI (fallback) завершен успешно.');
-            }
-        }
-    } else {
-        console.log('File System Access API не поддерживается, используем fallback.');
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        {
-            const revokeHref = link.href;
-            setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-        }
-        if (deps.showNotification) {
-            deps.showNotification('Файл успешно сохранен');
-        }
-        console.log('Экспорт текста клиента через data URI завершен успешно.');
+    try {
+        const result = await saveFile(notes, filename, {
+            mime: MIME.text,
+            description: 'Текстовые файлы',
+        });
+        if (result === 'cancelled') deps.showNotification?.('Сохранение файла отменено', 'info');
+        else deps.showNotification?.('Файл успешно сохранен');
+    } catch (err) {
+        console.error('[exportClientDataToTxt] Ошибка сохранения:', err);
+        deps.showNotification?.(`Файл не сохранён: ${err?.message || err}.`, 'error');
     }
 }
 

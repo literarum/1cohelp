@@ -1,5 +1,6 @@
 'use strict';
 
+import { readAsDataUrl } from '../services/files.js';
 import { resolveAdditionalInfo } from '../components/step-additional-info.js';
 import { getFromIndexedDB, getAllFromIndex } from '../db/indexeddb.js';
 import { escapeHtml, linkify } from '../utils/html.js';
@@ -31,16 +32,6 @@ function formatMultiline(text) {
     const plainText = stripHtmlForPdf(text);
     const escaped = escapeHtml(plainText);
     return escaped.replace(/\n/g, '<br>');
-}
-
-function blobToDataUrl(blob) {
-    return new Promise((resolve, reject) => {
-        if (!(blob instanceof Blob)) return reject(new Error('Not a Blob'));
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(new Error('FileReader failed'));
-        r.readAsDataURL(blob);
-    });
 }
 
 async function buildAlgorithmSectionExport(sectionKey) {
@@ -157,7 +148,7 @@ async function buildAlgorithmSectionExport(sectionKey) {
                         const blob = sc && sc.blob instanceof Blob ? sc.blob : null;
                         if (blob && blob.size > 0) {
                             try {
-                                const dataUrl = await blobToDataUrl(blob);
+                                const dataUrl = await readAsDataUrl(blob);
                                 if (
                                     typeof dataUrl === 'string' &&
                                     dataUrl.startsWith('data:image/')

@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatDate, formatDateTime, toDate } from '../utils/datetime.js';
 import { rankItems } from '../features/smart-search.js';
 import { renderSearchHint } from '../features/search-hint.js';
 import { escapeHtml as escapeHtmlText, truncateText } from '../utils/html.js';
@@ -440,13 +441,11 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
                 ${tagsChipsHtml}
                 <div class="bookmark-meta flex flex-wrap items-center gap-x-3 gap-y-1 text-xs mt-2">
                     ${folderBadgeHTML}
-                    <span class="text-gray-500 dark:text-gray-400" title="Добавлено: ${new Date(
-                        bookmark.dateAdded || Date.now(),
-                    ).toLocaleString('ru-RU')}">
-                        <i class="far fa-clock mr-1 opacity-75"></i>${new Date(
-                            bookmark.dateAdded || Date.now(),
-                        ).toLocaleDateString('ru-RU')}
-                    </span>
+                    ${
+                        toDate(bookmark.dateAdded)
+                            ? `<span class="text-gray-500 dark:text-gray-400" title="Добавлено: ${formatDateTime(bookmark.dateAdded)}"><i class="far fa-clock mr-1 opacity-75"></i>${formatDate(bookmark.dateAdded)}</span>`
+                            : ''
+                    }
                     ${urlHostnameHTML}
                 </div>
             </div>`;

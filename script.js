@@ -975,7 +975,7 @@ initEngineeringCockpit();
 // State.isTabsOverflowCheckRunning, State.tabsOverflowCheckCount, State.updateVisibleTabsRetryCount, State.tabsResizeTimeout
 // State.sedoFullscreenEscapeHandler
 // State.blacklistEntryModalInstance, State.currentBlacklistWarningOverlay, State.allBlacklistEntriesCache, State.currentBlacklistSearchQuery, State.currentBlacklistSort
-// State.isExportOperationInProgress, State.isExpectingExportFileDialog, State.exportDialogInteractionComplete, State.exportWatchdogTimerId, State.exportWindowFocusHandlerInstance
+// State.isExportOperationInProgress
 // State.importDialogInteractionComplete
 // State.activeEditingUnitElement, State.timerElements, State.initialBookmarkFormState
 // State.isExpectingFileDialog, State.windowFocusHandlerInstance

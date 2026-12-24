@@ -7,6 +7,7 @@
  * при срабатывании — системное уведомление (если разрешено) + повтор тоста.
  */
 
+import { formatDue, toDatetimeLocal } from '../utils/datetime.js';
 import { NotificationService } from '../services/notification.js';
 import {
     STORAGE_KEY_DEFER_UNTIL,
@@ -150,16 +151,6 @@ function _syncDeferAlarmFromStorage() {
     }
 }
 
-function _pad2(n) {
-    return String(n).padStart(2, '0');
-}
-
-function _toDatetimeLocalValue(d) {
-    return `${d.getFullYear()}-${_pad2(d.getMonth() + 1)}-${_pad2(d.getDate())}T${_pad2(d.getHours())}:${_pad2(
-        d.getMinutes(),
-    )}`;
-}
-
 /**
  * @returns {Promise<number|null>} defer until UTC ms, or null if cancelled
  */
@@ -175,10 +166,10 @@ export function openBackupReminderDeferDialog() {
 
     const now = new Date();
     const min = new Date(now.getTime() + 60 * 1000);
-    input.min = _toDatetimeLocalValue(min);
+    input.min = toDatetimeLocal(min);
     let def = new Date(now.getTime() + 60 * 60 * 1000);
     if (def < min) def = new Date(min.getTime());
-    input.value = _toDatetimeLocalValue(def);
+    input.value = toDatetimeLocal(def);
 
     modal.classList.remove('hidden');
     document.body.classList.add('overflow-hidden', 'modal-open');
@@ -328,12 +319,7 @@ function _presentBackupReminderToast(opts = {}) {
                         }
                         writeDeferUntilMs(untilMs);
                         _armDeferAlarm(untilMs);
-                        const when = new Date(untilMs).toLocaleString('ru-RU', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                        });
+                        const when = formatDue(untilMs);
                         NS.add(`Напоминание отложено до ${when}.`, 'info', { duration: 5000 });
                     });
                 },

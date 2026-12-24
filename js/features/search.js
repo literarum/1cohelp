@@ -5,6 +5,8 @@
  * Содержит всю логику полнотекстового поиска, индексации и обработки результатов
  */
 
+import { formatDateTime } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { expandStemsSemantically, fixKeyboardLayout } from './smart-search.js';
 import { attachSearchFilter } from './search-filter.js';
 import { stripAppLinkTokens } from './app-links.js';
@@ -4544,11 +4546,10 @@ function convertItemToSearchResult(ref, itemData, score) {
                         }
                 }
             }
-            const kb =
-                Number(itemData.size) > 0 ? Math.max(1, Math.round(itemData.size / 1024)) : 0;
+            const size = Number(itemData.size) || 0;
             result.description = [
                 `PDF в ${owner}${ownerTitle ? ` «${ownerTitle}»` : ''}`,
-                kb ? `${kb} КБ` : '',
+                size > 0 ? formatBytes(size) : '',
             ]
                 .filter(Boolean)
                 .join(' · ');
@@ -4557,16 +4558,7 @@ function convertItemToSearchResult(ref, itemData, score) {
         case 'reminders': {
             result.type = 'reminder';
             result.title = itemData.title || 'Напоминание';
-            const due = new Date(itemData.dueAt);
-            const dueText = Number.isFinite(due.getTime())
-                ? due.toLocaleString('ru-RU', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                  })
-                : '';
+            const dueText = formatDateTime(itemData.dueAt, '');
             const state =
                 itemData.status === 'done'
                     ? 'выполнено'

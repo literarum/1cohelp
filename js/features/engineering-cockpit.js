@@ -1,5 +1,7 @@
 'use strict';
 
+import { MIME, downloadFile } from '../services/files.js';
+import { copyToClipboard } from '../utils/clipboard.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import {
     ingestRuntimeHubIssue,
@@ -648,40 +650,16 @@ function bindUi() {
         logView?.scrollToEnd();
     });
 
-    const saveBlob = (text, mime, filename) => {
-        const blob = new Blob([text], { type: mime });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    };
+    const saveBlob = (text, mime, filename) => downloadFile(text, filename, mime);
 
-    const copyText = async (text, okMsg) => {
-        if (!text.trim()) {
-            deps.showNotification?.('Нечего копировать.', 'info');
-            return;
-        }
-        try {
-            if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
-            await navigator.clipboard.writeText(text);
-            deps.showNotification?.(okMsg, 'success');
-        } catch {
-            deps.showNotification?.('Не удалось скопировать.', 'error');
-        }
-    };
 
     refs.copyLogsBtn?.addEventListener('click', () => {
         const list = currentLogEntries();
-        void copyText(formatCockpitLogText(list), `Скопировано записей: ${list.length}.`);
+        void copyToClipboard(formatCockpitLogText(list), `Скопировано записей: ${list.length}.`);
     });
 
     refs.logDetailCopy?.addEventListener('click', () => {
-        void copyText(refs.logDetailText?.textContent || '', 'Запись скопирована.');
+        void copyToClipboard(refs.logDetailText?.textContent || '', 'Запись скопирована.');
     });
 
     refs.exportLogsBtn?.addEventListener('click', () => {
@@ -796,19 +774,7 @@ function bindUi() {
             logs: state.logs.slice(-500),
         };
         const text = safeSerialize(snapshot, 400000);
-        try {
-            if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(text);
-                deps.showNotification?.(
-                    'Снимок состояния скопирован.',
-                    'success',
-                );
-            } else {
-                throw new Error('Clipboard API unavailable');
-            }
-        } catch {
-            deps.showNotification?.('Не удалось скопировать снимок состояния.', 'error');
-        }
+        await copyToClipboard(text, 'Снимок состояния скопирован.');
     });
 
     refs.exportDiagnosticBtn?.addEventListener('click', () => {
@@ -833,19 +799,7 @@ function bindUi() {
                             : null,
                 });
                 const json = diagnosticBundleToJsonString(bundle);
-                const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = suggestDiagnosticFilename();
-                a.rel = 'noopener';
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                {
-                    const revokeHref = url;
-                    setTimeout(() => URL.revokeObjectURL(revokeHref), 1000);
-                }
+                downloadFile(json, suggestDiagnosticFilename(), MIME.json);
                 deps.showNotification?.('Отчёт для разработчика сохранён.', 'success');
             } catch (err) {
                 nativeConsole.error('[engineering-cockpit] diagnostic export failed', err);
@@ -863,21 +817,7 @@ function bindUi() {
         btn.addEventListener('click', async () => {
             const targetId = btn.getAttribute('data-cockpit-copy');
             const el = targetId ? document.getElementById(targetId) : null;
-            const text = el?.textContent ?? '';
-            if (!text.trim()) {
-                deps.showNotification?.('Нечего копировать.', 'info');
-                return;
-            }
-            try {
-                if (navigator.clipboard?.writeText) {
-                    await navigator.clipboard.writeText(text);
-                    deps.showNotification?.('Скопировано.', 'success');
-                } else {
-                    throw new Error('Clipboard API unavailable');
-                }
-            } catch {
-                deps.showNotification?.('Не удалось скопировать.', 'error');
-            }
+            await copyToClipboard(el?.textContent ?? '', 'Скопировано.');
         });
     });
 

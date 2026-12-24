@@ -1,5 +1,7 @@
 'use strict';
 
+import { readAsBuffer } from '../../services/files.js';
+
 /**
  * Текст прикреплённых PDF для помощника новичка.
  *
@@ -66,16 +68,6 @@ export function pageTextFromItems(items) {
     return out;
 }
 
-/** Содержимое Blob (FileReader — для сред без Blob.arrayBuffer). */
-function blobBuffer(blob) {
-    if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
-    return new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-        r.readAsArrayBuffer(blob);
-    });
-}
 
 const isBlob = (b) =>
     Boolean(b) &&
@@ -92,7 +84,7 @@ export async function extractPdfPages(data, opts = {}) {
     const bytes =
         data instanceof Uint8Array
             ? data
-            : new Uint8Array(data instanceof ArrayBuffer ? data : await blobBuffer(data));
+            : new Uint8Array(data instanceof ArrayBuffer ? data : await readAsBuffer(data));
     const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false });
     const doc = await task.promise;
     const pages = [];

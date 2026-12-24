@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import {
     getAllFromIndexedDB,
@@ -177,14 +178,6 @@ function ensureModal() {
     return modal;
 }
 
-function formatDeletedDate(iso) {
-    if (!iso) return '—';
-    try {
-        return new Date(iso).toLocaleString('ru-RU');
-    } catch {
-        return String(iso);
-    }
-}
 
 function getEntryTitle(entry) {
     const payload = entry?.payload;
@@ -224,7 +217,7 @@ function renderList(entries) {
                             <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
                                 Тип: <code>${escapeHtml(String(entry.storeName))}</code> ·
                                 ID: <code>${escapeHtml(String(entry.entityId))}</code> ·
-                                Удалено: ${formatDeletedDate(entry.deletedAt)}
+                                Удалено: ${formatDateTime(entry.deletedAt)}
                             </div>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">

@@ -5,6 +5,8 @@
  * readFileContent(File) → { data }, parseCertificate(base64) → certObject, exportCertsToZip(certs) → download.
  */
 
+import { MIME, downloadFile, readAsBuffer } from '../services/files.js';
+import { localFileTimestamp } from '../utils/datetime.js';
 import { describeCertificate, parseCertificateBase64, parseCertificateDer } from './xml-analyzer-crypto.js';
 import { buildZipStored } from './xml-analyzer-zip.js';
 
@@ -256,72 +258,59 @@ async function entriesFromZipJsZip(zipBuffer) {
  * @param {{onProgress?:(ratio:number)=>void}} [opts]
  * @returns {Promise<{error:string}|{entries:Array<{name:string,size:number,read:()=>Promise<{text:string,encoding:string,note:string}>}>}>}
  */
-export function readFileEntries(file, opts = {}) {
+export async function readFileEntries(file, opts = {}) {
     if (!file || typeof file.size !== 'number' || typeof file.name !== 'string') {
-        return Promise.resolve({ error: 'Не передан объект файла.' });
+        return { error: 'Не передан объект файла.' };
     }
     if (file.size > MAX_INPUT_FILE_BYTES) {
-        return Promise.resolve({ error: 'Файл слишком большой (максимум 200 МБ).' });
+        return { error: 'Файл слишком большой (максимум 200 МБ).' };
     }
-    if (file.size === 0) return Promise.resolve({ error: 'Файл пуст.' });
+    if (file.size === 0) return { error: 'Файл пуст.' };
     const isZip = /\.zip$/i.test(file.name);
-    return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onprogress = (e) => {
-            if (opts.onProgress && e.lengthComputable) opts.onProgress(e.loaded / e.total);
-        };
-        reader.onload = async () => {
+    let buf;
+    try {
+        buf = await readAsBuffer(file, opts.onProgress);
+    } catch {
+        return { error: 'Ошибка чтения файла.' };
+    }
+    try {
+        const head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 8));
+        const looksZip = head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+        if (isZip || looksZip) {
+            let entries;
             try {
-                const buf = reader.result;
-                if (!(buf instanceof ArrayBuffer)) {
-                    resolve({ error: 'Не удалось прочитать файл.' });
-                    return;
-                }
-                const head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 8));
-                const looksZip = head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
-                if (isZip || looksZip) {
-                    let entries;
-                    try {
-                        entries = await entriesFromZipStandalone(buf);
-                    } catch (e) {
-                        console.warn('[xml-analyzer-adapter] автономный ZIP не справился, пробуем JSZip:', e.message);
-                        try {
-                            entries = await entriesFromZipJsZip(buf);
-                        } catch (e2) {
-                            resolve({ error: e2.message });
-                            return;
-                        }
-                    }
-                    if (!entries.length) {
-                        resolve({ error: 'В архиве не найдено XML или JSON файлов.' });
-                        return;
-                    }
-                    resolve({ entries });
-                    return;
-                }
-                const bytes = new Uint8Array(buf);
-                if (looksLikeBinary(bytes)) {
-                    resolve({
-                        error: 'Файл не похож на XML/JSON/текст (бинарное содержимое). Поддерживаются .xml, .json, .txt и .zip.',
-                    });
-                    return;
-                }
-                resolve({
-                    entries: [
-                        {
-                            name: file.name,
-                            size: file.size,
-                            read: async () => decodeBytesDetailed(bytes),
-                        },
-                    ],
-                });
+                entries = await entriesFromZipStandalone(buf);
             } catch (e) {
-                resolve({ error: `Ошибка декодирования: ${e.message}` });
+                console.warn('[xml-analyzer-adapter] автономный ZIP не справился, пробуем JSZip:', e.message);
+                try {
+                    entries = await entriesFromZipJsZip(buf);
+                } catch (e2) {
+                    return { error: e2.message };
+                }
             }
+            if (!entries.length) {
+                return { error: 'В архиве не найдено XML или JSON файлов.' };
+            }
+            return { entries };
+        }
+        const bytes = new Uint8Array(buf);
+        if (looksLikeBinary(bytes)) {
+            return {
+                error: 'Файл не похож на XML/JSON/текст (бинарное содержимое). Поддерживаются .xml, .json, .txt и .zip.',
+            };
+        }
+        return {
+            entries: [
+                {
+                    name: file.name,
+                    size: file.size,
+                    read: async () => decodeBytesDetailed(bytes),
+                },
+            ],
         };
-        reader.onerror = () => resolve({ error: 'Ошибка чтения файла.' });
-        reader.readAsArrayBuffer(file);
-    });
+    } catch (e) {
+        return { error: `Ошибка декодирования: ${e.message}` };
+    }
 }
 
 /**
@@ -378,15 +367,11 @@ export async function exportCertsToZip(certsArray) {
             files.push({ name: cert.fileName, data: arr });
         }
         if (!files.length) return { success: false, message: 'Нет сертификатов для экспорта.' };
-        const blob = new Blob([buildZipStored(files)], { type: 'application/zip' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `certificates_${Date.now()}.zip`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        downloadFile(
+            buildZipStored(files),
+            `certificates_${localFileTimestamp()}.zip`,
+            MIME.zip,
+        );
         return { success: true };
     } catch (err) {
         console.error('[xml-analyzer-adapter] exportCertsToZip:', err);

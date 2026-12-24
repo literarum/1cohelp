@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatDateTime } from '../utils/datetime.js';
 import { renderAppVersionLabel } from '../app/app-version.js';
 import { checkForAppUpdateNow } from '../app/pwa-register.js';
 import { syncNewYearEffectsGroupState } from './ui-settings-modal.js';
@@ -598,8 +599,8 @@ export function initUISettingsModalHandlers() {
                         errors: [{ title: 'Ошибка', message: err.message }],
                         warnings: [],
                         checks: [],
-                        startedAt: new Date().toLocaleString('ru-RU'),
-                        finishedAt: new Date().toLocaleString('ru-RU'),
+                        startedAt: formatDateTime(new Date(), '', { seconds: true }),
+                        finishedAt: formatDateTime(new Date(), '', { seconds: true }),
                         success: false,
                         error: err.message,
                     });

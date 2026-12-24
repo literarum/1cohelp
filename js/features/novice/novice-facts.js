@@ -25,6 +25,7 @@
  * в них сроки называют наугад.
  */
 
+import { pluralRu as forms } from '../../utils/plural.js';
 import { sentences, stems, clip, htmlToText } from './novice-text.js';
 
 // ---------------------------------------------------------------------------
@@ -561,14 +562,6 @@ const LEAD_RE = /^(?:в течени[ея]|не позднее|не позже|�
 const GEN_BEFORE_RE =
     /(?:течени[еяи]|позднее|позже|более|менее|до|от|около|свыше|максимум|минимум)\s*$/i;
 
-const forms = (n, one, few, many) => {
-    const m10 = n % 10;
-    const m100 = n % 100;
-    if (!Number.isInteger(n)) return few;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-};
 const UNIT_FORMS = {
     nom: {
         minute: ['минута', 'минуты', 'минут'],

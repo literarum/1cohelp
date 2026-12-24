@@ -1,5 +1,6 @@
 'use strict';
 
+import { formatTime } from '../utils/datetime.js';
 import { State } from '../app/state.js';
 import {
     escapeHtml,
@@ -1206,14 +1207,6 @@ function emitConnection() {
     }
 }
 
-function formatClock(ts) {
-    try {
-        return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    } catch {
-        return '';
-    }
-}
-
 function describeErrorShort(info) {
     switch (info?.kind) {
         case 'offline':
@@ -1259,7 +1252,7 @@ function showConnectionErrorCard(info, rawMessage, { forceShow }) {
     const message =
         `${describeErrorShort(info)}${cacheNote} ` +
         (last
-            ? `Последнее обновление: ${formatClock(last)}. `
+            ? `Последнее обновление: ${formatTime(last)}. `
             : 'Успешных обновлений в этом профиле ещё не было. ') +
         'Приложение повторит попытку автоматически (раз в 5 минут и сразу при появлении сети).';
     NS.show({

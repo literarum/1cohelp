@@ -8,6 +8,8 @@
  * каждый необычный символ (кодовая точка), темы, намерение, срочность, разбор ИНН/КПП.
  */
 
+import { downloadFile } from '../services/files.js';
+import { addDaysYmd } from '../utils/datetime.js';
 import {
     comparePeriods,
     computeInsights,
@@ -190,12 +192,7 @@ function runCompare(records, A, B) {
 function defaultCompareRange(I) {
     const to = I.overview.to;
     if (!to) return null;
-    const shift = (ymd, d) => {
-        const x = new Date(`${ymd}T00:00:00Z`);
-        x.setUTCDate(x.getUTCDate() + d);
-        return x.toISOString().slice(0, 10);
-    };
-    return { A: { from: shift(to, -59), to: shift(to, -30) }, B: { from: shift(to, -29), to } };
+    return { A: { from: addDaysYmd(to, -59), to: addDaysYmd(to, -30) }, B: { from: addDaysYmd(to, -29), to } };
 }
 
 async function doCompare() {
@@ -236,9 +233,7 @@ function applyFilter(records, f) {
         }
         if (max) {
             const days = Number(f.period);
-            const dt = new Date(`${max}T00:00:00Z`);
-            dt.setUTCDate(dt.getUTCDate() - days + 1);
-            from = dt.toISOString().slice(0, 10);
+            from = addDaysYmd(max, 1 - days);
             to = max;
         }
     }
@@ -851,12 +846,6 @@ const LEVEL_TEXT = { good: 'хорошо', info: 'к сведению', warning:
 // Сводка (простой режим): одна главная цифра, четыре показателя, выводы обычным языком,
 // один график, главные темы и конкретные действия. Статистика — в экспертном режиме.
 // ---------------------------------------------------------------------------
-function shiftYmd(ymd, days) {
-    const x = new Date(`${ymd}T00:00:00Z`);
-    x.setUTCDate(x.getUTCDate() + days);
-    return x.toISOString().slice(0, 10);
-}
-
 function daysBetween(a, b) {
     return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000) + 1;
 }
@@ -872,7 +861,7 @@ export function periodDelta(allRecords, filter, overview, filterFn = applyFilter
     let curTo;
     if (filter.period === 'all') {
         curTo = overview.to;
-        curFrom = shiftYmd(curTo, -29);
+        curFrom = addDaysYmd(curTo, -29);
         if (curFrom <= overview.from) return null; // данных меньше чем на два окна
     } else if (filter.period === 'custom') {
         if (!filter.from || !filter.to || filter.from > filter.to) return null;
@@ -880,11 +869,11 @@ export function periodDelta(allRecords, filter, overview, filterFn = applyFilter
         curTo = filter.to;
     } else {
         curTo = overview.to;
-        curFrom = shiftYmd(curTo, -(Number(filter.period) || 30) + 1);
+        curFrom = addDaysYmd(curTo, -(Number(filter.period) || 30) + 1);
     }
     const days = daysBetween(curFrom, curTo);
-    const prevTo = shiftYmd(curFrom, -1);
-    const prevFrom = shiftYmd(prevTo, -days + 1);
+    const prevTo = addDaysYmd(curFrom, -1);
+    const prevFrom = addDaysYmd(prevTo, -days + 1);
     const base = { ...filter, period: 'custom' };
     const cur = filterFn(allRecords, { ...base, from: curFrom, to: curTo }).length;
     const prev = filterFn(allRecords, { ...base, from: prevFrom, to: prevTo }).length;
@@ -1856,9 +1845,7 @@ function resolveDrill(key) {
             title = `Дата: ${fmt.date(arg)}`;
             break;
         case 'week': {
-            const end = new Date(`${arg}T00:00:00Z`);
-            end.setUTCDate(end.getUTCDate() + 6);
-            const to = end.toISOString().slice(0, 10);
+            const to = addDaysYmd(arg, 6);
             ids = byDate((d) => d.ymd >= arg && d.ymd <= to);
             title = `Неделя ${fmt.date(arg)} — ${fmt.date(to)}`;
             break;
@@ -2158,17 +2145,7 @@ async function reprocessAll(btn) {
     }
 }
 
-function download(name, mime, text) {
-    const blob = new Blob([text], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
+const download = (name, mime, text) => downloadFile(text, name, mime);
 
 function stamp() {
     const d = new Date();

@@ -1,8 +1,11 @@
 /* eslint-disable no-dupe-keys, no-dupe-class-members, no-control-regex, no-case-declarations -- ported from external XML analyzer app */
+import { downloadFile } from '../services/files.js';
+import { formatDate, formatDateTime, toDate } from '../utils/datetime.js';
+import { formatBytes } from '../utils/format.js';
 import { jsonToXmlString, parseXml, yieldToUi } from './xml-analyzer-model.js';
 import { buildFindings, collectRequisites } from './xml-analyzer-insights.js';
 import { analyzeBlob, base64ToBytes, findSignatures } from './xml-analyzer-crypto.js';
-import { createExplorerView, fmtSize, h } from './xml-analyzer-explorer.js';
+import { createExplorerView, h } from './xml-analyzer-explorer.js';
 import { normalizeSedoPayload, renderSedoReport, renderStructuredValue } from './xml-analyzer-sedo.js';
 import { ui } from '../ui/kit/recipes.js';
 import { pushEscape } from '../services/hotkeys.js';
@@ -638,7 +641,7 @@ class ReportAnalyzerApp {
                     'span',
                     {
                         class: 'xa-doc-chip' + (on ? ' xa-doc-chip-on' : ''),
-                        title: `${rec.name} (${fmtSize(rec.size)})`,
+                        title: `${rec.name} (${formatBytes(rec.size)})`,
                     },
                     h('button', {
                         type: 'button',
@@ -1138,7 +1141,7 @@ class ReportAnalyzerApp {
             const expiryDate = new Date(validity.notAfter);
 
             const isExpired = now > expiryDate;
-            const formattedDate = expiryDate.toLocaleDateString('ru-RU');
+            const formattedDate = formatDate(expiryDate);
 
             if (isExpired) {
                 statusText = ` (истек ${formattedDate})`;
@@ -1286,9 +1289,7 @@ class ReportAnalyzerApp {
 
     /** Дата/время для отчёта: пусто и невалидное значение → '' (поле скрывается), не 01.01.1970 и не «Invalid Date». */
     _fmtDateTime(value) {
-        if (value === null || value === undefined || String(value).trim() === '') return '';
-        const d = new Date(value);
-        return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('ru-RU');
+        return formatDateTime(value, String(value ?? '').trim(), { seconds: true });
     }
 
     getText(parent, tagName, namespace = null) {
@@ -1304,9 +1305,7 @@ class ReportAnalyzerApp {
     }
 
     _fmtDateOnly(value) {
-        if (!value) return '—';
-        const d = new Date(value);
-        return isNaN(d) ? String(value) : d.toLocaleDateString('ru-RU');
+        return formatDate(value, value ? String(value) : '—');
     }
 
     createField(label, value, type = 'default', { html = false, mono = false } = {}) {
@@ -1345,15 +1344,7 @@ class ReportAnalyzerApp {
         try {
             const bytes = base64ToBytes(String(base64Data));
             if (!bytes) throw new Error('данные не являются корректным base64');
-            const blob = new Blob([bytes], { type: mimeType });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = fileName;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 10000);
+            downloadFile(bytes, fileName, mimeType);
         } catch (e) {
             console.error('Ошибка при скачивании файла:', e);
             this.showNotification(
@@ -1388,13 +1379,10 @@ class ReportAnalyzerApp {
         const container = document.createElement('div');
         container.className = 'xa-cert-properties';
 
-        const formatDate = (dateValue) => {
-            if (!dateValue) return 'Не указана';
-            const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
-            return !isNaN(date.getTime())
-                ? date.toLocaleString('ru-RU', { dateStyle: 'long', timeStyle: 'medium' })
-                : 'Неверная дата';
-        };
+        const formatCertDate = (value) =>
+            value
+                ? formatDateTime(value, 'Неверная дата', { seconds: true })
+                : 'Не указана';
 
         const cert = certData.certObject || {
             thumbprint: certData.thumbprint,
@@ -1449,8 +1437,8 @@ class ReportAnalyzerApp {
                 cert.serialNumber.replace(/(.{2})/g, '$1:').slice(0, -1),
             ),
             this.createField('Версия', cert.version),
-            this.createField('Действителен с', formatDate(cert.validity.notBefore)),
-            this.createField('Действителен по', formatDate(cert.validity.notAfter)),
+            this.createField('Действителен с', formatCertDate(cert.validity.notBefore)),
+            this.createField('Действителен по', formatCertDate(cert.validity.notAfter)),
         ];
         const generalSection = createSection('Общая информация', generalFields, true);
         if (generalSection) container.appendChild(generalSection);
@@ -1846,10 +1834,10 @@ class ReportAnalyzerApp {
             hasBasicInfo = true;
         }
         if (basicInfo.fillDate) {
-            const date = new Date(basicInfo.fillDate);
-            if (!isNaN(date)) {
+            const date = toDate(basicInfo.fillDate);
+            if (date) {
                 content.appendChild(
-                    this.createField('Дата документа:', date.toLocaleDateString('ru-RU')),
+                    this.createField('Дата документа:', formatDate(date)),
                 );
                 hasBasicInfo = true;
             }
@@ -2210,9 +2198,7 @@ class ReportAnalyzerApp {
         employeeContent.appendChild(
             this.createField(
                 'Дата рождения: ',
-                data.employee.birthDate
-                    ? new Date(data.employee.birthDate).toLocaleDateString('ru-RU')
-                    : '',
+                formatDate(data.employee.birthDate, String(data.employee.birthDate ?? '')),
             ),
         );
         employeeContent.appendChild(this.createField('СНИЛС: ', data.employee.snils));
@@ -2455,7 +2441,7 @@ class ReportAnalyzerApp {
                 const hasDate = !Number.isNaN(validUntil.getTime());
                 const isExpired = hasDate && validUntil < new Date();
                 let status = hasDate
-                    ? `Годен до: ${validUntil.toLocaleDateString('ru-RU')}`
+                    ? `Годен до: ${formatDate(validUntil)}`
                     : 'Срок действия не указан';
                 if (isExpired) status += ' (ИСТЁК)';
 
@@ -3262,19 +3248,19 @@ class ReportAnalyzerApp {
             licenseContent.appendChild(
                 this.createField(
                     'Дата начала: ',
-                    new Date(data.license.startDate).toLocaleDateString('ru-RU'),
+                    formatDate(data.license.startDate, ''),
                 ),
             );
             licenseContent.appendChild(
                 this.createField(
                     'Дата окончания: ',
-                    new Date(data.license.endDate).toLocaleDateString('ru-RU'),
+                    formatDate(data.license.endDate, ''),
                 ),
             );
             licenseContent.appendChild(
                 this.createField(
                     'Дата блокировки: ',
-                    new Date(data.license.blockDate).toLocaleDateString('ru-RU'),
+                    formatDate(data.license.blockDate, ''),
                 ),
             );
             wrapper.appendChild(this._createAccordion('Лицензия', licenseContent, false));

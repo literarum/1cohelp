@@ -5,6 +5,7 @@
  * раза», группировка, фильтры, поиск, текст для копирования). Данные — js/data/changelog.js.
  */
 
+import { pluralRu as plural } from '../utils/plural.js';
 import { CHANGELOG, CHANGE_TYPES } from '../data/changelog.js';
 import { smartFilterItems } from './smart-search.js';
 
@@ -98,16 +99,6 @@ export function relativeDate(iso, now = new Date()) {
         return `${w} ${plural(w, 'неделю', 'недели', 'недель')} назад`;
     }
     return '';
-}
-
-/** Русское склонение по числу. */
-export function plural(n, one, few, many) {
-    const a = Math.abs(n) % 100;
-    const b = a % 10;
-    if (a > 10 && a < 20) return many;
-    if (b > 1 && b < 5) return few;
-    if (b === 1) return one;
-    return many;
 }
 
 /**
