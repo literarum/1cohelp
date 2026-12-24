@@ -71,6 +71,9 @@ describe('новогодний режим: документ', () => {
         const layer = document.getElementById(NEW_YEAR_LAYER_ID);
         expect(layer.getAttribute('aria-hidden')).toBe('true');
         expect(layer.querySelectorAll('.ny-bulb').length).toBeGreaterThan(5);
+        const strands = layer.querySelectorAll('.ny-tinsel__strand');
+        // Группы по три нити: анимаций втрое меньше, чем нитей (девять на пучок).
+        expect(strands[0].style.clipPath.match(/ 0px/g)).toHaveLength(6);
         expect(layer.querySelectorAll('.ny-tinsel__strand').length).toBeGreaterThan(5);
         expect(layer.querySelectorAll('.ny-bauble').length).toBe(6);
         expect(['twinkle', 'chase', 'alternate', 'breathe', 'steady']).toContain(root.dataset.nyPattern);

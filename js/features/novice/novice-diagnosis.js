@@ -19,6 +19,7 @@ import { activeTopics, classifyText, TOPIC_LABELS } from '../client-analytics-te
 import { stems } from './novice-text.js';
 import { readCase, caseAnswers, caseAsks, refineChecklist, AGENCY_LABELS } from './novice-case.js';
 import { docOf } from './novice-solution.js';
+import { runSync } from './novice-slice.js';
 
 const NONE = '_none';
 /** Слова, которые ничего не говорят о теме (не показываются в объяснении). */
@@ -399,7 +400,13 @@ export class TopicModel {
      * каждом запуске, пока база не изменилась. Восстанавливается TopicModel.revive.
      */
     serialize() {
+        return runSync(this.serializeSteps());
+    }
+
+    /** То же по частям (runSliced): снимок модели большой базы — сотни миллисекунд. */
+    *serializeSteps() {
         const index = new Map();
+        let n = 0;
         const vocab = [];
         const counts = {};
         for (const [t, m] of this.counts) {
@@ -412,6 +419,7 @@ export class TopicModel {
                     vocab.push(f);
                 }
                 flat.push(i, w);
+                if (++n % 2000 === 0) yield;
             }
             counts[t] = flat;
         }

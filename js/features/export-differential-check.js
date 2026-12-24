@@ -11,6 +11,7 @@ import {
     buildExportDataObjectFromDb,
     getStoresToReadForExport,
 } from './import-export.js';
+import { eachJsonChunk, pause } from '../utils/json-chunks.js';
 
 /** Хранилища, для которых сравнивается полное тело записей (обычно небольшие). */
 export const DIFF_FULL_BODY_STORES = ['preferences', 'clientData', 'algorithms'];
@@ -90,6 +91,19 @@ export function hashCanonicalExportSnapshot(canonical) {
         text = `stringify-failed:${e?.message || e}`;
     }
     return djb2HashUtf8(text);
+}
+
+/** Тот же хэш, что hashCanonicalExportSnapshot, но частями — проверка не останавливает страницу. */
+export async function hashExportSnapshotSliced(exportData, opts) {
+    let h = 5381;
+    try {
+        await eachJsonChunk(canonicalizeExportDataForDiff(exportData, opts), (chunk) => {
+            for (let i = 0; i < chunk.length; i += 1) h = Math.imul(h, 33) ^ chunk.charCodeAt(i);
+        });
+    } catch (e) {
+        return djb2HashUtf8(`stringify-failed:${e?.message || e}`);
+    }
+    return (h >>> 0).toString(16);
 }
 
 /**
@@ -217,8 +231,8 @@ export async function runExportImportDifferentialCheck(db, options = {}) {
     let seqPayload;
     try {
         [batchPayload, seqPayload] = await Promise.all([
-            buildExportDataObjectFromDb(db, { quiet, readMode: 'batch' }),
-            buildExportDataObjectFromDb(db, { quiet, readMode: 'sequential' }),
+            buildExportDataObjectFromDb(db, { quiet, readMode: 'batch', hashes: false }),
+            buildExportDataObjectFromDb(db, { quiet, readMode: 'sequential', hashes: false }),
         ]);
     } catch (e) {
         return {
@@ -238,10 +252,9 @@ export async function runExportImportDifferentialCheck(db, options = {}) {
         };
     }
 
-    const canonBatch = canonicalizeExportDataForDiff(batchPayload);
-    const canonSeq = canonicalizeExportDataForDiff(seqPayload);
-    const hashBatch = hashCanonicalExportSnapshot(canonBatch);
-    const hashSequential = hashCanonicalExportSnapshot(canonSeq);
+    const hashBatch = await hashExportSnapshotSliced(batchPayload);
+    await pause();
+    const hashSequential = await hashExportSnapshotSliced(seqPayload);
 
     const tier2Ok = hashBatch === hashSequential;
     return {

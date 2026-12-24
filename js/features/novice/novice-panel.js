@@ -105,6 +105,8 @@ import {
     readProfile,
     serializeProfile,
 } from './novice-profile.js';
+import { runSliced, runSync } from './novice-slice.js';
+import { jsonBytes, pause } from '../../utils/json-chunks.js';
 import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
@@ -127,7 +129,7 @@ const persist = {
     },
     async set(name, key, data) {
         if (typeof caches === 'undefined') return;
-        const body = JSON.stringify({ key, data });
+        const body = new Blob(await jsonBytes({ key, data }));
         await (
             await caches.open(MODEL_CACHE)
         ).put(
@@ -425,11 +427,15 @@ function setProfile(raw) {
  * Тексты для обучения из собранных знаний: материалы базы — «язык базы», обращения, архив и
  * пары из переписок — «язык обращений». Корпус переписок целиком читает фоновый поток.
  */
-function deepInput(k) {
+function* deepInputSteps(k) {
+    const ready = deepInputs.get(k);
+    if (ready) return ready;
+    let n = 0;
     const base = [];
     const chat = [];
     const pairs = [];
     for (const x of k.byKey.values()) {
+        if (++n % 8 === 0) yield;
         // Памятки из рабочих чатов написаны языком переписок, а не базы.
         if (
             x.kind === 'appeal' ||
@@ -450,8 +456,14 @@ function deepInput(k) {
             if (t.length > 20) base.push(t);
         }
     }
-    return { base, chat, pairs };
+    const input = { base, chat, pairs };
+    deepInputs.set(k, input);
+    return input;
 }
+
+/** Собранные тексты на каждую сборку знаний: очистка тысяч текстов занимает сотни миллисекунд. */
+const deepInputs = new WeakMap();
+const deepInput = (k) => runSync(deepInputSteps(k));
 
 /** Модель устарела: новые переписки, заметно изменилась база или обращения. */
 function deepStale(input) {
@@ -468,11 +480,12 @@ let deepTimer = null;
 /** После сборки знаний — в свободное время проверить, не пора ли переобучить глубокую модель. */
 function scheduleDeepTraining() {
     if (deepTimer || state.deepJob || state.deepError) return;
-    deepTimer = setTimeout(() => {
+    deepTimer = setTimeout(async () => {
         deepTimer = null;
         const k = state.knowledge;
         if (!k || state.deepJob) return;
-        const input = deepInput(k);
+        const input = await runSliced(deepInputSteps(k), pause);
+        if (k !== state.knowledge || state.deepJob) return;
         if (deepStale(input)) trainDeepModel(input).catch(() => {});
     }, 4000);
 }

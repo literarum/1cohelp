@@ -53,7 +53,7 @@ export function createVirtualGrid(opts) {
         opts.getViewMode || (() => (container.dataset.view === 'list' ? 'list' : 'cards'));
     const estimateRowHeight = opts.estimateRowHeight || ((m) => (m === 'list' ? 96 : 190));
     const overscanPx = opts.overscanPx ?? 900;
-    const eagerThreshold = opts.eagerThreshold ?? 120;
+    const eagerThreshold = opts.eagerThreshold ?? 48;
 
     /** @type {T[]} */
     let items = [];

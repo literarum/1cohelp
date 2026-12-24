@@ -6,6 +6,7 @@
  */
 
 import { State } from '../app/state.js';
+import { concatBytes, jsonBytes } from '../utils/json-chunks.js';
 import { localFileTimestamp } from '../utils/datetime.js';
 import {
     initDB,
@@ -333,13 +334,11 @@ export function buildBackupIntegrityBlock(data) {
 export async function computeStoreHashes(data) {
     const subtle = typeof crypto !== 'undefined' ? crypto.subtle : null;
     if (!subtle || typeof subtle.digest !== 'function') return null;
-    const encoder = new TextEncoder();
     const hashes = {};
     for (const storeName of Object.keys(data || {})) {
-        const digest = await subtle.digest(
-            'SHA-256',
-            encoder.encode(JSON.stringify(data[storeName])),
-        );
+        // Частями: база в десятки мегабайт не должна останавливать страницу.
+        const bytes = concatBytes(await jsonBytes(data[storeName]));
+        const digest = await subtle.digest('SHA-256', bytes);
         hashes[storeName] = Array.from(new Uint8Array(digest))
             .map((b) => b.toString(16).padStart(2, '0'))
             .join('');
@@ -2420,10 +2419,11 @@ async function applyScreenshotAndPdfBlobConversionForExport(results, { quiet }) 
 /**
  * Публичный API слоя экспорта: снимок данных для файла, сухого прогона и дифференциальной проверки.
  * @param {IDBDatabase} db
- * @param {{ quiet?: boolean, readMode?: 'batch'|'sequential' }} [options]
+ * @param {{ quiet?: boolean, readMode?: 'batch'|'sequential', hashes?: boolean }} [options]
+ *        hashes=false — без SHA-256 хранилищ (снимок не записывается в файл).
  */
 export async function buildExportDataObjectFromDb(db, options = {}) {
-    const { quiet = false, readMode = 'batch' } = options;
+    const { quiet = false, readMode = 'batch', hashes = true } = options;
     const storesToRead = getStoresToReadForExport(db);
     if (storesToRead.length === 0) return null;
 
@@ -2438,7 +2438,9 @@ export async function buildExportDataObjectFromDb(db, options = {}) {
     results.forEach((result) => {
         exportData.data[result.storeName] = Array.isArray(result.data) ? result.data : [];
     });
-    exportData.integrity = await buildBackupIntegrityBlockWithHashes(exportData.data);
+    exportData.integrity = hashes
+        ? await buildBackupIntegrityBlockWithHashes(exportData.data)
+        : buildBackupIntegrityBlock(exportData.data);
     return exportData;
 }
 

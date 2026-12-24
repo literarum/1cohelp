@@ -298,9 +298,9 @@ export function closeBasis(was, now, share = 0.05) {
 function persistLater(deps, name, key, makeData) {
     if (!deps.persist?.set) return;
     // После сборки, в свободное время: сериализация не задерживает первые подсказки.
-    setTimeout(() => {
+    setTimeout(async () => {
         try {
-            Promise.resolve(deps.persist.set(name, key, makeData())).catch(() => {});
+            await deps.persist.set(name, key, await makeData());
         } catch {
             /* не удалось — обучим в следующий раз */
         }
@@ -1767,7 +1767,9 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                     prev.learnMore(take(prev.incr.items, removed), -1);
                     prev.incr = { ...prev.incr, counts: counts(now), items: now, changed };
                     stageReuse.set('topics', { incremental: added.length + removed.length });
-                    persistLater(deps, 'topics', topicSavedKey, () => prev.serialize());
+                    persistLater(deps, 'topics', topicSavedKey, () =>
+                        runSliced(prev.serializeSteps(), yieldToBrowser),
+                    );
                     return prev;
                 }
             }
@@ -1792,7 +1794,9 @@ export async function buildKnowledge(deps, onProgress = () => {}) {
                 { base: starter?.topicModel || null },
                 yieldToBrowser,
             );
-            persistLater(deps, 'topics', topicSavedKey, () => model.serialize());
+            persistLater(deps, 'topics', topicSavedKey, () =>
+                runSliced(model.serializeSteps(), yieldToBrowser),
+            );
             return remember(model);
         },
     );

@@ -5,6 +5,7 @@ import {
     canonicalizeExportDataForDiff,
     djb2HashUtf8,
     hashCanonicalExportSnapshot,
+    hashExportSnapshotSliced,
     stableRecordKey,
     countsEqual,
 } from './export-differential-check.js';
@@ -47,6 +48,15 @@ describe('canonicalizeExportDataForDiff', () => {
         const c1 = canonicalizeExportDataForDiff(payload);
         const c2 = canonicalizeExportDataForDiff(JSON.parse(JSON.stringify(payload)));
         expect(hashCanonicalExportSnapshot(c1)).toBe(hashCanonicalExportSnapshot(c2));
+    });
+});
+
+describe('hashExportSnapshotSliced', () => {
+    it('совпадает с хэшем, посчитанным целиком', async () => {
+        const data = { data: { preferences: Array.from({ length: 300 }, (_, i) => ({ id: i, b: 'я', a: [i] })) } };
+        expect(await hashExportSnapshotSliced(data)).toBe(
+            hashCanonicalExportSnapshot(canonicalizeExportDataForDiff(data)),
+        );
     });
 });
 
