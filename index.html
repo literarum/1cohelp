@@ -4269,7 +4269,7 @@
                     <div class="engineering-cockpit-header flex items-center justify-between">
                         <div>
                             <h2 id="engineeringCockpitTitle" class="engineering-cockpit-title">
-                                Машинное отделение
+                                Инженерный режим
                             </h2>
                         </div>
                         <div class="flex items-center gap-2">
@@ -4278,7 +4278,7 @@
                                 type="button"
                                 class="engineering-cockpit-toolbar-btn engineering-cockpit-fullscreen-btn"
                                 title="Развернуть на весь экран"
-                                aria-label="Развернуть машинное отделение на весь экран"
+                                aria-label="Развернуть инженерный режим на весь экран"
                             >
                                 <i class="fas fa-expand" aria-hidden="true"></i>
                             </button>
@@ -4287,305 +4287,278 @@
                                 type="button"
                                 class="engineering-cockpit-close-btn"
                                 title="Закрыть"
-                                aria-label="Закрыть машинное отделение"
+                                aria-label="Закрыть инженерный режим"
                             >
                                 <i class="fas fa-times engineering-cockpit-close-icon" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
-
                     <div id="engineeringCockpitAuth" class="engineering-cockpit-auth">
-                        <div class="engineering-cockpit-auth-row">
-                            <input
-                                id="engineeringCockpitPasswordInput"
-                                type="password"
-                                inputmode="numeric"
-                                autocomplete="new-password"
-                                data-1p-ignore
-                                data-lpignore="true"
-                                data-form-type="other"
-                                class="engineering-cockpit-password-input"
-                                placeholder="Пароль доступа"
-                                title="Введите пароль доступа к машинному отделению"
-                                aria-describedby="engineeringCockpitAuthMessage"
-                            />
-                            <button
-                                id="engineeringCockpitUnlockBtn"
-                                type="button"
-                                class="engineering-cockpit-unlock-btn"
-                                title="Войти в машинное отделение"
-                            >
-                                Войти
-                            </button>
-                        </div>
+                        <span class="eng-lock" aria-hidden="true"><i class="fas fa-lock"></i></span>
+                        <label for="engineeringCockpitPasswordInput" class="eng-auth-title">Введите пароль</label>
+                        <input
+                            id="engineeringCockpitPasswordInput"
+                            type="password"
+                            inputmode="numeric"
+                            autocomplete="new-password"
+                            data-1p-ignore
+                            data-lpignore="true"
+                            data-form-type="other"
+                            class="engineering-cockpit-password-input"
+                            aria-describedby="engineeringCockpitAuthMessage"
+                        />
                         <span
                             id="engineeringCockpitAuthMessage"
                             class="engineering-cockpit-auth-message"
                             aria-live="polite"
                             role="status"
                         ></span>
+                        <button
+                            id="engineeringCockpitUnlockBtn"
+                            type="button"
+                            class="nvl-btn nvl-btn--primary eng-unlock"
+                        >
+                            Войти
+                        </button>
                     </div>
-
                     <div id="engineeringCockpitWorkspace" class="hidden flex flex-col flex-1 min-h-0">
-                        <div class="engineering-cockpit-toolbar">
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn is-active"
-                                data-cockpit-tab="overview"
-                                title="Сводка системы и окружения"
-                            >
-                                Сводка
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="logs"
-                                title="Буфер логов консоли"
-                            >
-                                Логи
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="errors"
-                                title="Журнал ошибок: буфер hub + кокпит, без ложного слияния повторов в разное время"
-                            >
-                                Ошибки
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="db"
-                                title="Сводка по хранилищам IndexedDB"
-                            >
-                                База данных
-                            </button>
-                            <button
-                                type="button"
-                                class="engineering-cockpit-tab-btn"
-                                data-cockpit-tab="state"
-                                title="Снимок объекта State приложения"
-                            >
-                                State
-                            </button>
-                            <div class="engineering-cockpit-toolbar-actions">
+                        <div class="eng-nav">
+                            <div class="nvl-seg" role="tablist" aria-label="Разделы инженерного режима">
                                 <button
-                                    id="engineeringCockpitRefreshBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Обновить сводку и данные вкладок"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn is-active"
+                                    data-cockpit-tab="overview"
+                                    aria-selected="true"
                                 >
-                                    Обновить
+                                    Обзор
                                 </button>
                                 <button
-                                    id="engineeringCockpitRunManualDiagnosticBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Полный ручной прогон диагностики (как «Запустить проверку систем» в настройках)"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="errors"
+                                    aria-selected="false"
                                 >
-                                    <i class="fas fa-stethoscope mr-1" aria-hidden="true"></i>Ручной прогон
+                                    Ошибки
                                 </button>
                                 <button
-                                    id="engineeringCockpitClearLogsBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Очистить буферы логов и ошибок в отделении"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="logs"
+                                    aria-selected="false"
                                 >
-                                    Очистить логи
+                                    Журнал
                                 </button>
                                 <button
-                                    id="engineeringCockpitCopySnapshotBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Скопировать полный snapshot в буфер обмена"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="db"
+                                    aria-selected="false"
                                 >
-                                    Копировать snapshot
+                                    Данные
                                 </button>
                                 <button
-                                    id="engineeringCockpitExportDiagnosticBtn"
                                     type="button"
-                                    class="engineering-cockpit-toolbar-btn"
-                                    title="Скачать один JSON-файл: логи, версия схемы, флаги браузера, снимок диагностики и ошибки"
+                                    role="tab"
+                                    class="nvl-seg-btn engineering-cockpit-tab-btn"
+                                    data-cockpit-tab="state"
+                                    aria-selected="false"
                                 >
-                                    Пакет диагностики
+                                    Настройки
                                 </button>
                             </div>
-                        </div>
-
-                        <div class="engineering-cockpit-content">
-                            <section
-                                class="engineering-cockpit-tab is-active"
-                                data-cockpit-tab="overview"
+                            <button
+                                id="engineeringCockpitRefreshBtn"
+                                type="button"
+                                class="eng-icon-btn"
+                                title="Обновить"
+                                aria-label="Обновить данные"
                             >
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
+                                <i class="fas fa-rotate-right" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="engineering-cockpit-content">
+                            <section class="engineering-cockpit-tab is-active" role="tabpanel" data-cockpit-tab="overview">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="overview"></div>
+                                    <section class="nvl-group">
+                                        <h3 class="nvl-h">Действия</h3>
+                                        <div class="nvl-list">
+                                        <div class="nvl-row">
+                                            <div class="nvl-row-head">
+                                                <span class="nvl-row-icon" aria-hidden="true"><i class="fas fa-stethoscope"></i></span>
+                                                <span class="nvl-row-text"><b>Проверить приложение</b><span>Пройдёт по всем системам и покажет отчёт.</span></span>
+                                                <button id="engineeringCockpitRunManualDiagnosticBtn" type="button" class="nvl-btn nvl-btn--primary">Проверить</button>
+                                            </div>
+                                        </div>
+                                        <div class="nvl-row">
+                                            <div class="nvl-row-head">
+                                                <span class="nvl-row-icon" aria-hidden="true"><i class="fas fa-file-export"></i></span>
+                                                <span class="nvl-row-text"><b>Отчёт для разработчика</b><span>Один файл: журнал, ошибки и сведения о системе.</span></span>
+                                                <button id="engineeringCockpitExportDiagnosticBtn" type="button" class="nvl-btn">Сохранить</button>
+                                            </div>
+                                        </div>
+                                        <div class="nvl-row">
+                                            <div class="nvl-row-head">
+                                                <span class="nvl-row-icon" aria-hidden="true"><i class="fas fa-copy"></i></span>
+                                                <span class="nvl-row-text"><b>Снимок состояния</b><span>То же самое коротко — в буфер обмена.</span></span>
+                                                <button id="engineeringCockpitCopySnapshotBtn" type="button" class="nvl-btn">Скопировать</button>
+                                            </div>
+                                        </div>
+                                        </div>
+                                    </section>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
                                         <button
                                             type="button"
-                                            class="engineering-cockpit-icon-btn"
+                                            class="nvl-btn eng-raw-copy"
                                             data-cockpit-copy="engineeringCockpitOverview"
-                                            title="Копировать текст сводки"
-                                            aria-label="Копировать сводку в буфер обмена"
+                                            aria-label="Скопировать технический текст обзора"
                                         >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
+                                            Скопировать
                                         </button>
+                                        <pre id="engineeringCockpitOverview" class="eng-pre"></pre>
                                     </div>
-                                    <pre
-                                        id="engineeringCockpitOverview"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                </details>
                                 </div>
                             </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="logs">
-                                <div class="engineering-cockpit-panel engineering-cockpit-panel--logs">
-                                    <div class="engineering-cockpit-panel-toolbar engineering-cockpit-panel-toolbar--logs">
-                                        <label class="engineering-cockpit-sr-only" for="engineeringCockpitLogLevelFilter"
-                                            >Уровень логов</label
+                            <section class="engineering-cockpit-tab" role="tabpanel" data-cockpit-tab="errors">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="errors"></div>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
+                                        <button
+                                            type="button"
+                                            class="nvl-btn eng-raw-copy"
+                                            data-cockpit-copy="engineeringCockpitErrors"
+                                            aria-label="Скопировать все ошибки"
                                         >
-                                        <select
-                                            id="engineeringCockpitLogLevelFilter"
-                                            class="engineering-cockpit-log-filter engineering-cockpit-log-filter--select"
-                                            title="Показать только выбранный уровень"
-                                            aria-label="Фильтр уровня логов"
-                                        >
-                                            <option value="all">Все уровни</option>
-                                            <option value="log">log</option>
-                                            <option value="info">info</option>
-                                            <option value="warn">warn</option>
-                                            <option value="error">error</option>
-                                            <option value="debug">debug</option>
-                                            <option value="boot">boot</option>
-                                        </select>
-                                        <div
-                                            id="engineeringCockpitLogChips"
-                                            class="cockpit-chips"
-                                            role="group"
-                                            aria-label="Уровни логов (можно выбрать несколько)"
-                                        ></div>
-                                        <label class="cockpit-search">
-                                            <i class="fas fa-search" aria-hidden="true"></i>
-                                            <input
-                                                id="engineeringCockpitLogSearch"
-                                                type="search"
-                                                placeholder="Поиск по логам (или #номер)…"
-                                                aria-label="Поиск по тексту логов"
-                                                autocomplete="off"
-                                            />
-                                        </label>
+                                            Скопировать
+                                        </button>
+                                        <pre id="engineeringCockpitErrors" class="eng-pre"></pre>
                                     </div>
-                                    <div class="engineering-cockpit-panel-toolbar engineering-cockpit-panel-toolbar--logs2">
-                                        <span
-                                            id="engineeringCockpitLogMeta"
-                                            class="engineering-cockpit-log-meta"
-                                            aria-live="polite"
-                                        ></span>
-                                        <label class="cockpit-follow" title="Автоматически прокручивать к новым записям">
+                                </details>
+                                </div>
+                            </section>
+                            <section class="engineering-cockpit-tab eng-log" role="tabpanel" data-cockpit-tab="logs">
+                                <div class="eng-log-bar">
+                                    <label class="cockpit-search">
+                                        <i class="fas fa-search" aria-hidden="true"></i>
+                                        <input
+                                            id="engineeringCockpitLogSearch"
+                                            type="search"
+                                            placeholder="Найти в журнале"
+                                            title="Слово или номер записи, например #120"
+                                            aria-label="Поиск по журналу"
+                                            autocomplete="off"
+                                        />
+                                    </label>
+                                    <label class="cockpit-follow">
+                                        <span>Следить за новыми</span>
+                                        <span class="nvl-switch">
                                             <input id="engineeringCockpitLogFollow" type="checkbox" checked />
-                                            <span>Следить</span>
-                                        </label>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitLogsScrollEndBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Прокрутить к последним записям"
-                                        >
-                                            В конец
-                                        </button>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitCopyLogsBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Скопировать все отфильтрованные записи (не только видимые)"
-                                        >
-                                            <i class="far fa-copy" aria-hidden="true"></i> Копировать
-                                        </button>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitExportLogsBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Сохранить отфильтрованные логи в текстовый файл"
-                                        >
-                                            .txt
-                                        </button>
-                                        <button
-                                            type="button"
-                                            id="engineeringCockpitExportLogsJsonBtn"
-                                            class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            title="Сохранить отфильтрованные логи как NDJSON (одна запись JSON на строку)"
-                                        >
-                                            .ndjson
-                                        </button>
-                                    </div>
+                                            <span aria-hidden="true"></span>
+                                        </span>
+                                    </label>
+                                </div>
+                                <div
+                                    id="engineeringCockpitLogChips"
+                                    class="cockpit-chips"
+                                    role="group"
+                                    aria-label="Какие записи показывать (можно несколько)"
+                                ></div>
+                                <div class="eng-log-card">
                                     <div id="engineeringCockpitLogs"></div>
                                     <div id="engineeringCockpitLogDetail" class="cockpit-logdetail" hidden>
                                         <div class="cockpit-logdetail__bar">
-                                            <strong>Подробности записи</strong>
-                                            <button
-                                                type="button"
-                                                id="engineeringCockpitLogDetailCopy"
-                                                class="engineering-cockpit-toolbar-btn engineering-cockpit-toolbar-btn--compact"
-                                            >
-                                                Копировать запись
+                                            <strong>Запись целиком</strong>
+                                            <button type="button" id="engineeringCockpitLogDetailCopy" class="nvl-btn">
+                                                Скопировать
                                             </button>
                                         </div>
-                                        <pre id="engineeringCockpitLogDetailText" class="engineering-cockpit-pre"></pre>
+                                        <pre id="engineeringCockpitLogDetailText" class="eng-pre"></pre>
                                     </div>
                                 </div>
-                            </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="errors">
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
-                                        <button
-                                            type="button"
-                                            class="engineering-cockpit-icon-btn"
-                                            data-cockpit-copy="engineeringCockpitErrors"
-                                            title="Копировать все ошибки раздела"
-                                            aria-label="Копировать ошибки в буфер обмена"
-                                        >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
-                                    <pre
-                                        id="engineeringCockpitErrors"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                <div class="eng-log-foot">
+                                    <span id="engineeringCockpitLogMeta" class="eng-log-meta" aria-live="polite"></span>
+                                    <button type="button" id="engineeringCockpitLogsScrollEndBtn" class="nvl-btn">
+                                        К последним
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitCopyLogsBtn"
+                                        class="nvl-btn"
+                                        title="Все найденные записи, не только видимые"
+                                    >
+                                        Скопировать
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitExportLogsBtn"
+                                        class="nvl-btn"
+                                        title="Обычный текстовый файл"
+                                    >
+                                        Файл .txt
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitExportLogsJsonBtn"
+                                        class="nvl-btn"
+                                        title="Для программ: одна запись JSON на строку"
+                                    >
+                                        Файл .ndjson
+                                    </button>
+                                    <button
+                                        type="button"
+                                        id="engineeringCockpitClearLogsBtn"
+                                        class="nvl-btn nvl-btn--danger"
+                                        title="Стереть журнал и список ошибок"
+                                    >
+                                        Очистить
+                                    </button>
                                 </div>
                             </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="db">
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
+                            <section class="engineering-cockpit-tab" role="tabpanel" data-cockpit-tab="db">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="db"></div>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
                                         <button
                                             type="button"
-                                            class="engineering-cockpit-icon-btn"
+                                            class="nvl-btn eng-raw-copy"
                                             data-cockpit-copy="engineeringCockpitDb"
-                                            title="Копировать сводку по базам"
-                                            aria-label="Копировать сводку базы данных в буфер обмена"
+                                            aria-label="Скопировать сводку по базе"
                                         >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
+                                            Скопировать
                                         </button>
+                                        <pre id="engineeringCockpitDb" class="eng-pre"></pre>
                                     </div>
-                                    <pre
-                                        id="engineeringCockpitDb"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                </details>
                                 </div>
                             </section>
-                            <section class="engineering-cockpit-tab" data-cockpit-tab="state">
-                                <div class="engineering-cockpit-panel">
-                                    <div class="engineering-cockpit-panel-toolbar">
+                            <section class="engineering-cockpit-tab" role="tabpanel" data-cockpit-tab="state">
+                                <div class="nvl">
+                                    <div class="nvl-page" data-cockpit-view="state"></div>
+                                <details class="eng-raw">
+                                    <summary>Технический текст</summary>
+                                    <div class="eng-raw-box">
                                         <button
                                             type="button"
-                                            class="engineering-cockpit-icon-btn"
+                                            class="nvl-btn eng-raw-copy"
                                             data-cockpit-copy="engineeringCockpitState"
-                                            title="Копировать текст State"
-                                            aria-label="Копировать State в буфер обмена"
+                                            aria-label="Скопировать состояние приложения"
                                         >
-                                            <i class="far fa-copy" aria-hidden="true"></i>
+                                            Скопировать
                                         </button>
+                                        <pre id="engineeringCockpitState" class="eng-pre"></pre>
                                     </div>
-                                    <pre
-                                        id="engineeringCockpitState"
-                                        class="engineering-cockpit-pre"
-                                    ></pre>
+                                </details>
                                 </div>
                             </section>
                         </div>
@@ -4599,7 +4572,7 @@
                                 id="engineeringCockpitScrollUpBtn"
                                 class="ui-btn ui-btn--floating ui-btn--icon-lg ui-btn--round bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 shadow-lg p-2.5 rounded-full transition-colors"
                                 title="Прокрутить вверх"
-                                aria-label="Прокрутить содержимое машинного отделения вверх"
+                                aria-label="Прокрутить содержимое инженерного режима вверх"
                             >
                                 <i class="fas fa-chevron-up" aria-hidden="true"></i>
                             </button>
@@ -4608,7 +4581,7 @@
                                 id="engineeringCockpitScrollDownBtn"
                                 class="ui-btn ui-btn--floating ui-btn--icon-lg ui-btn--round bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 shadow-lg p-2.5 rounded-full transition-colors"
                                 title="Прокрутить вниз"
-                                aria-label="Прокрутить содержимое машинного отделения вниз"
+                                aria-label="Прокрутить содержимое инженерного режима вниз"
                             >
                                 <i class="fas fa-chevron-down" aria-hidden="true"></i>
                             </button>

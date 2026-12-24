@@ -3,7 +3,17 @@
 /** @typedef {{ seq?: number, ts: string, level: string, args: string[] }} CockpitLogEntry */
 
 /** Уровни для фильтрации вкладки «Логи» (совпадают с console.* и boot). */
-export const COCKPIT_LOG_FILTER_LEVELS = ['all', 'log', 'info', 'warn', 'error', 'debug', 'boot'];
+export const COCKPIT_LOG_FILTER_LEVELS = ['all', 'error', 'warn', 'info', 'log', 'debug', 'boot'];
+
+export const COCKPIT_LOG_LEVEL_LABELS = {
+    all: 'Все',
+    error: 'Ошибки',
+    warn: 'Предупреждения',
+    info: 'Сообщения',
+    log: 'Обычные',
+    debug: 'Отладка',
+    boot: 'Запуск',
+};
 
 /**
  * @param {string} level
@@ -75,7 +85,7 @@ export function buildCockpitLoggingCrosscheck(logs, hubMeta, bufferCapacity) {
         hubTopFingerprintRepeats: Array.isArray(hubMeta?.topFingerprintRepeats)
             ? hubMeta.topFingerprintRepeats
             : [],
-        note: 'Двухконтурность: нативная консоль браузера + буфер машинного отделения; ошибки дублируются в runtime-issue-hub.',
+        note: 'Двухконтурность: нативная консоль браузера + буфер инженерного режима; ошибки дублируются в runtime-issue-hub.',
     };
 }
 

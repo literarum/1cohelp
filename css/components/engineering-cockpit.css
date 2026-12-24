@@ -13,9 +13,9 @@
 }
 
 #engineeringCockpitModal .engineering-cockpit-shell.engineering-cockpit-shell--compact {
-    width: auto;
+    width: 22rem;
     max-width: min(
-        28rem,
+        22rem,
         calc(
             100vw - var(--safe-area-left) - var(--safe-area-right) - 2 *
                 var(--content-padding-inline)
@@ -67,249 +67,129 @@
     font-size: 1.25rem;
 }
 
+/* Вход */
 .engineering-cockpit-auth {
-    padding: 1.5rem var(--cockpit-padding-inline);
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 1.5rem;
 }
-
 .engineering-cockpit-auth.hidden {
     display: none;
 }
-
-.engineering-cockpit-auth-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+.eng-lock {
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 0.875rem;
+    font-size: 1.375rem;
+    color: var(--color-text-on-primary, #fff);
+    background: var(--nv-accent);
 }
-
-.engineering-cockpit-auth-row .engineering-cockpit-password-input {
-    flex: 1 1 95%;
-    min-width: 0;
-}
-
-.engineering-cockpit-auth-row .engineering-cockpit-unlock-btn {
-    flex: 0 0 5%;
-    min-width: 4rem;
-}
-
-.engineering-cockpit-password-input {
-    padding: 0.5rem 0.75rem;
-    border-radius: var(--cockpit-radius);
-    background-color: var(--color-input-bg);
-    border: 1px solid var(--color-border);
-    color: var(--color-text-primary);
-    min-width: 17.1875rem;
+.eng-auth-title {
     font-size: 1rem;
+    font-weight: 600;
+    color: var(--nv-text);
 }
-
-.engineering-cockpit-password-input::placeholder {
-    color: var(--color-text-placeholder);
-}
-
-.engineering-cockpit-password-input:focus {
-    outline: none;
-    border-color: var(--color-border);
-    box-shadow: none;
-}
-
-.engineering-cockpit-unlock-btn {
-    padding: 0.5rem 1rem;
-    border-radius: var(--cockpit-radius);
-    background-color: var(--color-primary);
-    color: var(--color-text-on-primary);
-    border: none;
-    transition:
-        opacity var(--motion-fast) var(--ease-standard),
-        transform var(--motion-fast) var(--ease-standard);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.engineering-cockpit-unlock-btn:hover {
-    opacity: 0.9;
-}
-
-.engineering-cockpit-auth-message {
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-    min-height: 1.25rem;
-    width: 100%;
-}
-
-.engineering-cockpit-toolbar {
-    padding: var(--cockpit-padding-block) var(--cockpit-padding-inline);
-    border-bottom: 1px solid var(--color-border);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.engineering-cockpit-tab-btn {
-    background-color: var(--color-surface-1);
-    color: var(--color-text-secondary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--cockpit-radius);
-    padding: 0.375rem 0.75rem;
-    font-size: 0.8rem;
-    transition:
-        background-color var(--motion-fast) var(--ease-standard),
-        color var(--motion-fast) var(--ease-standard),
-        border-color var(--motion-fast) var(--ease-standard);
-}
-
-.engineering-cockpit-tab-btn:hover {
-    background-color: var(--color-surface-2);
-    color: var(--color-text-primary);
-}
-
-.engineering-cockpit-tab-btn.is-active {
-    background-color: var(--color-background);
-    color: var(--color-text-primary);
-    border-color: var(--color-primary);
-}
-
-.engineering-cockpit-toolbar-actions {
-    margin-left: auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.engineering-cockpit-toolbar-btn {
-    padding: 0.375rem 0.75rem;
-    border-radius: var(--cockpit-radius);
-    background-color: var(--color-surface-1);
-    color: var(--color-text-primary);
-    border: 1px solid var(--color-border);
-    font-size: 0.875rem;
-    transition:
-        background-color var(--motion-fast) var(--ease-standard),
-        color var(--motion-fast) var(--ease-standard);
-}
-
-.engineering-cockpit-toolbar-btn:hover {
-    background-color: var(--color-surface-2);
-}
-
-/* Панель как у блока кода: копирование внутри, липкое сверху при прокрутке контента */
-.engineering-cockpit-panel {
-    border: 1px solid var(--color-border);
-    border-radius: var(--cockpit-radius-lg);
-    background-color: var(--color-surface-1);
-    overflow: hidden;
-}
-
-.engineering-cockpit-panel-toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.3rem 0.4rem;
-    background-color: var(--color-surface-2);
-    border-bottom: 1px solid var(--color-border);
-}
-
-.engineering-cockpit-sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-}
-
-.engineering-cockpit-panel-toolbar--logs {
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-.engineering-cockpit-log-filter {
-    min-height: 2.25rem;
-    font-size: 0.8125rem;
-    border-radius: var(--cockpit-radius);
-    border: 1px solid var(--color-border);
-    background-color: var(--color-surface-1);
-    color: var(--color-text-primary);
-    padding: 0.25rem 0.5rem;
+.engineering-cockpit-password-input {
+    width: 16rem;
     max-width: 100%;
-}
-
-.engineering-cockpit-log-meta {
-    font-size: 0.75rem;
-    color: var(--color-text-secondary);
-    flex: 1 1 12rem;
-    min-width: 0;
-    line-height: 1.35;
-}
-
-.engineering-cockpit-toolbar-btn--compact {
-    padding: 0.3rem 0.55rem;
-    font-size: 0.8125rem;
-}
-
-.engineering-cockpit-icon-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    padding: 0;
-    border-radius: var(--cockpit-radius);
-    background-color: var(--color-surface-1);
-    color: var(--color-text-secondary);
+    padding: 0.5rem 0.75rem;
     border: 1px solid var(--color-border);
-    font-size: 0.875rem;
-    transition:
-        background-color var(--motion-fast) var(--ease-standard),
-        color var(--motion-fast) var(--ease-standard),
-        border-color var(--motion-fast) var(--ease-standard);
-}
-
-.engineering-cockpit-icon-btn:hover {
-    background-color: var(--color-background);
+    border-radius: 0.625rem;
+    font-size: 1rem;
+    text-align: center;
     color: var(--color-text-primary);
+    background-color: var(--color-input-bg);
+}
+.engineering-cockpit-auth-message {
+    min-height: 1.25rem;
+    font-size: 0.8125rem;
+    text-align: center;
+    color: var(--nv-del);
+}
+.eng-unlock {
+    width: 16rem;
+    max-width: 100%;
+    min-height: 2.375rem;
 }
 
+/* Навигация и страницы */
+.eng-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 48rem;
+    margin-inline: auto;
+    padding: 0.875rem 1.25rem 0;
+}
+.eng-nav .nvl-seg {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.eng-icon-btn {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 2.375rem;
+    height: 2.375rem;
+    border: 0;
+    border-radius: 50%;
+    color: var(--nv-text-2);
+    background: color-mix(in srgb, var(--nv-text) 8%, transparent);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.eng-icon-btn:hover {
+    background: color-mix(in srgb, var(--nv-text) 14%, transparent);
+}
+#engineeringCockpitModal :is(.nvl-seg-btn, .nvl-btn, .eng-icon-btn, .cockpit-chip):focus-visible {
+    outline: 2px solid var(--nv-accent);
+    outline-offset: 2px;
+}
 .engineering-cockpit-content {
-    padding: var(--cockpit-padding-inline);
     flex: 1 1 0;
     min-height: 0;
-    overflow: auto;
-    overflow-x: hidden;
+    padding: 1.25rem;
+    overflow: hidden auto;
 }
-
 .engineering-cockpit-tab {
     display: none;
 }
-
 .engineering-cockpit-tab.is-active {
     display: block;
 }
-
-.engineering-cockpit-pre {
+.eng-pre {
     margin: 0;
-    padding: var(--cockpit-padding-inline);
-    min-height: 0;
-    background-color: transparent;
-    color: var(--color-text-primary);
-    border: none;
-    border-radius: 0;
-    overflow-x: hidden;
-    overflow-y: visible;
-    font-size: 0.8125rem;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    font-size: 0.75rem;
     line-height: 1.5;
+    color: var(--nv-text-2);
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+.eng-raw > summary {
+    width: fit-content;
+    margin-left: 0.875rem;
+    font-size: 0.8125rem;
+    color: var(--nv-text-3);
+    cursor: pointer;
+}
+.eng-raw-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin-top: 0.5rem;
+    padding: 0.875rem;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.875rem;
+    background: var(--nv-surface-2);
+}
+.eng-raw-copy {
+    align-self: flex-end;
 }
 
 #engineeringCockpitModal.is-fullscreen .engineering-cockpit-shell {
@@ -368,133 +248,110 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
 }
 
 /* =================================================================== */
-/*    Логи: чипы уровней, поиск, виртуализированный список              */
+/*    Журнал: занимает всю высоту окна, прокручивается только список     */
 /* =================================================================== */
-
-.engineering-cockpit-pre {
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-    font-size: 0.78rem;
-}
-
-.engineering-cockpit-panel--logs {
+.eng-log.is-active {
     display: flex;
     flex-direction: column;
+    gap: 0.75rem;
+    height: 100%;
+    min-height: 22rem;
 }
-
-.engineering-cockpit-panel-toolbar--logs2 {
-    position: static;
-    flex-wrap: wrap;
-}
-
-/* Скрытый select остаётся в DOM для совместимости (реестр id, автотесты) */
-.engineering-cockpit-log-filter--select {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    pointer-events: none;
-}
-
+.eng-log-bar,
+.eng-log-foot,
 .cockpit-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    align-items: center;
+    gap: 0.5rem;
+}
+.eng-log-meta {
+    flex: 1 1 8rem;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--nv-text-3);
+}
+.eng-log-foot .nvl-btn {
+    min-width: 0;
+}
+.eng-log-card {
+    flex: 1 1 0;
+    min-height: 10rem;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.875rem;
+    background: var(--nv-surface-2);
+    overflow: hidden;
 }
 
 .cockpit-chip {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.2rem 0.6rem;
+    gap: 0.375rem;
+    min-height: 1.875rem;
+    padding: 0.125rem 0.75rem;
+    border: 0;
     border-radius: 999px;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
-    font-size: 0.75rem;
-    line-height: 1.4;
+    font-size: 0.8125rem;
+    color: var(--nv-text-2);
+    background: color-mix(in srgb, var(--nv-text) 8%, transparent);
     cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-standard),
-        border-color var(--motion-fast) var(--ease-standard),
-        color var(--motion-fast) var(--ease-standard);
+    transition: background-color var(--motion-fast) var(--ease-standard);
 }
-
 .cockpit-chip b {
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    padding: 0 0.3rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--color-text-secondary) 14%, transparent);
+    opacity: 0.7;
 }
-
 .cockpit-chip:hover {
-    border-color: var(--color-primary);
-    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--nv-text) 14%, transparent);
 }
-
 .cockpit-chip.is-active {
-    background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-1));
-    border-color: var(--color-primary);
-    color: var(--color-text-primary);
-}
-
-.cockpit-chip--error.is-active {
-    background: color-mix(in srgb, #ef4444 16%, var(--color-surface-1));
-    border-color: #ef4444;
-}
-.cockpit-chip--warn.is-active {
-    background: color-mix(in srgb, #f59e0b 18%, var(--color-surface-1));
-    border-color: #f59e0b;
+    color: var(--color-text-on-primary, #fff);
+    background: var(--nv-accent);
 }
 
 .cockpit-search {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.5rem;
     flex: 1 1 14rem;
     min-width: 11rem;
-    padding: 0 0.6rem;
-    border: 1px solid var(--color-border);
-    border-radius: var(--cockpit-radius);
-    background: var(--color-surface-1);
-    color: var(--color-text-secondary);
+    padding: 0 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    color: var(--nv-text-3);
+    background: color-mix(in srgb, var(--nv-text) 8%, transparent);
 }
-
-.cockpit-search:focus-within {
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent);
-}
-
 .cockpit-search input {
     flex: 1;
     min-width: 0;
-    min-height: 2.1rem;
+    min-height: 2.375rem;
     border: 0;
     outline: 0;
+    font-size: 0.875rem;
+    color: var(--nv-text);
     background: transparent;
-    color: var(--color-text-primary);
-    font-size: 0.8125rem;
 }
-
 .cockpit-follow {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.625rem;
     font-size: 0.8125rem;
-    color: var(--color-text-secondary);
+    color: var(--nv-text-2);
     cursor: pointer;
 }
 
 .cockpit-logview {
     position: relative;
-    height: clamp(17.1875rem, 50vh, 48.4375rem);
+    flex: 1 1 0;
+    min-height: 0;
     overflow: auto;
-    background: var(--color-surface-1);
     font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
     font-size: 0.76rem;
     outline: none;
 }
-
 .cockpit-logview:focus-visible {
     box-shadow: inset 0 0 0 2px var(--color-primary);
 }
@@ -548,12 +405,12 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
 
 .cockpit-logrow__lvl {
     flex: none;
-    min-width: 3.1rem;
+    min-width: 4.75rem;
     text-align: center;
     padding: 0 0.3rem;
     border-radius: 4px;
-    font-size: 0.68rem;
-    text-transform: uppercase;
+    font-family: var(--font-sans, inherit);
+    font-size: 0.6875rem;
     background: color-mix(in srgb, var(--color-text-secondary) 14%, transparent);
     color: var(--color-text-secondary);
 }
@@ -591,8 +448,10 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
 
 .cockpit-logdetail {
     border-top: 1px solid var(--color-border);
-    background: var(--color-surface-2);
-    max-height: 32vh;
+    background: var(--nv-surface-2);
+    flex: 0 1 auto;
+    max-height: 45%;
+    padding: 0 0.75rem 0.75rem;
     overflow: auto;
 }
 
@@ -601,114 +460,29 @@ html.dark #engineeringCockpitModal .engineering-cockpit-content::-webkit-scrollb
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.3rem 0.6rem;
+    padding: 0.5rem 0;
     font-size: 0.8125rem;
     position: sticky;
     top: 0;
-    background: var(--color-surface-2);
+    background: var(--nv-surface-2);
 }
 
 @media (max-width: 640px) {
     .cockpit-logrow__seq {
         display: none;
     }
-    .cockpit-logview {
-        height: clamp(15.625rem, 42vh, 35.9375rem);
+}
+
+@media (max-width: 640px) {
+    .engineering-cockpit-content {
+        padding: 0.875rem;
+    }
+    .eng-nav {
+        padding-inline: 0.875rem;
+    }
+    .eng-nav .nvl-seg {
+        overflow-x: auto;
+        grid-auto-columns: minmax(max-content, 1fr);
+        scrollbar-width: none;
     }
 }
-
-/* =================================================================== */
-/*    Наглядные панели «Сводка» и «База данных» (ec-*)                  */
-/* =================================================================== */
-.ec-dash {
-    padding: var(--cockpit-padding-inline, 0.75rem) var(--cockpit-padding-inline, 0.75rem) 0;
-}
-.ec-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-    gap: 0.5rem;
-}
-.ec-card {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.55rem 0.7rem;
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-border, rgba(127, 127, 127, 0.25));
-    background: var(--color-surface-muted, rgba(127, 127, 127, 0.08));
-    animation: ec-card-in var(--motion-slow) var(--ease-standard) both;
-}
-.ec-card__label {
-    font-size: 0.68rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    opacity: 0.7;
-}
-.ec-card__value {
-    overflow-wrap: anywhere;
-    font-size: 1.05rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-.ec-card__hint {
-    font-size: 0.7rem;
-    opacity: 0.6;
-}
-.ec-card--ok { border-color: rgba(34, 197, 94, 0.45); }
-.ec-card--ok .ec-card__value { color: #16a34a; }
-.ec-card--warn { border-color: rgba(245, 158, 11, 0.5); }
-.ec-card--warn .ec-card__value { color: #d97706; }
-.ec-card--bad { border-color: rgba(239, 68, 68, 0.55); }
-.ec-card--bad .ec-card__value { color: #dc2626; }
-.dark .ec-card--ok .ec-card__value { color: #4ade80; }
-.dark .ec-card--warn .ec-card__value { color: #fbbf24; }
-.dark .ec-card--bad .ec-card__value { color: #f87171; }
-.ec-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.8rem;
-}
-.ec-table th,
-.ec-table td {
-    padding: 0.32rem 0.5rem;
-    text-align: left;
-    border-bottom: 1px solid var(--color-border, rgba(127, 127, 127, 0.2));
-}
-.ec-table thead th {
-    font-size: 0.68rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    opacity: 0.7;
-}
-.ec-table tbody th { font-weight: 500; word-break: break-all; }
-.ec-table .ec-num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.ec-table .is-empty { opacity: 0.5; }
-.ec-table .is-bad { color: #dc2626; }
-.dark .ec-table .is-bad { color: #f87171; }
-.ec-bar { width: 38%; }
-.ec-bar span {
-    display: block;
-    height: 0.45rem;
-    border-radius: 999px;
-    background: linear-gradient(90deg, #8b5cf6, #6366f1);
-    transform-origin: left;
-    animation: ec-bar-in var(--motion-slower) var(--ease-standard) both;
-}
-@keyframes ec-card-in { from { opacity: 0; transform: translateY(4px); } }
-@keyframes ec-bar-in { from { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) {
-    .ec-card, .ec-bar span { animation: none; }
-}
-
-.ec-okbox { padding: 0.6rem 0.8rem; border-radius: 0.75rem; border: 1px solid rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.08); font-size: 0.85rem; }
-.ec-okbox i { color: #16a34a; margin-right: 0.35rem; }
-.ec-err-head { font-size: 0.8rem; opacity: 0.8; margin-bottom: 0.4rem; }
-.ec-err-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
-.ec-err { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.45rem 0.6rem; border-radius: 0.7rem; border: 1px solid rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.06); }
-.ec-err__count { flex: 0 0 auto; min-width: 2.2rem; text-align: center; font-weight: 700; font-size: 0.8rem; padding: 0.1rem 0.35rem; border-radius: 999px; background: rgba(239, 68, 68, 0.18); color: #b91c1c; }
-.dark .ec-err__count { color: #fecaca; }
-.ec-err__main { min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
-.ec-err__main strong { font-size: 0.82rem; word-break: break-word; }
-.ec-err__main span { font-size: 0.7rem; opacity: 0.7; }
-.ec-table--prefs { margin-top: 0.6rem; }

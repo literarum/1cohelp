@@ -93,5 +93,6 @@
 @import url('./components/changelog.css');
 /* Режим новичка: панель «Помощник» и «Обработать» */
 @import url('./components/novice.css');
+@import url('./components/rows.css');
 /* Shared scrollbar policy overrides per-component legacy styling. */
 @import url('./components/scrollbar.css');

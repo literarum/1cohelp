@@ -268,7 +268,6 @@ export const INDEX_HTML_UNIQUE_ELEMENT_IDS = Object.freeze([
     'engineeringCockpitLogDetailCopy',
     'engineeringCockpitLogDetailText',
     'engineeringCockpitLogFollow',
-    'engineeringCockpitLogLevelFilter',
     'engineeringCockpitLogMeta',
     'engineeringCockpitLogSearch',
     'engineeringCockpitLogs',
