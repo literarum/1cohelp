@@ -718,7 +718,6 @@ export function createDbMergeUi(root, api) {
         document.body.classList.remove('overflow-hidden');
         Object.assign(st, { full: null, text: null, file: null });
         releasePreview();
-        view.innerHTML = '';
     };
 
     const downloadReport = () =>

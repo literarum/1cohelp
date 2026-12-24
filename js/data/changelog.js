@@ -32,6 +32,18 @@ export const CHANGE_TYPES = Object.freeze({
 /** @type {ReadonlyArray<{version:string,date:string,title:string,summary:string,ref?:string,changes:Array<[string,string,string]>}>} */
 export const CHANGELOG = Object.freeze([
     {
+        version: '4.32.1',
+        date: '2026-12-24',
+        title: 'Окна закрываются без мелькания',
+        summary: 'При закрытии окон больше не проскакивает на долю секунды будто бы другое окно.',
+        ref: 'Окна закрываются без мелькания',
+        changes: [
+            ['fixed', 'Окна', 'При закрытии окно не перескакивает в центр и не меняет размер'],
+            ['fixed', 'Окна', 'Свёрнутые «Настройки» при закрытии не появляются на миг'],
+            ['fixed', 'Окна', 'Очищенная форма или другой заголовок не мелькают в последний момент'],
+        ],
+    },
+    {
         version: '4.32.0',
         date: '2026-12-24',
         title: 'Помощник точнее понимает заметки',

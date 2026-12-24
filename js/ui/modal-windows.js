@@ -2102,7 +2102,23 @@ function closeDocked(overlay) {
     const btn = findCloseButton(overlay);
     if (btn) btn.click();
     else overlay.classList.add('hidden');
+    hideUnseen(overlay);
     scheduleScrollGuard();
+}
+
+/**
+ * Свёрнутое окно на экране не было: закрываясь, оно не должно мелькнуть. Осталось открытым
+ * (спросило о несохранённом) — показываем как обычно.
+ */
+function hideUnseen(overlay) {
+    if (overlay.classList.contains('hidden')) {
+        overlay.classList.add('modal-gone');
+        return;
+    }
+    // closeAnimatedModal (js/utils/modal.js) скроет окно, когда закончит переход.
+    if (!overlay._animatedModalCloseOnTransitionEnd) return;
+    overlay.classList.add('mw-unseen');
+    setTimeout(() => overlay.classList.remove('mw-unseen'), motionDuration('slow') + 700);
 }
 
 const CLOSE_SELECTORS = [
@@ -2387,6 +2403,8 @@ function infoWindowSize(panel) {
 function afterShown(overlay, opts = {}) {
     if (!canWindow(overlay)) return;
     const s = st(overlay);
+    if (s.leaving) finishHidden(overlay);
+    if (!overlay._animatedModalCloseOnTransitionEnd) overlay.classList.remove('mw-unseen');
     if (isDocked(overlay) && !s.restoring) {
         // Модуль сам открыл окно, которое было в доке (например, новую закладку): чип больше не нужен.
         delete overlay.dataset.mwDocked;
@@ -2500,13 +2518,43 @@ function afterShown(overlay, opts = {}) {
     });
 }
 
+/**
+ * Окно закрыто. Пока оно растворяется (motion-premium.css), вид не меняется: раньше оконный режим
+ * снимался сразу, и последние кадры показывали то же окно в исходном виде — по центру,
+ * с затемнением и другого размера, будто под ним была ещё одна модалка.
+ */
 function afterHidden(overlay) {
     const s = state.get(overlay);
     if (!s) return;
     s.shownHandled = false;
-    if (isDocked(overlay)) return;
+    if (isDocked(overlay) || s.leaving) return;
+    if (s.floating) rememberRect(overlay, s.snap && s.preSnapRect ? s.preSnapRect : s.rect);
+    const token = {};
+    s.leaving = token;
+    const done = () => {
+        if (state.get(overlay)?.leaving === token) finishHidden(overlay);
+    };
+    const fades = overlay.getAnimations?.() || [];
+    if (!fades.length) {
+        done();
+        return;
+    }
+    // Окно без места в списке открытых сразу: остальные окна перестраиваются, не дожидаясь.
+    syncFreeScroll();
+    syncDockUi();
+    scheduleScrollGuard();
+    refreshBars();
+    Promise.allSettled(fades.map((a) => a.finished)).then(done);
+    // Вкладка в фоне: анимация может стоять, но окно не должно остаться в оконном режиме.
+    setTimeout(done, motionDuration('fast') + 250);
+}
+
+/** Окно исчезло с экрана (или открывается снова) — вернуть исходный вид для следующего показа. */
+function finishHidden(overlay) {
+    const s = state.get(overlay);
+    if (!s) return;
+    s.leaving = null;
     if (s.floating) {
-        rememberRect(overlay, s.snap && s.preSnapRect ? s.preSnapRect : s.rect);
         s.snap = null;
         s.preSnapRect = null;
         exitFloating(overlay);
