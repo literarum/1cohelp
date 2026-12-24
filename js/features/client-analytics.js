@@ -3151,7 +3151,8 @@ export function initClientAnalyticsUi() {
             if (moreMenu.open && !moreMenu.contains(e.target)) moreMenu.open = false;
         });
         moreMenu.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape' || !moreMenu.open) return;
+            if (!['Escape', 'Backspace'].includes(e.key) || !moreMenu.open) return;
+            e.preventDefault();
             e.stopPropagation();
             moreMenu.open = false;
             moreMenu.querySelector('summary').focus();

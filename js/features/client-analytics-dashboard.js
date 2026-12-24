@@ -497,12 +497,15 @@ function bindModal(modal) {
                 openDetails.querySelector('summary')?.focus();
                 return;
             }
-            const drawer = document.getElementById('caInsDrawer');
-            if (drawer && !drawer.hidden) closeDrawer();
-            else closeClientAnalyticsInsights();
+            return false;
         },
-        { element: modal },
+        { element: modal, level: 'popup' },
     );
+    pushEscape(closeDrawer, {
+        element: () => document.getElementById('caInsDrawer'),
+        isOpen: () => document.getElementById('caInsDrawer')?.hidden === false,
+    });
+    pushEscape(closeClientAnalyticsInsights, { element: modal });
     modal.addEventListener('keydown', (e) => {
         const perBtn = e.target instanceof Element ? e.target.closest('[data-ins-period]') : null;
         if (perBtn && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {

@@ -381,7 +381,12 @@ await check('закладка: изображение между строкам�
     await p.waitForSelector('.bm-crop-overlay');
     await p.keyboard.press('Alt+ArrowLeft');
     await p.keyboard.press('Escape');
-    assert(await p.isVisible('#bookmarkModal'), 'Esc в кадрировании закрыл форму');
+    assert(!(await p.isVisible('.bm-crop-overlay')), 'Esc не закрыл кадрирование');
+    // Форма с правками спрашивает, и фокус — в вопросе, а не в редакторе под ним.
+    await p.waitForFunction(() => document.activeElement?.closest('#unsavedConfirmModal'), null, { timeout: 5000 });
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('#unsavedConfirmModal', { state: 'hidden', timeout: 5000 });
+    assert(await p.isVisible('#bookmarkModal'), 'ответ «Остаться» закрыл форму');
     await p.click('#saveBookmarkBtn');
     await p.waitForFunction(() => document.getElementById('bookmarkModal').classList.contains('hidden'), null, { timeout: 10000 });
     const saved = await p.evaluate(async () => {
@@ -409,7 +414,7 @@ await check('закладка: изображение между строкам�
     await p.close();
 });
 
-await check('многооконность: вторая закладка открывается рядом, Esc закрывает переднее окно', async () => {
+await check('многооконность: вторая закладка открывается рядом, Backspace закрывает переднее окно, Esc — все', async () => {
     const { page: p, errors } = await openApp();
     const ids = await p.evaluate(async () => {
         const db = await import('/js/db/indexeddb.js');
@@ -474,13 +479,26 @@ await check('многооконность: вторая закладка отк�
     assert(/окно 1/.test(layout.copyText), 'первая закладка не осталась на экране рядом со второй');
     assert(layout.overlap === 0, `окна перекрываются на ${layout.overlap}px`);
     assert(layout.front, 'впереди не окно с новой закладкой');
-    await p.keyboard.press('Escape');
+    const windows = () =>
+        p.evaluate(() => ({
+            live: !document.getElementById('bookmarkDetailModal').classList.contains('hidden'),
+            copies: document.querySelectorAll('[data-mw-clone]:not(.hidden)').length,
+        }));
+    await p.keyboard.press('Backspace');
     await p.waitForTimeout(500);
-    const after = await p.evaluate(() => ({
-        live: !document.getElementById('bookmarkDetailModal').classList.contains('hidden'),
-        copies: document.querySelectorAll('[data-mw-clone]:not(.hidden)').length,
-    }));
-    assert(!after.live && after.copies === 1, `Esc закрыл не переднее окно: ${JSON.stringify(after)}`);
+    const after = await windows();
+    assert(!after.live && after.copies === 1, `Backspace закрыл не переднее окно: ${JSON.stringify(after)}`);
+    await card(ids[1]).evaluate((el) => el.click());
+    await p.waitForFunction(() => !document.getElementById('bookmarkDetailModal').classList.contains('hidden'), null, { timeout: 10000 });
+    await p.waitForTimeout(500);
+    const both = await windows();
+    assert(both.live && both.copies === 1, `снова открыты не оба окна: ${JSON.stringify(both)}`);
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(
+        () => !document.querySelector('#bookmarkDetailModal:not(.hidden), [data-mw-clone]:not(.hidden)'),
+        null,
+        { timeout: 5000 },
+    );
     assert(errors.length === 0, errors.join(' | '));
     await p.evaluate(async (list) => {
         const db = await import('/js/db/indexeddb.js');

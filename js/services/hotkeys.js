@@ -7,8 +7,9 @@
  * закрывало окно под вопросом или сразу два окна. Здесь слушатель один, а очередь — по правилам:
  *
  *  1. bindHotkey(id, run)     — сочетание из hotkeys-registry.js;
- *  2. pushEscape(run, opts)   — «слой» Esc. Нажатие получает ровно один слой: сначала открытое меню,
- *                               потом поле ввода, потом окно, которое видно сверху;
+ *  2. pushEscape(run, opts)   — «слой» Esc и Backspace. Открытое меню, вопрос или поле получают
+ *                               нажатие первыми и по одному. Дальше окна: Esc закрывает все,
+ *                               Backspace вне поля ввода — верхнее (js/ui/close-windows.js);
  *  3. listenKeys(run, opts)   — остальное: стрелки в списке, Tab внутри окна и т. п.;
  *  4. onKeyActivity(run)      — «человек работает с клавиатурой» (наблюдение, без вмешательства);
  *  5. blockKeys()             — ничего из 1–3 не срабатывает (экран блокировки).
@@ -30,11 +31,9 @@ const listeners = {
 };
 const activity = new Set();
 const blockers = new Set();
-/** @type {{run: Function, element: any, isOpen?: Function, level: number, phase: string, seq: number}[]} */
+/** @type {{run: Function, element: any, isOpen?: Function, asks?: Function, level: number, seq: number}[]} */
 const layers = [];
 let seq = 0;
-/** Окно, видимое поверх остальных, — для окон, которые закрывает общий обработчик. */
-let topWindow = () => null;
 
 // ---------------------------------------------------------------- установка
 
@@ -66,8 +65,7 @@ function dispatch(e, type, phase) {
     if (type === 'keydown' && phase === 'capture') [...activity].forEach((fn) => call(fn, e));
     if (blockers.size) return;
     if (type === 'keydown' && phase === 'bubble' && runHotkeys(e, phase)) return;
-    if (type === 'keydown' && phase === 'capture' && e.key === 'Escape' && runEscape(e, phase))
-        return;
+    if (type === 'keydown' && phase === 'capture' && isCloseKey(e) && runInner(e)) return;
 
     // Перехватчики: кто открылся последним, тот первый. Обычные — в порядке подключения.
     const list = [...listeners[`${type}:${phase}`]];
@@ -79,7 +77,7 @@ function dispatch(e, type, phase) {
 
     if (type !== 'keydown') return;
     if (phase === 'capture') runHotkeys(e, phase);
-    else if (e.key === 'Escape') runEscape(e, phase);
+    else if (isCloseKey(e) && !e.defaultPrevented) runWindows(e);
 }
 
 const add = (list, item) => {
@@ -177,13 +175,13 @@ export function bindHotkey(id, run, opts = {}) {
     };
 }
 
-// ---------------------------------------------------------------- Esc
+// ---------------------------------------------------------------- Esc и Backspace
 
-const LEVELS = { window: 1, field: 2, popup: 3 };
+const LEVELS = { window: 1, field: 2, question: 3, popup: 4 };
 
 const elementOf = (l) => (typeof l.element === 'function' ? l.element() : l.element) || null;
 
-function isShown(el) {
+export function isShown(el) {
     if (!el.isConnected || el.classList.contains('hidden') || el.dataset?.mwDocked === '1')
         return false;
     return getComputedStyle(el).display !== 'none';
@@ -205,6 +203,9 @@ export function compareStack(a, b) {
     if (a === b) return 0;
     if (b.contains(a)) return 1;
     if (a.contains(b)) return -1;
+    // Открытый <dialog> браузер рисует поверх всей страницы, z-index на него не действует.
+    const da = !!a.closest('dialog[open]');
+    if (da !== !!b.closest('dialog[open]')) return da ? 1 : -1;
     const x = stackOf(a);
     const y = stackOf(b);
     let i = 0;
@@ -214,9 +215,22 @@ export function compareStack(a, b) {
     return a.compareDocumentPosition(b) & 4 /* b следует за a */ ? -1 : 1;
 }
 
-function runEscape(e, phase) {
-    const open = layers
-        .filter((l) => l.phase === phase)
+/** Esc или Backspace, который не стирает текст. */
+function isCloseKey(e) {
+    if (e.isComposing) return false;
+    if (e.key === 'Escape') return true;
+    return (
+        e.key === 'Backspace' &&
+        !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) &&
+        !isTypingField() &&
+        !(e.target instanceof HTMLElement && isTypingField(e.target))
+    );
+}
+
+/** Открытые слои, верхние первыми. */
+function openLayers(test, e) {
+    return layers
+        .filter(test)
         .map((l) => ({ l, el: elementOf(l) }))
         .filter(({ l, el }) => (!el || isShown(el)) && (!l.isOpen || call(l.isOpen, e)))
         .sort(
@@ -225,45 +239,75 @@ function runEscape(e, phase) {
                 (a.el && b.el ? compareStack(b.el, a.el) : 0) ||
                 b.l.seq - a.l.seq,
         );
-    if (!open.length) return false;
-    let top;
-    for (const { l, el } of open) {
-        if (l.level === LEVELS.window && el) {
-            // Поверх — окно без своего слоя: его закроет общий обработчик, а это не трогаем.
-            if (top === undefined) top = topWindow() || null;
-            if (top && compareStack(top, el) > 0) return false;
-        }
-        const passed = call(l.run, e) === false;
-        if (!passed) {
-            consume(e);
-            return true;
-        }
-        if (e.cancelBubble) return true;
+}
+
+/** Меню, вопрос или поле: нажатие достаётся одному. */
+function runInner(e) {
+    for (const { l } of openLayers((x) => x.level > LEVELS.window, e)) {
+        // Backspace — для окон, меню и вопросов; поле поиска им не очищают.
+        if (e.key === 'Backspace' && l.level === LEVELS.field) continue;
+        // Удержанный Esc не должен тут же ответить на вопрос, который сам и вызвал.
+        const passed = !e.repeat && call(l.run, e) === false;
+        if (passed) continue;
+        consume(e);
+        return true;
     }
     return false;
 }
 
+function runWindows(e) {
+    if (e.repeat) return;
+    if (call(e.key === 'Escape' ? windowKeys.closeAll : windowKeys.stepBack, e)) consume(e);
+}
+
+/** Окна со своим слоем, верхние первыми. */
+export function openWindowLayers() {
+    return openLayers((l) => l.level === LEVELS.window).map(({ l, el }) => ({
+        el,
+        layer: { run: () => call(l.run), asks: l.asks },
+    }));
+}
+
+/** Ждёт ли ответа вопрос («Выйти без сохранения?» и подобные). */
+export function isQuestionOpen() {
+    return openLayers((l) => l.level === LEVELS.question).length > 0;
+}
+
+const layerWindowKeys = {
+    closeAll: () => {
+        const open = openWindowLayers();
+        open.forEach(({ layer }) => layer.run());
+        return open.length > 0;
+    },
+    stepBack: () => openWindowLayers().some(({ layer }) => layer.run() !== false),
+};
+let windowKeys = layerWindowKeys;
+
 /**
- * Слой Esc: пока элемент виден (и isOpen не против), нажатие достаётся слою, если он сверху.
- * @param {(e: KeyboardEvent) => any} run false — «не моё», нажатие получит следующий
- * @param {{element?: HTMLElement | (() => HTMLElement | null) | null, isOpen?: (e: KeyboardEvent) => any,
- *   level?: 'window'|'field'|'popup', phase?: 'capture'|'bubble'}} [opts]
- *   phase 'bubble' — после обработчиков внутри окна (у полей формы бывает свой Esc)
+ * Как закрывать окна: Esc — все, Backspace — верхнее. Обработчик возвращает true, если нажатие
+ * использовано. null — только окна со своим слоем.
+ */
+export function setWindowKeys(keys) {
+    windowKeys = keys || layerWindowKeys;
+}
+
+/**
+ * Слой: пока элемент виден (и isOpen не против), Esc и Backspace могут его закрыть.
+ * @param {(e?: KeyboardEvent) => any} run false — «не моё», нажатие получит следующий
+ * @param {{element?: HTMLElement | (() => HTMLElement | null) | null, isOpen?: (e?: KeyboardEvent) => any,
+ *   level?: 'window'|'field'|'question'|'popup', asks?: () => any}} [opts]
+ *   level 'question' — вопрос, который ждёт ответа: Esc отвечает «нет» и окна не трогает;
+ *   asks — перед закрытием окно спросит (есть несохранённое)
  */
 export function pushEscape(run, opts = {}) {
     return add(layers, {
         run,
         element: opts.element || null,
         isOpen: opts.isOpen,
+        asks: opts.asks,
         level: LEVELS[opts.level || 'window'],
-        phase: opts.phase || 'capture',
         seq: ++seq,
     });
-}
-
-/** Кто сейчас сверху среди окон, у которых своего слоя может не быть. */
-export function setTopWindowProbe(fn) {
-    topWindow = typeof fn === 'function' ? fn : () => null;
 }
 
 // ---------------------------------------------------------------- остальное

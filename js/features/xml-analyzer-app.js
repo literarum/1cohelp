@@ -5,6 +5,7 @@ import { analyzeBlob, base64ToBytes, findSignatures } from './xml-analyzer-crypt
 import { createExplorerView, fmtSize, h } from './xml-analyzer-explorer.js';
 import { normalizeSedoPayload, renderSedoReport, renderStructuredValue } from './xml-analyzer-sedo.js';
 import { ui } from '../ui/kit/recipes.js';
+import { pushEscape } from '../services/hotkeys.js';
 
 const XML_ANALYZER_ID_MAP = {
     'data-input': 'xmlAnalyzerDataInput',
@@ -195,13 +196,7 @@ class ReportAnalyzerApp {
             this.modalOverlay.addEventListener('click', (e) => {
                 if (e.target === this.modalOverlay) this.hideCertificateDetails();
             });
-            this.modalOverlay.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    this.hideCertificateDetails();
-                }
-            });
+            pushEscape(() => this.hideCertificateDetails(), { element: this.modalOverlay });
             this.modalOverlay.addEventListener('cancel', (e) => {
                 e.preventDefault();
                 this.hideCertificateDetails();

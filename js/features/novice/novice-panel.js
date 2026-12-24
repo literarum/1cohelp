@@ -118,7 +118,7 @@ import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
 import { readSetting, writeSetting } from '../../services/settings-store.js';
-import { listenKeys } from '../../services/hotkeys.js';
+import { listenKeys, pushEscape } from '../../services/hotkeys.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
@@ -783,6 +783,7 @@ let dockWin = null;
 let win = null;
 /** Полоса состояния под шапкой: что помощник делает сейчас (на любой вкладке). */
 let statusEl = null;
+let offEscape = null;
 
 /** Окном сейчас управляет движок: свободное окно на широком экране (не телефон, не справа). */
 function engineManaged() {
@@ -934,12 +935,7 @@ function buildShell() {
         ),
         body,
     );
-    root.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented && !root.querySelector('.nv-ghost-active')) {
-            e.stopPropagation();
-            closeNovicePanel();
-        }
-    });
+    offEscape = pushEscape(closeNovicePanel, { element: () => win, isOpen: isNovicePanelOpen });
     win = h(
         'div',
         {
@@ -967,7 +963,7 @@ function buildShell() {
         title: 'Помощник',
         kicker: 'Панель',
         icon: 'fa-hands-helping',
-        element: () => root,
+        element: () => win,
         // Свободным окном док управляет как обычным окном (ярлык движка), здесь — закреплённым.
         isOpen: () => isNovicePanelOpen() && !engineManaged(),
         show: () => openNovicePanel(),
@@ -993,6 +989,8 @@ function syncStatus() {
     if (!statusEl || statusFrame) return;
     statusFrame = requestAnimationFrame(() => {
         statusFrame = 0;
+        // Помощника успели выключить до этого кадра.
+        if (!statusEl) return;
         const st = statusNow();
         statusEl.hidden = !st;
         if (!st) return;
@@ -5341,4 +5339,6 @@ export function destroyNovicePanel() {
     root = null;
     body = null;
     statusEl = null;
+    offEscape?.();
+    offEscape = null;
 }

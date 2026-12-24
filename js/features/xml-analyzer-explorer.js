@@ -6,6 +6,7 @@
  * Все данные из файла выводятся только через textContent (innerHTML не используется).
  */
 
+import { pushEscape } from '../services/hotkeys.js';
 import {
     NODE_KIND,
     describeMatch,
@@ -577,10 +578,12 @@ export function createExplorerView(ctx) {
         }
     }
 
+    let offFullscreenEscape = null;
     function leaveFullscreen() {
         if (!fullscreen) return;
         const dialog = fullscreen;
         fullscreen = null;
+        offFullscreenEscape?.();
         if (fullscreenAnchor?.isConnected) fullscreenAnchor.replaceWith(root);
         else root.remove();
         fullscreenAnchor = null;
@@ -607,13 +610,7 @@ export function createExplorerView(ctx) {
         savedBodyOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         dialog.addEventListener('cancel', (event) => { event.preventDefault(); leaveFullscreen(); });
-        dialog.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                leaveFullscreen();
-            }
-        });
+        offFullscreenEscape = pushEscape(leaveFullscreen, { element: dialog });
         dialog.addEventListener('close', leaveFullscreen);
         try {
             dialog.showModal();

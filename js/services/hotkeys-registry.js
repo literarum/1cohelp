@@ -43,7 +43,7 @@ export const HOTKEYS = Object.freeze({
         keys: ['Backspace'],
         local: true,
         group: 'nav',
-        label: 'Назад (вне полей ввода)',
+        label: 'Шаг назад: закрыть верхнее окно (вне полей ввода)',
     },
 
     // Сохранение и данные
@@ -85,7 +85,7 @@ export const HOTKEYS = Object.freeze({
         keys: ['Escape'],
         local: true,
         group: 'windows',
-        label: 'Очистить поиск, закрыть меню или окно, которое сверху',
+        label: 'Закрыть все окна; открытое меню или вопрос — сначала их',
     },
     'win.up': {
         keys: ['Alt+Shift+ArrowUp'],

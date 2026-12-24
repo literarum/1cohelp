@@ -473,8 +473,8 @@ describe('customization preview session and explicit persistence', () => {
             expect(ask.hidden).toBe(false);
             expect(root.classList.contains('hidden')).toBe(false);
             expect(State.currentPreviewSettings.primaryColor).toBe('#16a34a');
-            // повторный Escape — вернуться к правке
-            expect(studio.requestClose('escape')).toBe(false);
+            // Escape — вернуться к правке
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
             expect(ask.hidden).toBe(true);
             x.click();
             await settle();
@@ -511,7 +511,8 @@ describe('customization preview session and explicit persistence', () => {
             getTopmostModal: modals => modals[0], requestCloseModal: () => true,
             closeSettingsStackModal: closeModal,
         });
-        await hotkeys.handleGlobalHotkey(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }));
+        hotkeys.setupHotkeys();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await settle();
         expect(root.classList.contains('hidden')).toBe(true);
         expect(State.currentPreviewSettings.primaryColor).toBe(persisted.primaryColor);

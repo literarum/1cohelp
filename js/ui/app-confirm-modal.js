@@ -113,7 +113,7 @@ export function showAppConfirm(options = {}) {
 
         buttonsWrap.appendChild(cancelBtn);
         buttonsWrap.appendChild(confirmBtn);
-        const offEscape = pushEscape(dismissSelf, { element: modal });
+        const offEscape = pushEscape(dismissSelf, { element: modal, level: 'question' });
         modal.classList.remove('hidden');
         document.body.classList.add('overflow-hidden', 'modal-open');
         activateModalFocus(modal);

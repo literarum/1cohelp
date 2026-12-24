@@ -1545,7 +1545,7 @@ function ensureDock() {
         button('mw-tile', 'fa-table-columns', 'Разложить окна рядом', () => tileWindows()),
         button('mw-min-all', 'fa-window-minimize', 'Свернуть все окна в док', () => minimizeAll()),
         button('mw-restore-all', 'fa-window-restore', 'Вернуть окна из дока', () => restoreAll()),
-        button('mw-close-all', 'fa-xmark', 'Закрыть все окна', () => closeAllWindows()),
+        button('mw-close-all', 'fa-xmark', 'Закрыть все окна', () => closeAllHandler()),
     );
     dock.append(chips, tools);
     document.body.append(dock);
@@ -1653,6 +1653,43 @@ export function restoreAll() {
  * («есть несохранённые изменения») срабатывают как обычно.
  */
 let closingAll = false;
+/** Кнопка в доке делает то же, что Esc (js/ui/close-windows.js). */
+let closeAllHandler = () => closeAllWindows();
+
+export function setCloseAllHandler(fn) {
+    closeAllHandler = fn;
+}
+
+/**
+ * Окна движка для закрытия с клавиатуры. close есть у тех, кого закрывает только движок: копий,
+ * свёрнутых и ярлыков дока; pinned — закреплённая панель.
+ * @returns {{el: HTMLElement, close?: () => void, docked?: boolean, pinned?: boolean}[]}
+ */
+export function getManagedWindows() {
+    const out = getDockedOverlays().map((o) => ({
+        el: o,
+        docked: true,
+        close: () => {
+            closingAll = true;
+            try {
+                closeDocked(o);
+            } finally {
+                closingAll = false;
+            }
+        },
+    }));
+    for (const o of state.keys()) {
+        if (!o.isConnected || isDocked(o) || !isVisible(o)) continue;
+        if (state.get(o).closing) continue;
+        if (o.hasAttribute('data-mw-clone')) out.push({ el: o, close: () => closeCloneWindow(o) });
+    }
+    for (const [id, x] of external) {
+        const el = x.opts.element();
+        if (x.chip) out.push({ el, docked: true, close: () => closeExternal(id) });
+        else if (el && x.opts.isOpen()) out.push({ el, pinned: true });
+    }
+    return out;
+}
 
 export function closeAllWindows() {
     const list = [...windowsOnScreen(), ...getDockedOverlays()];
@@ -2266,8 +2303,10 @@ function freezeIdStyles(panel, copy, pairs) {
 
 function closeCloneWindow(overlay) {
     const s = state.get(overlay);
+    if (s) s.closing = true;
     const panel = s?.panel;
     const done = () => {
+        if (!state.has(overlay) && !overlay.isConnected) return;
         stack = stack.filter((o) => o !== overlay);
         state.delete(overlay);
         overlay.remove();
@@ -2285,6 +2324,8 @@ function closeCloneWindow(overlay) {
             ],
             { duration: motionDuration('fast'), easing: EASE_IN, fill: 'forwards' },
         ).onfinish = done;
+        // Анимацию могли отменить (окно двигали, вкладка в фоне) — копия не должна остаться.
+        setTimeout(done, motionDuration('fast') + 150);
     } else done();
 }
 

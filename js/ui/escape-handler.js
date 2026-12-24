@@ -1,15 +1,13 @@
 'use strict';
 
 /**
- * Esc для обычных окон приложения: закрывается то, что сверху, и только после проверки
- * несохранённых изменений. Очередь нажатий ведёт js/services/hotkeys.js.
+ * Закрытие обычных окон приложения по Esc и Backspace: только после проверки несохранённых
+ * изменений. Очередь нажатий ведёт js/services/hotkeys.js, порядок окон — close-windows.js.
  */
 
 import { pushEscape } from '../services/hotkeys.js';
 
 let deps = {
-    getVisibleModals: null,
-    getTopmostModal: null,
     requestCloseModal: null,
     closeSettingsStackModal: null,
 };
@@ -24,8 +22,6 @@ export function addEscapeHandler(modalElement) {
     if (!modalElement || modalElement._escapeHandlerInstance) return;
     modalElement._escapeHandlerInstance = pushEscape(
         () => {
-            const topmost = deps.getTopmostModal?.(deps.getVisibleModals?.() ?? []);
-            if (topmost?.id !== modalElement.id) return false;
             // Раньше Esc в формах алгоритма и закладки закрывал их молча, и введённое терялось.
             if (deps.requestCloseModal?.(modalElement) === false) return true;
             if (SETTINGS_WINDOWS.has(modalElement.id) && deps.closeSettingsStackModal) {
@@ -36,8 +32,7 @@ export function addEscapeHandler(modalElement) {
             removeEscapeHandler(modalElement);
             return true;
         },
-        // У полей внутри окна бывает свой Esc — он раньше.
-        { element: modalElement, phase: 'bubble' },
+        { element: modalElement },
     );
 }
 

@@ -495,7 +495,7 @@ function openRecentlyDeletedClearConfirmPanel(panel) {
         panel.addEventListener('click', onPanelClick);
         cancelBtn.addEventListener('click', onCancel);
         okBtn.addEventListener('click', onOk);
-        const offEscape = pushEscape(() => finish(false), { element: panel });
+        const offEscape = pushEscape(() => finish(false), { element: panel, level: 'question' });
         activateModalFocus(card);
         cancelBtn.focus();
     });

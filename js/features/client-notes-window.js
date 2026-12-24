@@ -1,7 +1,7 @@
 'use strict';
 
 import { ui } from '../ui/kit/recipes.js';
-import { listenKeys } from '../services/hotkeys.js';
+import { listenKeys, pushEscape } from '../services/hotkeys.js';
 
 /**
  * Отдельное перетаскиваемое окно «Информация по обращению».
@@ -199,6 +199,7 @@ function createPanel() {
 
     panel = document.createElement('div');
     panel.id = 'clientNotesFloatingPanel';
+    pushEscape(closeClientNotesWindow, { element: panel });
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Информация по обращению — отдельное окно');
     panel.className =

@@ -43,7 +43,10 @@ function trapFocus(overlay) {
         }
     };
     const offTrap = listenKeys(onKey, { phase: 'capture' });
-    const offEscape = pushEscape(() => void requestClose(), { element: overlay });
+    const offEscape = pushEscape(() => void requestClose(), {
+        element: overlay,
+        asks: () => !!isDirty?.(),
+    });
     keydownTrap = () => {
         offTrap();
         offEscape();

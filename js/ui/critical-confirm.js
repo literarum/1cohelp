@@ -127,7 +127,7 @@ export function confirmCriticalDeletion(o = {}) {
 
         document.body.appendChild(modal);
         document.body.classList.add('overflow-hidden', 'modal-open');
-        const offEscape = pushEscape(() => finish(false), { element: modal });
+        const offEscape = pushEscape(() => finish(false), { element: modal, level: 'question' });
         try {
             activateModalFocus(modal);
         } catch {

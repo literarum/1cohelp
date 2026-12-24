@@ -18,7 +18,8 @@ import {
     performModalEntityRedo,
     performModalEntityUndo,
 } from '../history/modal-entity-history.js';
-import { bindHotkey, listenKeys, pushEscape, setTopWindowProbe } from '../services/hotkeys.js';
+import { bindHotkey, isTypingField, listenKeys, pushEscape } from '../services/hotkeys.js';
+import { hasOpenWindow, setupCloseWindows } from './close-windows.js';
 
 let showNoInnModal = null;
 let showNotification = null;
@@ -62,7 +63,7 @@ export function setHotkeysDependencies(deps) {
     if (deps.showNotification !== undefined) showNotification = deps.showNotification;
     if (deps.forceReloadApp !== undefined) forceReloadAppRef = deps.forceReloadApp;
 
-        if (deps.State !== undefined) State = deps.State;
+    if (deps.State !== undefined) State = deps.State;
     if (deps.CLIENT_NOTES_MAX_FONT_SIZE !== undefined)
         CLIENT_NOTES_MAX_FONT_SIZE = deps.CLIENT_NOTES_MAX_FONT_SIZE;
     if (deps.CLIENT_NOTES_MIN_FONT_SIZE !== undefined)
@@ -137,7 +138,6 @@ export function handleNoInnLinkClick(event) {
  * Навигация "назад" внутри приложения (например, из списка регламентов к категориям)
  */
 export function navigateBackWithinApp() {
-
     const reglamentsListDiv = document.getElementById('reglamentsList');
     const backToCategoriesBtn = document.getElementById('backToCategories');
 
@@ -172,6 +172,8 @@ const focusedSearchField = () => {
 };
 
 function onSearchEscape() {
+    // Открыты окна — Esc закрывает их, поиск подождёт.
+    if (hasOpenWindow()) return false;
     const field = focusedSearchField();
     // Поле уже пустое: очищать нечего — Escape уходит дальше по цепочке (закрыть окно, которое
     // впереди). Иначе после закрытия окна фокус возвращался в поиск и следующие Escape
@@ -189,26 +191,37 @@ function onSearchEscape() {
     return true;
 }
 
+const lightboxElement = () => document.getElementById('screenshotLightbox');
+
 /** @type {(() => void)[]} отписки прошлой настройки */
 let offHotkeys = [];
 
 /**
  * Назначает действия сочетаниям из js/services/hotkeys-registry.js, слой Esc для полей поиска
- * и общий обработчик Esc/Backspace для окон без собственного слоя.
+ * и правила закрытия окон (Esc — все, Backspace — верхнее).
  */
 export function setupHotkeys() {
     offHotkeys.forEach((off) => off());
     const bind = (id, run, when) => offHotkeys.push(bindHotkey(id, run, { when }));
     offHotkeys = [];
 
-    setTopWindowProbe(topWindow);
+    setupCloseWindows({
+        getVisibleModals: () => (typeof getVisibleModals === 'function' ? getVisibleModals() : []),
+        closeWindow: closePlainWindow,
+        backOnPage,
+        afterClose: releaseScrollLater,
+    });
     offHotkeys.push(
         pushEscape(onSearchEscape, {
             element: focusedSearchField,
             isOpen: focusedSearchField,
             level: 'field',
         }),
-        listenKeys(handleGlobalHotkey),
+        pushEscape(() => lightboxElement()?._closeLightboxFunction?.(), {
+            element: lightboxElement,
+            isOpen: () => isOpen(lightboxElement()),
+        }),
+        listenKeys(onLightboxKey),
     );
 
     bind('nav.main', () => setActiveTab?.('main'));
@@ -272,7 +285,8 @@ export function setupHotkeys() {
 
 /** Окно, которое видно сверху. */
 function topWindow() {
-    if (typeof getVisibleModals !== 'function' || typeof getTopmostModal !== 'function') return null;
+    if (typeof getVisibleModals !== 'function' || typeof getTopmostModal !== 'function')
+        return null;
     return getTopmostModal(getVisibleModals());
 }
 
@@ -401,7 +415,7 @@ function changeNotesFont(direction) {
     );
 }
 
-// ---------------------------------------------------------------- Esc и Backspace без своего слоя
+// ---------------------------------------------------------------- окна без своего слоя
 
 const isOpen = (el) => !!el && !el.classList.contains('hidden');
 
@@ -414,124 +428,47 @@ function releaseScrollLater() {
     });
 }
 
-const closeViewer = (viewer) => {
-    if (viewer._modalState?.closeModalFunction) viewer._modalState.closeModalFunction();
-    else viewer.classList.add('hidden');
-};
+/** Закрыть окно, у которого нет своего слоя. */
+function closePlainWindow(el) {
+    if (el.id === 'screenshotViewerModal' && el._modalState?.closeModalFunction)
+        return void el._modalState.closeModalFunction();
+    if (el.id === 'clientAnalyticsClearAllModal') return closeClientAnalyticsClearAllModal();
+    if (el.id === 'clientAnalyticsDetailModal') return closeClientAnalyticsDetailModal();
 
-/** Окна просмотра записи: Esc и Backspace закрывают их сразу. */
-const DETAIL_WINDOWS = ['algorithmModal', 'bookmarkDetailModal', 'reglamentDetailModal'];
-const hideDetailWindows = () =>
-    DETAIL_WINDOWS.forEach((id) => document.getElementById(id)?.classList.add('hidden'));
-
-/** Клавиши просмотра снимка во весь экран. @returns {boolean} нажатие обработано */
-function onLightboxKey(event, lightbox) {
-    switch (event.key) {
-        case 'Escape': {
-            // Esc закрывает всю цепочку: снимок, список снимков и запись, из которой их открыли.
-            lightbox._closeLightboxFunction?.();
-            const viewer = document.getElementById('screenshotViewerModal');
-            if (isOpen(viewer)) closeViewer(viewer);
-            hideDetailWindows();
-            if (isOpen(document.getElementById('clientAnalyticsClearAllModal')))
-                closeClientAnalyticsClearAllModal();
-            else if (isOpen(document.getElementById('clientAnalyticsDetailModal')))
-                closeClientAnalyticsDetailModal();
-            releaseScrollLater();
-            break;
-        }
-        case 'Backspace':
-            lightbox._closeLightboxFunction?.();
-            releaseScrollLater();
-            break;
-        case 'ArrowLeft':
-            lightbox._navigateImageFunction?.('prev');
-            break;
-        case 'ArrowRight':
-            lightbox._navigateImageFunction?.('next');
-            break;
-        case 'Tab': {
-            const items = [
-                ...lightbox.querySelectorAll('button:not([disabled]), [href]:not([disabled])'),
-            ].filter(isOnScreen);
-            const edge = event.shiftKey ? items[0] : items.at(-1);
-            event.stopPropagation();
-            if (items.length && document.activeElement !== edge) return true;
-            (event.shiftKey ? items.at(-1) : items[0])?.focus();
-            event.preventDefault();
-            return true;
-        }
-        default:
-            return false;
-    }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    return true;
-}
-
-/** Esc для окна без своего слоя. */
-function closeFrontWindow(front) {
-    if (!front) return;
-    if (front.id === 'screenshotViewerModal') {
-        closeViewer(front);
-        hideDetailWindows();
-        return;
-    }
-    if (DETAIL_WINDOWS.includes(front.id)) return void front.classList.add('hidden');
-    if (front.id === 'clientAnalyticsClearAllModal') return closeClientAnalyticsClearAllModal();
-    if (front.id === 'clientAnalyticsDetailModal') return closeClientAnalyticsDetailModal();
-
-    const isSettings = front.id === 'customizeUIModal' || front.id === 'appCustomizationModal';
-    const isForm = isSettings || ['editModal', 'addModal', 'bookmarkModal'].includes(front.id);
-    if (isForm && requestCloseModal?.(front) === false) return;
-    // «Оформление» с несохранёнными изменениями сначала спрашивает.
-    if (
-        front.id === 'appCustomizationModal' &&
-        window.__copilotCustomizationStudio?.requestClose?.('escape') === false
-    )
-        return;
+    const isSettings = el.id === 'customizeUIModal' || el.id === 'appCustomizationModal';
+    const isForm = isSettings || ['editModal', 'addModal', 'bookmarkModal'].includes(el.id);
+    if (isForm && requestCloseModal?.(el) === false) return;
     if (isSettings && typeof closeSettingsStackModal === 'function') {
-        closeSettingsStackModal(front);
+        closeSettingsStackModal(el);
         return;
     }
-    front.classList.add('hidden');
-    removeEscapeHandler?.(front);
+    el.classList.add('hidden');
+    removeEscapeHandler?.(el);
 }
 
-/** Backspace — шаг назад: закрыть просмотр записи или вернуться к категориям регламентов. */
-function stepBack(front) {
-    if (front?.id === 'screenshotViewerModal') closeViewer(front);
-    else if (DETAIL_WINDOWS.includes(front?.id)) front.classList.add('hidden');
-    else {
-        if (isOpen(document.getElementById('reglamentsList')))
-            document.getElementById('backToCategories')?.click();
-        return;
-    }
-    releaseScrollLater();
+/** Открытых окон нет: Backspace возвращает к категориям регламентов. */
+function backOnPage() {
+    if (!isOpen(document.getElementById('reglamentsList'))) return false;
+    const btn = document.getElementById('backToCategories');
+    btn?.click();
+    return !!btn;
 }
 
-/**
- * Просмотр снимков и окна, у которых нет собственного слоя Esc. Несколько окон рядом —
- * закрывается то, что впереди.
- */
-export function handleGlobalHotkey(event) {
-    const el = document.activeElement;
-    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-
-    const lightbox = document.getElementById('screenshotLightbox');
-    if (isOpen(lightbox) && onLightboxKey(event, lightbox)) return;
-
-    if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        closeFrontWindow(topWindow());
-        releaseScrollLater();
-    } else if (
-        event.key === 'Backspace' &&
-        !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
-    ) {
-        event.preventDefault();
+/** Просмотр снимка во весь экран: листание и Tab по его кнопкам. */
+function onLightboxKey(event) {
+    const lightbox = lightboxElement();
+    if (!isOpen(lightbox) || isTypingField()) return;
+    if (event.key === 'ArrowLeft') lightbox._navigateImageFunction?.('prev');
+    else if (event.key === 'ArrowRight') lightbox._navigateImageFunction?.('next');
+    else if (event.key === 'Tab') {
+        const items = [
+            ...lightbox.querySelectorAll('button:not([disabled]), [href]:not([disabled])'),
+        ].filter(isOnScreen);
         event.stopPropagation();
-        stepBack(topWindow());
-    }
+        if (items.length && document.activeElement !== (event.shiftKey ? items[0] : items.at(-1)))
+            return;
+        (event.shiftKey ? items.at(-1) : items[0])?.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
 }

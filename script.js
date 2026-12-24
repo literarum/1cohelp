@@ -3636,6 +3636,10 @@ function requestCloseModal(modal) {
         return true;
     };
 
+    // «Оформление» спрашивает в своём подвале, там же можно и сохранить.
+    if (modal.id === 'appCustomizationModal') {
+        return window.__copilotCustomizationStudio?.requestClose?.() !== false;
+    }
     if (shouldConfirmBeforeClose(modal)) {
         return confirmAndClose();
     }
@@ -3651,8 +3655,9 @@ function initUnsavedChangesRegistry() {
         typeof hasChanges === 'function' ? hasChanges('add') : false,
     );
     registerModalDirtyCheck('customizeUIModal', () => Boolean(State && State.isUISettingsDirty));
-    // Студия оформления откатывает предпросмотр при закрытии без явного сохранения.
-    registerModalDirtyCheck('appCustomizationModal', () => false);
+    registerModalDirtyCheck('appCustomizationModal', () =>
+        Boolean(window.__copilotCustomizationStudio?.isDirty?.()),
+    );
     registerModalDirtyCheck('bookmarkModal', (modal) => {
         try {
             const form = modal.querySelector('#bookmarkForm');
@@ -4614,8 +4619,6 @@ setEngineeringCockpitDependencies({
 
 // Escape Handler Dependencies (PR11)
 setEscapeHandlerDependencies({
-    getVisibleModals,
-    getTopmostModal,
     requestCloseModal,
     closeSettingsStackModal,
 });

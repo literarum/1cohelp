@@ -100,7 +100,7 @@ export function showUnsavedConfirmModal(message) {
 
         cancelBtn.addEventListener('click', onCancel);
         leaveBtn.addEventListener('click', onLeave);
-        const offEscape = pushEscape(() => finish(false), { element: modal });
+        const offEscape = pushEscape(() => finish(false), { element: modal, level: 'question' });
         modal._unsavedEscapeKeyHandler = offEscape;
 
         modal.classList.remove('hidden');

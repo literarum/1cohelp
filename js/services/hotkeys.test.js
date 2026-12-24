@@ -8,7 +8,7 @@ import {
     matchHotkeys,
     onKeyActivity,
     pushEscape,
-    setTopWindowProbe,
+    setWindowKeys,
 } from './hotkeys.js';
 import { HOTKEYS, HOTKEY_GROUPS, hotkeyTexts } from './hotkeys-registry.js';
 
@@ -20,6 +20,7 @@ const press = (init, target = document.body) => {
     return e;
 };
 const esc = (target) => press({ key: 'Escape', code: 'Escape' }, target);
+const back = (target, init = {}) => press({ key: 'Backspace', code: 'Backspace', ...init }, target);
 const win = (id, z, parent = document.body) => {
     const el = document.createElement('div');
     el.id = id;
@@ -34,7 +35,7 @@ beforeEach(() => {
 afterEach(() => {
     offs.forEach((off) => off());
     offs = [];
-    setTopWindowProbe(null);
+    setWindowKeys(null);
 });
 
 describe('сочетания', () => {
@@ -97,18 +98,59 @@ describe('сочетания', () => {
     });
 });
 
-describe('Esc', () => {
-    it('одно нажатие закрывает одно окно — то, что сверху, а не то, что открыто раньше', () => {
+describe('Esc и Backspace', () => {
+    it('Backspace закрывает верхнее окно, Esc — все', () => {
         const log = [];
-        const low = win('low', 50);
-        const high = win('high', 90);
-        keep(pushEscape(() => (log.push('high'), high.remove()), { element: high }));
-        keep(pushEscape(() => (log.push('low'), low.remove()), { element: low }));
-        esc();
+        const open = (id, z) => {
+            const el = win(id, z);
+            keep(pushEscape(() => (log.push(id), el.remove()), { element: el }));
+        };
+        open('high', 90);
+        open('low', 50);
+        back();
         expect(log).toEqual(['high']);
+        open('mid', 70);
         esc();
-        expect(log).toEqual(['high', 'low']);
+        expect(log).toEqual(['high', 'mid', 'low']);
         expect(esc().defaultPrevented).toBe(false);
+    });
+
+    it('Backspace в поле ввода стирает текст, удержанный и с модификатором окна не закрывает', () => {
+        const run = vi.fn();
+        const el = win('w', 5);
+        el.innerHTML = '<input id="t"><div id="q" tabindex="0"></div>';
+        keep(pushEscape(run, { element: el }));
+        const field = document.getElementById('t');
+        field.focus();
+        expect(back(field).defaultPrevented).toBe(false);
+        document.getElementById('q').focus();
+        back(document.getElementById('q'), { repeat: true });
+        back(document.getElementById('q'), { ctrlKey: true });
+        expect(run).not.toHaveBeenCalled();
+        back(document.getElementById('q'));
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('вопрос отвечает один, окна под ним остаются; удержанный Esc на него не отвечает', () => {
+        const log = [];
+        const q = win('q', 1);
+        keep(pushEscape(() => log.push('window'), { element: win('w', 900) }));
+        keep(pushEscape(() => (log.push('нет'), q.remove()), { element: q, level: 'question' }));
+        press({ key: 'Escape', repeat: true });
+        expect(log).toEqual([]);
+        esc();
+        expect(log).toEqual(['нет']);
+    });
+
+    it('поле окна разобрало Esc само (preventDefault) — окна не закрываются', () => {
+        const run = vi.fn();
+        const el = win('w', 5);
+        el.innerHTML = '<input id="t">';
+        keep(pushEscape(run, { element: el }));
+        const field = document.getElementById('t');
+        field.addEventListener('keydown', (e) => e.preventDefault());
+        esc(field);
+        expect(run).not.toHaveBeenCalled();
     });
 
     it('меню раньше окна, даже если окно выше', () => {
@@ -131,19 +173,6 @@ describe('Esc', () => {
         a.remove();
         esc();
         expect(run).not.toHaveBeenCalled();
-    });
-
-    it('поверх окно без своего слоя — нижнее не трогаем', () => {
-        const run = vi.fn();
-        const panel = win('panel', 50);
-        const other = win('otherModal', 80);
-        keep(pushEscape(run, { element: panel }));
-        setTopWindowProbe(() => other);
-        expect(esc().defaultPrevented).toBe(false);
-        expect(run).not.toHaveBeenCalled();
-        setTopWindowProbe(() => panel);
-        esc();
-        expect(run).toHaveBeenCalledTimes(1);
     });
 
     it('«не моё» (false) отдаёт нажатие следующему слою; сбой одного не ломает остальных', () => {

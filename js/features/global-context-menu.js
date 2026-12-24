@@ -374,7 +374,7 @@ function openGlobalContextMenuAt(clientX, clientY, target) {
         const buttonsList = menuEl.querySelectorAll('button[role="menuitem"]');
         const indices = getEnabledButtonIndices(menuEl);
 
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' || e.key === 'Backspace') {
             e.preventDefault();
             closeGlobalContextMenu();
             return;

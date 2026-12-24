@@ -24,18 +24,24 @@ describe('Escape в поле поиска', () => {
         expect(ev.defaultPrevented).toBe(true);
     });
 
-    it('пустое поле: Escape снимает фокус и уходит дальше (закрыть окно впереди)', () => {
+    it('пустое поле: Escape снимает фокус', () => {
         const input = document.getElementById('searchInput');
+        input.focus();
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.activeElement).not.toBe(input);
+    });
+
+    it('открыто окно: Escape закрывает его, набранный запрос остаётся', () => {
+        const input = document.getElementById('searchInput');
+        input.value = 'акт';
+        input.focus();
         let windowClosed = false;
         const off = pushEscape(() => {
             windowClosed = true;
         });
-        input.focus();
-        expect(document.activeElement).toBe(input);
-        const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-        input.dispatchEvent(ev);
-        expect(document.activeElement).not.toBe(input);
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         expect(windowClosed).toBe(true);
+        expect(input.value).toBe('акт');
         off();
     });
 });
