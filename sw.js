@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261224-1650';
+const ASSET_QUERY_VERSION = '20261224-1731';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261224-1650';
-const VERSION = `20261224-1650`;
+const MAIN_CSS_QUERY_VERSION = '20261224-1731';
+const VERSION = `20261224-1731`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -121,7 +121,7 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'c4c742f6d2b995f1'],
+    ["index.html", '0f190d34f353e9b9'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
     ["js/app/app-version.js", 'a01c1ecc93fb8348'],
@@ -153,7 +153,7 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'd5dd6a6eaded9b47'],
     ["js/components/theme.js", '1cfdc244f912754b'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '81c015e9817ec9af'],
+    ["js/constants-pwa.js", '0710c0856a6da970'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
     ["js/data/changelog.js", '0e1de851aaa8bb37'],
@@ -434,7 +434,6 @@ const PRECACHE_MANIFEST = [
     ["js/services/files.js", '8ebc81bb2b58cda4'],
     ["js/services/hotkeys-registry.js", 'c24321e33c8a3f26'],
     ["js/services/hotkeys.js", 'fa65e3ac0a79e134'],
-    ["js/services/http-client.js", '0f84e44ed3639de0'],
     ["js/services/notification-prefs.js", 'e3be3aa8c957ed76'],
     ["js/services/notification.js", 'c85c35a3d26ec606'],
     ["js/services/settings-registry.js", '3ebebebba7ce782a'],
