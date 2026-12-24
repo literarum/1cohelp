@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261224-1821';
+const ASSET_QUERY_VERSION = '20261224-2008';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261224-1821';
-const VERSION = `20261224-1821`;
+const MAIN_CSS_QUERY_VERSION = '20261224-2008';
+const VERSION = `20261224-2008`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -121,10 +121,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", 'cff3a6e054bd884d'],
+    ["index.html", '8e5f1ee5c98adcf6'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", 'ecf3c8b5e9ea369a'],
+    ["js/app/app-version.js", '4c56fc8b40eaf88b'],
     ["js/app/boot-profile.js", 'c3d33c2e2f6fbe1b'],
     ["js/app/data-clear.js", '23939439c8377b9c'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -153,10 +153,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'd5dd6a6eaded9b47'],
     ["js/components/theme.js", '1cfdc244f912754b'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", 'dfaf48bd798ba183'],
+    ["js/constants-pwa.js", 'e6caa3c370fe8418'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '3e97ecd450365dc4'],
+    ["js/data/changelog.js", '097da852bcdf4fe6'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", '32de3b3283541268'],
@@ -289,7 +289,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/notes-inn-check.js", '946efab84a71d6c0'],
     ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
     ["js/features/notes-snippets.js", 'dcecfb65450ba877'],
-    ["js/features/novice/novice-adapter.js", '28602369f2e7c45c'],
+    ["js/features/novice/novice-adapter.js", 'c31bb0dbdb465858'],
     ["js/features/novice/novice-applicability.js", 'ec8055bad6ce1a35'],
     ["js/features/novice/novice-assoc.js", 'd7cf17969aea9c4c'],
     ["js/features/novice/novice-bench.js", '91a78c572ce2c593'],

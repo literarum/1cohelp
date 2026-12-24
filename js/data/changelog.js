@@ -32,6 +32,18 @@ export const CHANGE_TYPES = Object.freeze({
 /** @type {ReadonlyArray<{version:string,date:string,title:string,summary:string,ref?:string,changes:Array<[string,string,string]>}>} */
 export const CHANGELOG = Object.freeze([
     {
+        version: '4.31.1',
+        date: '2026-12-24',
+        title: 'Своя модель ИИ учится и на небольшой базе',
+        summary:
+            'Если вы загрузили в помощник свою модель ИИ, она теперь дообучается и на небольшой базе. Встроенная модель работает как раньше.',
+        ref: 'Дообучение своей модели на небольших базах',
+        changes: [
+            ['improved', 'Помощник', 'Своя модель ИИ дообучается на базе среднего размера и чаще находит нужную статью'],
+            ['improved', 'Перенос обучения', 'Это дообучение сохраняется в файл и работает на другом компьютере'],
+        ],
+    },
+    {
         version: '4.31.0',
         date: '2026-12-24',
         title: 'Помощник честно говорит, когда не знает',
