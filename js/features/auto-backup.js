@@ -13,6 +13,7 @@
 import { State } from '../app/state.js';
 import { buildExportDataObjectFromDb } from './import-export.js';
 import { wrapBackup, deriveBackupKey, newSalt, PBKDF2_ITERATIONS } from './backup-envelope.js';
+import { removeSetting, writeSetting } from '../services/settings-store.js';
 
 export const AUTO_BACKUP_FILE_PREFIX = 'copilot-1co-backup_';
 export const DEFAULT_INTERVAL_HOURS = 24;
@@ -247,11 +248,7 @@ export async function runAutoBackup(opts = {}) {
         if (!fileName) return { ok: false, reason: 'no-data' };
         const now = new Date().toISOString();
         await saveAutoBackupConfig({ lastBackupAt: now, lastError: null });
-        try {
-            localStorage.setItem(LS_LAST_OK, String(Date.now()));
-        } catch {
-            /* localStorage недоступен */
-        }
+        writeSetting(LS_LAST_OK, Date.now());
         notifier()?.dismissImportant?.('auto-backup-error');
         if (interactive) {
             notifier()?.add(`Резервная копия сохранена: ${cfg.dirHandle.name}/${fileName}`, 'success', {
@@ -334,11 +331,7 @@ export async function configureAutoBackup() {
 
 export async function disableAutoBackup() {
     await saveAutoBackupConfig({ enabled: false, dirHandle: null });
-    try {
-        localStorage.removeItem(LS_LAST_OK);
-    } catch {
-        /* ignore */
-    }
+    removeSetting(LS_LAST_OK);
     notifier()?.add('Автобэкап отключён. Не забывайте делать экспорт вручную.', 'info', { duration: 5000 });
 }
 

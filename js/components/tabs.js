@@ -17,6 +17,7 @@ import {
 } from '../features/contextual-back-navigation.js';
 import { ui } from '../ui/kit/recipes.js';
 import { Tabs } from '../ui/kit/tabs.js';
+import { writeSetting } from '../services/settings-store.js';
 
 /** Допуск (px) при сравнении границ вкладок (субпиксельный рендер) */
 const LAYOUT_TOLERANCE_PX = 2;
@@ -659,7 +660,7 @@ async function setActiveTabCore(tabId, warningJustAccepted = false, navOptions =
     }
 
     State.currentSection = tabId;
-    localStorage.setItem('lastActiveTabCopilot1CO', tabId);
+    writeSetting('lastActiveTabCopilot1CO', tabId);
 
     const visiblePanels = Array.from(allTabContents).filter((c) => !c.classList.contains('hidden'));
     const nonTargetVisible = visiblePanels.filter((c) => c !== targetContent);

@@ -5,6 +5,8 @@
  * доля циклов с ошибками — раннее предупреждение до явного отказа (аналог synthetic/RUM + SLO).
  */
 
+import { readJsonSetting, removeSetting, writeJsonSetting } from '../services/settings-store.js';
+
 const STORAGE_KEY = 'copilot1co_client_slo_v1';
 const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_SAMPLES = 500;
@@ -32,35 +34,14 @@ export function percentileSorted(sortedAsc, p) {
 }
 
 function loadRaw() {
-    if (typeof localStorage !== 'undefined') {
-        try {
-            const raw = localStorage.getItem(STORAGE_KEY);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed && Array.isArray(parsed.samples)) {
-                    memoryFallbackStore = { samples: [...parsed.samples] };
-                    return memoryFallbackStore;
-                }
-            }
-        } catch {
-            /* ignore */
-        }
-    }
+    const saved = readJsonSetting(STORAGE_KEY);
+    if (Array.isArray(saved?.samples)) memoryFallbackStore = { samples: [...saved.samples] };
     return memoryFallbackStore;
 }
 
 function saveRaw(data) {
     memoryFallbackStore = { samples: Array.isArray(data.samples) ? [...data.samples] : [] };
-    if (typeof localStorage !== 'undefined') {
-        try {
-            localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify({ samples: memoryFallbackStore.samples }),
-            );
-        } catch {
-            /* квота или приватный режим — остаётся только память */
-        }
-    }
+    writeJsonSetting(STORAGE_KEY, { samples: memoryFallbackStore.samples });
 }
 
 function trimSamples(samples, now = Date.now()) {
@@ -153,11 +134,5 @@ export function evaluateClientSloAgainstBudgets(budgets = DEFAULT_CLIENT_SLO_BUD
 /** Для тестов и отладки */
 export function _resetClientSloStorageForTests() {
     memoryFallbackStore = { samples: [] };
-    if (typeof localStorage !== 'undefined') {
-        try {
-            localStorage.removeItem(STORAGE_KEY);
-        } catch {
-            /* ignore */
-        }
-    }
+    removeSetting(STORAGE_KEY);
 }

@@ -26,6 +26,7 @@ import {
     getGoogleDocsConnectionState,
     runGoogleDocsConnectivityProbes,
 } from './google-docs.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 const HISTORY_KEY = 'copilot1co:dx-history';
 const HISTORY_MAX = 8;
@@ -80,19 +81,11 @@ function downloadText(text, filename) {
 }
 
 function readHistory() {
-    try {
-        const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-        return Array.isArray(raw) ? raw : [];
-    } catch {
-        return [];
-    }
+    const saved = readJsonSetting(HISTORY_KEY);
+    return Array.isArray(saved) ? saved : [];
 }
 function writeHistory(list) {
-    try {
-        localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-HISTORY_MAX)));
-    } catch {
-        /* не критично */
-    }
+    writeJsonSetting(HISTORY_KEY, list.slice(-HISTORY_MAX));
 }
 
 /** Приводит отчёт к спискам с уровнем (error/warn/info) без дублей. */

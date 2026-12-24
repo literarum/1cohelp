@@ -28,6 +28,7 @@ import {
     formatDateShort,
 } from './changelog-model.js';
 import { groupedChangesHtml, versionBadgeHtml, dateHtml } from './changelog-render.js';
+import { localStore } from '../services/settings-store.js';
 
 export const WHATS_NEW_STORAGE_KEY = 'copilot.whatsNew.v1';
 export const WHATS_NEW_MODAL_ID = 'whatsNewModal';
@@ -41,7 +42,7 @@ const GIVE_UP_MS = 3 * 60 * 1000;
 /** @typedef {{ lastSeen?: string, seenAt?: string, enabled?: boolean, history?: string[] }} WhatsNewState */
 
 /** @returns {WhatsNewState} */
-export function readWhatsNewState(storage = safeStorage()) {
+export function readWhatsNewState(storage = localStore()) {
     try {
         const raw = storage?.getItem(WHATS_NEW_STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : null;
@@ -52,19 +53,11 @@ export function readWhatsNewState(storage = safeStorage()) {
 }
 
 /** @param {WhatsNewState} state */
-export function writeWhatsNewState(state, storage = safeStorage()) {
+export function writeWhatsNewState(state, storage = localStore()) {
     try {
         storage?.setItem(WHATS_NEW_STORAGE_KEY, JSON.stringify(state));
     } catch {
         /* хранилище недоступно — окно покажется ещё раз, это не страшно */
-    }
-}
-
-function safeStorage() {
-    try {
-        return typeof localStorage !== 'undefined' ? localStorage : null;
-    } catch {
-        return null;
     }
 }
 

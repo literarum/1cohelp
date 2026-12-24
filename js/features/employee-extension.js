@@ -6,6 +6,7 @@
 
 import { State } from '../app/state.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
+import { readSetting, writeSetting } from '../services/settings-store.js';
 
 let deps = {
     showNotification: null,
@@ -61,12 +62,12 @@ export async function loadEmployeeExtension() {
             const pref = await getFromIndexedDB('preferences', 'employeeExtension');
             extension = pref?.value || '';
         } else {
-            extension = localStorage.getItem('employeeExtension') || '';
+            extension = readSetting('employeeExtension') || '';
             console.warn('Загрузка добавочного номера из localStorage (DB недоступна)');
         }
     } catch (error) {
         console.error('Ошибка при загрузке добавочного номера:', error);
-        extension = localStorage.getItem('employeeExtension') || '';
+        extension = readSetting('employeeExtension') || '';
     }
     updateExtensionDisplay(extension);
 }
@@ -83,8 +84,9 @@ export async function saveEmployeeExtension(extensionValue) {
         if (State.db) {
             await saveToIndexedDB('preferences', { id: 'employeeExtension', value: valueToSave });
             console.log('Добавочный номер сохранен в IndexedDB:', valueToSave);
+        } else if (!writeSetting('employeeExtension', valueToSave)) {
+            throw new Error('Память браузера недоступна или заполнена');
         } else {
-            localStorage.setItem('employeeExtension', valueToSave);
             console.warn('Сохранение добавочного номера в localStorage (DB недоступна)');
         }
         updateExtensionDisplay(valueToSave);

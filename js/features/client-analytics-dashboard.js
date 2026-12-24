@@ -38,6 +38,7 @@ import { formatRussianPhoneForDisplay } from './client-analytics-parse.js';
 import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.js';
 import { regionByCode } from './client-analytics-registry.js';
 import { buildFrogIndex, matchRecordToFrogs, FROG_VIA_LABELS, FROG_LEVEL_LABELS } from './client-analytics-frogs.js';
+import { onSettingRestored, readSetting, writeSetting } from '../services/settings-store.js';
 
 const MODAL_ID = 'clientAnalyticsInsightsModal';
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -65,11 +66,7 @@ const PERIODS = [
 ];
 
 function readExpertPref() {
-    try {
-        return localStorage.getItem(EXPERT_KEY) === '1';
-    } catch {
-        return false;
-    }
+    return readSetting(EXPERT_KEY) === '1';
 }
 
 /** @type {{ loadRecords?: Function, loadFiles?: Function, loadBlacklistInns?: Function, openInnHistory?: Function, reprocess?: Function, notify?: Function }} */
@@ -662,14 +659,15 @@ function syncExpertUi() {
 
 function setExpert(on) {
     st.expert = !!on;
-    try {
-        localStorage.setItem(EXPERT_KEY, st.expert ? '1' : '0');
-    } catch {
-        /* приватный режим браузера — настройка живёт до закрытия */
-    }
+    writeSetting(EXPERT_KEY, st.expert ? '1' : '0');
     syncExpertUi();
     selectTab(st.tab);
 }
+
+onSettingRestored(EXPERT_KEY, () => {
+    st.expert = readExpertPref();
+    if (document.getElementById(MODAL_ID)) syncExpertUi();
+});
 
 function syncFilterCount() {
     const el = document.querySelector(`#${MODAL_ID} [data-role="filter-count"]`);

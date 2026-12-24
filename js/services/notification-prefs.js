@@ -5,6 +5,13 @@
  * Модуль не зависит от DOM, кроме applyToDocument(); вся логика решений — чистые функции.
  */
 
+import {
+    onSettingRestored,
+    readJsonSetting,
+    removeSetting,
+    writeJsonSetting,
+} from './settings-store.js';
+
 export const NOTIFICATION_PREFS_KEY = 'copilot1co:notification-prefs:v1';
 
 export const TOAST_POSITIONS = Object.freeze([
@@ -143,12 +150,7 @@ let cache = null;
 const listeners = new Set();
 
 function readStorage() {
-    try {
-        const raw = localStorage.getItem(NOTIFICATION_PREFS_KEY);
-        return normalizePrefs(raw ? JSON.parse(raw) : null);
-    } catch {
-        return normalizePrefs(null);
-    }
+    return normalizePrefs(readJsonSetting(NOTIFICATION_PREFS_KEY));
 }
 
 export function getPrefs() {
@@ -166,30 +168,31 @@ export function setPrefs(patch) {
         muted: patch && 'muted' in patch ? patch.muted : cur.muted,
     });
     cache = next;
-    try {
-        localStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(next));
-    } catch (e) {
-        console.warn('[notification-prefs] Не удалось сохранить настройки:', e);
-    }
+    writeJsonSetting(NOTIFICATION_PREFS_KEY, next);
+    announce();
+    return next;
+}
+
+function announce() {
     applyToDocument();
     listeners.forEach((fn) => {
         try {
-            fn(next);
+            fn(getPrefs());
         } catch {
             /* ignore */
         }
     });
-    return next;
 }
+
+onSettingRestored(NOTIFICATION_PREFS_KEY, () => {
+    cache = null;
+    announce();
+});
 
 export function resetPrefs({ keepMuted = false } = {}) {
     const muted = keepMuted ? getPrefs().muted : {};
     cache = null;
-    try {
-        localStorage.removeItem(NOTIFICATION_PREFS_KEY);
-    } catch {
-        /* ignore */
-    }
+    removeSetting(NOTIFICATION_PREFS_KEY);
     return setPrefs({ ...normalizePrefs(null), muted });
 }
 

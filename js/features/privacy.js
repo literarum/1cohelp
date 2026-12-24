@@ -12,6 +12,13 @@
  * а не шифрование базы — данные браузера по-прежнему доступны через инструменты разработчика.
  */
 
+import {
+    readJsonSetting,
+    readSession,
+    writeSession,
+    writeSetting,
+} from '../services/settings-store.js';
+
 const LOCK_KEY = 'copilot.lock.v1';
 const PRIVACY_KEY = 'copilot.privacyMode';
 export const IDLE_OPTIONS = [5, 15, 30, 60, 0];
@@ -42,24 +49,22 @@ export function isValidPin(pin) {
 }
 
 export function readLockConfig() {
-    try {
-        const c = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null');
-        if (!c || typeof c.hash !== 'string' || typeof c.salt !== 'string') return null;
-        return {
-            hash: c.hash,
-            salt: c.salt,
-            iterations: Number(c.iterations) || PIN_ITERATIONS,
-            idleMinutes: IDLE_OPTIONS.includes(Number(c.idleMinutes)) ? Number(c.idleMinutes) : DEFAULT_IDLE_MINUTES,
-            lockOnStart: c.lockOnStart !== false,
-        };
-    } catch {
-        return null;
-    }
+    const c = readJsonSetting(LOCK_KEY);
+    if (typeof c?.hash !== 'string' || typeof c.salt !== 'string') return null;
+    return {
+        hash: c.hash,
+        salt: c.salt,
+        iterations: Number(c.iterations) || PIN_ITERATIONS,
+        idleMinutes: IDLE_OPTIONS.includes(Number(c.idleMinutes)) ? Number(c.idleMinutes) : DEFAULT_IDLE_MINUTES,
+        lockOnStart: c.lockOnStart !== false,
+    };
 }
 
 function writeLockConfig(cfg) {
-    if (!cfg) localStorage.removeItem(LOCK_KEY);
-    else localStorage.setItem(LOCK_KEY, JSON.stringify(cfg));
+    // Молчать нельзя: человек будет думать, что блокировка включена.
+    if (!writeSetting(LOCK_KEY, cfg ? JSON.stringify(cfg) : null)) {
+        throw new Error('Не удалось сохранить блокировку: память браузера недоступна или заполнена.');
+    }
 }
 
 export async function setPin(pin, opts = {}) {
@@ -98,12 +103,7 @@ export function isPrivacyMode() {
 
 export function setPrivacyMode(on) {
     document.documentElement.classList.toggle('privacy-mode', Boolean(on));
-    try {
-        if (on) sessionStorage.setItem(PRIVACY_KEY, '1');
-        else sessionStorage.removeItem(PRIVACY_KEY);
-    } catch {
-        /* ignore */
-    }
+    writeSession(PRIVACY_KEY, on ? '1' : null);
     let banner = document.getElementById('privacyModeBanner');
     if (on && !banner) {
         banner = document.createElement('button');
@@ -267,11 +267,7 @@ let initialized = false;
 export function initPrivacy() {
     if (initialized) return;
     initialized = true;
-    try {
-        if (sessionStorage.getItem(PRIVACY_KEY) === '1') setPrivacyMode(true);
-    } catch {
-        /* ignore */
-    }
+    if (readSession(PRIVACY_KEY) === '1') setPrivacyMode(true);
     const mark = () => {
         lastInput = Date.now();
     };

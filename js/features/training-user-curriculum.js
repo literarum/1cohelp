@@ -7,6 +7,7 @@
 
 import { TRAINING_USER_CURRICULUM_BACKUP_KEY } from '../constants.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 const MAX_BODY_LEN = 50000;
 const MAX_TITLE_LEN = 500;
@@ -288,28 +289,17 @@ export function dedupeStepIds(steps) {
 }
 
 function writeMirror(tracks) {
-    try {
-        const payload = {
-            schemaVersion: 1,
-            tracks,
-            updatedAt: new Date().toISOString(),
-        };
-        localStorage.setItem(TRAINING_USER_CURRICULUM_BACKUP_KEY, JSON.stringify(payload));
-    } catch (e) {
-        console.warn('[training-user-curriculum] localStorage mirror failed', e);
-    }
+    writeJsonSetting(TRAINING_USER_CURRICULUM_BACKUP_KEY, {
+        schemaVersion: 1,
+        tracks,
+        updatedAt: new Date().toISOString(),
+    });
 }
 
 function readMirrorTracks() {
-    try {
-        const raw = localStorage.getItem(TRAINING_USER_CURRICULUM_BACKUP_KEY);
-        if (!raw) return [];
-        const p = JSON.parse(raw);
-        const arr = Array.isArray(p?.tracks) ? p.tracks : [];
-        return arr.map(normalizeUserTrackRecord).filter(Boolean);
-    } catch {
-        return [];
-    }
+    const saved = readJsonSetting(TRAINING_USER_CURRICULUM_BACKUP_KEY);
+    const list = Array.isArray(saved?.tracks) ? saved.tracks : [];
+    return list.map(normalizeUserTrackRecord).filter(Boolean);
 }
 
 /**

@@ -9,6 +9,7 @@ import {
 import { storeConfigs } from './stores.js';
 import { State } from '../app/state.js';
 import { announceStoreWrite } from '../features/storage-guard.js';
+import { writeSession } from '../services/settings-store.js';
 
 // ============================================================================
 // ИНИЦИАЛИЗАЦИЯ БАЗЫ ДАННЫХ
@@ -114,17 +115,7 @@ export function initDB() {
                 `[initDB - onupgradeneeded] Обновление базы данных с версии ${e.oldVersion} до ${e.newVersion}`,
             );
 
-            try {
-                sessionStorage.setItem('dbJustUpgraded', 'true');
-                console.log(
-                    "[initDB - onupgradeneeded] Установлен флаг 'dbJustUpgraded' в sessionStorage.",
-                );
-            } catch (storageError) {
-                console.error(
-                    '[initDB - onupgradeneeded] Не удалось установить флаг в sessionStorage:',
-                    storageError,
-                );
-            }
+            writeSession('dbJustUpgraded', 'true');
 
             if (!transaction) {
                 console.error(

@@ -4,10 +4,11 @@ import { isReducedMotion } from '../utils/motion-pref.js';
 
 /**
  * Праздничный «режим дня рождения»: оформление, конфетти, доступность (prefers-reduced-motion).
- * Дублирование состояния: userPreferences (IndexedDB) + зеркало localStorage с проверкой записи.
+ * Дублирование состояния: userPreferences (IndexedDB) + зеркало localStorage.
  */
 
 import { BIRTHDAY_MODE_LOCAL_MIRROR_KEY } from '../constants.js';
+import { writeSetting } from '../services/settings-store.js';
 
 export const BIRTHDAY_FX_LAYER_ID = 'birthdayFxLayer';
 export const BIRTHDAY_GARLAND_ID = 'birthdayGarland';
@@ -43,25 +44,9 @@ export function prefersReducedMotion() {
     return isReducedMotion();
 }
 
-/**
- * Пишет зеркало и сверяет чтением (двухконтурная проверка).
- * @param {boolean} enabled
- */
+/** @param {boolean} enabled */
 function mirrorBirthdayFlag(enabled) {
-    if (typeof localStorage === 'undefined') return;
-    const val = enabled ? '1' : '0';
-    try {
-        localStorage.setItem(BIRTHDAY_MODE_LOCAL_MIRROR_KEY, val);
-        const readBack = localStorage.getItem(BIRTHDAY_MODE_LOCAL_MIRROR_KEY);
-        if (readBack !== val) {
-            console.warn('[birthday-mode] зеркало localStorage: расхождение после записи', {
-                expected: val,
-                readBack,
-            });
-        }
-    } catch (e) {
-        console.warn('[birthday-mode] не удалось записать зеркало localStorage', e);
-    }
+    writeSetting(BIRTHDAY_MODE_LOCAL_MIRROR_KEY, enabled ? '1' : '0');
 }
 
 /**

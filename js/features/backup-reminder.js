@@ -15,6 +15,7 @@ import {
     readDeferUntilMs,
     writeDeferUntilMs,
 } from './backup-reminder-defer.js';
+import { readNumberSetting, writeSetting } from '../services/settings-store.js';
 
 export { STORAGE_KEY_DEFER_UNTIL } from './backup-reminder-defer.js';
 
@@ -60,22 +61,11 @@ export function shouldShowBackupReminder(now, firstLaunchMs, lastShownMs, enable
 }
 
 function _readNum(key) {
-    try {
-        const v = localStorage.getItem(key);
-        if (v == null || v === '') return null;
-        const n = parseInt(v, 10);
-        return Number.isFinite(n) ? n : null;
-    } catch {
-        return null;
-    }
+    return readNumberSetting(key);
 }
 
 function _writeNum(key, n) {
-    try {
-        localStorage.setItem(key, String(n));
-    } catch {
-        /* второй контур: preferences */
-    }
+    writeSetting(key, n);
 }
 
 function _getOrInitFirstLaunch(now) {

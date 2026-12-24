@@ -146,26 +146,6 @@ export function initClearDataFunctionality() {
         closeConfirmModal();
 
         try {
-            localStorage.setItem('copilotIsReloadingAfterClear', 'true');
-            console.log("Flag 'copilotIsReloadingAfterClear' set in localStorage.");
-        } catch (e) {
-            console.error("Failed to set 'copilotIsReloadingAfterClear' flag in localStorage:", e);
-            const { notificationService, showNotificationFn } = getNotificationGateway();
-            if (notificationService && notificationService.add) {
-                notificationService.add(
-                    'Ошибка установки флага перезагрузки. Очистка может пройти некорректно.',
-                    'error',
-                    { important: true },
-                );
-            } else {
-                showNotificationFn(
-                    'Ошибка установки флага перезагрузки. Очистка может пройти некорректно.',
-                    'error',
-                );
-            }
-        }
-
-        try {
             console.log('Data clearing starting...');
             if (typeof clearAllApplicationData === 'function') {
                 await clearAllApplicationData((percentage, message) => {

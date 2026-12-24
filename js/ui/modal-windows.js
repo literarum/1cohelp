@@ -28,6 +28,7 @@
 
 import { motionMs, MOTION_EASE } from '../utils/motion-pref.js';
 import { duration as motionDuration, easing as motionEasing } from './motion-engine.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 /** Запасной размер окна для чтения, если шрифт измерить нельзя (тесты, нет вёрстки). */
 export const WINDOW_COMFORT_W = 440;
@@ -117,20 +118,12 @@ function vh() {
 }
 
 function loadMemory() {
-    try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        return raw && typeof raw === 'object' ? raw : {};
-    } catch {
-        return {};
-    }
+    const raw = readJsonSetting(STORAGE_KEY, {});
+    return typeof raw === 'object' ? raw : {};
 }
 
 function saveMemory() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
-    } catch {
-        /* приватный режим — без запоминания */
-    }
+    writeJsonSetting(STORAGE_KEY, memory);
 }
 
 function rememberRect(overlay, rect) {

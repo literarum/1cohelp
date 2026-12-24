@@ -43,6 +43,7 @@ import { bindEngineeringCockpitScrollNav } from './engineering-cockpit-scroll-na
 import { getRuntimeTelemetrySupportSnapshot } from './runtime-telemetry-observers.js';
 import { getRuntimeFetchInterceptMeta } from './runtime-fetch-intercept.js';
 import { APP_VERSION } from '../app/app-version.js';
+import { isDebugEnabled } from '../services/settings-store.js';
 
 /** Буфер можно держать большим: список логов виртуализирован и не рисует всё сразу. */
 const LOG_BUFFER_LIMIT = 3000;
@@ -209,12 +210,7 @@ function installConsoleInterceptors() {
     // Как и загрузочный перехватчик в index.html: подробные log/debug попадают в DevTools только
     // при localStorage.copilotDebug === '1'. Раньше после установки кокпита сотни строк шли в консоль
     // всегда — это заметно тормозило страницу с открытыми DevTools. Журнал кокпита пишется всегда.
-    let verbose = false;
-    try {
-        verbose = typeof localStorage !== 'undefined' && localStorage.getItem('copilotDebug') === '1';
-    } catch {
-        verbose = false;
-    }
+    const verbose = isDebugEnabled();
     const patchMethod = (method, nativeMethod) => {
         const forward = typeof nativeMethod === 'function' ? nativeMethod : nativeConsole.log;
         const quiet = (method === 'log' || method === 'debug') && !verbose;

@@ -16,6 +16,7 @@
 
 import { activateModalFocus, deactivateModalFocus } from '../ui/modals-manager.js';
 import { isReducedMotion } from '../utils/motion-pref.js';
+import { readJsonSetting, removeSetting, writeJsonSetting } from '../services/settings-store.js';
 
 /** @typedef {'sure' | 'unsure' | 'guess'} Confidence */
 
@@ -162,28 +163,25 @@ function signature(questions) {
 export function saveQuizSession(key, s, now = Date.now()) {
     const { optionOrder, queue, results } = s;
     const pos = s.pos + (s.last ? 1 : 0);
-    try {
-        localStorage.setItem(
-            SAVE_PREFIX + key,
-            JSON.stringify({ sig: signature(s.questions), optionOrder, queue, results, pos, spent: now - s.startedAt }),
-        );
-    } catch {
-        // хранилище недоступно или заполнено — тест продолжается без запоминания места
-    }
+    // Не записалось — тест продолжается без запоминания места.
+    writeJsonSetting(SAVE_PREFIX + key, {
+        sig: signature(s.questions),
+        optionOrder,
+        queue,
+        results,
+        pos,
+        spent: now - s.startedAt,
+    });
 }
 
 export function clearQuizSession(key) {
-    try {
-        localStorage.removeItem(SAVE_PREFIX + key);
-    } catch {
-        /* хранилище недоступно */
-    }
+    removeSetting(SAVE_PREFIX + key);
 }
 
 /** Продолжить с того же места; null, если нечего продолжать или вопросы изменились. */
 export function restoreQuizSession(key, questions, now = Date.now()) {
     try {
-        const raw = JSON.parse(localStorage.getItem(SAVE_PREFIX + key) || 'null');
+        const raw = readJsonSetting(SAVE_PREFIX + key);
         const fresh = createQuizSession(questions, { shuffle: false, now });
         if (!raw || raw.sig !== signature(fresh.questions) || !(raw.pos > 0)) return null;
         return {

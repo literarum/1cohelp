@@ -19,6 +19,7 @@ import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { animateFreshItems } from '../ui/motion.js';
 import { resolveAdditionalInfo, createAdditionalInfoElement } from './step-additional-info.js';
 import { Segmented } from '../ui/kit/segmented.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 // ============================================================================
 // КОМПОНЕНТ ГЛАВНОГО АЛГОРИТМА
@@ -55,16 +56,8 @@ function parseCollapseStatePayload(raw) {
  * Читает зеркало из localStorage (резервный контур, если IndexedDB недоступен или пуст).
  */
 function loadMainAlgoCollapseStateFromLocalMirror() {
-    try {
-        if (typeof localStorage === 'undefined') return null;
-        const raw = localStorage.getItem(MAIN_ALGO_COLLAPSE_LOCAL_MIRROR_KEY);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        return parseCollapseStatePayload(parsed);
-    } catch (e) {
-        console.warn('[loadMainAlgoCollapseState] Ошибка чтения зеркала localStorage:', e);
-        return null;
-    }
+    const saved = readJsonSetting(MAIN_ALGO_COLLAPSE_LOCAL_MIRROR_KEY);
+    return saved ? parseCollapseStatePayload(saved) : null;
 }
 
 export async function loadMainAlgoCollapseState() {
@@ -100,13 +93,7 @@ export async function saveMainAlgoCollapseState(state) {
     } catch (error) {
         console.error('[saveMainAlgoCollapseState] Ошибка сохранения в IndexedDB:', error);
     }
-    try {
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(MAIN_ALGO_COLLAPSE_LOCAL_MIRROR_KEY, JSON.stringify(normalized));
-        }
-    } catch (e) {
-        console.warn('[saveMainAlgoCollapseState] Ошибка зеркала localStorage:', e);
-    }
+    writeJsonSetting(MAIN_ALGO_COLLAPSE_LOCAL_MIRROR_KEY, normalized);
 }
 
 /**

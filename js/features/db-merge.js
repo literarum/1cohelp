@@ -23,6 +23,7 @@ import {
     saveToIndexedDB,
 } from '../db/indexeddb.js';
 import { base64ToBlob } from '../utils/helpers.js';
+import { localStore } from '../services/settings-store.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setDbMergeDependencies)
@@ -2263,7 +2264,7 @@ function normalizeStoredMergeHistoryEntry(raw) {
  * @returns {DbMergeHistoryEntry[]}
  */
 export function loadMergeHistoryEntries(storageLike) {
-    const storage = storageLike ?? globalThis.localStorage;
+    const storage = storageLike ?? localStore();
     if (!storage || typeof storage.getItem !== 'function') return [];
     try {
         const raw = storage.getItem(DB_MERGE_HISTORY_STORAGE_KEY);
@@ -2288,7 +2289,7 @@ export function loadMergeHistoryEntries(storageLike) {
  * @param {{ setItem: (k: string, v: string) => void }} storageLike
  */
 function saveMergeHistoryEntries(entries, storageLike) {
-    const storage = storageLike ?? globalThis.localStorage;
+    const storage = storageLike ?? localStore();
     if (!storage || typeof storage.setItem !== 'function') return;
     const trimmed = entries.slice(0, DB_MERGE_HISTORY_MAX_ENTRIES);
     const doc = { v: DB_MERGE_HISTORY_DOC_VERSION, entries: trimmed };
@@ -2303,7 +2304,7 @@ export function appendMergeHistoryEntry(entry, storageLike) {
     if (!entry || entry.v !== 1) return;
     const normalized = normalizeStoredMergeHistoryEntry(entry);
     if (!normalized) return;
-    const storage = storageLike ?? globalThis.localStorage;
+    const storage = storageLike ?? localStore();
     const prev = loadMergeHistoryEntries(storage);
     const next = [normalized, ...prev.filter((e) => e.id !== normalized.id)].slice(
         0,

@@ -117,6 +117,7 @@ import { APP_VERSION } from '../../app/app-version.js';
 import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
+import { readSetting, writeSetting } from '../../services/settings-store.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
 
@@ -286,19 +287,10 @@ function currentNotes() {
  */
 const BUILTIN_KEY = 'novice.builtInKnowledge';
 export function builtInEnabled() {
-    try {
-        return localStorage.getItem(BUILTIN_KEY) !== 'off';
-    } catch {
-        return true;
-    }
+    return readSetting(BUILTIN_KEY) !== 'off';
 }
 function setBuiltInEnabled(on) {
-    try {
-        if (on) localStorage.removeItem(BUILTIN_KEY);
-        else localStorage.setItem(BUILTIN_KEY, 'off');
-    } catch {
-        /* хранилище недоступно — выбор действует до перезагрузки */
-    }
+    writeSetting(BUILTIN_KEY, on ? null : 'off');
 }
 
 /**
@@ -309,19 +301,10 @@ function setBuiltInEnabled(on) {
 const NEURAL_KEY = 'novice.builtInNeural';
 const NEURAL_URL = new URL('../../../assets/novice-model/e5-ru.bin', import.meta.url).href;
 function builtInNeuralEnabled() {
-    try {
-        return localStorage.getItem(NEURAL_KEY) !== 'off';
-    } catch {
-        return true;
-    }
+    return readSetting(NEURAL_KEY) !== 'off';
 }
 function setBuiltInNeuralEnabled(on) {
-    try {
-        if (on) localStorage.removeItem(NEURAL_KEY);
-        else localStorage.setItem(NEURAL_KEY, 'off');
-    } catch {
-        /* хранилище недоступно — выбор действует до перезагрузки */
-    }
+    writeSetting(NEURAL_KEY, on ? null : 'off');
 }
 
 /** Скачать и подключить встроенную нейросеть. false — не вышло (причина в state.neuralError). */

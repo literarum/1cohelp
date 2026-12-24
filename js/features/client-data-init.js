@@ -19,6 +19,7 @@ import {
     setClientNotesSaveStatus,
 } from './client-data.js';
 import { ui } from '../ui/kit/recipes.js';
+import { removeSetting } from '../services/settings-store.js';
 
 let State = null;
 let debounce = null;
@@ -428,12 +429,8 @@ export async function initClientDataSystem() {
     import('./appeal-archive.js')
         .then((m) => m.initAppealArchiveButtons())
         .catch((e) => console.warn('[appeal-archive] init failed', e));
-    try {
-        // Чек-лист шагов главного алгоритма убран по решению владельца — чистим его прежнюю отметку.
-        localStorage.removeItem('copilot.mainChecklist.v1');
-    } catch {
-        /* хранилище недоступно */
-    }
+    // Чек-лист шагов главного алгоритма убран по решению владельца — чистим его прежнюю отметку.
+    removeSetting('copilot.mainChecklist.v1');
     import('./notes-snippets.js')
         .then((m) => m.initNotesSnippets())
         .catch((e) => console.warn('[notes-snippets] init failed', e));

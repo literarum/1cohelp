@@ -6,6 +6,7 @@
 
 import { ENTITY_EDIT_HISTORY_STORE, ENTITY_HISTORY_LOCAL_MIRROR_PREFIX } from '../constants.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 /**
  * Резервное зеркало без Blob (только метаданные и алгоритм JSON) — второй контур при частичной деградации IDB.
@@ -14,17 +15,13 @@ import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
  */
 export function mirrorEntityHistoryMetaToLocalStorage(entityKey, stacks) {
     try {
-        if (typeof localStorage === 'undefined') return;
         const slimUndo = (stacks.undoStack || []).map((entry) => slimSnapshotForMirror(entry));
         const slimRedo = (stacks.redoStack || []).map((entry) => slimSnapshotForMirror(entry));
-        localStorage.setItem(
-            ENTITY_HISTORY_LOCAL_MIRROR_PREFIX + entityKey,
-            JSON.stringify({
-                updatedAt: new Date().toISOString(),
-                undoStack: slimUndo,
-                redoStack: slimRedo,
-            }),
-        );
+        writeJsonSetting(ENTITY_HISTORY_LOCAL_MIRROR_PREFIX + entityKey, {
+            updatedAt: new Date().toISOString(),
+            undoStack: slimUndo,
+            redoStack: slimRedo,
+        });
     } catch (e) {
         console.warn('[entity-edit-history-idb] Зеркало localStorage не записано:', e);
     }
@@ -71,21 +68,12 @@ export async function loadEntityHistoryStacks(entityKey) {
  * @returns {Promise<{ undoStack: unknown[], redoStack: unknown[] } | null>}
  */
 async function tryLoadMirrorFromLocalStorage(entityKey) {
-    try {
-        if (typeof localStorage === 'undefined') return null;
-        const raw = localStorage.getItem(ENTITY_HISTORY_LOCAL_MIRROR_PREFIX + entityKey);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.undoStack) && Array.isArray(parsed.redoStack)) {
-            console.warn(
-                '[entity-edit-history-idb] Использовано зеркало localStorage (без бинарных скриншотов).',
-            );
-            return { undoStack: parsed.undoStack, redoStack: parsed.redoStack };
-        }
-    } catch (e) {
-        console.warn('[entity-edit-history-idb] Ошибка чтения зеркала:', e);
-    }
-    return null;
+    const saved = readJsonSetting(ENTITY_HISTORY_LOCAL_MIRROR_PREFIX + entityKey);
+    if (!Array.isArray(saved?.undoStack) || !Array.isArray(saved.redoStack)) return null;
+    console.warn(
+        '[entity-edit-history-idb] Использовано зеркало localStorage (без бинарных скриншотов).',
+    );
+    return { undoStack: saved.undoStack, redoStack: saved.redoStack };
 }
 
 /**

@@ -7,6 +7,8 @@
  * Тот же ключ читает ранний скрипт в index.html (тема без мигания при загрузке).
  */
 
+import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+
 export const THEME_SCHEDULE_KEY = 'copilot.themeSchedule.v1';
 export const DEFAULT_THEME_SCHEDULE = Object.freeze({
     enabled: false,
@@ -30,20 +32,12 @@ export function sanitizeThemeSchedule(raw) {
 }
 
 export function readThemeSchedule() {
-    try {
-        return sanitizeThemeSchedule(JSON.parse(localStorage.getItem(THEME_SCHEDULE_KEY) || 'null'));
-    } catch {
-        return { ...DEFAULT_THEME_SCHEDULE };
-    }
+    return sanitizeThemeSchedule(readJsonSetting(THEME_SCHEDULE_KEY));
 }
 
 export function writeThemeSchedule(patch) {
     const next = sanitizeThemeSchedule({ ...readThemeSchedule(), ...patch });
-    try {
-        localStorage.setItem(THEME_SCHEDULE_KEY, JSON.stringify(next));
-    } catch {
-        /* хранилище недоступно — расписание действует до перезагрузки */
-    }
+    writeJsonSetting(THEME_SCHEDULE_KEY, next);
     return next;
 }
 

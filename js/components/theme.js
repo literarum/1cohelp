@@ -12,20 +12,17 @@ import {
     isDarkBySchedule,
     msUntilNextSwitch,
     initThemeScheduleUI,
+    THEME_SCHEDULE_KEY,
 } from './theme-schedule.js';
+import { onSettingRestored, writeJsonSetting, writeSetting } from '../services/settings-store.js';
 
 /**
  * Компонент темы (светлая / тёмная / системная).
  */
 
 function persistLoadingThemeHint(mode, isDark) {
-    try {
-        const normalizedMode = mode === 'dark' || mode === 'light' ? mode : 'auto';
-        localStorage.setItem(LOADING_THEME_HINT_KEY, normalizedMode);
-        localStorage.setItem(LOADING_THEME_RESOLVED_KEY, isDark ? 'dark' : 'light');
-    } catch {
-        // no-op: storage can be unavailable in private mode/restricted contexts
-    }
+    writeSetting(LOADING_THEME_HINT_KEY, mode === 'dark' || mode === 'light' ? mode : 'auto');
+    writeSetting(LOADING_THEME_RESOLVED_KEY, isDark ? 'dark' : 'light');
 }
 
 function parseCssColorToRgb(value) {
@@ -124,11 +121,7 @@ function buildLoadingOverlaySnapshot(isDarkTheme) {
 }
 
 function persistLoadingOverlaySnapshot(snapshot) {
-    try {
-        localStorage.setItem(LOADING_OVERLAY_SNAPSHOT_KEY, JSON.stringify(snapshot));
-    } catch {
-        // no-op: storage can be unavailable in private mode/restricted contexts
-    }
+    writeJsonSetting(LOADING_OVERLAY_SNAPSHOT_KEY, snapshot);
 }
 
 function applyLoadingOverlayTheme(isDark, persist = true) {
@@ -306,13 +299,19 @@ export function applyThemeOverrides(map = {}) {
 
 /** Блок «Авто по расписанию» в «Оформлении»; при изменении переприменяет тему, если выбрано «Авто». */
 export function initThemeSchedule() {
-    initThemeScheduleUI({
-        onChange: () => {
-            const mode = State.userPreferences?.theme;
-            const previewAuto = document.querySelector(
-                '#appCustomizationModal input[name="themeMode"][value="auto"]',
-            )?.checked;
-            if (mode === 'auto' || previewAuto) setTheme('auto', { preview: mode !== 'auto' });
-        },
+    const reapply = () => {
+        const mode = State.userPreferences?.theme;
+        const previewAuto = document.querySelector(
+            '#appCustomizationModal input[name="themeMode"][value="auto"]',
+        )?.checked;
+        if (mode === 'auto' || previewAuto) setTheme('auto', { preview: mode !== 'auto' });
+    };
+    initThemeScheduleUI({ onChange: reapply });
+    stopListeningSchedule?.();
+    stopListeningSchedule = onSettingRestored(THEME_SCHEDULE_KEY, () => {
+        document.getElementById('acThemeSchedule')?.remove();
+        initThemeScheduleUI({ onChange: reapply });
+        reapply();
     });
 }
+let stopListeningSchedule = null;

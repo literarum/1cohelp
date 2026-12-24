@@ -2,6 +2,7 @@
 
 import { isHeaderTimerShown } from '../ui/header-timer-visibility.js';
 import { ONBOARDING_AUTO_OFFER_STORAGE_KEY } from '../constants.js';
+import { readSetting, writeSetting } from '../services/settings-store.js';
 
 const DRIVER_VENDOR_VERSION = '1.4.0';
 const DRIVER_SCRIPT_SRC = `vendor/driver.js/${DRIVER_VENDOR_VERSION}/driver.js.iife.js`;
@@ -890,13 +891,7 @@ function buildTourSteps() {
 }
 
 function setOnboardingAutoOfferInStorage() {
-    try {
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(ONBOARDING_AUTO_OFFER_STORAGE_KEY, '1');
-        }
-    } catch {
-        /* ignore */
-    }
+    writeSetting(ONBOARDING_AUTO_OFFER_STORAGE_KEY, '1');
 }
 
 async function persistOnboardingAutoPromptConsumed() {
@@ -1042,17 +1037,7 @@ export function shouldShowOnboardingAfterInit() {
     const p = deps.State.userPreferences;
     if (p.onboardingTourCompleted === true) return false;
     if (p.onboardingTourAutoPromptConsumed === true) return false;
-    try {
-        if (
-            typeof localStorage !== 'undefined' &&
-            localStorage.getItem(ONBOARDING_AUTO_OFFER_STORAGE_KEY) === '1'
-        ) {
-            return false;
-        }
-    } catch {
-        /* ignore */
-    }
-    return true;
+    return readSetting(ONBOARDING_AUTO_OFFER_STORAGE_KEY) !== '1';
 }
 
 export async function startOnboardingTour() {

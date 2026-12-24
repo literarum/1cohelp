@@ -1,6 +1,7 @@
 'use strict';
 
 import { ui } from './kit/recipes.js';
+import { readSetting, writeSetting } from '../services/settings-store.js';
 
 /**
  * Модуль управления модальными окнами
@@ -517,7 +518,7 @@ export function initBeforeUnloadHandler() {
  * Доп. data-атрибуты для split root:
  * - data-split-min-left
  * - data-split-min-right
- * - data-split-storage-key (опционально, для запоминания ширины)
+ * - data-split-storage-key (опционально, для запоминания ширины; ключ начинается с «copilot.split.»)
  */
 export function initDraggableVerticalSplitters(rootElement, options = {}) {
     const root =
@@ -567,18 +568,10 @@ export function initDraggableVerticalSplitters(rootElement, options = {}) {
         };
 
         if (storageKey) {
-            try {
-                const storedRaw = window.localStorage.getItem(storageKey);
-                const storedWidth = Number.parseFloat(storedRaw || '');
-                if (Number.isFinite(storedWidth)) {
-                    const containerWidth = splitRoot.getBoundingClientRect().width;
-                    applyLeftWidth(clampLeftWidth(storedWidth, containerWidth));
-                }
-            } catch (error) {
-                console.warn(
-                    '[initDraggableVerticalSplitters] Не удалось прочитать localStorage:',
-                    error,
-                );
+            const storedWidth = Number.parseFloat(readSetting(storageKey) || '');
+            if (Number.isFinite(storedWidth)) {
+                const containerWidth = splitRoot.getBoundingClientRect().width;
+                applyLeftWidth(clampLeftWidth(storedWidth, containerWidth));
             }
         }
 
@@ -586,14 +579,7 @@ export function initDraggableVerticalSplitters(rootElement, options = {}) {
             if (!storageKey) return;
             const currentWidth = Number.parseFloat(splitRoot.dataset.splitCurrentLeft || '');
             if (!Number.isFinite(currentWidth)) return;
-            try {
-                window.localStorage.setItem(storageKey, String(currentWidth));
-            } catch (error) {
-                console.warn(
-                    '[initDraggableVerticalSplitters] Не удалось записать localStorage:',
-                    error,
-                );
-            }
+            writeSetting(storageKey, currentWidth);
         };
 
         const HANDLE_HIT_MARGIN_PX = 40;

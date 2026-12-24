@@ -11,6 +11,7 @@ import { clearPendingNotes } from './client-notes-guard.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshClientDataHistoryToolbar } from '../history/modal-entity-history.js';
+import { removeSetting, writeJsonSetting } from '../services/settings-store.js';
 
 let deps = {
     showNotification: null,
@@ -99,11 +100,7 @@ export async function saveClientData() {
             lastSavedClientNotes = clientDataToSave.notes;
             clearPendingNotes();
             setClientNotesSaveStatus('saved');
-            try {
-                localStorage.removeItem('clientData');
-            } catch {
-                /* резервная копия больше не нужна */
-            }
+            removeSetting('clientData'); // резервная копия больше не нужна
 
             if (oldData !== null && oldData !== undefined) {
                 try {
@@ -141,8 +138,7 @@ export async function saveClientData() {
     }
 
     if (!savedToDB) {
-        try {
-            localStorage.setItem('clientData', JSON.stringify(clientDataToSave));
+        if (writeJsonSetting('clientData', clientDataToSave)) {
             console.warn(
                 'Данные клиента сохранены в localStorage (БД недоступна или ошибка сохранения в БД).',
             );
@@ -153,10 +149,9 @@ export async function saveClientData() {
                     'warning',
                 );
             }
-        } catch (lsError) {
+        } else {
             console.error(
                 'Критическая ошибка: Не удалось сохранить данные клиента ни в БД, ни в localStorage!',
-                lsError,
             );
             if (deps.showNotification) {
                 deps.showNotification(

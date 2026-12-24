@@ -28,6 +28,7 @@ import {
 } from './xml-analyzer-insights.js';
 import { analyzeBlob, base64ToBytes, certToPem, certValidityState } from './xml-analyzer-crypto.js';
 import { REQUISITE_LABELS, checkRequisite, requisiteKindByName } from './xml-analyzer-ids.js';
+import { readJsonSetting, writeJsonSetting, writeSetting } from '../services/settings-store.js';
 
 const ROW_H = 26;
 
@@ -682,11 +683,7 @@ export function createExplorerView(ctx) {
         const hook = panelHooks[id];
         if (hook) hook();
         if (focus) tabBtns.get(id).focus();
-        try {
-            localStorage.setItem('xmlAnalyzerLastTab', id);
-        } catch {
-            // хранилище недоступно
-        }
+        writeSetting('xmlAnalyzerLastTab', id);
     }
     const panelHooks = {};
 
@@ -921,13 +918,7 @@ export function createExplorerView(ctx) {
 
     function buildTree() {
         const wrap = h('div', { class: 'xa-treewrap' });
-        const stored = (() => {
-            try {
-                return JSON.parse(localStorage.getItem('xmlAnalyzerSearchOpts') || '{}');
-            } catch {
-                return {};
-            }
-        })();
+        const stored = readJsonSetting('xmlAnalyzerSearchOpts', {});
         const opts = { names: stored.names !== false, attrs: stored.attrs !== false, values: stored.values !== false };
 
         const input = h('input', { type: 'search', class: 'xa-input', placeholder: 'Поиск по тегам, атрибутам и значениям…', 'aria-label': 'Поиск по документу', autocomplete: 'off', spellcheck: 'false' });
@@ -937,11 +928,7 @@ export function createExplorerView(ctx) {
             cb.checked = opts[key];
             cb.addEventListener('change', () => {
                 opts[key] = cb.checked;
-                try {
-                    localStorage.setItem('xmlAnalyzerSearchOpts', JSON.stringify(opts));
-                } catch {
-                    // ignore
-                }
+                writeJsonSetting('xmlAnalyzerSearchOpts', opts);
                 run(input.value);
             });
             return h('label', { class: 'xa-opt' }, cb, h('span', { text: label }));

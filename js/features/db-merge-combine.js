@@ -11,39 +11,22 @@
  * Модуль не читает базу и DOM: только данные на входе и данные на выходе.
  */
 
+import { PREFERENCE_RECORDS } from '../services/settings-registry.js';
 import { contentKey, factKey } from './novice/novice-text.js';
 import { changeExcerpt } from './novice/novice-kb.js';
 import { reconcileTrainingProgress } from './training-store.js';
 import { buildArchiveRecord } from './appeal-archive.js';
 
+const recordsOfKind = (kind) =>
+    Object.freeze(
+        new Set(Object.keys(PREFERENCE_RECORDS).filter((id) => PREFERENCE_RECORDS[id] === kind)),
+    );
+
 /** Служебные записи: описывают состояние этой копии приложения и в другой базе не нужны. */
-export const TECHNICAL_PREF_IDS = Object.freeze(
-    new Set([
-        'searchIndexStatus',
-        'seedFlags',
-        'schemaVersion',
-        'extLinksCategoryMigrationDone_v1',
-        'autoBackup',
-        'employeeExtension',
-    ]),
-);
+export const TECHNICAL_PREF_IDS = recordsOfKind('technical');
 
 /** Внешний вид и расположение элементов: личное для каждого рабочего места. */
-export const LOOK_PREF_IDS = Object.freeze(
-    new Set([
-        'uiSettings',
-        'userGlobalPreferences',
-        'viewPreferences',
-        'customBackgroundImage',
-        'myLooks',
-        'clientAnalyticsOrgView',
-        'mainAlgoCollapsedState_v1',
-        'mainAlgoHeadersOnly_v1',
-        'mainAlgoDensity_v1',
-        'mainAlgoHeadersExpanded_v1',
-        'mainAlgoGroupsOpen_v1',
-    ]),
-);
+export const LOOK_PREF_IDS = recordsOfKind('look');
 
 /** @returns {'technical'|'look'|'data'} вид записи хранилища preferences */
 export function preferenceKind(id) {

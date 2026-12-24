@@ -52,6 +52,7 @@ import { attachSearchHistory, recordSearchQuery } from './search-history.js';
 import {
     applySearchScope,
     loadSearchScopeSettings,
+    SEARCH_SCOPE_KEY,
     resolveSearchScope,
     saveSearchScopeSettings,
     isSearchScopeCustomized,
@@ -110,6 +111,14 @@ import { additionalInfoPlainParts } from '../components/step-additional-info.js'
 import { reminderSearchFields } from './context-reminders-core.js';
 import { applyRankingRules } from './search-ranking-rules.js';
 import { Spinner } from '../ui/kit/feedback.js';
+import {
+    isDebugEnabled,
+    onSettingRestored,
+    readJsonSetting,
+    readSession,
+    writeJsonSetting,
+    writeSession,
+} from '../services/settings-store.js';
 
 /** Навигация из поиска — сохраняем предыдущий экран для iOS-подобного «назад» */
 const NAV_FROM_SEARCH = { navigationSource: NavigationSource.PROGRAMMATIC };
@@ -2341,7 +2350,7 @@ export async function checkAndBuildIndex(
             forceRebuild;
 
         if (needsRebuild) {
-            const dbJustUpgraded = sessionStorage.getItem('dbJustUpgraded') === 'true';
+            const dbJustUpgraded = readSession('dbJustUpgraded') === 'true';
 
             if (context === 'import') {
                 console.log(
@@ -2363,7 +2372,7 @@ export async function checkAndBuildIndex(
                         REINDEX_MESSAGE,
                     );
                 }
-                sessionStorage.removeItem('dbJustUpgraded');
+                writeSession('dbJustUpgraded', null);
             }
 
             const searchProgressEl = !externalProgressCallback
@@ -2996,7 +3005,7 @@ export async function performSearch(query) {
         // Подсветка — по той формулировке, которая реально нашла (раскладка, транслит, склейка).
         if (core.effectiveQuery && core.effectiveQuery !== query) query = core.effectiveQuery;
         try {
-            if (localStorage.getItem('copilotDebug') === '1') {
+            if (isDebugEnabled()) {
                 window.__copilotLastSearch = limitedResults.map((r) => ({
                     title: r.title,
                     type: r.type,
@@ -5566,6 +5575,10 @@ export function initSearchSystem() {
         rerunSearch();
     };
     applySettingsToPanel(getSearchScopeSettings());
+    onSettingRestored(SEARCH_SCOPE_KEY, () => {
+        searchScopeSettings = loadSearchScopeSettings();
+        applySettingsToPanel(searchScopeSettings);
+    });
     [...searchFieldFilters, ...sourceFilters, exactPhraseBox].filter(Boolean).forEach((cb) => {
         cb.addEventListener('change', () => {
             // Последний флажок в группе снять нельзя: пустой выбор = «ничего не искать».
@@ -5655,18 +5668,11 @@ function trackSearchMetrics(query, resultsCount, executionTime, context) {
 
     console.log('[Search Metrics]', metrics);
 
-    try {
-        const searchHistory = JSON.parse(localStorage.getItem('searchMetrics') || '[]');
-        searchHistory.push(metrics);
-
-        if (searchHistory.length > 1000) {
-            searchHistory.splice(0, 100);
-        }
-
-        localStorage.setItem('searchMetrics', JSON.stringify(searchHistory));
-    } catch (error) {
-        console.warn('[trackSearchMetrics] Ошибка сохранения метрик:', error);
-    }
+    const saved = readJsonSetting('searchMetrics');
+    const searchHistory = Array.isArray(saved) ? saved : [];
+    searchHistory.push(metrics);
+    if (searchHistory.length > 1000) searchHistory.splice(0, 100);
+    writeJsonSetting('searchMetrics', searchHistory);
 }
 
 // ============================================================================

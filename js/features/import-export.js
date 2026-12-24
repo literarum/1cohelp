@@ -26,6 +26,11 @@ import {
 import { base64ToBlob } from '../utils/helpers.js';
 import { appInit } from '../app/app-init.js';
 import { validateExportedBackupShapeForMerge } from './db-merge.js';
+import {
+    removeSettingsByPrefix,
+    restoreSettingsSnapshot,
+    takeSettingsSnapshot,
+} from '../services/settings-store.js';
 
 // ============================================================================
 // ЗАВИСИМОСТИ (устанавливаются через setImportExportDependencies)
@@ -1973,16 +1978,10 @@ export async function _processActualImport(jsonString) {
                     console.warn(`[import] не удалось очистить ${staleStore}:`, clearStaleErr);
                 }
             }
-            try {
-                for (let i = localStorage.length - 1; i >= 0; i--) {
-                    const k = localStorage.key(i);
-                    if (k && k.startsWith(ENTITY_HISTORY_LOCAL_MIRROR_PREFIX)) {
-                        localStorage.removeItem(k);
-                    }
-                }
-            } catch (_) {
-                /* ignore */
-            }
+            removeSettingsByPrefix(ENTITY_HISTORY_LOCAL_MIRROR_PREFIX);
+            // Настройки вне базы (шрифты, уведомления…): до перезапуска, чтобы он их уже увидел.
+            // Вместе с разделом настроек: файл без него — это только данные.
+            if (storesToImport.includes('preferences')) restoreSettingsSnapshot(importData.settings);
             const reglamentsWereImportedFromFile = storesToImport.includes('reglaments');
             const preferencesWereInFile = Object.keys(importData.data).includes('preferences');
             let categoryInfoWasInImportedPreferences = false;
@@ -2434,6 +2433,7 @@ export async function buildExportDataObjectFromDb(db, options = {}) {
         schemaVersion: CURRENT_SCHEMA_VERSION,
         exportDate: new Date().toISOString(),
         data: {},
+        settings: takeSettingsSnapshot(),
     };
     results.forEach((result) => {
         exportData.data[result.storeName] = Array.isArray(result.data) ? result.data : [];

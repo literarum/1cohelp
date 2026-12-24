@@ -37,6 +37,7 @@ import { runLocalStorageHealthProbe } from './health-localstorage-probe.js';
 import { startDiagnosticsOverlay } from './diagnostics-ui.js';
 import { checkGoogleDocsConnection } from './google-docs.js';
 import { reportClipboardHealth } from './clipboard-health-probe.js';
+import { readJsonSetting } from '../services/settings-store.js';
 
 let deps = {};
 /** Счётчик циклов watchdog (interval) для периодического второго контура целостности данных */
@@ -371,12 +372,7 @@ export function initBackgroundHealthTestsSystem() {
             }
         }
 
-        try {
-            const raw = localStorage.getItem('clientData');
-            return raw ? JSON.parse(raw) : null;
-        } catch {
-            return null;
-        }
+        return readJsonSetting('clientData');
     };
 
     const runWatchdogCycle = async (source = 'interval') => {

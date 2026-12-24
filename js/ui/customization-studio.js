@@ -55,6 +55,7 @@ import {
     getMotionLevel,
     onMotionChange,
 } from '../utils/motion-pref.js';
+import { readSession, writeSession } from '../services/settings-store.js';
 
 // ---------------------------------------------------------------------------
 // Чистые данные и функции
@@ -962,11 +963,7 @@ function createController(root) {
         if (resetBtn) resetBtn.title = `Вернуть обычные значения только на вкладке «${$(`#ac-tab-${id}`)?.textContent.trim() || ''}»`;
         const panes = $('#acPanes');
         if (panes) panes.scrollTop = 0;
-        try {
-            window.sessionStorage.setItem(PANE_STORAGE_KEY, id);
-        } catch {
-            /* ignore */
-        }
+        writeSession(PANE_STORAGE_KEY, id);
         if (id === 'colors') {
             try {
                 initColorPicker();
@@ -1306,12 +1303,7 @@ function createController(root) {
         const dropper = $('#acEyedropperBtn');
         if (dropper) dropper.hidden = !('EyeDropper' in window);
         document.body.classList.add('ac-studio-open');
-        let pane = 'look';
-        try {
-            pane = window.sessionStorage.getItem(PANE_STORAGE_KEY) || 'look';
-        } catch {
-            /* ignore */
-        }
+        const pane = readSession(PANE_STORAGE_KEY) || 'look';
         try {
             initColorPicker();
         } catch (e) {

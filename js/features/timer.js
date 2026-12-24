@@ -4,6 +4,7 @@ import { TIMER_STATE_KEY } from '../constants.js';
 import { State } from '../app/state.js';
 import { showNotification } from '../services/notification.js';
 import { isHeaderTimerShown, onHeaderTimerHidden } from '../ui/header-timer-visibility.js';
+import { isDebugEnabled, readSetting, writeJsonSetting } from '../services/settings-store.js';
 
 // ============================================================================
 // TIMER SYSTEM
@@ -32,11 +33,7 @@ let timerExpiredAcked = false;
 
 /** Подробный лог только при localStorage.copilotDebug === '1'. */
 function dlog(...args) {
-    try {
-        if (localStorage.getItem('copilotDebug') === '1') console.log(...args);
-    } catch {
-        /* localStorage недоступен */
-    }
+    if (isDebugEnabled()) console.log(...args);
 }
 
 /** Секунды для отображения: округление ВВЕРХ (00:00 показывается только в момент окончания). */
@@ -558,7 +555,7 @@ export function saveTimerState() {
             timeLeftVisualOnPause: !isTimerRunning ? timeLeftVisual : null,
             timeLeftMsOnPause: !isTimerRunning && pausedRemainingMs != null ? pausedRemainingMs : null,
         };
-        localStorage.setItem(TIMER_STATE_KEY, JSON.stringify(timerState));
+        writeJsonSetting(TIMER_STATE_KEY, timerState);
         dlog('Timer state saved:', timerState);
     } catch (error) {
         console.error('Ошибка сохранения состояния таймера в localStorage:', error);
@@ -570,7 +567,7 @@ export function saveTimerState() {
  */
 export function loadTimerState() {
     try {
-        const savedStateJSON = localStorage.getItem(TIMER_STATE_KEY);
+        const savedStateJSON = readSetting(TIMER_STATE_KEY);
         if (savedStateJSON) {
             const savedState = JSON.parse(savedStateJSON);
             dlog('Loaded timer state from localStorage:', savedState);
