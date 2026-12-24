@@ -57,6 +57,7 @@ import { classifyText, INTENT_LABELS } from '../client-analytics-text.js';
 import {
     abbreviationStats,
     expandSlang,
+    spellOutSlang,
     learnAbbreviations,
     learnAbbreviationSenses,
 } from './novice-slang.js';
@@ -85,6 +86,16 @@ import {
     queryGraph,
 } from './novice-graph.js';
 import { calibrate } from './novice-neural.js';
+import {
+    backgroundOf,
+    meanVector,
+    PASSAGE_SCALE,
+    passageScale,
+    passageScores,
+    passageSet,
+    splitPassages,
+    withoutBackground,
+} from './novice-passages.js';
 import { adapt, adaptAllAsync, checkAdapter, trainAdapter } from './novice-adapter.js';
 import { adapterFor, blendTopics } from './novice-profile.js';
 import { docText, pickSolution, titleParts } from './novice-solution.js';
@@ -2649,6 +2660,8 @@ export function advise(k, ctx) {
  * доля шкалы выше 90-го процентиля, что и nn.of), но не ниже половины шкалы.
  */
 const SOLUTION_SIM = Object.freeze({ deep: 0.85 });
+/** То же для встроенной нейросети — доля шкалы PASSAGE_SCALE. */
+const PASSAGE_SOLUTION_CUT = 0.8;
 const neuralSolutionCut = (cut) =>
     Math.max(0.5, (cut.q998 - cut.q90) / Math.max(0.05, 1 - cut.q90));
 
@@ -2659,22 +2672,25 @@ const neuralSolutionCut = (cut) =>
  */
 function articleSolution(k, notes, kase, materials, { nv, qv }) {
     if (!materials?.length || !notes.trim()) return null;
-    let similar = null;
-    let simCut = Infinity;
+    // Каждая модель — по своей шкале (1 — порог). Хватает уверенности одной: нейросеть находит
+    // перефразированное, глубокая — то же название другими формами слов.
+    const votes = [];
     if (nv && k.neural?.mat) {
         const nn = neuralScores(k.neural.mat, nv);
-        similar = (m) => nn.of(m.key);
-        simCut = neuralSolutionCut(k.neural.mat.cut);
-    } else if (qv && k.deep) {
+        const cut = k.neural.mat.own ? PASSAGE_SOLUTION_CUT : neuralSolutionCut(k.neural.mat.cut);
+        votes.push((m) => nn.of(m.key) / cut);
+    }
+    if (qv && k.deep) {
         const cache = new Map();
-        similar = (m) => {
+        votes.push((m) => {
             const t = titleParts(m.title).core;
             if (!cache.has(t)) cache.set(t, k.deep.embed(t));
             const v = cache.get(t);
-            return v ? k.deep.cos(qv, v) : 0;
-        };
-        simCut = SOLUTION_SIM.deep;
+            return v ? k.deep.cos(qv, v) / SOLUTION_SIM.deep : 0;
+        });
     }
+    const similar = votes.length ? (m) => Math.max(...votes.map((f) => f(m))) : null;
+    const simCut = votes.length ? 1 : Infinity;
     return pickSolution({
         notes,
         materials,
@@ -2755,6 +2771,7 @@ export async function attachNeural(k, engine, opts = {}) {
         if (String(c.text || '').length < 20) continue;
         caseKeys.push(key);
     }
+    if (info.builtin) return attachBuiltin(k, engine, { info, matKeys, caseKeys, stale, opts });
     // Сначала симптомы графа (короткие, читаются за секунды и нужны плану диагностики), затем
     // материалы, затем переписки; каждая часть работает сразу, как готова.
     const parts = [
@@ -2818,6 +2835,95 @@ export async function attachNeural(k, engine, opts = {}) {
     return !stale();
 }
 
+/**
+ * Порог «тот же вопрос» для встроенной нейросети: на реальных переписках ниже 0,5 — вопросы с
+ * общими словами («отправляли», «ошибка»), но о другом.
+ */
+const questionCut = (cut) => ({ ...cut, q998: Math.max(cut.q998, 0.5) });
+
+/** Вопросов из переписок, по которым считается фон вопросов (вместе с симптомами). */
+const QUERY_SAMPLE = 400;
+
+/**
+ * Встроенная нейросеть: материалы читаются отрывками, из всех векторов вычитается фон базы
+ * (novice-passages.js), вопросы и тексты — со своими приставками (kind). Порядок прежний: симптомы,
+ * материалы, переписки; каждая часть работает сразу, как готова.
+ */
+async function attachBuiltin(k, engine, { info, matKeys, caseKeys, stale, opts }) {
+    const nodes = k.graph?.nodes || [];
+    const step = Math.max(1, Math.floor(caseKeys.length / QUERY_SAMPLE));
+    const sample = caseKeys.filter((_, i) => i % step === 0).slice(0, QUERY_SAMPLE);
+    const caseText = (key) => spellOutSlang(k.byKey.get(key).text);
+    const own = [];
+    const texts = [];
+    matKeys.forEach((key, i) => {
+        const m = k.byKey.get(key);
+        const title = String(m.title || '').trim();
+        const parts = splitPassages(m.text);
+        texts.push(title || parts[0] || '');
+        own.push(i);
+        for (const p of parts) {
+            texts.push(`${title}\n${p}`.trim());
+            own.push(i);
+        }
+    });
+    const total = sample.length + nodes.length + texts.length + caseKeys.length;
+    let done = 0;
+    const read = async (list, name, kind) => {
+        const vecs = await engine.embed(list, {
+            cache: true,
+            kind,
+            onProgress: (x) => opts.onProgress?.({ step: name, done: done + x.done, total }),
+        });
+        done += list.length;
+        opts.onProgress?.({ step: name, done, total });
+        return vecs;
+    };
+    const asked = await read(sample.map(caseText), 'симптомы ошибок', 'query');
+    if (stale()) return false;
+    const symptoms = await read(
+        nodes.map((n) => n.symptom),
+        'симптомы ошибок',
+        'query',
+    );
+    if (stale()) return false;
+    const bg = { query: meanVector([...asked, ...symptoms]), mean: null, dirs: [] };
+    const publish = (part, partial) => {
+        k.neural = { ...(k.neural || {}), info, bg, partial, tune: null };
+        opts.onPart?.(part);
+    };
+    /** Набор «вопрос — вопрос»: симптомы и вопросы из переписок. */
+    const questions = (keys, vecs) => {
+        const clean = vecs.map((v) => withoutBackground(v, bg.query));
+        return {
+            keys,
+            vecs: clean,
+            pos: new Map(keys.map((key, i) => [key, i])),
+            cut: questionCut(calibrate(clean)),
+            bg,
+        };
+    };
+    const graph = questions(
+        nodes.map((n) => n.id),
+        symptoms,
+    );
+    k.neural = { mat: null, cases: null, graph, cut: { graph: graph.cut } };
+    publish('graph', true);
+    const vecs = await read(texts, 'материалы базы', 'passage');
+    if (stale()) return false;
+    Object.assign(bg, backgroundOf(vecs) || {});
+    k.neural.mat = Object.assign(passageSet(matKeys, own, vecs, bg), { bg });
+    publish('mat', true);
+    const cases = await read(caseKeys.map(caseText), 'вопросы из переписок', 'query');
+    if (stale()) return false;
+    k.neural.cases = questions(caseKeys, cases);
+    publish('cases', false);
+    return true;
+}
+
+/** Текст заметок для вектора: встроенная нейросеть читает сокращения полными словами. */
+export const neuralInput = (text, info) => (info?.builtin ? spellOutSlang(text) : text);
+
 /** Источники симптомов, у которых есть своя статья в базе (не переписки). */
 const TUNE_KINDS = new Set(['kb', 'bookmark', 'tip', 'notice', 'reglament', 'algorithm', 'pdf']);
 
@@ -2874,6 +2980,21 @@ async function tuneNeural(k, out, { isStale, info } = {}) {
  */
 function neuralScores(set, nq) {
     nq = queryFor(set, nq);
+    if (set.own) {
+        const raw = passageScores(set, nq);
+        return {
+            raw,
+            of(key) {
+                const i = set.pos.get(key);
+                return i === undefined ? 0 : passageScale(raw[i]);
+            },
+            top(n, min = PASSAGE_SCALE.candidate) {
+                return topIndices(raw, n, raw.length)
+                    .filter((i) => raw[i] >= min)
+                    .map((i) => set.keys[i]);
+            },
+        };
+    }
     const raw = new Float32Array(set.keys.length);
     for (let i = 0; i < raw.length; i++) raw[i] = dotVec(nq, set.vecs[i]);
     const lo = set.cut.q90;
@@ -2896,7 +3017,24 @@ function neuralScores(set, nq) {
 
 /** Вектор заметок для набора: через дообученный слой, если векторы набора прошли через него. */
 const adaptedQueries = new WeakMap();
+const cleanQueries = new WeakMap();
 function queryFor(set, nq) {
+    if (set?.bg && nq) {
+        // Встроенная нейросеть: вектор заметок без фона — свой для отрывков и для вопросов.
+        const { bg } = set;
+        let c = cleanQueries.get(nq);
+        if (!c || c.bg !== bg || c.mean !== bg.mean)
+            cleanQueries.set(
+                nq,
+                (c = {
+                    bg,
+                    mean: bg.mean,
+                    passage: withoutBackground(nq, bg.query, bg.dirs),
+                    question: withoutBackground(nq, bg.query),
+                }),
+            );
+        return set.own ? c.passage : c.question;
+    }
     if (!set?.adapter || !nq) return nq;
     let v = adaptedQueries.get(nq);
     if (!v || v.ad !== set.adapter) {
@@ -3016,6 +3154,8 @@ const HYBRID = Object.freeze({
 });
 /** Масштаб гибридного балла относительно поиска по словам (для голосов и отзывов). */
 const HYBRID_SCALE = 3;
+/** Встроенная нейросеть весомее загруженной: шкала отрывков точнее (замер в novice-passages.js). */
+const BUILTIN_NN = 1.5;
 
 /**
  * Гибридное ранжирование материалов: поиск по ключевым словам, поиск по всему тексту с весами
@@ -3169,7 +3309,7 @@ export function hybridRows(
             dt: Math.max(0, r.dt - W.d0),
             db: Math.max(0, r.db - W.d0),
             art: Math.max(0, (art.get(r.doc) || 0) - W.d0),
-            nn: r.nn,
+            nn: r.nn * (k.neural?.mat?.own ? BUILTIN_NN : 1),
         };
         const old = /^OLD\b/.test(r.m.title || '') ? W.old : 1;
         r.ap = fit ? fit(r.m) : null;

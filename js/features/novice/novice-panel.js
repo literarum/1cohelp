@@ -27,6 +27,7 @@ import {
     buildKnowledge,
     advise,
     attachNeural,
+    neuralInput,
     neuralText,
     KIND_LABELS,
     SOURCE_STORES,
@@ -284,6 +285,71 @@ function setBuiltInEnabled(on) {
     }
 }
 
+/**
+ * Встроенная нейросеть (assets/novice-model, multilingual-e5-small, MIT) подключается сама при
+ * первом запуске помощника: файл приложения скачивается один раз и дальше работает без сети.
+ * Выключатель — на вкладке «Обучение»; своя модель из файлов, если загружена, остаётся.
+ */
+const NEURAL_KEY = 'novice.builtInNeural';
+const NEURAL_URL = new URL('../../../assets/novice-model/e5-ru.bin', import.meta.url).href;
+function builtInNeuralEnabled() {
+    try {
+        return localStorage.getItem(NEURAL_KEY) !== 'off';
+    } catch {
+        return true;
+    }
+}
+function setBuiltInNeuralEnabled(on) {
+    try {
+        if (on) localStorage.removeItem(NEURAL_KEY);
+        else localStorage.setItem(NEURAL_KEY, 'off');
+    } catch {
+        /* хранилище недоступно — выбор действует до перезагрузки */
+    }
+}
+
+/** Скачать и подключить встроенную нейросеть. false — не вышло (причина в state.neuralError). */
+async function installNeural() {
+    if (state.neuralImport) return false;
+    const step = (text) => {
+        state.neuralImport = text;
+        syncStatus();
+        refreshLearnHero();
+    };
+    state.neuralError = '';
+    step('Скачиваю модель…');
+    try {
+        await neural().installBuiltin(NEURAL_URL, ({ loaded, total }) =>
+            step(
+                total > loaded
+                    ? `Скачиваю модель: ${mb(loaded)} из ${mb(total)}`
+                    : `Скачиваю модель: ${mb(loaded)}`,
+            ),
+        );
+        return true;
+    } catch (e) {
+        console.warn('[novice] встроенная нейросеть:', e);
+        state.neuralError = String(e?.message || e);
+        return false;
+    } finally {
+        state.neuralImport = '';
+        syncStatus();
+        if (state.tab === 'learn' && !job && isNovicePanelOpen()) renderLearn();
+    }
+}
+
+let neuralTried = false;
+/** Нейросеть для собранных знаний: своя, уже скачанная встроенная или скачать встроенную. */
+async function connectNeural(k) {
+    const info = await neural().status();
+    if (!info && !neuralTried && builtInNeuralEnabled() && !navigator.connection?.saveData) {
+        // Одна попытка за запуск: нет сети или старый браузер — помощник работает без неё.
+        neuralTried = true;
+        if (!(await installNeural())) return;
+    }
+    if (state.knowledge) startNeural(state.knowledge === k ? k : state.knowledge);
+}
+
 async function ensureKnowledge(force = false) {
     const sig = `${signature()}${builtInEnabled() ? '' : '|no-builtin'}`;
     if (!force && state.knowledge && state.signature === sig) return state.knowledge;
@@ -305,7 +371,7 @@ async function ensureKnowledge(force = false) {
             state.knowledge = k;
             state.signature = sig;
             scheduleDeepTraining();
-            startNeural(k);
+            if (typeof Worker !== 'undefined') connectNeural(k).catch(() => {});
             return k;
         } finally {
             state.building = null;
@@ -1195,7 +1261,7 @@ function requestNeuralQuery() {
     if (text.length < 6 || state.neuralQuery?.text === text || state.neuralPending === text) return;
     state.neuralPending = text;
     neural()
-        .embedQuery(text)
+        .embedQuery(neuralInput(text, neural().info))
         .then((vec) => {
             if (state.neuralPending === text) state.neuralPending = '';
             if (state.knowledge !== k || neuralText(currentNotes()) !== text) return;
@@ -4010,56 +4076,58 @@ function neuralGroup() {
             onFiles: importNeural,
             kind,
         });
-    const rows = info
-        ? [
-              V.row({
+    const own = !!info && !info.builtin;
+    /** Забыть текущую модель; векторы базы посчитаны ею — тоже. */
+    const forget = async () => {
+        await eng.remove();
+        if (state.knowledge) state.knowledge.neural = null;
+        state.neuralFor = null;
+        state.neuralQuery = null;
+    };
+    const useBuiltIn = async (on) => {
+        setBuiltInNeuralEnabled(on);
+        neuralGen += 1;
+        state.neuralProgress = null;
+        await forget();
+        if (on && (await installNeural()) && state.knowledge) startNeural(state.knowledge);
+        syncStatus();
+        if (state.tab === 'learn' && !job) renderLearn();
+    };
+    const rows = [
+        own
+            ? V.row({
                   ic: 'fa-brain',
                   title: info.name,
-                  text: `Подключена · ${mb(info.bytes)}`,
-                  action: picker('Заменить'),
-              }),
-              forgetRow('Отключить нейросеть', async () => {
-                  if (
-                      !(await showAppConfirm({
-                          title: 'Отключить нейросеть?',
-                          message: 'Файлы модели удалятся из браузера. Их можно загрузить снова.',
-                          confirmText: 'Отключить',
-                      }))
-                  )
-                      return;
-                  await eng.remove();
-                  if (state.knowledge) state.knowledge.neural = null;
-                  state.neuralFor = null;
-                  state.neuralQuery = null;
-                  renderLearn();
-              }),
-          ]
-        : [
-              V.row({
+                  text: `Своя модель · ${mb(info.bytes)}`,
+                  action: V.button('Вернуть встроенную', () => useBuiltIn(true)),
+              })
+            : V.row({
                   ic: 'fa-brain',
                   title: 'Нейросеть',
-                  text: 'Находит нужное, даже если слова другие',
-                  action: picker('Подключить'),
+                  text: info
+                      ? `Работает · ${mb(info.bytes)}`
+                      : 'Находит нужное, даже если слова другие',
+                  action: V.toggle('Нейросеть', !!info || !!state.neuralImport, useBuiltIn),
               }),
-              V.row({
-                  ic: 'fa-circle-question',
-                  title: 'Где взять файлы',
-                  key: 'neural-how',
-                  details: h('ol', { class: 'nvl-bullets nvl-bullets--num' }, [
-                      h(
-                          'li',
-                          null,
-                          'Найдите модель для русского языка, например rubert-tiny2 — она небольшая и бесплатная.',
-                      ),
-                      h(
-                          'li',
-                          null,
-                          'Скачайте три файла: model.safetensors, vocab.txt и config.json.',
-                      ),
-                      h('li', null, 'Нажмите «Подключить» и выберите все три сразу.'),
-                  ]),
-              }),
-          ];
+        V.row({
+            ic: 'fa-sliders',
+            title: 'Своя модель',
+            text: 'Для тех, кто хочет попробовать другую',
+            key: 'neural-how',
+            details: [
+                h('ol', { class: 'nvl-bullets nvl-bullets--num' }, [
+                    h(
+                        'li',
+                        null,
+                        'Подойдёт модель BERT для русского языка, например rubert-tiny2.',
+                    ),
+                    h('li', null, 'Скачайте model.safetensors, vocab.txt и config.json.'),
+                    h('li', null, 'Нажмите «Выбрать файлы» и отметьте все три сразу.'),
+                ]),
+                picker(own ? 'Заменить' : 'Выбрать файлы'),
+            ],
+        }),
+    ];
     if (state.neuralError)
         rows.unshift(
             V.row({
@@ -4071,7 +4139,7 @@ function neuralGroup() {
     return V.group(
         'Поиск по смыслу',
         rows,
-        'Работает на этом компьютере, без интернета. Без нейросети помощник тоже работает.',
+        'Работает на этом компьютере: ваши данные никуда не отправляются.',
     );
 }
 

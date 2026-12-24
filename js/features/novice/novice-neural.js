@@ -24,6 +24,8 @@ export const NEURAL_MAX_LEN = 128;
  * текстах это было до нескольких секунд, при 16 — меньше секунды-двух.
  */
 const CHUNK = 16;
+/** Как часто сохранять векторы, пока база читается, мс. */
+const SAVE_EVERY = 30000;
 
 /**
  * Движок модели: основной фоновый поток (загрузка модели, вектор заметок) и до трёх
@@ -40,11 +42,12 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
     let info = null;
     let ready = null;
     const listeners = new Set();
+    // Не больше половины ядер: пока нейросеть читает базу, приложение и другие программы не тормозят.
     /** Потоки: [0] — основной; остальные создаются для векторов базы. */
     const pool = [];
     const poolSize =
         opts.workers ??
-        Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency || 2) - 1));
+        Math.max(1, Math.min(4, Math.floor((globalThis.navigator?.hardwareConcurrency || 2) / 2)));
     let vectors = null;
     let vectorsFor = '';
     let saveTimer = 0;
@@ -184,6 +187,22 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
             setInfo(r.info);
             return r.info;
         },
+        /**
+         * Подключить встроенную модель (файл приложения, один раз ~36 МБ).
+         * @param {string} url
+         * @param {(p:{loaded:number,total:number})=>void} [onProgress]
+         */
+        async installBuiltin(url, onProgress) {
+            const r = await call(main(), 'builtin', { url }, onProgress);
+            // Дополнительные потоки берут модель из хранилища: если записать её туда не вышло,
+            // считает один основной поток.
+            shrink();
+            vectors = null;
+            vectorsFor = '';
+            ready = Promise.resolve(r.info);
+            setInfo(r.info);
+            return r.info;
+        },
         async remove() {
             await call(main(), 'remove');
             shrink();
@@ -196,22 +215,28 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
          * Векторы текстов (нормированные). cache — запоминать (тексты базы, не заметки):
          * посчитанные раньше берутся из кэша, новые считаются в нескольких потоках.
          * @param {string[]} texts
-         * @param {{cache?:boolean, maxLen?:number,
+         * kind — 'query' (вопрос) или 'passage' (текст): встроенная модель различает их.
+         * @param {{cache?:boolean, maxLen?:number, kind?:'query'|'passage',
          *   onProgress?:(p:{done:number,total:number})=>void}} [o]
          * @returns {Promise<Float32Array[]>}
          */
-        async embed(texts, { cache = true, maxLen = NEURAL_MAX_LEN, onProgress } = {}) {
+        async embed(
+            texts,
+            { cache = true, maxLen = NEURAL_MAX_LEN, kind = 'passage', onProgress } = {},
+        ) {
             if (!texts.length) return [];
             if (!info) await this.status();
             if (!info) throw new Error('Модель не загружена');
             const out = new Array(texts.length);
+            // Один и тот же текст как вопрос и как материал — разные векторы.
+            const keyOf = (t) => (info.builtin && kind === 'query' ? `?${t}` : t);
             const c = cache ? await cacheFor() : null;
             const todo = [];
             // Одинаковые тексты (повторы в базе и переписках) считаются один раз.
             const twins = new Map();
             const first = new Map();
             texts.forEach((t, i) => {
-                const v = c?.get(t);
+                const v = c?.get(keyOf(t));
                 if (v) out[i] = v;
                 else if (first.has(t)) {
                     const j = first.get(t);
@@ -232,15 +257,26 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
                 while (pool.length < want) {
                     const w = spawn();
                     pool.push(w);
-                    await call(w, 'init');
+                    const r = await call(w, 'init');
+                    if (!r.info) {
+                        // Модели нет в хранилище (не хватило места) — считает основной поток.
+                        w.terminate?.();
+                        pool.pop();
+                        break;
+                    }
                 }
                 const workers = pool.slice(0, Math.max(1, want));
                 let next = 0;
+                let savedAt = Date.now();
                 const run = async (w) => {
                     while (next < todo.length) {
                         const part = todo.slice(next, next + CHUNK);
                         next += CHUNK;
-                        const r = await call(w, 'embed', { texts: part.map((i) => texts[i]), maxLen });
+                        const r = await call(w, 'embed', {
+                            texts: part.map((i) => texts[i]),
+                            maxLen,
+                            kind,
+                        });
                         let n = 0;
                         part.forEach((i, j) => {
                             const v = r.data.slice(j * r.dim, (j + 1) * r.dim);
@@ -250,9 +286,14 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
                                 out[t] = v;
                                 n += 1;
                             }
-                            if (c && String(texts[i]).trim()) c.set(texts[i], v);
+                            if (c && String(texts[i]).trim()) c.set(keyOf(texts[i]), v);
                         });
                         done += n;
+                        // Большая база читается минутами: закрыли вкладку — дочитается с этого места.
+                        if (c?.dirty && Date.now() - savedAt > SAVE_EVERY) {
+                            savedAt = Date.now();
+                            io.write(c.encode()).catch(() => {});
+                        }
                         onProgress?.({ done, total: texts.length });
                     }
                 };
@@ -263,7 +304,7 @@ export function createNeuralEngine(store, makeWorker, opts = {}) {
         },
         /** Вектор заметок (не запоминается). */
         async embedQuery(text) {
-            const [v] = await this.embed([text], { cache: false });
+            const [v] = await this.embed([text], { cache: false, kind: 'query' });
             return v;
         },
         terminate() {
