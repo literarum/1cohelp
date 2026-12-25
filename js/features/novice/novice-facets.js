@@ -25,6 +25,7 @@ import {
     NOT_RESOLVED_RE,
     readCase,
 } from './novice-case.js';
+import { productVersions } from './novice-validity.js';
 import { errorCodes } from './novice-graph.js';
 
 const W = (src) => new RegExp(`(?<![\\p{L}\\d])(?:${src})(?![\\p{L}])`, 'iu');
@@ -180,6 +181,7 @@ export function facetsOf(text, within) {
     return {
         agency,
         doc,
+        versions: productVersions(t),
         stage: matchAll(STAGES, t, within?.stage),
         component: matchAll(COMPONENTS, t, within?.component),
         product: matchAll(PRODUCTS, t, within?.product),
@@ -244,6 +246,8 @@ export function caseFacets(notes) {
     const f = facetsOf(live || t);
     // Ведомство, документы и направление — как в карточке случая: там учтены принятые
     // документы, частные формы и «ФСС утверждают, что отправили» (обращение — о получении).
+    // Номер версии — из целого текста: деление на части разрывает «3.0» по точке.
+    f.versions = productVersions(t);
     const c = readCase(t);
     if (c.agency) f.agency = new Set([c.agency]);
     else if (f.agency.has('sfr') && (f.agency.has('pfr') || f.agency.has('fss')))

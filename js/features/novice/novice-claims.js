@@ -164,7 +164,7 @@ export class StatementIndex {
                 )
             )
                 continue;
-            const old = OLD_RE.test(m.title || '');
+            const old = OLD_RE.test(m.title || '') || m.validity?.status === 'historical';
             for (const st of extractStatements(text)) {
                 this.items.push({ ...st, key: m.key, title: m.title || '', kind: m.kind, old });
                 for (const x of st.stems) df.set(x, (df.get(x) || 0) + 1);

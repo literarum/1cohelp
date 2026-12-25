@@ -115,3 +115,32 @@ describe('свежесть журнала обращений', () => {
         expect(trendFreshness([{ day: iso(now) }], now).days).toBe(0);
     });
 });
+
+describe('ход всплеска', () => {
+    const now = new Date(2026, 5, 15, 12).getTime();
+    const day = (i) => {
+        const d = new Date(2026, 5, 15 - i, 12);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const hits = (plan) =>
+        Object.entries(plan).flatMap(([i, who]) => who.map((w) => ({ day: day(+i), who: w })));
+
+    it('длительность, рост и повторные обращения', async () => {
+        const { burstCourse, courseText } = await import('./novice-trends.js');
+        const c = burstCourse(
+            hits({ 0: ['a', 'b', 'c', 'd'], 1: ['a', 'e'], 4: ['f', 'g', 'b'], 20: ['z'] }),
+            { now, window: 2 },
+        );
+        expect(c).toMatchObject({ since: day(4), days: 5, today: 4, yesterday: 2, growth: 'up' });
+        expect(c.repeat).toBe(2);
+        expect(courseText(c)).toBe('с 11.06, 5-й день · сегодня 4, вчера 2 — растёт · повторно обратились: 2');
+    });
+
+    it('началось сегодня; одиночное старое обращение не удлиняет сбой', async () => {
+        const { burstCourse, courseText } = await import('./novice-trends.js');
+        const c = burstCourse(hits({ 0: ['a', 'b'], 3: ['z'] }), { now, window: 2 });
+        expect(c.days).toBe(1);
+        expect(courseText(c)).toBe('началось сегодня');
+        expect(courseText(null)).toBe('');
+    });
+});

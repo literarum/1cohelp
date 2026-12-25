@@ -98,7 +98,8 @@ import { chunkPdfPages, ensurePdfTexts } from './novice-pdf.js';
 import { KB_ID, isTocText, mineSpeechTable } from './novice-kb.js';
 import { ruStem } from './novice-stem.js';
 import { assocVotes, buildAssoc, urlKey } from './novice-assoc.js';
-import { burstsFor, detectBursts, detectSemanticBursts, trendFreshness } from './novice-trends.js';
+import { linkReplacements, materialValidity } from './novice-validity.js';
+import { burstsFor, courseText, detectBursts, detectSemanticBursts, trendFreshness } from './novice-trends.js';
 import { bestPassage } from './novice-passage.js';
 import { termWeigher } from './novice-deep.js';
 import {
@@ -610,6 +611,9 @@ export function noticeAgeDays(m, now = Date.now()) {
 export const NOTICE_STALE_DAYS = 180;
 const NOTICE_EXPIRED_DAYS = 365;
 function freshness(m) {
+    // Срок назван в самом объявлении — он важнее возраста.
+    if (m.kind === 'notice' && m.validity?.status === 'actual') return 1;
+    if (m.kind === 'notice' && m.validity?.status === 'historical') return 0.25;
     const age = noticeAgeDays(m);
     if (age == null || age <= 60) return 1;
     if (age <= NOTICE_STALE_DAYS) return 0.7;
@@ -1205,6 +1209,7 @@ export async function collectSources(deps) {
         if (kbKeys.has(base)) base = `${base}.${contentKey(a.text)}`;
         kbKeys.add(base);
         const toc = isTocText(a.text, kbTitles);
+        const validity = materialValidity(a, deps.now || Date.now());
         parts.forEach((part, n) => {
             materials.push({
                 key: `kb:${base}:${n}`,
@@ -1221,6 +1226,8 @@ export async function collectSources(deps) {
                           previous: a.history[0],
                       }
                     : {}),
+                // Действует ли статья — только по её собственным словам.
+                validity,
                 // Оглавление раздела — ниже настоящих инструкций.
                 ...(toc ? { boost: 0.55 } : {}),
             });
@@ -1266,6 +1273,12 @@ export async function collectSources(deps) {
             !isProfane(`${f.symptom} ${f.cause || ''} ${(f.actions || []).join(' ')}`),
     );
     bump('chatFacts', chatFacts.length);
+
+    // Регламенты, заметки и объявления тоже могут сказать о себе «действует до …».
+    for (const m of materials)
+        if (!m.validity && ['reglament', 'bookmark', 'notice'].includes(m.kind))
+            m.validity = materialValidity(m, deps.now || Date.now());
+    linkReplacements(materials);
 
     return {
         materials,
@@ -2691,7 +2704,7 @@ export function advise(k, ctx) {
     const trend = burstsFor(k.bursts, expanded, qv)[0] || null;
     if (trend)
         tips.push(
-            `Похоже на массовую проблему: «${trend.label}» — ${trend.count} ${plural(trend.count, 'клиент', 'клиента', 'клиентов')} за последние дни (обычно ${trend.expected < 1 ? 'меньше одного' : `около ${Math.round(trend.expected)}`}). ${trend.semantic && !trend.code ? 'Это догадка по смыслу обращений — сверьте с примерами. ' : ''}${trend.confirmed ? `В базе есть материал: «${trend.confirmed}». ` : ''}Проверьте объявления и памятки; если решения нет — сообщите наставнику.`,
+            `Похоже на массовую проблему: «${trend.label}» — ${trend.count} ${plural(trend.count, 'клиент', 'клиента', 'клиентов')} за последние дни (обычно ${trend.expected < 1 ? 'меньше одного' : `около ${Math.round(trend.expected)}`}). ${trend.semantic && !trend.code ? 'Это догадка по смыслу обращений — сверьте с примерами. ' : ''}${trend.confirmed ? `В базе есть материал: «${trend.confirmed}». ` : ''}${trend.course ? `Динамика: ${courseText(trend.course)}. ` : ''}Проверьте объявления и памятки; если решения нет — сообщите наставнику.`,
         );
     if (client?.blacklisted)
         tips.push(
@@ -3476,7 +3489,8 @@ export function hybridRows(
             art: Math.max(0, (art.get(r.doc) || 0) - W.d0),
             nn: r.nn * (k.neural?.mat?.own ? BUILTIN_NN : 1),
         };
-        const old = /^OLD\b/.test(r.m.title || '') ? W.old : 1;
+        const old =
+            /^OLD\b/.test(r.m.title || '') || r.m.validity?.status === 'historical' ? W.old : 1;
         r.ap = fit ? fit(r.m) : null;
         r.mult = old * (r.ap ? r.ap.factor : 1) * (r.m.boost || 1) * freshness(r.m);
         r.why = [...(f2.get(r.key)?.why || f1.get(r.key)?.why || [])];

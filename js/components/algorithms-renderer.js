@@ -10,6 +10,7 @@ import { escapeHtml, linkify } from '../utils/html.js';
 import { resolveAdditionalInfo, additionalInfoHtml } from './step-additional-info.js';
 import { getStepContentAsText } from '../utils/helpers.js';
 import { embedAlgorithmStepScreenshotsInDetail } from '../features/screenshots.js';
+import { stepDescriptionViewHtml } from './step-description.js';
 import { ui } from '../ui/kit/recipes.js';
 
 // ============================================================================
@@ -259,9 +260,11 @@ export async function showAlgorithmDetail(algorithm, section) {
                 }
             }
 
-            const descriptionHtml = `<p class="mt-1 text-base ${
-                iconContainerHtml ? 'clear-both' : ''
-            } break-words">${linkify(step.description ?? 'Нет описания.')}</p>`;
+            const descriptionHtml = stepDescriptionViewHtml(
+                step,
+                `mt-1 text-base ${iconContainerHtml ? 'clear-both' : ''} break-words`,
+                'Нет описания.',
+            );
             let exampleHtml = '';
             if (step.example) {
                 exampleHtml = `<div class="example-container mt-2 text-sm prose dark:prose-invert max-w-none break-words">`;

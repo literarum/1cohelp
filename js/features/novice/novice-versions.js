@@ -7,5 +7,5 @@
 export const LEARN_VERSIONS = Object.freeze({
     abbr: '791c8189fa99',
     topics: 'e1d84f370ca3',
-    ranker: '5fdf82df2fec',
+    ranker: 'cd41a4b215f7',
 });

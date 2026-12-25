@@ -591,6 +591,13 @@ form textarea[hidden] {
     border-radius: inherit;
     background: transparent;
 }
+/* Описание шага: шагов в форме много, поле растёт вместе с текстом. */
+.step-rich-editor .bookmark-rich-editable {
+    min-height: 6rem;
+}
+.is-fullscreen .step-rich-editor .bookmark-rich-editable {
+    min-height: 11.75rem;
+}
 .training-rich-editor .bookmark-rich-editable.training-rich-editable {
     min-height: 9rem;
     max-height: 40vh;
