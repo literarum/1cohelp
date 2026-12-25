@@ -11,7 +11,7 @@ import { ASSET_QUERY_VERSION } from '../constants-pwa.js';
  * Номер выпуска для людей — тот же, что у последней записи журнала изменений
  * (js/data/changelog.js); совпадение проверяет changelog.test.js.
  */
-export const APP_VERSION = '4.32.2';
+export const APP_VERSION = '4.32.3';
 
 /**
  * '20261210-1801' (время сборки в UTC) → { label: дата и время в местном поясе, raw }.

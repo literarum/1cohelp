@@ -6,6 +6,7 @@
  * давали бы ложные срабатывания). Ошибка контрольной суммы или длины — строка под полем.
  */
 
+import { currentCallText } from './client-notes-calls.js';
 import { isPhone11, isPhoneNotInn, isValidInn } from '../utils/inn.js';
 
 /**
@@ -63,7 +64,7 @@ export function initNotesInnCheck() {
     box.hidden = true;
     ta.insertAdjacentElement('afterend', box);
     const run = () => {
-        const bad = findInvalidInns(ta.value);
+        const bad = findInvalidInns(currentCallText(ta.value));
         box.hidden = bad.length === 0;
         box.textContent = '';
         for (const b of bad.slice(0, 3)) {

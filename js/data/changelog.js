@@ -32,6 +32,17 @@ export const CHANGE_TYPES = Object.freeze({
 /** @type {ReadonlyArray<{version:string,date:string,title:string,summary:string,ref?:string,changes:Array<[string,string,string]>}>} */
 export const CHANGELOG = Object.freeze([
     {
+        version: '4.32.3',
+        date: '2026-12-25',
+        title: 'Прошлые обращения в заметках не проверяются',
+        summary: 'После черты Ctrl+Enter приложение смотрит только на новое обращение.',
+        ref: 'Прошлые обращения в заметках не проверяются',
+        changes: [
+            ['fixed', 'Заметки', 'После черты Ctrl+Enter предупреждения и сведения по ИНН — только о новом обращении'],
+            ['fixed', 'Помощник', 'Щелчок в прошлое обращение не возвращает подсказки по нему'],
+        ],
+    },
+    {
         version: '4.32.2',
         date: '2026-12-25',
         title: 'Телефон не принимается за ИНН',

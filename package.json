@@ -13,7 +13,8 @@
     "ui:sync": "node scripts/ui-sync.mjs",
     "check:ui": "node scripts/ui-sync.mjs --check",
     "check": "npm run lint && npm run check:version && npm run check:ui && npm test",
-    "e2e": "node e2e/smoke.mjs"
+    "e2e": "node e2e/smoke.mjs",
+    "e2e:browsers": "node e2e/browsers.mjs"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",

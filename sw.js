@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261225-0734';
+const ASSET_QUERY_VERSION = '20261225-0745';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261225-0734';
-const VERSION = `20261225-0734`;
+const MAIN_CSS_QUERY_VERSION = '20261225-0745';
+const VERSION = `20261225-0745`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -121,10 +121,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '38d1f0a800c446f2'],
+    ["index.html", '9824af81382b76c9'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", 'b75aaaa28c1433f9'],
+    ["js/app/app-version.js", 'baaf47f677ca1bfb'],
     ["js/app/boot-profile.js", 'c3d33c2e2f6fbe1b'],
     ["js/app/data-clear.js", '23939439c8377b9c'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -153,10 +153,10 @@ const PRECACHE_MANIFEST = [
     ["js/components/theme-schedule.js", 'd5dd6a6eaded9b47'],
     ["js/components/theme.js", '1cfdc244f912754b'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", 'd772dbb6badf2e64'],
+    ["js/constants-pwa.js", '52e343377888d86b'],
     ["js/constants.js", 'afe70599292e27e3'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", 'b9fb0b7e7d340eb0'],
+    ["js/data/changelog.js", '209f8a77c2f17fcb'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", '32de3b3283541268'],
@@ -182,7 +182,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/backup-reminder-defer.js", 'f5fd14d29e15a9d2'],
     ["js/features/backup-reminder.js", '161aa730b1a491fa'],
     ["js/features/birthday-mode.js", '5b5b3b8333e7e09d'],
-    ["js/features/blacklist.js", '0a76143bdb923107'],
+    ["js/features/blacklist.js", '20065872f0edac41'],
     ["js/features/bookmark-image-crop.js", '28c6969ddbac7572'],
     ["js/features/bookmark-image-editor.js", 'faf016a4472b61b1'],
     ["js/features/bookmark-inline-images.js", 'f54af3a814416363'],
@@ -218,7 +218,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/client-analytics.js", '902c30cc60cb7e1a'],
     ["js/features/client-data-init.js", '40d428d43fa8ffae'],
     ["js/features/client-data.js", '43f261007c97bff8'],
-    ["js/features/client-notes-calls.js", '11bf8da728a7766a'],
+    ["js/features/client-notes-calls.js", '2ff7bb5edc602d36'],
     ["js/features/client-notes-guard.js", 'ca39138dd7fe1d1c'],
     ["js/features/client-notes-input-debounce.js", '7c5fef2e39ac6e41'],
     ["js/features/client-notes-search-nav.js", '7698b7f67de2b46b'],
@@ -236,7 +236,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/command-palette/ui.js", 'e05f652ba3356752'],
     ["js/features/content-keyboard-arrow-scroll.js", '1ae9a8e2b6da6b6d'],
     ["js/features/context-reminders-core.js", 'edd8d3406ca49e11'],
-    ["js/features/context-reminders.js", 'e61434a9cfd5df04'],
+    ["js/features/context-reminders.js", '7ddcf4320113e629'],
     ["js/features/contextual-back-navigation.js", '4a85a6e81d00227f'],
     ["js/features/data-integrity-pass.js", '69661dd93569372f'],
     ["js/features/db-merge-combine.js", '1614b477348dc8aa'],
@@ -286,8 +286,8 @@ const PRECACHE_MANIFEST = [
     ["js/features/new-year-mode.js", '1aa93ec8064e2788'],
     ["js/features/new-year-snow-core.js", '96e589c6a5f1e1e6'],
     ["js/features/new-year-snow-worker.js", '3cc6d7fecab7cbb8'],
-    ["js/features/notes-inn-check.js", 'c59510467f93928c'],
-    ["js/features/notes-inn-context.js", 'c6db75f459d2cbc4'],
+    ["js/features/notes-inn-check.js", '480c757a2beb9107'],
+    ["js/features/notes-inn-context.js", 'aed88da13302d140'],
     ["js/features/notes-snippets.js", 'dcecfb65450ba877'],
     ["js/features/novice/novice-adapter.js", 'c31bb0dbdb465858'],
     ["js/features/novice/novice-applicability.js", 'ec8055bad6ce1a35'],
@@ -332,7 +332,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/novice/novice-neural.js", '0191e1dc670e48bd'],
     ["js/features/novice/novice-outcome.js", 'b5f6c0be9a821683'],
     ["js/features/novice/novice-panel-frame.js", 'ab749e562bc0422e'],
-    ["js/features/novice/novice-panel.js", '38c03a26e9120631'],
+    ["js/features/novice/novice-panel.js", '07e1e92ec6300dd1'],
     ["js/features/novice/novice-passage.js", 'b4a46fa89b04654d'],
     ["js/features/novice/novice-passages.js", '69c260ed486c99cb'],
     ["js/features/novice/novice-pdf.js", '9276e06a23bec760'],
@@ -382,7 +382,7 @@ const PRECACHE_MANIFEST = [
     ["js/features/search-step-match.js", 'e5804944feaddc7b'],
     ["js/features/search-text-utils.js", '35d7eb2ac49afc07'],
     ["js/features/search.js", 'ec44f44863362de8'],
-    ["js/features/sedo.js", 'ece4e6bb57d298ef'],
+    ["js/features/sedo.js", '465b5bf1abfb85d9'],
     ["js/features/semantic-engine.js", '1664db445e111143'],
     ["js/features/smart-search.js", 'b699b567dd6e4958'],
     ["js/features/step-management.js", 'b5060f76e7c4c378'],

@@ -1,5 +1,6 @@
 'use strict';
 
+import { currentCallText } from './client-notes-calls.js';
 import { every } from '../services/background.js';
 import { formatDue, toDatetimeLocal } from '../utils/datetime.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
@@ -737,7 +738,7 @@ function bindReminderListClicks() {
  * Быстрое создание напоминания из блока «Информация по обращению» на главной.
  */
 export function openReminderFromClient() {
-    const notes = document.getElementById('clientNotes')?.value?.trim() || '';
+    const notes = currentCallText(document.getElementById('clientNotes')?.value);
     const firstLine = (notes.split('\n')[0] || '').trim().slice(0, 120) || 'Текущее обращение';
     openReminderModal({
         contextType: 'client',

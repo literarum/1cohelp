@@ -1044,7 +1044,9 @@ export async function saveSedoChanges() {
         const rows = tableContainer.querySelectorAll('tbody tr');
         const newItems = [];
         const colCount = (currentSedoData.tables[tableIndex].columns || []).length || 3;
-        const fields = ['code', 'name', 'in1C', 'desc'].slice(0, Math.max(3, colCount));
+        const fields =
+            currentSedoData.tables[tableIndex].fields ||
+            ['code', 'name', 'in1C', 'desc'].slice(0, Math.max(3, colCount));
         rows.forEach((row) => {
             const cells = row.querySelectorAll('td[contenteditable="true"]');
             if (cells.length > 0) {
@@ -1464,7 +1466,7 @@ function _renderSedoContentInner(container, data, isEditing, searchQuery) {
                         const cellValue = item[field] || '';
 
                         if (isEditing) {
-                            td.contentEditable = 'true';
+                            td.setAttribute('contenteditable', 'true');
                             td.className +=
                                 ' editing-cell bg-white dark:bg-gray-800 focus:outline-none focus:bg-yellow-100 dark:focus:bg-yellow-900/50 focus:ring-1 focus:ring-primary rounded';
                             td.textContent = String(cellValue);

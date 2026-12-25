@@ -11,6 +11,7 @@ import { enter } from '../ui/motion-engine.js';
 import { State } from '../app/state.js';
 import { dayKey, formatDate, formatDateTime, formatTime, localFileTimestamp } from '../utils/datetime.js';
 import { wrapMatchesEscaped } from '../utils/html.js';
+import { currentCallText } from './client-notes-calls.js';
 import { smartFilterItems } from './smart-search.js';
 
 /** Нижний регистр + ё→е (поиск без учёта ё/е) */
@@ -172,7 +173,7 @@ export async function isInnBlacklisted(inn) {
  */
 export async function checkForBlacklistedInn(text) {
     const LOG_PREFIX = '[CheckINN_V8_Final_DismissAndReadd]';
-    const lastLine = text.trim().split('\n').pop() || '';
+    const lastLine = currentCallText(text).split('\n').pop() || '';
     console.log(
         `${LOG_PREFIX} Начало проверки. Анализируется только последняя строка: "${lastLine}"`,
     );

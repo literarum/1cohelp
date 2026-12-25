@@ -8,6 +8,7 @@
 import { State } from '../app/state.js';
 import { countInIndexedDB, getAllFromIndexWithKeyVariants } from '../db/indexeddb.js';
 import { extractInns } from './appeal-archive.js';
+import { currentCallText } from './client-notes-calls.js';
 import { pluralRu } from '../utils/plural.js';
 
 export function describeInnContext({ inn, appeals, blacklisted }) {
@@ -65,7 +66,7 @@ export function initNotesInnContext() {
     box.setAttribute('aria-live', 'polite');
     (document.getElementById('clientNotesInnWarnings') || ta).insertAdjacentElement('afterend', box);
     const run = async () => {
-        const inns = extractInns(ta.value).slice(0, 3);
+        const inns = extractInns(currentCallText(ta.value)).slice(0, 3);
         const key = inns.join(',');
         if (key === lastKey) return;
         lastKey = key;
