@@ -1,0 +1,27 @@
+name: webkit-diag
+on:
+  push:
+    branches: ['claude/main-algorithm-ui-ux-fixes-xftk0j']
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps webkit
+      - run: node e2e/webkit-diag.mjs
+      - if: always()
+        run: npm run e2e:browsers
+        env:
+          BROWSER: webkit
+      - if: always()
+        run: (DEBUG=pw:browser ONLY=base node e2e/webkit-diag.mjs 2>&1 | grep -viE "HTTP/1|GET /" | tail -60) || true
