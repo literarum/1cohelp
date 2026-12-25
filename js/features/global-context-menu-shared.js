@@ -4,6 +4,7 @@
  * Чистые функции контекстного меню (без зависимостей от DOM приложения) — для тестов и повторного использования.
  */
 
+import { looksLikePhone } from '../utils/inn.js';
 import { hotkeyText } from '../services/hotkeys-registry.js';
 
 /**
@@ -144,5 +145,5 @@ export function extractInnCandidate(text) {
     const t = String(text ?? '').trim();
     if (!/^[\d][\d\s\-]*[\d]$/.test(t)) return '';
     const digits = t.replace(/[\s\-]/g, '');
-    return digits.length === 10 || digits.length === 12 ? digits : '';
+    return (digits.length === 10 || digits.length === 12) && !looksLikePhone(digits) ? digits : '';
 }

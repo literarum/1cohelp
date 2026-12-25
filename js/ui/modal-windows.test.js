@@ -285,6 +285,20 @@ describe('оконный режим модалок', () => {
         expect(list.every((o) => o.classList.contains('hidden') && !mw.isDocked(o))).toBe(true);
     });
 
+    it('док — только при двух окнах: открытый помощник вторым окном не считается', () => {
+        const dock = document.getElementById('mwDock');
+        const helper = makeModal('dockHelperWindow');
+        helper.dataset.mwTool = '';
+        show(helper);
+        const a = makeModal('dockOneModal');
+        show(a);
+        expect(dock.hidden).toBe(true);
+        const b = makeModal('dockTwoModal');
+        show(b);
+        expect(dock.hidden).toBe(false);
+        expect(dock.querySelector('.mw-dock-tools').hidden).toBe(false);
+    });
+
     it('кнопка «На весь экран» в шапке окна разворачивает его, а «Вернуть» — обратно в центр', () => {
         const o = makeModal('hdrMaxModal');
         const own = document.createElement('button');
@@ -567,5 +581,53 @@ describe('окно-инструмент (помощник): всегда пла�
         await new Promise((r) => setTimeout(r, 20));
         expect(o.classList.contains('hidden')).toBe(true);
         expect(o.dataset.mwDocked).toBeUndefined();
+    });
+});
+
+describe('закрытие плавающего окна', () => {
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    /** Окно с растворением: getAnimations отдаёт незавершённый переход. */
+    async function leavingWindow(id) {
+        const o = makeModal(id);
+        let end;
+        const finished = new Promise((r) => (end = r));
+        show(o);
+        await tick();
+        mw.detachModal(o, { x: 40, y: 90, w: 640, h: 480 });
+        o.getAnimations = () => [{ finished }];
+        o.classList.add('hidden');
+        await tick();
+        return { o, end };
+    }
+
+    it('вид окна не сбрасывается, пока оно растворяется', async () => {
+        const { o, end } = await leavingWindow('leaveOneModal');
+        expect(o.classList.contains('mw-floating')).toBe(true);
+        expect(o.querySelector('.mw-panel')).toBeTruthy();
+        end();
+        await tick();
+        expect(o.classList.contains('mw-floating')).toBe(false);
+        expect(o.querySelector('.mw-panel')).toBeNull();
+    });
+
+    it('открытое снова до конца растворения окно остаётся рабочим', async () => {
+        const { o, end } = await leavingWindow('leaveTwoModal');
+        show(o);
+        await tick();
+        expect(o.classList.contains('mw-floating')).toBe(true);
+        end();
+        await tick();
+        expect(o.classList.contains('mw-floating')).toBe(true);
+    });
+
+    it('свёрнутое в док окно закрывается, не показываясь', async () => {
+        const o = makeModal('leaveDockModal');
+        show(o);
+        await tick();
+        expect(mw.minimizeModal(o)).toBe(true);
+        await tick();
+        mw.closeAllWindows();
+        expect(o.classList.contains('hidden')).toBe(true);
+        expect(o.classList.contains('modal-gone')).toBe(true);
     });
 });

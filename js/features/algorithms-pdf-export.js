@@ -1,6 +1,7 @@
 'use strict';
 
 import { readAsDataUrl } from '../services/files.js';
+import { stepRichHtml } from '../components/step-description.js';
 import { resolveAdditionalInfo } from '../components/step-additional-info.js';
 import { getFromIndexedDB, getAllFromIndex } from '../db/indexeddb.js';
 import { escapeHtml, linkify } from '../utils/html.js';
@@ -82,7 +83,8 @@ async function buildAlgorithmSectionExport(sectionKey) {
                         : formatExampleForTextarea(step.description);
                 const exampleText = formatExampleForTextarea(step.example);
                 const parts = [];
-                if (descriptionText) parts.push(descriptionText);
+                const richHtml = stepRichHtml(step);
+                if (descriptionText && !richHtml) parts.push(descriptionText);
                 if (exampleText) parts.push(exampleText);
                 const addInfo = resolveAdditionalInfo(step);
                 const addCaption = (text, level) => {
@@ -93,6 +95,12 @@ async function buildAlgorithmSectionExport(sectionKey) {
                     stepCard.appendChild(caption);
                 };
                 if (addInfo.top.text) addCaption(addInfo.top.text, addInfo.top.level);
+                if (richHtml) {
+                    const body = document.createElement('div');
+                    body.className = 'bookmark-rich-content rich-text-view';
+                    body.innerHTML = richHtml;
+                    stepCard.appendChild(body);
+                }
                 if (parts.length > 0) {
                     const body = document.createElement('div');
                     body.textContent = parts.join('\n\n');

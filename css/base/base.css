@@ -26,12 +26,12 @@ body {
         color var(--motion-slower) var(--ease-out);
 }
 
-/* Во время переключения темы отключаем все transition */
+/* Во время переключения темы отключаем все transition. Анимации не трогаем: снятый запрет
+   запускал бы их заново, и открытые окна гасли и проявлялись ещё раз. */
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
     transition: none !important;
-    animation: none !important;
 }
 
 /* Плавная смена цветов при наведении и смене акцента — общей быстрой шкалой.

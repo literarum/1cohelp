@@ -763,7 +763,7 @@ export function initBackgroundHealthTestsSystem() {
             lastAutosaveAt: null,
             severity: 'running',
         });
-        hud?.startTask?.(taskId, 'Фоновая диагностика', { weight: 0.4, total: 100 });
+        hud?.startTask?.(taskId, 'Фоновая диагностика', { weight: 0.4, total: 100, quiet: true });
         updateHud(5);
 
         await (async () => {
@@ -1354,7 +1354,7 @@ export function initBackgroundHealthTestsSystem() {
                     try {
                         updateHud(100);
                         // Задача watchdog-first: HUD не показывает completion до завершения первого цикла
-                        hud?.startTask?.('watchdog-first', 'Watchdog', { weight: 0.1, total: 100 });
+                        hud?.startTask?.('watchdog-first', 'Самотестирование', { weight: 0.1, total: 100, quiet: true });
 
                         const initWait = await waitUntilAppInitFinished(120000);
                         if (initWait.timedOut) {

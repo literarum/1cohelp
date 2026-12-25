@@ -232,6 +232,10 @@
         justify-content: center;
         box-shadow: none;
     }
+    /* display выше сильнее .hidden: спрятанные кнопки (например, «Сохранить» вне правки) не показываем */
+    #appContent .tab-content :is(button, a).hidden:not([class*='sm:']) {
+        display: none !important;
+    }
     #appContent
         .tab-content
         :is(button, a).bg-primary:not(#bookmarksSortControls > *):not(.view-toggle):not(

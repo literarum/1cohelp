@@ -6,6 +6,7 @@
  */
 
 import { State } from '../app/state.js';
+import { ensureStepDescriptionEditor } from '../components/step-description.js';
 
 let deps = {
     showNotification: null,
@@ -34,6 +35,7 @@ export function toggleStepCollapse(stepElement, forceCollapse) {
     } else {
         stepElement.classList.toggle('is-collapsed');
     }
+    if (!stepElement.classList.contains('is-collapsed')) ensureStepDescriptionEditor(stepElement);
 }
 
 /**

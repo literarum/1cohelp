@@ -6,25 +6,46 @@
  * давали бы ложные срабатывания). Ошибка контрольной суммы или длины — строка под полем.
  */
 
-import { isValidInn10Checksum, isValidInn12Checksum } from './client-analytics-parse.js';
+import { currentCallText } from './client-notes-calls.js';
+import { isPhone11, isPhoneNotInn, isValidInn } from '../utils/inn.js';
+
+/**
+ * Число после слова «ИНН»: группы цифр склеиваются, пока не получится 10 или 12 знаков, поэтому
+ * стоящий следом телефон к ИНН не приклеивается.
+ */
+function takeInn(groups) {
+    if (groups[0].length >= 9) return groups[0];
+    const fits = [];
+    let sum = '';
+    for (const g of groups) {
+        sum += g;
+        if (sum.length === 10 || sum.length === 12) fits.push(sum);
+        if (sum.length >= 12) break;
+    }
+    const all = groups.join('');
+    return fits.find(isValidInn) || fits.find((f) => f === all) || fits[0] || all;
+}
 
 /**
  * @param {string} text
  * @returns {Array<{value:string, reason:string}>}
  */
 export function findInvalidInns(text) {
+    const src = String(text || '');
     const out = [];
-    const re = /ИНН\s*[:№#-]?\s*(\d[\d\s]{6,14}\d)/gi;
+    const re = /(?<!\p{L})ИНН\s*[:№#-]?\s*(\d(?:[^\S\n]?\d)*)/giu;
     let m;
-    while ((m = re.exec(String(text || '')))) {
-        const digits = m[1].replace(/\s+/g, '');
-        let reason = '';
-        if (digits.length !== 10 && digits.length !== 12) {
-            reason = `${digits.length} цифр — у ИНН 10 (организация) или 12 (ИП, физлицо)`;
-        } else if (digits.length === 10 ? !isValidInn10Checksum(digits) : !isValidInn12Checksum(digits)) {
-            reason = 'неверная контрольная сумма — вероятно, опечатка';
-        }
-        if (reason && !out.some((x) => x.value === digits)) out.push({ value: digits, reason });
+    while ((m = re.exec(src))) {
+        const groups = m[1].split(/\s/);
+        const digits = takeInn(groups);
+        if (digits.length < 8 || digits.length > 16 || isValidInn(digits)) continue;
+        // телефон после пустого «ИНН:», «8 916 …» по частям
+        if (isPhone11(groups.join('')) || isPhoneNotInn(src, m.index + m[0].length - m[1].length, digits)) continue;
+        const reason =
+            digits.length !== 10 && digits.length !== 12
+                ? `${digits.length} цифр — у ИНН 10 (организация) или 12 (ИП, физлицо)`
+                : 'неверная контрольная сумма — вероятно, опечатка';
+        if (!out.some((x) => x.value === digits)) out.push({ value: digits, reason });
     }
     return out;
 }
@@ -43,7 +64,7 @@ export function initNotesInnCheck() {
     box.hidden = true;
     ta.insertAdjacentElement('afterend', box);
     const run = () => {
-        const bad = findInvalidInns(ta.value);
+        const bad = findInvalidInns(currentCallText(ta.value));
         box.hidden = bad.length === 0;
         box.textContent = '';
         for (const b of bad.slice(0, 3)) {

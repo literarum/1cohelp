@@ -92,6 +92,8 @@ export const CONTENT_STORES = [
     'trainingUserCurriculum',
     'trainingBuiltinCurriculum',
     'mentorQuizPackages',
+    'mentorLibrary',
+    'mentorJournal',
     'clientAnalyticsFiles',
     'clientAnalyticsRecords',
     'clientAnalyticsFolders',
@@ -120,6 +122,8 @@ const MERGE_SCOPE_TO_STORES = {
         'trainingUserCurriculum',
         'trainingBuiltinCurriculum',
         'mentorQuizPackages',
+        'mentorLibrary',
+        'mentorJournal',
     ],
     analytics: [
         'clientAnalyticsFiles',
@@ -1081,7 +1085,7 @@ async function computeFingerprints(dataSets, stores) {
     const map = new WeakMap();
     for (const data of dataSets) {
         for (const storeName of stores) {
-            if (!['pdfFiles', 'screenshots', 'clientAnalyticsFiles'].includes(storeName)) continue;
+            if (!HAS_BLOB.has(storeName)) continue;
             for (const record of data[storeName] || []) {
                 if (!record || typeof record !== 'object' || record.blob === undefined) continue;
                 const bytes = await blobFieldBytes(record.blob);
@@ -1257,7 +1261,12 @@ function analyzeStoreDiff(storeName, localRecords, importRecords, localCtx, impo
 }
 
 /** Разделы с постоянным ключом, где вторая версия может жить рядом под новым ключом. */
-const COPYABLE_FIXED_STORES = new Set(['trainingUserCurriculum', 'mentorQuizPackages']);
+const COPYABLE_FIXED_STORES = new Set([
+    'trainingUserCurriculum',
+    'mentorQuizPackages',
+    'mentorLibrary',
+    'mentorJournal',
+]);
 
 /** Копия под новым ключом: «тот же» учебный модуль из файла рядом с вашим. */
 function fixedKeyCopy(record, taken) {
@@ -1703,6 +1712,8 @@ const MERGE_APPLICATION_ORDER = [
     'trainingUserCurriculum',
     'trainingBuiltinCurriculum',
     'mentorQuizPackages',
+    'mentorLibrary',
+    'mentorJournal',
     'clientData',
     'appealArchive',
     'preferences',
@@ -1725,7 +1736,9 @@ const MERGE_STORE_LABELS = {
     trainingWeakSpots: 'Слабые места (обучение)',
     trainingUserCurriculum: 'Учебный план пользователя',
     trainingBuiltinCurriculum: 'Встроенный учебный план',
-    mentorQuizPackages: 'Пакеты квизов',
+    mentorQuizPackages: 'Тесты наставника',
+    mentorLibrary: 'Файлы наставника',
+    mentorJournal: 'Журнал наставника',
     links: 'Ссылки 1С',
     clientData: 'Клиентские данные',
     appealArchive: 'Архив обращений',
@@ -2908,7 +2921,7 @@ export function relinkInlineShots(html, mapShot) {
     );
 }
 
-const HAS_BLOB = new Set(['pdfFiles', 'screenshots', 'clientAnalyticsFiles']);
+const HAS_BLOB = new Set(['pdfFiles', 'screenshots', 'clientAnalyticsFiles', 'mentorLibrary']);
 const isBlank = (v) => v === undefined || v === null || v === '';
 const APP_LINK_RE = /#app\/([A-Za-z_]+)\/([^/?#\s"'<>()]+)\/([^/?#\s"'<>()]+)(\?[^#\s"'<>()]*)?/g;
 /** Тип внутренней ссылки → хранилище записи, на которую она ведёт. */

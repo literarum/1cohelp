@@ -40,7 +40,13 @@ describe('обработка текста', () => {
         expect(using(/replace\(\/<\[\^>\][*+]/)).toEqual([]);
     });
     it('сравнение без регистра и «ё» — fold(), foldKey()', () => {
-        expect(using(/\.toLowerCase\(\)\s*\.replace\(\/ё\/g/)).toEqual([]);
+        expect(
+            using(
+                /\.toLowerCase\(\)\s*\.replace\(\/ё\/g/,
+                // Встраивается в отдельную страницу теста, поэтому без импортов.
+                'features/training-quiz-core.js',
+            ),
+        ).toEqual([]);
     });
     it('опечатки — editDistance()', () => {
         expect(using(/function \w*(?:editDistance|levenshtein)\w*\(/i)).toEqual([]);

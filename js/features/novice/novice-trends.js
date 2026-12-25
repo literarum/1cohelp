@@ -198,6 +198,7 @@ export function detectBursts(records, opts = {}) {
     }
     // Подпись — слова всплеска в порядке типичного обращения (не больше четырёх подряд).
     out.forEach((o, i) => {
+        o.course = burstCourse(hitsOfBurst(records, o.key, words[i], winDays, baseDays), { now, window });
         const ex = termsOf(o.examples[0] || '').map(([st]) => st);
         const ordered = [...words[i]]
             .map(([st, w]) => ({ w, at: ex.indexOf(st) }))
@@ -213,6 +214,90 @@ export function detectBursts(records, opts = {}) {
         }
     });
     return out.sort((a, b) => b.count - a.count).slice(0, limit);
+}
+
+/**
+ * Обращения этого всплеска за окно и фон (без повторов одного текста за день): есть сам признак
+ * или большинство слов всплеска — вчера о том же могли написать чуть иначе.
+ */
+function hitsOfBurst(records, key, words, winDays, baseDays) {
+    const hits = [];
+    const need = Math.max(2, Math.ceil(words.size * 0.6));
+    const seen = new Set();
+    for (const r of records) {
+        if (!winDays.has(r?.day) && !baseDays.has(r?.day)) continue;
+        const norm = String(r.text || '')
+            .toLowerCase()
+            .replace(/[^\p{L}\d]+/gu, ' ')
+            .trim();
+        if (!norm || seen.has(`${r.day}|${norm}`)) continue;
+        seen.add(`${r.day}|${norm}`);
+        const have = new Set(termsOf(r.text).map(([st]) => st));
+        let n = 0;
+        for (const st of words.keys()) if (have.has(st)) n++;
+        if (n >= need || [...featuresOf(r.text)].some(([f]) => f === key))
+            hits.push({ day: r.day, who: r.client || norm });
+    }
+    return hits;
+}
+
+/**
+ * Ход всплеска: с какого дня он длится, растёт ли, сколько клиентов обратились повторно
+ * (архитектура, раздел 20). Начало — самый ранний день, с которого обращений об этом не
+ * меньше двух и вдвое больше обычного; перерыв до двух дней (выходные) его не прерывает.
+ * @param {Array<{day:string, who:string}>} hits обращения об этой проблеме за окно и фон
+ * @param {{now:number, window:number, scale?:number}} opts scale — фон взят выборкой 1:scale
+ * @returns {{since:string, days:number, today:number, yesterday:number,
+ *   growth:'up'|'down'|'flat', repeat:number} | null}
+ */
+export function burstCourse(hits, { now, window, scale = 1 }) {
+    const byDay = new Map();
+    for (const h of hits) {
+        if (!byDay.has(h.day)) byDay.set(h.day, new Set());
+        byDay.get(h.day).add(h.who);
+    }
+    const at = (i) => byDay.get(isoDay(now - i * DAY))?.size || 0;
+    const MAX = 30;
+    // Обычный день — медиана дней фона: сам затянувшийся сбой её почти не сдвигает.
+    const past = [];
+    for (let i = window; i < MAX; i++) past.push(at(i) * scale);
+    past.sort((a, b) => a - b);
+    const usual = past[past.length >> 1] || 0;
+    let start = -1;
+    for (let i = 0; i < MAX; i++) {
+        const n = at(i) * (i < window ? 1 : scale);
+        if (i < window ? n > 0 : n >= 2 && n > usual * 2) start = i;
+        else if (start < 0 ? i >= window : i - start > 2) break;
+    }
+    if (start < 0) return null;
+    const since = isoDay(now - start * DAY);
+    const times = new Map();
+    for (const h of hits) if (h.day >= since) times.set(h.who, (times.get(h.who) || 0) + 1);
+    const today = at(0);
+    const yesterday = at(1);
+    return {
+        since,
+        days: start + 1,
+        today,
+        yesterday,
+        growth: today > yesterday ? 'up' : today < yesterday ? 'down' : 'flat',
+        repeat: [...times.values()].filter((n) => n > 1).length,
+    };
+}
+
+/** «с 22.12, 4-й день · сегодня 8, вчера 3 — растёт · повторно обратились: 2». */
+export function courseText(c) {
+    if (!c) return '';
+    const [, m, d] = c.since.split('-');
+    // День ещё не закончился: «меньше, чем вчера» не значит, что проблема уходит.
+    const parts = [
+        c.days > 1 ? `с ${d}.${m}, ${c.days}-й день` : 'началось сегодня',
+        c.days > 1
+            ? `сегодня ${c.today}, вчера ${c.yesterday}${c.growth === 'up' ? ' — растёт' : ''}`
+            : '',
+        c.repeat ? `повторно обратились: ${c.repeat}` : '',
+    ];
+    return parts.filter(Boolean).join(' · ');
 }
 
 /**
@@ -342,12 +427,14 @@ export function detectSemanticBursts(records, opts = {}) {
                 codes: cs,
                 who: new Set([r.who]),
                 texts: [r.text],
+                hits: [{ day: r.day, who: r.who }],
             });
             continue;
         }
         const G = groups[best];
         G.who.add(r.who);
         G.texts.push(r.text);
+        G.hits.push({ day: r.day, who: r.who });
         for (const c of cs) G.codes.add(c);
         if (v) {
             if (!G.sum) G.sum = new Float32Array(v.length);
@@ -364,7 +451,7 @@ export function detectSemanticBursts(records, opts = {}) {
     const bg = [];
     for (let i = 0; i < inBase.length; i += step) {
         const r = inBase[i];
-        bg.push({ v: embed(r.text), cs: codes(r.text), key: `${r.who}|${r.day}` });
+        bg.push({ v: embed(r.text), cs: codes(r.text), key: `${r.who}|${r.day}`, r });
     }
     const scale = inBase.length / bg.length;
 
@@ -374,22 +461,32 @@ export function detectSemanticBursts(records, opts = {}) {
         const coded = [...G.codes].find((c) => G.texts.every((t) => codes(t).has(c))) || null;
         if (!coded && G.n < minClients) continue;
         const near = new Set();
+        const past = [];
         for (const b of bg) {
-            if (coded ? b.cs.has(coded) : b.v && G.centroid && dot(b.v, G.centroid) >= sim)
+            if (coded ? b.cs.has(coded) : b.v && G.centroid && dot(b.v, G.centroid) >= sim) {
                 near.add(b.key);
+                past.push({ day: b.r.day, who: b.r.who });
+            }
         }
         const k = G.who.size;
         const expected = ((near.size * scale + 0.5) / inBase.length) * inWin.length;
         if (k / expected < minRatio) continue;
         const p = poissonTail(k, expected);
         if (p > maxP) continue;
-        found.push({ G, k, expected, p, coded });
+        found.push({
+            G,
+            k,
+            expected,
+            p,
+            coded,
+            course: burstCourse([...G.hits, ...past], { now, window, scale }),
+        });
     }
 
     return found
         .sort((a, b) => a.p - b.p || b.k - a.k)
         .slice(0, limit)
-        .map(({ G, k, expected, coded }) => {
+        .map(({ G, k, expected, coded, course }) => {
             const { label, terms } = groupLabel(G.texts);
             const material = G.centroid && confirm ? confirm(G.centroid) : null;
             return {
@@ -404,6 +501,7 @@ export function detectSemanticBursts(records, opts = {}) {
                 hypothesis: true,
                 confirmed: material || null,
                 centroid: G.centroid,
+                course,
             };
         });
 }

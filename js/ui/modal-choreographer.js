@@ -162,7 +162,9 @@ function pickAutoFocusField(modal) {
 
 function announceVisibility(modal, shown) {
     try {
-        document.dispatchEvent(new CustomEvent('app:modal-visibility', { detail: { modal, shown } }));
+        document.dispatchEvent(
+            new CustomEvent('app:modal-visibility', { detail: { modal, shown } }),
+        );
     } catch {
         /* ignore */
     }
@@ -275,6 +277,62 @@ function onHidden(modal) {
     syncBodyScrollLockAfterModalClose();
 }
 
+/** Окна, которые сейчас растворяются: содержимое меняться на глазах не должно. */
+const leaving = new Set();
+const justReset = new Set();
+/** С запасом больше самой долгой анимации закрытия. */
+const LEAVE_MS = 600;
+
+const visualClasses = (v) =>
+    String(v || '')
+        .split(/\s+/)
+        .filter((c) => c && !c.startsWith('mw-') && !c.startsWith('has-more-'))
+        .sort()
+        .join(' ');
+const textOf = (nodes) => Array.from(nodes, (n) => n.textContent).join('');
+const isEngineNode = (n) =>
+    n.nodeType === 1 && /^mw-|\bmw-|modal-sheet-handle/.test(`${n.localName} ${n.className}`);
+
+/** Изменилось ли то, что видно в окне (служебные узлы и классы движка окон не считаются). */
+export function changesLook(record, overlay) {
+    const el = record.target;
+    if (!overlay.contains(el)) return false;
+    if (record.type === 'attributes') {
+        if (el === overlay) {
+            const drop = (v) =>
+                visualClasses(v)
+                    .replace(/(^| )hidden(?= |$)/, '')
+                    .trim();
+            return drop(record.oldValue) !== drop(el.className);
+        }
+        return visualClasses(record.oldValue) !== visualClasses(el.getAttribute('class'));
+    }
+    const added = [...record.addedNodes].filter((n) => !isEngineNode(n));
+    const removed = [...record.removedNodes].filter((n) => !isEngineNode(n));
+    if (!added.length && !removed.length) return false;
+    // Тот же текст записан заново — на вид ничего не изменилось.
+    const same = added.every((n) => n.nodeType === 3) && removed.every((n) => n.nodeType === 3);
+    return !same || textOf(added) !== textOf(removed);
+}
+
+/**
+ * Модуль при закрытии очистил форму, сменил заголовок или свернул окно с полного экрана: таять
+ * с чужим содержимым окну нельзя — оно исчезает сразу (modals.css, .modal-gone).
+ */
+function cutLeaving(records) {
+    for (const overlay of [...leaving]) {
+        if (records.some((r) => changesLook(r, overlay))) {
+            overlay.classList.add('modal-gone');
+            leaving.delete(overlay);
+        }
+    }
+}
+
+function trackLeaving(modal) {
+    leaving.add(modal);
+    setTimeout(() => leaving.delete(modal), LEAVE_MS);
+}
+
 let started = false;
 
 export function initModalChoreographer() {
@@ -287,11 +345,20 @@ export function initModalChoreographer() {
         const prev = wasHidden.get(el);
         wasHidden.set(el, hidden);
         if (prev === undefined) return;
-        if (prev && !hidden) onShown(el);
-        else if (!prev && hidden) onHidden(el);
+        if (prev && !hidden) {
+            leaving.delete(el);
+            el.classList.remove('modal-gone');
+            onShown(el);
+        } else if (!prev && hidden) {
+            if (justReset.has(el)) el.classList.add('modal-gone');
+            else trackLeaving(el);
+            onHidden(el);
+        }
     };
 
-    document.querySelectorAll('.fixed.inset-0[id$="Modal"]:not([role])').forEach(normalizeDialogOverlay);
+    document
+        .querySelectorAll('.fixed.inset-0[id$="Modal"]:not([role])')
+        .forEach(normalizeDialogOverlay);
     document.querySelectorAll('div[role="dialog"]').forEach((el) => {
         if (isDialogOverlay(el)) wasHidden.set(el, el.classList.contains('hidden'));
     });
@@ -311,11 +378,24 @@ export function initModalChoreographer() {
                 });
             }
         }
+        if (leaving.size) cutLeaving(records);
+    });
+    // Очистка формы не меняет разметку, но поля пустеют на глазах.
+    document.addEventListener('reset', (e) => {
+        const overlay = e.target?.closest?.('div[role="dialog"]');
+        if (!overlay) return;
+        if (overlay.classList.contains('hidden')) overlay.classList.add('modal-gone');
+        // Сначала очистка, потом закрытие — в одном обработчике.
+        else {
+            justReset.add(overlay);
+            setTimeout(() => justReset.delete(overlay), 0);
+        }
     });
     mo.observe(document.body, {
         subtree: true,
         childList: true,
         attributes: true,
+        attributeOldValue: true,
         attributeFilter: ['class'],
     });
 

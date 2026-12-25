@@ -69,6 +69,7 @@ export const OVERVIEW_STORES = [
     ['favorites', 'Избранное'],
     ['screenshots', 'Скриншоты'],
     ['pdfFiles', 'PDF-вложения'],
+    ['mentorLibrary', 'Файлы наставника'],
     ['recentlyDeleted', 'Корзина'],
     ['searchIndex', 'Поисковый индекс (служебное)'],
 ];
@@ -110,7 +111,7 @@ export async function collectStorageOverview() {
             count = null;
         }
         let bytes = null;
-        if (store === 'screenshots' || store === 'pdfFiles') {
+        if (store === 'screenshots' || store === 'pdfFiles' || store === 'mentorLibrary') {
             try {
                 bytes = await sumBlobSizes(store);
             } catch {

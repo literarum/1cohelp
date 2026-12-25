@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261224-2029"></script>
+        <script src="js/search-startup.js?v=20261225-1053"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261224-2029"></script>
-        <script src="js/vendor-loader.js?v=20261224-2029"></script>
+        <script src="js/vendor-config.js?v=20261225-1053"></script>
+        <script src="js/vendor-loader.js?v=20261225-1053"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261224-2029"
+            href="css/tailwind.generated.css?v=20261225-1053"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261224-2029" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261224-2029" />
+        <link rel="stylesheet" href="css/main.css?v=20261225-1053" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261225-1053" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -1683,9 +1683,11 @@
                             <button data-ui="btn secondary" 
                                 type="button"
                                 data-algorithm-export="programAlgorithms"
+                                title="Экспорт всех алгоритмов в PDF"
+                                aria-label="Экспорт всех алгоритмов в PDF"
                                 class="ui-btn ui-btn--secondary ui-btn--md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 px-4 py-2 transition rounded-md"
                             >
-                                Экспорт всех алгоритмов в PDF
+                                <i class="far fa-file-pdf mr-2" aria-hidden="true"></i><span>Экспорт всех алгоритмов в PDF</span>
                             </button>
                             <button data-ui="btn" 
                                 id="addProgramAlgorithmBtn"
@@ -1733,9 +1735,11 @@
                             <button data-ui="btn secondary" 
                                 type="button"
                                 data-algorithm-export="skziAlgorithms"
+                                title="Экспорт всех алгоритмов в PDF"
+                                aria-label="Экспорт всех алгоритмов в PDF"
                                 class="ui-btn ui-btn--secondary ui-btn--md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 px-4 py-2 transition rounded-md"
                             >
-                                Экспорт всех алгоритмов в PDF
+                                <i class="far fa-file-pdf mr-2" aria-hidden="true"></i><span>Экспорт всех алгоритмов в PDF</span>
                             </button>
                             <button data-ui="btn" 
                                 id="addSkziAlgorithmBtn"
@@ -1783,9 +1787,11 @@
                             <button data-ui="btn secondary" 
                                 type="button"
                                 data-algorithm-export="lk1cAlgorithms"
+                                title="Экспорт всех алгоритмов в PDF"
+                                aria-label="Экспорт всех алгоритмов в PDF"
                                 class="ui-btn ui-btn--secondary ui-btn--md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 px-4 py-2 transition rounded-md"
                             >
-                                Экспорт всех алгоритмов в PDF
+                                <i class="far fa-file-pdf mr-2" aria-hidden="true"></i><span>Экспорт всех алгоритмов в PDF</span>
                             </button>
                             <button data-ui="btn" 
                                 id="addLk1cAlgorithmBtn"
@@ -1833,9 +1839,11 @@
                             <button data-ui="btn secondary" 
                                 type="button"
                                 data-algorithm-export="webRegAlgorithms"
+                                title="Экспорт всех алгоритмов в PDF"
+                                aria-label="Экспорт всех алгоритмов в PDF"
                                 class="ui-btn ui-btn--secondary ui-btn--md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 px-4 py-2 transition rounded-md"
                             >
-                                Экспорт всех алгоритмов в PDF
+                                <i class="far fa-file-pdf mr-2" aria-hidden="true"></i><span>Экспорт всех алгоритмов в PDF</span>
                             </button>
                             <button data-ui="btn" 
                                 id="addWebRegAlgorithmBtn"
@@ -2367,11 +2375,7 @@
                         data-section-id="clientAnalyticsContainer"
                         data-default-view="cards"
                     >
-                        <p
-                            class="text-gray-500 dark:text-gray-400 text-center col-span-full py-6"
-                        >
-                            Загрузите .txt для анализа.
-                        </p>
+                        
                     </div>
                 </div>
             </div>
@@ -4642,9 +4646,7 @@
                         data-section-id="favoritesContainer"
                         data-default-view="cards"
                     >
-                        <p class="text-center py-6 text-gray-500 dark:text-gray-400 col-span-full">
-                            В избранном пока ничего нет.
-                        </p>
+                        
                     </div>
                 </div>
             </div>
@@ -4688,13 +4690,10 @@
                             </button>
                         </div>
                     </div>
-                    <p
+                    <div
                         id="remindersEmptyState"
                         class="text-center py-10 text-gray-500 dark:text-gray-400 hidden"
-                    >
-                        Пока нет напоминаний. Создайте из этого экрана или из деталей закладки / блока
-                        обращения.
-                    </p>
+                    ></div>
                     <div id="remindersList" class="space-y-3" role="region" aria-label="Список напоминаний"></div>
                 </div>
             </div>
@@ -5403,7 +5402,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261224-2029"></script>
-        <script type="module" src="./js/entry.js?v=20261224-2029"></script>
+        <script type="module" src="./script.js?v=20261225-1053"></script>
+        <script type="module" src="./js/entry.js?v=20261225-1053"></script>
     </body>
 </html>

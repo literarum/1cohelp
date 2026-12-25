@@ -3,25 +3,31 @@
 import { formatDateTime } from '../utils/datetime.js';
 import { getRuntimeHubIssuesForHealth } from '../features/runtime-issue-hub.js';
 import { duration as motionDuration, transition as motionTransition } from './motion-engine.js';
-import { onKeyActivity, pushEscape } from '../services/hotkeys.js';
+import { pushEscape } from '../services/hotkeys.js';
 import { escapeHtml } from '../utils/text.js';
 
 /** Заголовок основной карточки HUD (единый источник для UI и тестов). */
 export const BG_HUD_MAIN_HEADINGS = Object.freeze({
-    initializing: 'Фоновая инициализация...',
-    initComplete: 'Инициализация завершена',
+    initializing: 'Завершаю загрузку…',
+    indexing: 'Готовлю поиск…',
+    initComplete: 'Готово к работе',
     problems: 'Обнаружены проблемы',
 });
 
+/** Сколько видно «Готово к работе», прежде чем строка уйдёт сама. */
+const DONE_VISIBLE_MS = 1200;
+
+/**
+ * Состояние запуска — одна короткая строка внизу слева. Подробности (самотестирование, сводка)
+ * появляются только при проблемах. Задачи с quiet (фоновая диагностика) идут без строки:
+ * о себе они сообщают, если нашли ошибку.
+ */
 export function initBackgroundStatusHUD() {
     const STATE = {
         tasks: new Map(),
         container: null,
         cardEl: null,
-        completionCardEl: null,
         barEl: null,
-        titleEl: null,
-        percentEl: null,
         detailsBtnEl: null,
         diagnostics: {
             errors: [],
@@ -30,22 +36,21 @@ export function initBackgroundStatusHUD() {
             updatedAt: null,
         },
         watchdog: {
-            statusText: 'Ожидание первого цикла watchdog...',
+            statusText: 'Проверка ещё не проводилась',
             lastRunAt: null,
             lastAutosaveAt: null,
             running: false,
             severity: 'running',
         },
-        hasShownCompletion: false,
         rafId: null,
         lastVisualPercent: 0,
         animatingToComplete: false,
-        autoHideTimeoutId: null,
         dismissing: false,
+        /** Скрыто крестиком — больше не показывать. */
         userDismissed: false,
-        pendingDismissAfterActivity: null,
-        activityListenersRemoved: false,
-        _onActivity: null,
+        /** Строка ушла сама после загрузки: вернётся только с ошибками. */
+        autoDismissed: false,
+        doneTimer: null,
         watchdogInfoEl: null,
         watchdogRunNowHandler: null,
         headingMainEl: null,
@@ -53,16 +58,14 @@ export function initBackgroundStatusHUD() {
         initHadSubsystemFailures: false,
     };
 
-    const DISMISS_AFTER_ACTIVITY_DELAY_MS = 2000;
-
     function ensureStyles() {
         if (document.getElementById('bg-status-hud-styles')) return;
         const css = `
     #bg-status-hud {
       /* Левый нижний угол: справа сверху HUD закрывал кнопки шапки (настройки и др.) и перехватывал клики. */
       position: fixed; left: 1.25rem; bottom: 1.25rem; z-index: 45; /* ниже модалок (z>=50), чтобы не перекрывать диалоги */
-      width: min(34.375rem, calc(100vw - 2.5rem));
-      max-width: calc(100vw - 2.5rem);
+      width: max-content; min-width: min(17rem, calc(100vw - 2.5rem));
+      max-width: min(34.375rem, calc(100vw - 2.5rem));
       font-family: inherit;
       color: var(--color-text-primary, #111);
     }
@@ -70,21 +73,27 @@ export function initBackgroundStatusHUD() {
       background: var(--color-surface-2, #fff);
       border: 1px solid var(--color-border, rgba(0,0,0,.12));
       border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
-      padding: 0.9375rem 1.0938rem; backdrop-filter: saturate(1.1) blur(2px);
+      padding: 0.625rem 0.9375rem; backdrop-filter: saturate(1.1) blur(2px);
       position: relative;
       transition: transform var(--motion-slow, 320ms) var(--ease-out, ease-out);
     }
+    #bg-status-hud .hud-more { display: none; margin-top: 0.625rem; }
+    #bg-status-hud.is-problem .hud-more { display: block; }
+    #bg-status-hud .hud-watchdog-info .hud-watchdog-line { white-space: normal; flex-wrap: wrap; }
+    #bg-status-hud .hud-watchdog-info .hud-watchdog-msg { white-space: normal; overflow: visible; }
+    #bg-status-hud.is-problem .hud-progress { display: none; }
+    #bg-status-hud.is-problem .hud-title .dot { background: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, .25); }
+    #bg-status-hud.is-done .hud-title .dot { background: var(--color-success, #16a34a); box-shadow: 0 0 0 3px rgba(22, 163, 74, .25); }
     #bg-status-hud .hud-title { display:flex; align-items:center; gap:0.625rem; flex-wrap: nowrap;
-      font-weight:600; font-size:1.0938rem; margin-bottom:0.625rem; padding-right: 2.8125rem; }
+      font-weight:600; font-size:1rem; margin-bottom:0.5rem; padding-right: 2.25rem; }
     #bg-status-hud .hud-title #bg-hud-main-heading {
       flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #bg-status-hud .hud-title .dot { width:0.625rem; height:0.625rem; border-radius:9999px;
       background: var(--color-primary, #2563eb); box-shadow:0 0 0 3px color-mix(in srgb, var(--color-primary, #2563eb) 30%, transparent); }
-    #bg-status-hud .hud-sub { font-size:0.9375rem; opacity:.8; margin-bottom:0.625rem; }
-    #bg-status-hud .hud-progress { width:100%; height:0.7812rem; border-radius:9999px;
+    #bg-status-hud .hud-progress { width:100%; height:0.25rem; border-radius:9999px;
       background: color-mix(in srgb, var(--color-surface-2, #fff) 60%, var(--color-text-primary, #111) 10%);
-      overflow:hidden; border:1px solid var(--color-border, rgba(0,0,0,.12));
+      overflow:hidden;
     }
     #bg-status-hud .hud-bar {
       height:100%; width:0%;
@@ -196,30 +205,15 @@ export function initBackgroundStatusHUD() {
     #bg-status-hud .hud-details:hover { opacity: 1; }
     #bg-status-hud .hud-details.hidden { display: none; }
     #bg-status-hud .hud-close {
-      position: absolute; top: 0.625rem; right: 0.625rem;
-      width: 2.1875rem; height: 2.1875rem; border-radius: 8px;
-      border: 1px solid var(--color-border, rgba(0,0,0,.12));
-      background: color-mix(in srgb, var(--color-surface-2, #fff) 85%, var(--color-text-primary, #111) 5%);
+      position: absolute; top: 0.25rem; right: 0.3125rem;
+      width: 2rem; height: 2rem; border-radius: 8px;
+      border: 0; background: transparent;
       color: var(--color-text-primary, #111);
       display: inline-flex; align-items: center; justify-content: center;
       cursor: pointer; opacity: .75;
     }
     #bg-status-hud .hud-close:hover { opacity: 1; }
     #bg-status-hud .hud-close:focus { outline: 2px solid color-mix(in srgb, var(--color-primary, #2563eb) 60%, transparent); outline-offset: 2px; }
-    #bg-status-hud #bg-hud-percent { display: none !important; }
-    #bg-status-hud { display: flex; flex-direction: column; gap: 0.7812rem; }
-    #bg-status-hud .hud-completion-card {
-      background: var(--color-surface-2, #fff);
-      border: 1px solid var(--color-border, rgba(0,0,0,.12));
-      border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12);
-      padding: 0.9375rem 1.0938rem; backdrop-filter: saturate(1.1) blur(2px);
-      position: relative;
-      transition: transform var(--motion-slow, 320ms) var(--ease-out, ease-out);
-      display: flex; align-items: center; gap: 0.7812rem;
-      color: var(--color-text-primary, #111);
-    }
-    #bg-status-hud .hud-completion-card .hud-completion-icon { color: var(--color-success, #16a34a); font-size: 1.4062rem; }
-    #bg-status-hud .hud-completion-card .hud-completion-text { font-size: 1.0938rem; font-weight: 600; }
     @keyframes hud-stripes{ 0%{ background-position: 0 0; } 100%{ background-position: 24px 0; } }
     #bg-hud-details-modal {
       position: fixed; z-index: 9999; display: none;
@@ -257,12 +251,11 @@ export function initBackgroundStatusHUD() {
     <div class="hud-card">
       <button type="button" id="bg-hud-close" class="hud-close" aria-label="Скрыть">✕</button>
       <div class="hud-title"><span class="dot" aria-hidden="true"></span><span id="bg-hud-main-heading">${BG_HUD_MAIN_HEADINGS.initializing}</span></div>
-      <div class="hud-sub" id="bg-hud-title">Подготовка…</div>
       <div class="hud-progress"><div class="hud-bar" id="bg-hud-bar"></div></div>
-      <div class="hud-watchdog">
-        <div id="bg-hud-watchdog-info" class="hud-watchdog-info">Watchdog: ожидание данных...</div>
+      <div class="hud-more">
+        <div id="bg-hud-watchdog-info" class="hud-watchdog-info"></div>
+        <div class="hud-footer"></div>
       </div>
-      <div class="hud-footer"></div>
     </div>`;
         document.body.appendChild(root);
         STATE.container = root;
@@ -272,36 +265,40 @@ export function initBackgroundStatusHUD() {
         });
         STATE.cardEl = root.querySelector('.hud-card');
         STATE.barEl = root.querySelector('#bg-hud-bar');
-        STATE.titleEl = root.querySelector('#bg-hud-title');
-        STATE.percentEl = root.querySelector('#bg-hud-percent');
         STATE.watchdogInfoEl = root.querySelector('#bg-hud-watchdog-info');
         STATE.headingMainEl = root.querySelector('#bg-hud-main-heading');
-        root.querySelector('#bg-hud-close').addEventListener('click', () => dismissAnimated());
+        root.querySelector('#bg-hud-close').addEventListener('click', () => {
+            STATE.userDismissed = true;
+            dismissAnimated();
+        });
         renderWatchdogInfo();
         updateDetailsButton();
     }
 
     function syncHudMainHeading() {
         if (!STATE.headingMainEl) return;
-        if (STATE.tasks.size > 0) {
-            STATE.headingMainEl.textContent = BG_HUD_MAIN_HEADINGS.initializing;
-            return;
-        }
-        STATE.headingMainEl.textContent = shouldBlockHudSuccessAndAutoDismiss()
-            ? BG_HUD_MAIN_HEADINGS.problems
-            : BG_HUD_MAIN_HEADINGS.initComplete;
+        const problems = shouldBlockHudSuccessAndAutoDismiss();
+        const busy = STATE.tasks.size > 0;
+        STATE.container.classList.toggle('is-problem', problems && !busy);
+        STATE.container.classList.toggle('is-done', !problems && !busy);
+        let heading = BG_HUD_MAIN_HEADINGS.initComplete;
+        if (busy) {
+            const onlyIndex = [...STATE.tasks.keys()].every((id) => id === 'search-index-build');
+            heading = onlyIndex ? BG_HUD_MAIN_HEADINGS.indexing : BG_HUD_MAIN_HEADINGS.initializing;
+        } else if (problems) heading = BG_HUD_MAIN_HEADINGS.problems;
+        if (STATE.headingMainEl.textContent !== heading) STATE.headingMainEl.textContent = heading;
     }
 
     function watchdogStatusLabel(severity) {
         switch (severity) {
             case 'ok':
-                return 'OK';
+                return 'В норме';
             case 'warn':
-                return 'WARN';
+                return 'Внимание';
             case 'error':
-                return 'ERROR';
+                return 'Ошибка';
             default:
-                return 'RUN';
+                return 'Проверяется';
         }
     }
 
@@ -368,9 +365,6 @@ export function initBackgroundStatusHUD() {
         return (acc / totalWeight) * 100;
     }
 
-    // При успешном самотестировании HUD после «Готово» скрывается после активности пользователя.
-    // При ошибках самотестирования (или watchdog ERROR) автоскрытия нет — только кнопка ✕.
-
     function tick() {
         const target = aggregatePercent();
         const next =
@@ -385,12 +379,7 @@ export function initBackgroundStatusHUD() {
                 STATE.barEl.classList.add('completed');
                 STATE.animatingToComplete = false;
                 STATE.rafId = null;
-                setTimeout(() => {
-                    if (!shouldBlockHudSuccessAndAutoDismiss()) {
-                        showCompletionCard();
-                        scheduleDismissAfterActivity();
-                    }
-                }, 200);
+                scheduleDone();
                 return;
             }
             if (STATE.tasks.size === 0 && !STATE.animatingToComplete) {
@@ -400,8 +389,6 @@ export function initBackgroundStatusHUD() {
                 STATE.barEl.classList.remove('completed');
             }
         }
-        if (STATE.percentEl)
-            STATE.percentEl.textContent = `${Math.round(STATE.lastVisualPercent)}%`;
         const shouldContinue =
             STATE.tasks.size > 0 || (STATE.animatingToComplete && STATE.lastVisualPercent < 99.9);
         if (shouldContinue) STATE.rafId = requestAnimationFrame(tick);
@@ -410,122 +397,68 @@ export function initBackgroundStatusHUD() {
     function show() {
         ensureContainer();
         if (STATE.userDismissed) return;
+        if (STATE.autoDismissed && !shouldBlockHudSuccessAndAutoDismiss()) return;
         computeTopOffset();
         STATE.container.style.display = '';
         if (!STATE.rafId) STATE.rafId = requestAnimationFrame(tick);
     }
 
-    function removeActivityListeners() {
-        if (STATE.activityListenersRemoved || !STATE._onActivity) return;
-        STATE.activityListenersRemoved = true;
-        if (STATE.pendingDismissAfterActivity) {
-            clearTimeout(STATE.pendingDismissAfterActivity);
-            STATE.pendingDismissAfterActivity = null;
-        }
-        if (STATE.dismissFallbackTimer) {
-            clearTimeout(STATE.dismissFallbackTimer);
-            STATE.dismissFallbackTimer = null;
-        }
-        document.removeEventListener('mousemove', STATE._onActivity);
-        STATE._offKeys?.();
-        document.removeEventListener('touchstart', STATE._onActivity);
-        document.removeEventListener('scroll', STATE._onActivity);
-        STATE._onActivity = null;
+    function cancelDone() {
+        clearTimeout(STATE.doneTimer);
+        STATE.doneTimer = null;
+    }
+
+    /** Всё загружено без ошибок: коротко показать «Готово к работе» и убрать строку. */
+    function scheduleDone() {
+        cancelDone();
+        if (shouldBlockHudSuccessAndAutoDismiss()) return;
+        STATE.doneTimer = setTimeout(() => {
+            STATE.doneTimer = null;
+            if (STATE.tasks.size > 0 || shouldBlockHudSuccessAndAutoDismiss()) return;
+            STATE.autoDismissed = true;
+            dismissAnimated();
+        }, DONE_VISIBLE_MS);
     }
 
     function hide() {
-        removeActivityListeners();
+        cancelDone();
         if (!STATE.container) return;
         STATE.container.style.display = 'none';
         if (STATE.cardEl) {
             STATE.cardEl.style.transform = '';
             STATE.cardEl.style.transition = '';
         }
-        if (STATE.completionCardEl && STATE.completionCardEl.parentNode) {
-            STATE.completionCardEl.remove();
-            STATE.completionCardEl = null;
-        }
         if (STATE.rafId) cancelAnimationFrame(STATE.rafId);
         STATE.rafId = null;
         STATE.lastVisualPercent = 0;
         STATE.animatingToComplete = false;
         STATE.dismissing = false;
-        if (STATE.autoHideTimeoutId) {
-            clearTimeout(STATE.autoHideTimeoutId);
-            STATE.autoHideTimeoutId = null;
-        }
     }
 
-    function dismissAnimated(onDone) {
-        if (!STATE.container || STATE.dismissing) {
-            if (onDone) onDone();
-            return;
-        }
-        STATE.userDismissed = true;
+    function dismissAnimated() {
+        const card = STATE.cardEl;
+        if (!STATE.container || STATE.dismissing || !card) return;
         STATE.dismissing = true;
-        const card = STATE.cardEl || STATE.container.querySelector('.hud-card');
-        const cardsToAnimate = [card, STATE.completionCardEl].filter(Boolean);
-        if (cardsToAnimate.length === 0) {
-            hide();
-            if (onDone) onDone();
-            return;
-        }
         // Уход влево — как исчезновение во всём приложении: короче появления, с ускорением.
-        const duration = motionDuration('slow');
-        cardsToAnimate.forEach((el) => {
-            el.style.transition = motionTransition('transform', 'slow', 'in');
-            el.style.transform = 'translateX(calc(-100% - 32px))';
-        });
-        let ended = 0;
-        const onEnd = () => {
-            ended += 1;
-            if (ended < cardsToAnimate.length) return;
-            cardsToAnimate.forEach((el) => el.removeEventListener('transitionend', onEnd));
+        card.style.transition = motionTransition('transform', 'slow', 'in');
+        card.style.transform = 'translateX(calc(-100% - 32px))';
+        let fallback = 0;
+        const onEnd = (e) => {
+            if (e && e.target !== card) return; // переход полосы внутри строки
+            card.removeEventListener('transitionend', onEnd);
             clearTimeout(fallback);
             hide();
-            if (onDone) onDone();
+            // Ошибка нашлась, пока строка уезжала, — показать её.
+            if (shouldBlockHudSuccessAndAutoDismiss()) show();
         };
-        cardsToAnimate.forEach((el) => el.addEventListener('transitionend', onEnd));
+        card.addEventListener('transitionend', onEnd);
         // В режиме «Минимум» перехода нет (transitionend не придёт) — завершаем по таймеру.
-        const fallback = setTimeout(() => {
-            ended = cardsToAnimate.length - 1;
-            onEnd();
-        }, duration + 50);
+        fallback = setTimeout(() => onEnd(), motionDuration('slow') + 50);
     }
 
     function updateTitle() {
-        const active = [...STATE.tasks.values()];
-        if (!STATE.titleEl) return;
-        if (active.length === 0) {
-            STATE.titleEl.textContent = shouldBlockHudSuccessAndAutoDismiss()
-                ? 'Обнаружены ошибки самотестирования'
-                : 'Готово';
-            STATE.animatingToComplete = true;
-            if (!STATE.rafId) STATE.rafId = requestAnimationFrame(tick);
-            syncHudMainHeading();
-            return;
-        }
-        const main = active[0];
-        const others = Math.max(0, active.length - 1);
-        const prefix = main.id === 'app-init' ? 'Выполняется' : 'Индексируется';
-        STATE.titleEl.textContent =
-            others > 0 ? `${prefix}: ${main.label} + ещё ${others}` : `${prefix}: ${main.label}`;
         syncHudMainHeading();
-    }
-
-    function showCompletionCard() {
-        if (!STATE.container || STATE.hasShownCompletion || STATE.completionCardEl) return;
-        if (shouldBlockHudSuccessAndAutoDismiss()) return;
-        STATE.hasShownCompletion = true;
-        const card = document.createElement('div');
-        card.className = 'hud-completion-card';
-        card.setAttribute('role', 'status');
-        card.innerHTML = `
-            <span class="hud-completion-icon" aria-hidden="true"><i class="fas fa-check-circle"></i></span>
-            <span class="hud-completion-text">Приложение полностью загружено</span>`;
-        STATE.container.appendChild(card);
-        STATE.completionCardEl = card;
-        syncHudMainHeading();
+        maybeFinishAll();
     }
 
     function effectiveDiagnosticErrors() {
@@ -543,14 +476,14 @@ export function initBackgroundStatusHUD() {
         return false;
     }
 
-    /** Снять отложенное скрытие по активности и убрать карточку «полностью загружено», если есть ошибки. */
-    function suppressCompletionUiWhenErrors() {
+    /**
+     * Есть ошибки: строка не уходит сама и раскрывает подробности. reopen — ошибку нашла сама
+     * проверка: строка возвращается, даже если уже скрылась (но не после крестика).
+     */
+    function revealProblems(reopen = false) {
         if (!shouldBlockHudSuccessAndAutoDismiss()) return;
-        removeActivityListeners();
-        if (STATE.completionCardEl?.parentNode) {
-            STATE.completionCardEl.remove();
-            STATE.completionCardEl = null;
-        }
+        cancelDone();
+        if (reopen && STATE.container && !STATE.dismissing) show();
     }
 
     function updateDetailsButton() {
@@ -723,7 +656,7 @@ export function initBackgroundStatusHUD() {
                 <div class="health-report-section">
                     <div class="health-report-section-header">
                         <span class="health-report-section-icon"><i class="fas fa-heartbeat" aria-hidden="true"></i></span>
-                        <span>Watchdog</span>
+                        <span>Самотестирование</span>
                     </div>
                     <ul class="health-report-section-list">
                         <li class="health-report-item">
@@ -796,35 +729,9 @@ export function initBackgroundStatusHUD() {
         });
     }
 
-    // Резерв: если пользователь так и не взаимодействовал со страницей (фоновая вкладка, киоск),
-    // успешный HUD всё равно скрывается, чтобы не перекрывать шапку бесконечно.
-    const DISMISS_FALLBACK_MS = 15000;
-
-    function scheduleDismissAfterActivity() {
-        // Новый цикл показа: прошлый removeActivityListeners() мог оставить флаг «уже снято».
-        STATE.activityListenersRemoved = false;
-        STATE.dismissFallbackTimer = setTimeout(() => {
-            STATE.dismissFallbackTimer = null;
-            if (STATE.pendingDismissAfterActivity) return;
-            if (shouldBlockHudSuccessAndAutoDismiss()) return;
-            removeActivityListeners();
-            dismissAnimated(() => {});
-        }, DISMISS_FALLBACK_MS);
-        STATE._onActivity = () => {
-            removeActivityListeners();
-            STATE.pendingDismissAfterActivity = setTimeout(() => {
-                STATE.pendingDismissAfterActivity = null;
-                dismissAnimated(() => {});
-            }, DISMISS_AFTER_ACTIVITY_DELAY_MS);
-        };
-        document.addEventListener('mousemove', STATE._onActivity, { once: false, passive: true });
-        STATE._offKeys = onKeyActivity(STATE._onActivity);
-        document.addEventListener('touchstart', STATE._onActivity, { once: false, passive: true });
-        document.addEventListener('scroll', STATE._onActivity, { once: false, passive: true });
-    }
-
     function maybeFinishAll() {
-        if (STATE.tasks.size === 0) {
+        if (!STATE.container || STATE.container.style.display === 'none') return;
+        if (STATE.tasks.size === 0 && STATE.lastVisualPercent < 100) {
             STATE.animatingToComplete = true;
             if (!STATE.rafId) STATE.rafId = requestAnimationFrame(tick);
         }
@@ -834,6 +741,8 @@ export function initBackgroundStatusHUD() {
         startTask(id, label, opts = {}) {
             console.log(`[BackgroundStatusHUD] startTask: ${id} (${label})`);
             ensureContainer();
+            if (opts.quiet) return;
+            cancelDone();
             STATE.tasks.set(id, {
                 id,
                 label,
@@ -861,11 +770,10 @@ export function initBackgroundStatusHUD() {
             if (id === 'app-init') {
                 STATE.initHadSubsystemFailures = !success;
             }
-            STATE.tasks.delete(id);
+            if (!STATE.tasks.delete(id) && id !== 'app-init') return;
             updateTitle();
-            maybeFinishAll();
             if (id === 'app-init') {
-                suppressCompletionUiWhenErrors();
+                revealProblems();
                 updateDetailsButton();
                 syncHudMainHeading();
                 renderWatchdogInfo();
@@ -894,7 +802,7 @@ export function initBackgroundStatusHUD() {
                 updatedAt: payload.updatedAt || null,
             };
             updateDetailsButton();
-            suppressCompletionUiWhenErrors();
+            revealProblems(STATE.diagnostics.errors.length > 0);
             updateTitle();
             syncHudMainHeading();
             renderWatchdogInfo();
@@ -921,7 +829,7 @@ export function initBackgroundStatusHUD() {
                 ...payload,
             };
             renderWatchdogInfo();
-            suppressCompletionUiWhenErrors();
+            revealProblems(payload.severity === 'error');
             updateTitle();
         },
         setWatchdogRunNowHandler(handler) {
@@ -930,7 +838,7 @@ export function initBackgroundStatusHUD() {
         /** Вызывается из runtime-issue-hub при новой записи в буфере */
         touchRuntimeIssues() {
             updateDetailsButton();
-            suppressCompletionUiWhenErrors();
+            revealProblems();
             updateTitle();
             syncHudMainHeading();
             renderWatchdogInfo();

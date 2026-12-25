@@ -12,6 +12,7 @@ import {
     normalizeAdditionalInfoFields,
     buildAdditionalInfoFields,
 } from './step-additional-info.js';
+import { readStepDescription } from './step-description.js';
 import { ui } from '../ui/kit/recipes.js';
 
 // ============================================================================
@@ -81,7 +82,7 @@ export async function renderAlgorithmCards(section) {
     // Экспорт в PDF пустого раздела бессмыслен: кнопка неактивна, пока нет алгоритмов.
     document.querySelectorAll(`[data-algorithm-export="${containerId}"]`).forEach((btn) => {
         btn.disabled = !hasAlgorithms;
-        btn.title = hasAlgorithms ? '' : 'В разделе пока нет алгоритмов';
+        btn.title = hasAlgorithms ? 'Экспорт всех алгоритмов в PDF' : 'В разделе пока нет алгоритмов';
         btn.classList.toggle('opacity-50', !hasAlgorithms);
         btn.classList.toggle('cursor-not-allowed', !hasAlgorithms);
     });
@@ -368,6 +369,7 @@ export function normalizeAlgorithmSteps(stepsArray) {
         const newStep = {
             title: step.title || '',
             description: step.description || '',
+            ...(step.descriptionHtml ? { descriptionHtml: step.descriptionHtml } : {}),
             example: step.example,
             isCopyable: typeof step.isCopyable === 'boolean' ? step.isCopyable : false,
             ...normalizeAdditionalInfoFields(step),
@@ -721,7 +723,6 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
         const stepDiv = item.div;
         const groupIdFromDom = item.groupId;
         const titleInput = stepDiv.querySelector('.step-title');
-        const descInput = stepDiv.querySelector('.step-desc');
         const exampleInput = stepDiv.querySelector('.step-example');
         const addInfoFields = readAdditionalInfoEditor(stepDiv);
         const isCopyableCheckbox = isMainAlgorithm
@@ -736,7 +737,8 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
         const groupIdSelect = isMainAlgorithm ? stepDiv.querySelector('.step-group-id') : null;
 
         const title = titleInput ? titleInput.value.trim() : '';
-        const description = descInput ? descInput.value.trim() : '';
+        const descriptionFields = readStepDescription(stepDiv);
+        const { description } = descriptionFields;
         const additionalInfoText = addInfoFields.additionalInfoTopText || addInfoFields.additionalInfoBottomText;
         const isCopyable =
             isMainAlgorithm && isCopyableCheckbox ? isCopyableCheckbox.checked : undefined;
@@ -771,7 +773,7 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
 
         const step = {
             title,
-            description,
+            ...descriptionFields,
             ...addInfoFields,
         };
 
@@ -981,7 +983,6 @@ export function getCurrentEditState() {
 
     stepDivs.forEach((stepDiv) => {
         const titleInput = stepDiv.querySelector('.step-title');
-        const descInput = stepDiv.querySelector('.step-desc');
         const exampleInput = stepDiv.querySelector('.step-example');
         const isCopyableCheckbox = isMainAlgorithm
             ? stepDiv.querySelector('.step-is-copyable')
@@ -995,7 +996,7 @@ export function getCurrentEditState() {
 
         const currentStepData = {
             title: titleInput ? titleInput.value.trim() : '',
-            description: descInput ? descInput.value.trim() : '',
+            ...readStepDescription(stepDiv),
             ...readAdditionalInfoEditor(stepDiv),
         };
         if (isMainAlgorithm) {
@@ -1104,11 +1105,10 @@ export function getCurrentAddState() {
 
     stepDivs.forEach((stepDiv) => {
         const titleInput = stepDiv.querySelector('.step-title');
-        const descInput = stepDiv.querySelector('.step-desc');
 
         const stepData = {
             title: titleInput ? titleInput.value.trim() : '',
-            description: descInput ? descInput.value.trim() : '',
+            ...readStepDescription(stepDiv),
             ...readAdditionalInfoEditor(stepDiv),
             existingScreenshotIds: stepDiv.dataset.existingScreenshotIds || '',
             tempScreenshotsCount:
@@ -1343,7 +1343,8 @@ export function captureInitialEditState(algorithm, section) {
 
                     const initialStep = {
                         title: step.title || '',
-                        description: step.description || '',
+                        description: formatExampleForTextarea(step.description),
+                        ...(step.descriptionHtml ? { descriptionHtml: step.descriptionHtml } : {}),
                         example: formatExampleForTextarea(step.example),
                         ...normalizeAdditionalInfoFields(step),
                         ...(step.type && { type: step.type }),
@@ -1413,11 +1414,10 @@ export function captureInitialAddState() {
     const stepDivs = newStepsContainer ? newStepsContainer.querySelectorAll('.edit-step') : [];
     stepDivs.forEach((stepDiv) => {
         const titleInput = stepDiv.querySelector('.step-title');
-        const descInput = stepDiv.querySelector('.step-desc');
 
         const stepData = {
             title: titleInput ? titleInput.value.trim() : '',
-            description: descInput ? descInput.value.trim() : '',
+            ...readStepDescription(stepDiv),
             ...readAdditionalInfoEditor(stepDiv),
             existingScreenshotIds: '',
             tempScreenshotsCount:

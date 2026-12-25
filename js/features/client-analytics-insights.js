@@ -72,6 +72,7 @@ import {
     normalizeForAnalysis,
 } from './client-analytics-text.js';
 import { describeInn, kppReason, regionByCode, phoneInfo } from './client-analytics-registry.js';
+import { looksLikePhone } from '../utils/inn.js';
 import { innConfidence, CA_PARSER_VERSION } from './client-analytics-parse.js';
 import { editDistance, sentences } from '../utils/text.js';
 import { computeFrogInsights, buildFrogIndex as buildFrogIndexLocal, matchRecordToFrogs as matchFrogLocal } from './client-analytics-frogs.js';
@@ -786,7 +787,8 @@ function computeQuality(list, recInfo, innCounts, now) {
         const inn = String(r.inn || '').replace(/\D/g, '');
         const q = String(r.question || '').trim();
         if (UNREADABLE_RE.test(q)) idx.unreadable.push(r.id);
-        if (!inn) idx.noInn.push(r.id);
+        // старый разбор принимал телефон без «+7» за ИНН: это не опечатка в ИНН
+        if (!inn || looksLikePhone(inn)) idx.noInn.push(r.id);
         else if (innConfidence(inn) !== 'high') idx.innInvalid.push(r.id);
         if (!(r.phones && r.phones.length) && !(r.emails && r.emails.length)) idx.noContacts.push(r.id);
         if (!q) idx.emptyQuestion.push(r.id);

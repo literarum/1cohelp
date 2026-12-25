@@ -9,11 +9,11 @@ import { TRAINING_USER_CURRICULUM_BACKUP_KEY } from '../constants.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
 import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 import { htmlToLine } from '../utils/text.js';
+import { normalizeQuestion } from './training-quiz-core.js';
 
 const MAX_BODY_LEN = 50000;
 const MAX_TITLE_LEN = 500;
 const MAX_SUBTITLE_LEN = 500;
-const MAX_QUIZ_OPTIONS = 12;
 
 const ALLOWED_TAGS = new Set([
     'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'UL', 'OL', 'LI', 'A', 'H2', 'H3', 'H4',
@@ -186,28 +186,8 @@ export function isRichTextMeaningfullyEmpty(html) {
     return !htmlToLine(s);
 }
 
-/**
- * @param {unknown} raw
- * @returns {{ question: string, options: string[], correctIndex: number } | null}
- */
-export function normalizeQuizItem(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    const o = /** @type {Record<string, unknown>} */ (raw);
-    const question = String(o.question || '')
-        .trim()
-        .slice(0, 2000);
-    let options = Array.isArray(o.options) ? o.options.map((x) => String(x || '').trim()) : [];
-    options = options.filter(Boolean).slice(0, MAX_QUIZ_OPTIONS);
-    if (!question.length || options.length < 2) return null;
-    let correctIndex = Number(o.correctIndex);
-    if (!Number.isFinite(correctIndex)) correctIndex = 0;
-    correctIndex = Math.max(0, Math.min(options.length - 1, Math.floor(correctIndex)));
-    // необязательное пояснение к правильному ответу — показывается после ответа в тренажёре
-    const explanation = String(o.explanation || '')
-        .trim()
-        .slice(0, 2000);
-    return explanation ? { question, options, correctIndex, explanation } : { question, options, correctIndex };
-}
+/** Вопрос проверяется в ядре тестов: одинаково для модулей, тестов и файлов. */
+export { normalizeQuestion as normalizeQuizItem };
 
 /**
  * @param {unknown} raw
@@ -225,7 +205,7 @@ export function normalizeUserStep(raw) {
     if (!id || title.length < 1) return null;
     const bodyHtml = sanitizeTrainingBodyHtml(String(o.bodyHtml || ''));
     if (!bodyHtml) return null;
-    let quiz = Array.isArray(o.quiz) ? o.quiz.map(normalizeQuizItem).filter(Boolean) : [];
+    let quiz = Array.isArray(o.quiz) ? o.quiz.map(normalizeQuestion).filter(Boolean) : [];
     if (quiz.length === 0) quiz = undefined;
     return { id, title, bodyHtml, ...(quiz ? { quiz } : {}) };
 }
@@ -357,11 +337,11 @@ export async function loadUserCurriculumTracks(State) {
  * @param {import('../app/state.js').State} State
  * @param {import('./training-curriculum.js').TrainingTrack} track
  */
-export async function saveUserCurriculumTrack(State, track) {
+export async function saveUserCurriculumTrack(State, track, { keepDate = false } = {}) {
     const n = normalizeUserTrackRecord(track);
     if (!n) throw new Error('Некорректный модуль');
     if (!State?.db) throw new Error('База данных недоступна');
-    const payload = { ...n, updatedAt: new Date().toISOString() };
+    const payload = keepDate ? n : { ...n, updatedAt: new Date().toISOString() };
     await saveToIndexedDB('trainingUserCurriculum', payload);
     const all = await getAllFromIndexedDB('trainingUserCurriculum');
     const list = (Array.isArray(all) ? all : []).map(normalizeUserTrackRecord).filter(Boolean);

@@ -4,6 +4,7 @@
 // BOOKMARKS DOM OPERATIONS (вынос из script.js)
 // ============================================================================
 
+import { showEmptyFavoritesIfNeeded } from '../ui/section-empty.js';
 import { getAllFromIndexedDB } from '../db/indexeddb.js';
 import { refreshBookmarksList } from '../components/bookmarks.js';
 
@@ -114,11 +115,7 @@ export async function removeBookmarkFromDOM(bookmarkId) {
                         )}"]`,
                     );
                     if (favCard) favCard.remove();
-                    const favContainer = document.getElementById('favoritesContainer');
-                    if (favContainer && !favContainer.querySelector('.favorite-item')) {
-                        favContainer.innerHTML =
-                            '<p class="col-span-full text-center py-6 text-gray-500 dark:text-gray-400">В избранном пока ничего нет.</p>';
-                    }
+                    showEmptyFavoritesIfNeeded();
                 }
             }
         } catch (e) {
@@ -159,11 +156,7 @@ export async function removeBookmarkFromDOM(bookmarkId) {
                     )}"]`,
                 );
                 if (favCard) favCard.remove();
-                const favContainer = document.getElementById('favoritesContainer');
-                if (favContainer && !favContainer.querySelector('.favorite-item')) {
-                    favContainer.innerHTML =
-                        '<p class="col-span-full text-center py-6 text-gray-500 dark:text-gray-400">В избранном пока ничего нет.</p>';
-                }
+                showEmptyFavoritesIfNeeded();
             }
         }
     } catch (e) {

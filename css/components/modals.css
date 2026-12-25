@@ -150,11 +150,23 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
     z-index: 100002 !important;
 }
 
+/* Окно закрылось и уже сменило содержимое (modal-choreographer.js) — исчезает без растворения. */
+.modal-gone.hidden.hidden {
+    display: none !important;
+    transition: none !important;
+}
+
+/* Закрывается окно, свёрнутое в док: на экране его не было, показывать нечего. */
+.mw-unseen {
+    visibility: hidden !important;
+    animation: none !important;
+}
+
 /* Модал подтверждения: сдвиг вверх на 20% (приглашение «Начать тур» и др.) —
    только на достаточно большом экране; на телефоне сдвиг уводит окно под шапку. */
 @media (min-width: 640px) and (min-height: 700px) {
     #appConfirmModal > div > div {
-        transform: translateY(-20vh);
+        translate: 0 -20vh;
     }
 }
 

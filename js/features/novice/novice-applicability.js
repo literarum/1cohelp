@@ -15,6 +15,8 @@
  * Если измерение в материале не определено, оно не влияет: общий материал не наказывается.
  */
 
+import { versionMismatch } from './novice-validity.js';
+
 /** Совместимы ли ведомства: «СФР» без канала подходит к обоим каналам. */
 export function agencyCompatible(a, b) {
     if (a === b) return true;
@@ -113,6 +115,12 @@ export function applicability(kase, mat, opts = {}) {
                 ? 'про просроченный, а у клиента действующий'
                 : 'про действующий, а у клиента просроченный',
         );
+    }
+    // Версия программы: статья «в БП 2.0» и клиент с БП 3.0 — порядок действий другой.
+    const ver = versionMismatch(kase.versions, mat.title?.versions);
+    if (ver) {
+        factor *= pow('versions', W.soft);
+        reasons.push(`про ${ver.label} ${ver.material}, а у клиента ${ver.client}`);
     }
     // Код ошибки — самый точный признак.
     if (kase.codes.size) {

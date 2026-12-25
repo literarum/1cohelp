@@ -47,3 +47,29 @@ describe('extractPdfContent', () => {
         expect(imageBlocks[0].images.length).toBe(1);
     });
 });
+
+describe('оформленное описание шага в PDF', () => {
+    it('абзацы, списки и начертания не склеиваются', () => {
+        const root = document.createElement('div');
+        root.innerHTML = `<div class="algorithm-step"><h3>Шаг</h3><div>Над шагом</div>
+            <div class="rich-text-view"><p>обычный <strong>жирный</strong></p><ul><li>первый</li><li>второй</li></ul></div>
+            <div>Под шагом</div></div>`;
+        const blocks = extractPdfContent(root);
+        expect(blocks.map((b) => b.type)).toEqual(['heading', 'block', 'rich', 'block']);
+        const [p, a, b] = blocks[2].lines;
+        expect(p.runs.map((r) => [r.text, !!r.bold])).toEqual([
+            ['обычный ', false],
+            ['жирный', true],
+        ]);
+        expect([a.marker, a.runs[0].text, b.runs[0].text]).toEqual(['•', 'первый', 'второй']);
+    });
+
+    it('соседние блоки шага — отдельные строки, угловые скобки остаются текстом', () => {
+        const root = document.createElement('div');
+        root.innerHTML =
+            '<div class="algorithm-step copyable-step-active"><h3>Шаг</h3><p>Уточните ИНН.</p><p>Пример:</p><ul><li>один</li><li>два &lt;Модуль&gt;</li></ul></div>';
+        const [heading, body] = extractPdfContent(root);
+        expect(heading.text).toBe('Шаг');
+        expect(body.text).toBe('Уточните ИНН.\nПример:\n• один\n• два <Модуль>');
+    });
+});

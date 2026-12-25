@@ -1,5 +1,6 @@
 'use strict';
 
+import { fillStepDescription } from './step-description.js';
 import { escapeHtml } from '../utils/html.js';
 import { refreshAlgorithmHistoryToolbar } from '../history/algorithm-history-bridge.js';
 import {
@@ -703,7 +704,6 @@ export async function editAlgorithm(algorithmId, section = 'main') {
 
                 const titleInput = stepDiv.querySelector('.step-title');
                 const titlePreview = stepDiv.querySelector('.step-title-preview');
-                const descInput = stepDiv.querySelector('.step-desc');
                 const exampleTextarea = stepDiv.querySelector('.step-example');
                 const isCopyableCheckbox = stepDiv.querySelector('.step-is-copyable');
                 const isCollapsibleCheckbox = stepDiv.querySelector('.step-is-collapsible');
@@ -728,9 +728,7 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                     const numbersModeInputForInit = stepDiv.querySelector('.step-numbers-mode-input');
                     applyNumbersModeToStepDiv(stepDiv, !!numbersModeInputForInit?.checked);
                 }
-                if (descInput) {
-                    descInput.value = step.description ?? '';
-                }
+                fillStepDescription(stepDiv, step);
                 if (exampleTextarea && typeof formatExampleForTextarea === 'function') {
                     exampleTextarea.value = formatExampleForTextarea(step.example);
                 }

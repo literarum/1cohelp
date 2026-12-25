@@ -156,6 +156,8 @@ export async function runLightDataIntegrityPass(deps, opts = {}) {
         ['trainingUserCurriculum', 'Обучение — пользовательские модули'],
         ['trainingBuiltinCurriculum', 'Обучение — переопределения встроенных треков'],
         ['mentorQuizPackages', 'Обучение — квиз-пакеты наставника'],
+        ['mentorLibrary', 'Обучение — файлы наставника'],
+        ['mentorJournal', 'Обучение — журнал наставника'],
     ];
     const storesDualFast = [
         ['favorites', 'Избранное'],
@@ -165,6 +167,8 @@ export async function runLightDataIntegrityPass(deps, opts = {}) {
         ['trainingUserCurriculum', 'Обучение — пользовательские модули'],
         ['trainingBuiltinCurriculum', 'Обучение — переопределения встроенных треков'],
         ['mentorQuizPackages', 'Обучение — квиз-пакеты наставника'],
+        ['mentorLibrary', 'Обучение — файлы наставника'],
+        ['mentorJournal', 'Обучение — журнал наставника'],
     ];
     const storesToDualCheck = profile === 'full' ? storesDualFull : storesDualFast;
 

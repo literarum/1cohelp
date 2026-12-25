@@ -31,6 +31,8 @@ describe('единые модули файлов, буфера, дат и раз
             using(
                 /\.download\s*=[^=]|\bdownload:|showSaveFilePicker\(|new FileReader/,
                 'services/files.js',
+                // Код страницы ученика: она работает отдельно от приложения, его модулей там нет.
+                'features/training-quiz-export.js',
             ),
         ).toEqual([]);
     });
@@ -40,6 +42,7 @@ describe('единые модули файлов, буфера, дат и раз
             using(
                 /clipboard\??\.(?:writeText|readText|write|read)\s*\(|execCommand\??\.?\(\s*['"]copy/,
                 'utils/clipboard.js',
+                'features/training-quiz-export.js',
             ),
         ).toEqual([]);
     });

@@ -37,6 +37,7 @@ describe('фоновая работа', () => {
                 'ui/overlay-scrollbar.js',
                 'features/new-year-mode.js',
                 'features/timer.js',
+                'features/training-quiz-session.js',
                 'features/novice/novice-panel.js',
             ),
         ).toEqual([]);

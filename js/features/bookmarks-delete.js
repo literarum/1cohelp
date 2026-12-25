@@ -4,6 +4,7 @@
 // BOOKMARKS DELETE (вынос из script.js)
 // ============================================================================
 
+import { showEmptyFavoritesIfNeeded } from '../ui/section-empty.js';
 import { buildRecentlyDeletedRecord, emitTrashed } from './recently-deleted.js';
 import { RECENTLY_DELETED_STORE_NAME } from '../constants.js';
 
@@ -233,11 +234,7 @@ export async function deleteBookmark(id) {
                         numericId,
                     )}"][data-item-type="bookmark_note"]`;
                     document.querySelectorAll(selector).forEach((el) => el.remove());
-                    const favContainer = document.getElementById('favoritesContainer');
-                    if (favContainer && !favContainer.querySelector('.favorite-item')) {
-                        favContainer.innerHTML =
-                            '<p class="col-span-full text-center py-6 text-gray-500 dark:text-gray-400">В избранном пока ничего нет.</p>';
-                    }
+                    showEmptyFavoritesIfNeeded();
                 }
             }
         } catch (favErr) {

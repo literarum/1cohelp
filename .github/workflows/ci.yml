@@ -39,3 +39,30 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: End-to-end smoke (boot, sections, notes, customization, axe contrast)
         run: npm run e2e
+
+  browsers:
+    # Основные действия в движках Chrome, Firefox и Safari. WebKit — на macOS, как у Safari:
+    # сборка WebKit для Linux падает на анимациях заставки без видеокарты.
+    name: browsers (${{ matrix.browser }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, os: ubuntu-latest }
+          - { browser: firefox, os: ubuntu-latest }
+          - { browser: webkit, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Cross-browser smoke
+        run: npm run e2e:browsers
+        env:
+          BROWSER: ${{ matrix.browser }}

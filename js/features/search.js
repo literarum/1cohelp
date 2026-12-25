@@ -27,6 +27,7 @@ import {
     DB_VERSION,
     SEDO_CONFIG_KEY,
     ARCHIVE_FOLDER_ID,
+    ARCHIVE_FOLDER_NAME,
     MAX_REFS_PER_WORD,
     MIN_TOKEN_LEN_FOR_INDEX,
     CACHE_TTL,
@@ -1525,7 +1526,8 @@ export async function updateIndexByEntryDiff(storeName, oldItem, newItem) {
 
 /** Имя папки закладки для индекса (как его подставляет updateSearchIndex). */
 async function bookmarkFolderNameForIndex(folder) {
-    if (!folder || folder === ARCHIVE_FOLDER_ID) return undefined;
+    if (folder === ARCHIVE_FOLDER_ID) return ARCHIVE_FOLDER_NAME;
+    if (!folder) return undefined;
     const id = parseInt(folder, 10);
     if (isNaN(id)) return undefined;
     try {
@@ -1902,40 +1904,17 @@ export async function updateSearchIndex(
                 dataForIndexing.id = refItemId;
             }
 
-            if (
-                storeName === 'bookmarks' &&
-                dataForIndexing.folder &&
-                dataForIndexing.folder !== ARCHIVE_FOLDER_ID
-            ) {
-                try {
-                    const folderIdToFetch = parseInt(dataForIndexing.folder, 10);
-                    if (!isNaN(folderIdToFetch)) {
-                        const folderData = await getFromIndexedDB(
-                            'bookmarkFolders',
-                            folderIdToFetch,
-                        );
-                        if (folderData && folderData.name) {
-                            dataForIndexing._folderNameForIndex = folderData.name;
-                        }
-                    }
-                } catch (e) {
-                    console.warn(
-                        `${LOG_PREFIX_USI} Could not fetch folder name for bookmark ${refItemId}: ${e.message}`,
-                    );
-                }
+            if (storeName === 'bookmarks') {
+                dataForIndexing._folderNameForIndex = await bookmarkFolderNameForIndex(
+                    dataForIndexing.folder,
+                );
             }
 
-            // Точечный путь для правки: только изменившиеся слова. Закладки — если ни старая,
-            // ни новая версия не в архиве (архив в индекс не попадает).
+            // Точечный путь для правки: только изменившиеся слова.
             if (
                 operation === 'update' &&
                 oldForIndexing &&
-                ENTRY_DIFF_STORES.has(storeName) &&
-                !(
-                    storeName === 'bookmarks' &&
-                    (dataForIndexing.folder === ARCHIVE_FOLDER_ID ||
-                        oldForIndexing.folder === ARCHIVE_FOLDER_ID)
-                )
+                ENTRY_DIFF_STORES.has(storeName)
             ) {
                 if (oldForIndexing.id === undefined) oldForIndexing.id = dataForIndexing.id;
                 if (storeName === 'bookmarks') {
@@ -1948,36 +1927,10 @@ export async function updateSearchIndex(
                 }
             }
 
-            if (storeName === 'bookmarks') {
-                const isNewItemArchived =
-                    dataForIndexing && dataForIndexing.folder === ARCHIVE_FOLDER_ID;
-                const isOldItemArchived = oldItemData && oldItemData.folder === ARCHIVE_FOLDER_ID;
-
-                if (operation === 'add') {
-                    if (!isNewItemArchived) {
-                        await updateSearchIndexForItem(dataForIndexing, storeName);
-                    }
-                } else if (operation === 'update') {
-                    if (!isNewItemArchived) {
-                        await removeFromSearchIndex(refItemId, storeName);
-                    }
-
-                    if (isNewItemArchived && !isOldItemArchived) {
-                        await removeFromSearchIndex(refItemId, storeName);
-                    } else if (!isNewItemArchived && isOldItemArchived) {
-                        await updateSearchIndexForItem(dataForIndexing, storeName);
-                    } else if (!isNewItemArchived && !isOldItemArchived) {
-                        await updateSearchIndexForItem(dataForIndexing, storeName);
-                    } else {
-                        await removeFromSearchIndex(refItemId, storeName);
-                    }
-                }
-            } else {
-                if (operation === 'update') {
-                    await removeFromSearchIndex(refItemId, storeName);
-                }
-                await updateSearchIndexForItem(dataForIndexing, storeName);
+            if (operation === 'update') {
+                await removeFromSearchIndex(refItemId, storeName);
             }
+            await updateSearchIndexForItem(dataForIndexing, storeName);
             console.log(
                 `${LOG_PREFIX_USI} Index processing finished for ${storeName}:${refItemId}`,
             );
@@ -2308,7 +2261,7 @@ export async function ensureSearchIndexIsBuilt() {
  */
 // 4: записи базы клиентов (clientAnalyticsRecords) больше не индексируются — пересборка вычищает старые.
 // 5: HTML-сущности раскрываются («&laquo;» не попадает в индекс словом), «й» и «ё» из двух знаков склеиваются.
-const SEARCH_INDEX_SCHEMA = 5;
+const SEARCH_INDEX_SCHEMA = 6;
 
 export async function checkAndBuildIndex(
     forceRebuild = false,
@@ -2688,10 +2641,8 @@ export async function buildInitialSearchIndex(progressCallback) {
                         ) {
                             if (source.name === 'bookmarks') {
                                 if (item.folder === ARCHIVE_FOLDER_ID) {
-                                    processedItems++;
-                                    continue;
-                                }
-                                if (item.folder && bookmarkFoldersMap.has(String(item.folder))) {
+                                    item._folderNameForIndex = ARCHIVE_FOLDER_NAME;
+                                } else if (item.folder && bookmarkFoldersMap.has(String(item.folder))) {
                                     item._folderNameForIndex = bookmarkFoldersMap.get(
                                         String(item.folder),
                                     );
@@ -2857,7 +2808,7 @@ async function searchByTagsOnly(tagFilters, originalQuery) {
     try {
         const bookmarks = (await getAllFromIndexedDB('bookmarks')) || [];
         for (const bm of bookmarks) {
-            if (!bm || bm.folder === ARCHIVE_FOLDER_ID) continue;
+            if (!bm) continue;
             if (!itemMatchesAllTags(bm, tagFilters)) continue;
             const ref = { store: 'bookmarks', id: String(bm.id), field: 'tags' };
             const r = convertItemToSearchResult(ref, bm, 4000);
@@ -4281,6 +4232,8 @@ async function processSearchResults(
                     result.isPhraseInContentMatch = true;
                 }
             }
+            // При прочих равных действующая запись важнее архивной.
+            if (result.archived) result.score = (result.score || 0) * 0.6;
             searchResults.push(result);
         }
     }
@@ -4456,6 +4409,7 @@ function convertItemToSearchResult(ref, itemData, score) {
             break;
         case 'bookmarks':
             result.type = itemData.url ? 'bookmark' : 'bookmark_note';
+            if (itemData.folder === ARCHIVE_FOLDER_ID) result.archived = true;
             break;
         case 'reglaments':
             result.type = 'reglament';
@@ -4831,6 +4785,7 @@ export function renderSearchResults(results, query) {
             titleContainer.appendChild(exactMatchBadge);
         }
 
+        if (result.archived) typeText += ' · в архиве';
         const typeSpan = document.createElement('span');
         typeSpan.className = 'text-xs text-gray-500 dark:text-gray-400 ml-2';
         typeSpan.innerHTML = `<i class="fas ${iconClass} mr-1 opacity-75"></i>${typeText}`;
@@ -5019,11 +4974,14 @@ export async function handleSearchResultClick(result) {
             }
             case 'bookmark':
             case 'bookmark_note':
-                await tryScrollAndHighlight(
-                    'bookmarks',
-                    `.bookmark-item[data-id="${result.id}"]`,
-                    result.highlightTerm || result.title,
-                );
+                // Карточки архива в общем списке нет — показываем сразу саму закладку.
+                if (result.archived) await setActiveTab?.('bookmarks', false, NAV_FROM_SEARCH);
+                else
+                    await tryScrollAndHighlight(
+                        'bookmarks',
+                        `.bookmark-item[data-id="${result.id}"]`,
+                        result.highlightTerm || result.title,
+                    );
                 if (typeof showBookmarkDetailModal === 'function')
                     showBookmarkDetailModal(parseInt(result.id, 10));
                 break;

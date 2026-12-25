@@ -4,6 +4,7 @@ import { MIME, downloadFile, readAsDataUrl } from './files.js';
 import { NotificationService } from './notification.js';
 import { getFromIndexedDB, getAllFromIndex, getAllFromIndexedDB } from '../db/indexeddb.js';
 import { htmlToLines } from '../utils/text.js';
+import { bookmarkContentBlocks } from '../features/bookmark-pdf-content.js';
 
 // ============================================================================
 // СЕРВИС ЭКСПОРТА В PDF (pdf-lib — текст копируемый, без контейнера)
@@ -57,7 +58,104 @@ const MAX_IMAGE_HEIGHT_RATIO = 0.52;
 
 const HIDDEN_SELECTORS =
     'button, script, .fav-btn-placeholder-modal-reglament, .toggle-favorite-btn, ' +
-    '.view-screenshot-btn, .copyable-step-active, [id="noInnLink_main_1"]';
+    '.view-screenshot-btn, [id="noInnLink_main_1"]';
+
+/** Отступ вложенного пункта списка и цитаты. */
+const RICH_INDENT_PT = 14;
+
+/** Оформленный текст (редактор) → строки для PDF: пункты списков, цитаты, начертания. */
+function richPdfLines(html) {
+    const lines = [];
+    const push = (runs, indent, marker = '', extra = {}) => {
+        let line = [];
+        let first = true;
+        const flush = () => {
+            if (line.length) lines.push({ indent, marker: first ? marker : '', runs: line });
+            if (line.length) first = false;
+            line = [];
+        };
+        for (const run of runs) {
+            if (run.br) flush();
+            else line.push({ ...run, ...extra });
+        }
+        flush();
+    };
+    const walk = (blocks, indent) => {
+        for (const b of blocks) {
+            if (b.type === 'paragraph') push(b.runs, indent);
+            else if (b.type === 'heading') push(b.runs, indent, '', { bold: true });
+            else if (b.type === 'list')
+                for (const it of b.items)
+                    push(it.runs, indent + it.depth, it.ordered ? `${it.index}.` : '•');
+            else if (b.type === 'quote') walk(b.blocks, indent + 1);
+            else if (b.type === 'code')
+                for (const text of b.text.split('\n'))
+                    if (text.trim()) push([{ text }], indent);
+                    else if (b.type === 'table')
+                        for (const row of b.rows)
+                            push(
+                                row.cells.flatMap((c, i) => (i ? [{ text: ' | ' }, ...c] : c)),
+                                indent,
+                                '',
+                                row.header ? { bold: true } : {},
+                            );
+        }
+    };
+    walk(bookmarkContentBlocks({ descriptionHtml: html }), 0);
+    return lines;
+}
+
+const LINE_TAGS = new Set(
+    'P DIV LI UL OL H1 H2 H3 H4 H5 H6 PRE BLOCKQUOTE TABLE TR SECTION DL DT DD'.split(' '),
+);
+
+/**
+ * Текст элемента построчно: блок, пункт списка и <br> — новая строка. Копия для PDF не стоит на
+ * странице, поэтому innerText у неё склеивал соседние блоки («…работы.Пример:Назовите…»).
+ */
+function blockLines(node) {
+    if (node.nodeType === 3) return node.nodeValue;
+    if (node.nodeType !== 1) return '';
+    if (node.tagName === 'BR') return '\n';
+    const inner = [...node.childNodes].map(blockLines).join('');
+    if (node.tagName === 'LI') {
+        const list = node.parentElement;
+        const mark =
+            list?.tagName === 'OL'
+                ? `${[...list.children].indexOf(node) + (Number(list.getAttribute('start')) || 1)}.`
+                : '•';
+        return `\n${mark} ${inner.trim()}\n`;
+    }
+    return LINE_TAGS.has(node.tagName) ? `\n${inner}\n` : inner;
+}
+
+/** Содержимое шага без заголовка: обычный текст и оформленные части по порядку. */
+function stepContentBlocks(el, heading) {
+    const copy = el.cloneNode(true);
+    if (heading) copy.querySelector('h2, h3, h4')?.remove();
+    copy.querySelectorAll(HIDDEN_SELECTORS).forEach((x) => x.remove());
+    const rich = [];
+    for (const view of copy.querySelectorAll('.rich-text-view')) {
+        rich.push(richPdfLines(view.innerHTML));
+        view.replaceWith(`\n\uE000${rich.length - 1}\uE000\n`);
+    }
+    const blocks = [];
+    blockLines(copy)
+        .split('\uE000')
+        .forEach((part, i) => {
+            if (i % 2) {
+                blocks.push({ type: 'rich', text: '', lines: rich[Number(part)] });
+                return;
+            }
+            const text = part
+                .split('\n')
+                .map((line) => line.replace(/\s+/g, ' ').trim())
+                .filter(Boolean)
+                .join('\n');
+            if (text) blocks.push({ type: 'block', text, plain: true });
+        });
+    return blocks;
+}
 
 /**
  * Извлекает из DOM плоский список блоков для PDF: заголовки, параграфы, списки, шаги (с изображениями).
@@ -80,32 +178,22 @@ export function extractPdfContent(root) {
             el.classList?.contains('algorithm-step') || el.classList?.contains('reglament-item');
 
         if (isStep) {
-            const fullText = (el.innerText || '').trim();
             const imgs = Array.from(el.querySelectorAll('img'))
                 .map((img) => img.src)
                 .filter((src) => src && (src.startsWith('data:') || src.startsWith('http')));
             const stepHeading = el.querySelector('h2, h3, h4');
             const headingText = stepHeading?.textContent?.trim();
-            if (headingText && fullText) {
-                const restText = fullText.startsWith(headingText)
-                    ? fullText.slice(headingText.length).trim()
-                    : fullText;
-                const headingLevel = stepHeading.tagName.toLowerCase() === 'h2' ? 2 : 4;
-                blocks.push({ type: 'heading', level: headingLevel, text: headingText });
-                if (restText || (imgs && imgs.length > 0)) {
-                    blocks.push({
-                        type: 'block',
-                        text: restText || '',
-                        images: imgs.length ? imgs : undefined,
-                    });
-                }
-            } else {
-                blocks.push({
-                    type: 'block',
-                    text: fullText,
-                    images: imgs.length ? imgs : undefined,
-                });
+            if (headingText) {
+                const level = stepHeading.tagName.toLowerCase() === 'h2' ? 2 : 4;
+                blocks.push({ type: 'heading', level, text: headingText });
             }
+            const content = stepContentBlocks(el, headingText);
+            if (imgs.length) {
+                const last = content[content.length - 1];
+                if (last?.type === 'block') last.images = imgs;
+                else content.push({ type: 'block', text: '', images: imgs });
+            }
+            blocks.push(...content);
             return;
         }
 
@@ -337,6 +425,18 @@ async function buildPdfFromContent(contentBlocks, opts) {
             'Шрифт PT Serif не удалось встроить в PDF. Откройте приложение с веб-сервера (не через file://).',
         );
     }
+    // Начертания нужны только оформленному тексту: обычный экспорт их не загружает.
+    const faces = { bold: font, italic: font };
+    const usesFace = (face) =>
+        contentBlocks.some((b) => b.lines?.some((l) => l.runs.some((r) => r[face])));
+    for (const [face, file] of [
+        ['bold', 'PT_Serif-Web-Bold.ttf'],
+        ['italic', 'PT_Serif-Web-Italic.ttf'],
+    ]) {
+        if (!usesFace(face)) continue;
+        const bytes = await loadPdfFontFile(file);
+        if (bytes) faces[face] = await pdfDoc.embedFont(bytes);
+    }
     const rgb =
         PDFLib.rgb || PDFLib.RGB || ((r, g, b) => ({ type: 'RGB', red: r, green: g, blue: b }));
 
@@ -471,6 +571,68 @@ async function buildPdfFromContent(contentBlocks, opts) {
             continue;
         }
 
+        if (block.type === 'rich') {
+            const size = BODY_FONT_SIZE;
+            const lineHeight = size * LINE_HEIGHT_RATIO;
+            for (const line of block.lines) {
+                const marker = line.marker ? `${line.marker} ` : '';
+                const markerWidth = marker ? font.widthOfTextAtSize(marker, size) : 0;
+                const left = marginPt + STEP_INDENT_PT + line.indent * RICH_INDENT_PT;
+                const start = left + markerWidth;
+                const right = marginPt + contentWidthPt;
+                let x = start;
+                ensureSpace(lineHeight);
+                if (marker)
+                    page.drawText(marker, {
+                        x: left,
+                        y: y - size,
+                        size,
+                        font,
+                        color: rgb(0.18, 0.18, 0.22),
+                    });
+                for (const run of line.runs) {
+                    const face = run.bold ? faces.bold : run.italic ? faces.italic : font;
+                    const color = run.color ? rgb(...run.color) : rgb(0.18, 0.18, 0.22);
+                    for (const word of run.text.match(/\s+|\S+/g) || []) {
+                        // Слово длиннее строки (адрес, код) делится, обычное — переносится целиком.
+                        const parts =
+                            face.widthOfTextAtSize(word, size) > right - start
+                                ? wrapText(word, face, size, right - start)
+                                : [word];
+                        for (const part of parts) {
+                            const width = face.widthOfTextAtSize(part, size);
+                            const blank = !part.trim();
+                            if (x + width > right && x > start) {
+                                if (blank) continue;
+                                y -= lineHeight;
+                                ensureSpace(lineHeight);
+                                x = start;
+                            }
+                            if (blank && x === start) continue;
+                            if (!blank)
+                                page.drawText(part, { x, y: y - size, size, font: face, color });
+                            for (const [on, dy] of [
+                                [run.underline || run.href, -1.5],
+                                [run.strike, size * 0.3],
+                            ])
+                                if (on)
+                                    page.drawLine({
+                                        start: { x, y: y - size + dy },
+                                        end: { x: x + width, y: y - size + dy },
+                                        thickness: 0.6,
+                                        color,
+                                    });
+                            x += width;
+                        }
+                    }
+                }
+                y -= lineHeight;
+            }
+            y -= blockSpacingPt;
+            prevBlock = block;
+            continue;
+        }
+
         if (block.type === 'caption') {
             const raw = htmlToLines(block.text);
             const lines = wrapText(raw, font, CAPTION_FONT_SIZE, contentWidthPt - STEP_INDENT_PT);
@@ -492,7 +654,8 @@ async function buildPdfFromContent(contentBlocks, opts) {
         }
 
         if (block.type === 'block') {
-            const blockText = htmlToLines(block.text);
+            // Готовый текст шага не разбирается как разметка: «<Модуль>» — слова, а не тег.
+            const blockText = block.plain ? block.text : htmlToLines(block.text);
             if (blockText) {
                 const segments = blockText
                     .split(/\n/)
@@ -702,7 +865,7 @@ export const ExportService = {
         const clone = element.cloneNode(true);
         clone
             .querySelectorAll?.(
-                'button, script, .fav-btn-placeholder-modal-reglament, .toggle-favorite-btn, .view-screenshot-btn, .copyable-step-active',
+                'button, script, .fav-btn-placeholder-modal-reglament, .toggle-favorite-btn, .view-screenshot-btn',
             )
             .forEach((el) => el.remove());
         // Не включать в PDF блок «PDF-файлы» (ни «Нет PDF-файлов», ни список загруженных PDF).

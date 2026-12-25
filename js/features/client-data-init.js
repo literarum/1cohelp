@@ -5,6 +5,7 @@
  * Вынесено из script.js
  */
 
+import { isPhoneNotInn } from '../utils/inn.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import { buildClientNotesInputCompositeHandler } from './client-notes-input-debounce.js';
 import { nextCallInsertion } from './client-notes-calls.js';
@@ -134,7 +135,8 @@ export function attachInnCtrlClickToTextarea(textarea, copyToClipboardFn, onAfte
 
         try {
             textarea.setSelectionRange(hit.start, hit.end);
-            await copyToClipboardFn(hit.inn, `ИНН ${hit.inn} скопирован!`);
+            const phone = isPhoneNotInn(textarea.value, hit.start, hit.inn);
+            await copyToClipboardFn(hit.inn, phone ? `Телефон ${hit.inn} скопирован!` : `ИНН ${hit.inn} скопирован!`);
         } catch (e) {
             console.error('[ClientDataSystem] Ошибка копирования ИНН по Ctrl+MouseDown:', e);
         } finally {

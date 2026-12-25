@@ -6,6 +6,6 @@
  */
 export const LEARN_VERSIONS = Object.freeze({
     abbr: '791c8189fa99',
-    topics: 'd3fd0338a809',
-    ranker: 'a1e13bb1d625',
+    topics: 'e1d84f370ca3',
+    ranker: 'cd41a4b215f7',
 });

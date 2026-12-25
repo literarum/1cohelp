@@ -19,6 +19,8 @@
  *    ЕФС-1 (раздел 2) — по каналу бывш. ПФР.
  */
 
+import { isPhoneNotInn } from '../../utils/inn.js';
+
 const W = (src) => new RegExp(`(?<![\\p{L}\\d])(?:${src})(?![\\p{L}])`, 'iu');
 const L = '\\p{L}*';
 
@@ -210,7 +212,7 @@ const DATE_RE =
     /(?<![\p{L}\d])(?:\d{1,2}\.\d{1,2}(?:\.\d{2,4})?|\d{1,2}-?(?:го|ого)|\d{1,2}\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)\p{L}*|вчера|сегодня|позавчера|утром|в\s+(?:пн|вт|ср|чт|пт|понедельник|вторник|среду|четверг|пятницу)|на\s+прошлой\s+неделе|неделю\s+назад)(?![\p{L}])/iu;
 const ID_RE =
     /(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4,5}-[0-9a-f]{8,12}|№\s*\d+|номер\s+(?:требовани\p{L}*|запрос\p{L}*|элн|больничн\p{L}*)?\s*\d{3,}|элн\s*\d{6,}|\d{12}(?!\d))/iu;
-const INN_RE = /(?<!\d)(?:\d{10}|\d{12})(?!\d)/;
+const INN_RE = /(?<!\d)(?:\d{10}|\d{12})(?!\d)/g;
 const STATUS_RE =
     /(?<![\p{L}])(?:статус\p{L}*|висит|висят|отправлено\s+(?:в|оператору)|доставлен\p{L}*|документооборот\s+не\s+заверш\p{L}*|не\s+меня\p{L}*)/iu;
 
@@ -449,7 +451,7 @@ export function readCase(notes) {
         period: hasPeriod(t),
         date: DATE_RE.test(t) || EVENT_DATE_ONE_RE.test(t),
         ids: ID_RE.test(t),
-        inn: INN_RE.test(t),
+        inn: [...t.matchAll(INN_RE)].some((m) => !isPhoneNotInn(t, m.index, m[0])),
         status: STATUS_RE.test(t),
         cert: first(CERT_RE, t),
         where: (() => {

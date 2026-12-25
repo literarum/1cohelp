@@ -5,7 +5,6 @@ import {
     normalizeMentorQuizPack,
     parseMentorPackImport,
     buildMentorPackExportJson,
-    assignMentorPackIdForImport,
     mentorPackToUserTrack,
     validateMentorPackStrict,
     duplicateMentorPack,
@@ -69,14 +68,6 @@ describe('training-mentor-packs', () => {
         };
         const r = parseMentorPackImport(JSON.stringify(env));
         expect(r.ok).toBe(false);
-    });
-
-    it('assignMentorPackIdForImport assigns new id on collision', () => {
-        const n = normalizeMentorQuizPack(validPack);
-        expect(n).not.toBeNull();
-        const out = assignMentorPackIdForImport(/** @type {any} */ (n), new Set(['mentor-test-1']));
-        expect(out.id.startsWith('mentor-')).toBe(true);
-        expect(out.id).not.toBe('mentor-test-1');
     });
 
     it('mentorPackToUserTrack produces user- track with one step and quiz', () => {

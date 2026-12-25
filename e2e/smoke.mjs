@@ -141,6 +141,18 @@ await check('режим новичка: выключен по умолчанию
     await p.waitForSelector('#noviceAssistantPanel .nv-topic', { timeout: 30000 });
     const topic = await p.textContent('#noviceAssistantPanel .nv-topic-title');
     assert(/подпись/i.test(topic || ''), `тема не распознана: ${topic}`);
+    // Ctrl+Enter — новое обращение: подсказки по прошлому уходят и не возвращаются по щелчку в него.
+    const aboutOld = () => /подпис|рутокен/i.test(document.querySelector('#noviceAssistantPanel .nv-topic')?.textContent || '');
+    await p.locator('#clientNotes').press('Control+End');
+    await p.keyboard.press('Control+Enter');
+    await p.waitForFunction(
+        () => !/подпис|рутокен/i.test(document.querySelector('#noviceAssistantPanel .nv-topic')?.textContent || ''),
+        null,
+        { timeout: 5000 },
+    );
+    await p.click('#clientNotes', { position: { x: 60, y: 12 } });
+    await p.waitForTimeout(700);
+    assert(!(await p.evaluate(aboutOld)), 'щелчок в прошлое обращение вернул подсказки по нему');
     await p.keyboard.press('Control+Alt+H');
     await p.waitForTimeout(200);
     assert(await p.evaluate(() => document.getElementById('noviceAssistantPanel').hidden), 'Ctrl+Alt+H не закрыл панель');

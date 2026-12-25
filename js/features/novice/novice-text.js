@@ -5,6 +5,7 @@
  * на предложения и слова, стемы (через тот же нормализатор, что и поиск).
  */
 
+import { isPhoneNotInn } from '../../utils/inn.js';
 import { prepareText } from '../search-text-utils.js';
 import { fold, foldKey, htmlToLines, sentences } from '../../utils/text.js';
 
@@ -26,6 +27,8 @@ export function maskPersonal(text, opts = {}) {
     s = s.replace(CARD_RE, '{карта}');
     s = s.replace(SNILS_RE, '{СНИЛС}');
     s = s.replace(PHONE_RE, '{телефон}');
+    // телефон без «+7» и «8»
+    s = s.replace(INN_RE, (m, at, all) => (isPhoneNotInn(all, at, m) ? '{телефон}' : m));
     if (opts.inn) s = s.replace(INN_RE, '{ИНН}');
     s = s.replace(PASSPORT_RE, (m) =>
         /^\d{10}$/.test(m.replace(/\D/g, '')) && !opts.inn ? m : '{паспорт}',

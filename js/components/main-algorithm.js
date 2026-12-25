@@ -18,6 +18,7 @@ import { stepNeedsNoInnHelpLink } from './main-algo-inn-link.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { animateFreshItems } from '../ui/motion.js';
 import { resolveAdditionalInfo, createAdditionalInfoElement } from './step-additional-info.js';
+import { stepRichHtml } from './step-description.js';
 import { Segmented } from '../ui/kit/segmented.js';
 import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
@@ -405,7 +406,10 @@ export async function renderMainAlgorithm() {
         if (!numbersOnly && step.description) {
             const descDiv = document.createElement('div');
             descDiv.className = 'text-gray-700 dark:text-gray-300 mb-2';
-            if (typeof step.description === 'string') {
+            if (stepRichHtml(step)) {
+                descDiv.classList.add('step-rich-view', 'bookmark-rich-content', 'rich-text-view');
+                descDiv.innerHTML = stepRichHtml(step);
+            } else if (typeof step.description === 'string') {
                 descDiv.innerHTML =
                     linkify(step.description);
             } else if (typeof step.description === 'object' && step.description.type === 'list') {
@@ -535,7 +539,10 @@ export async function renderMainAlgorithm() {
         if (!numbersOnly && step.description) {
             const descDiv = document.createElement('div');
             descDiv.className = 'text-gray-700 dark:text-gray-300 mb-2';
-            if (typeof step.description === 'string') {
+            if (stepRichHtml(step)) {
+                descDiv.classList.add('step-rich-view', 'bookmark-rich-content', 'rich-text-view');
+                descDiv.innerHTML = stepRichHtml(step);
+            } else if (typeof step.description === 'string') {
                 descDiv.innerHTML =
                     linkify(step.description);
             } else if (typeof step.description === 'object' && step.description.type === 'list') {

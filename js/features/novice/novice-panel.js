@@ -86,6 +86,7 @@ import {
     sentenceAt,
 } from './novice-lm-context.js';
 import { clip } from './novice-text.js';
+import { courseText } from './novice-trends.js';
 import { adviceDelay, stabilize } from './novice-stability.js';
 import {
     dislikeReason,
@@ -126,7 +127,7 @@ import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
 import { readSetting, writeSetting } from '../../services/settings-store.js';
-import { listenKeys, pushEscape } from '../../services/hotkeys.js';
+import { pushEscape } from '../../services/hotkeys.js';
 import { escapeRegExp, fold } from '../../utils/text.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
@@ -273,13 +274,13 @@ const notesField = () =>
     /** @type {HTMLTextAreaElement|null} */ (document.getElementById('clientNotes'));
 /**
  * Текст текущего обращения. Ctrl+Enter в заметках ставит линию — новый звонок: помощник
- * разбирает только обращение, в котором стоит курсор (обычно последнее), а не все звонки дня.
+ * разбирает только обращение под последней линией, где бы ни стоял курсор.
  * Сменилось обращение — ответы диагностики и отметки начинаются заново.
  */
 function currentNotes() {
     const f = notesField();
     if (!f) return '';
-    const call = currentCall(f.value, f.selectionStart);
+    const call = currentCall(f.value);
     const key = `${call.index}:${call.start}`;
     if (state.callKey && state.callKey !== key && call.index !== state.callIndex) {
         state.answers = {};
@@ -290,7 +291,8 @@ function currentNotes() {
     state.callKey = key;
     state.callIndex = call.index;
     state.callTotal = call.total;
-    return call.text;
+    // Только номер нового пункта («2) ») — обращение ещё не описано.
+    return /^\d+[).]$/.test(call.text) ? '' : call.text;
 }
 
 /**
@@ -1122,6 +1124,13 @@ function trendsSection(trends) {
                               `${t.code ? 'общий код ошибки' : 'по смыслу, догадка'}${t.confirmed ? ` · в базе: «${t.confirmed}»` : ''}`,
                           )
                         : null,
+                    t.course
+                        ? h(
+                              'span',
+                              { class: 'nv-trend-tag nv-muted nv-small' },
+                              capital(courseText(t.course)),
+                          )
+                        : null,
                     t.examples?.[0]
                         ? h('span', { class: 'nv-trend-example nv-muted' }, `«${t.examples[0]}»`)
                         : null,
@@ -1461,6 +1470,26 @@ function materialNotes(m) {
         rows.push(['Когда применимо', clip(m.applies.conditions, 160), 'nv-item-note']);
     if (m.applies?.exceptions)
         rows.push(['Не применяется', clip(m.applies.exceptions, 160), 'nv-item-note']);
+    const v = m.validity;
+    if (v?.reason)
+        rows.push([
+            'Актуальность',
+            v.reason,
+            `nv-item-note${v.status === 'historical' ? ' nv-item-note--warn' : ''}`,
+        ]);
+    if (m.replacement && !m.replacement.url && !m.replacement.href)
+        rows.push(['Действующая статья', `«${m.replacement.title}»`, 'nv-item-note']);
+    // Версия из заголовка уже видна — повторять её строкой незачем.
+    const versions = (v?.versions || []).filter((x) => !String(m.title).includes(x.version));
+    if (versions.length)
+        rows.push([
+            'В статье речь о версиях',
+            versions
+                .slice(0, 3)
+                .map((x) => `${x.label} ${x.version}`)
+                .join(', '),
+            'nv-item-note',
+        ]);
     if (m.changedAt && m.previous) {
         const when = formatDate(m.changedAt);
         const what = [
@@ -1489,7 +1518,11 @@ function materialNotes(m) {
 
 /** Связанные материалы (novice-related.js): по явной ссылке или общему редкому коду. */
 function relatedLine(m) {
-    return [linksLine('В этой статье ещё:', m.sections), linksLine('Связано:', m.related)];
+    return [
+        linksLine('Действующая статья:', m.replacement?.url || m.replacement?.href ? [m.replacement] : null),
+        linksLine('В этой статье ещё:', m.sections),
+        linksLine('Связано:', m.related),
+    ];
 }
 
 function linksLine(label, links) {
@@ -1531,7 +1564,7 @@ export function materialDisplay(m) {
     const age = noticeAgeDays(m);
     if (age != null) {
         if (m.date) kind += ` · ${m.date.split('-').reverse().join('.')}`;
-        if (age > NOTICE_STALE_DAYS) kind += ' · возможно, уже неактуально';
+        if (age > NOTICE_STALE_DAYS) kind += ' · давнее, срок действия неизвестен';
     }
     // Место материала, где есть слова обращения (novice-passage.js), — вместо начала текста.
     if (m.passage) return { kind, title, snippet: m.passage };
@@ -5145,7 +5178,7 @@ function onNotesInput(e) {
     if (e.target?.id !== 'clientNotes' || !root || root.hidden) return;
     clearTimeout(notesTimer);
     // Новый звонок (Ctrl+Enter поставил линию) — подсказки по нему сразу, без паузы набора.
-    const call = currentCall(e.target.value, e.target.selectionStart);
+    const call = currentCall(e.target.value);
     const newCall = call.index !== state.callIndex || call.total !== state.callTotal;
     notesTimer = setTimeout(
         () => {
@@ -5162,20 +5195,6 @@ function onNotesInput(e) {
                   state.lastAdviceMs,
               ),
     );
-}
-
-/** Курсор перешёл в другое обращение заметок (щелчок, стрелки) — подсказки по нему. */
-function onNotesCaret(e) {
-    if (e.target?.id !== 'clientNotes' || !root || root.hidden || !state.knowledge) return;
-    const f = notesField();
-    if (!f) return;
-    const call = currentCall(f.value, f.selectionStart);
-    if (call.index === state.callIndex && call.total === state.callTotal) return;
-    clearTimeout(notesTimer);
-    notesTimer = setTimeout(() => {
-        if (state.tab === 'hints') renderHints();
-        else if (state.tab === 'diag') renderDiag();
-    }, 120);
 }
 
 function onRemoteWrite() {
@@ -5226,15 +5245,10 @@ export function openNovicePanel(tab) {
     syncStatus();
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
-    offCaretKeys = listenKeys(onNotesCaret, { phase: 'capture', type: 'keyup' });
-    document.addEventListener('mouseup', onNotesCaret, true);
     switchTab(tab || state.tab);
     if (outdated()) scheduleRevalidate();
     dockWin?.sync();
 }
-
-/** Отписка от перемещений курсора в заметках. */
-let offCaretKeys = null;
 
 export function closeNovicePanel() {
     if (!root || root.hidden) return;
@@ -5247,8 +5261,6 @@ export function closeNovicePanel() {
     const btn = document.getElementById('noviceAssistantBtn');
     btn?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('input', onNotesInput, true);
-    offCaretKeys?.();
-    document.removeEventListener('mouseup', onNotesCaret, true);
     if (root.contains(document.activeElement)) btn?.focus();
     dockWin?.sync();
 }

@@ -59,9 +59,9 @@ describe('давность объявлений из рабочих чатов',
         };
         const label = materialDisplay(old).kind;
         expect(label).toContain(old.date.split('-').reverse().join('.'));
-        expect(label).toMatch(/неактуально/);
+        expect(label).toMatch(/срок действия неизвестен/);
         const fresh = { ...old, date: iso(Date.now() - 2 * DAY) };
-        expect(materialDisplay(fresh).kind).not.toMatch(/неактуально/);
+        expect(materialDisplay(fresh).kind).not.toMatch(/срок действия неизвестен/);
     });
 });
 

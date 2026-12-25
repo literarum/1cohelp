@@ -142,9 +142,12 @@ function applyLoadingOverlayTheme(isDark, persist = true) {
 export function setTheme(mode, options = {}) {
     const root = document.documentElement;
     const apply = (isDark) => {
+        const tone = isDark ? 'dark' : 'light';
+        // Тема та же (закрытие «Оформления», повторное применение) — переключать нечего.
+        if (root.dataset.theme === tone && root.classList.contains('dark') === !!isDark) return;
         root.classList.add('theme-switching');
         root.classList.toggle('dark', !!isDark);
-        root.dataset.theme = isDark ? 'dark' : 'light';
+        root.dataset.theme = tone;
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
                 root.classList.remove('theme-switching');
