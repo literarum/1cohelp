@@ -32,6 +32,17 @@ export const CHANGE_TYPES = Object.freeze({
 /** @type {ReadonlyArray<{version:string,date:string,title:string,summary:string,ref?:string,changes:Array<[string,string,string]>}>} */
 export const CHANGELOG = Object.freeze([
     {
+        version: '4.33.2',
+        date: '2026-12-25',
+        title: '«Оформление» закрывается без мелькания',
+        summary: 'Окно «Оформление» при закрытии больше не появляется второй раз.',
+        ref: '«Оформление» закрывается без мелькания',
+        changes: [
+            ['fixed', 'Окна', '«Оформление» при закрытии гасло, появлялось снова и только потом исчезало. Теперь гаснет один раз.'],
+            ['fixed', 'Окна', 'Открытые окна не мигают при переключении светлой и тёмной темы.'],
+        ],
+    },
+    {
         version: '4.33.1',
         date: '2026-12-25',
         title: 'Док только для нескольких окон',

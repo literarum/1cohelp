@@ -18,10 +18,10 @@
 'use strict';
 
 /** @type {string} */
-const ASSET_QUERY_VERSION = '20261225-1003';
+const ASSET_QUERY_VERSION = '20261225-1018';
 /** Совпадает с query у main.css в index.html. */
-const MAIN_CSS_QUERY_VERSION = '20261225-1003';
-const VERSION = `20261225-1003`;
+const MAIN_CSS_QUERY_VERSION = '20261225-1018';
+const VERSION = `20261225-1018`;
 /** Библиотеки из vendor/ с версией в пути (неизменяемы) — общий кэш для всех версий. */
 const CACHE_VENDOR = 'copilot-vendor-v1';
 const HASH_HEADER = 'x-copilot-hash';
@@ -30,7 +30,7 @@ const INSTALL_CONCURRENCY = 6;
 // <precache-manifest> — генерируется `npm run bump`, не редактировать вручную
 const PRECACHE_MANIFEST = [
     ["client-notes-standalone.html", 'c267ebe1eeaa044a'],
-    ["css/base/base.css", 'af38fdceb3afc4b8'],
+    ["css/base/base.css", '99971001311c4517'],
     ["css/components/app-polish-followup.css", '84631a0a04cd4db9'],
     ["css/components/app-toggle.css", '03db47fb327469ff'],
     ["css/components/birthday-mode.css", '71a2efabf36ad56c'],
@@ -123,10 +123,10 @@ const PRECACHE_MANIFEST = [
     ["icons/icon-512.png", '8e5e75c6f2d9edca'],
     ["icons/icon-72.png", 'cc429a3cfbf7b914'],
     ["icons/icon-96.png", '35b04987413462b4'],
-    ["index.html", '678c54979f8619cb'],
+    ["index.html", '7e2db72d081299ab'],
     ["js/app.js", 'ab225e37e6e4d8a8'],
     ["js/app/app-init.js", 'cd894a877ac15eec'],
-    ["js/app/app-version.js", '7c4ae9f377b14cca'],
+    ["js/app/app-version.js", '0607aa31da26a095'],
     ["js/app/boot-profile.js", 'c3d33c2e2f6fbe1b'],
     ["js/app/data-clear.js", '23939439c8377b9c'],
     ["js/app/data-loader.js", '9b3698ecf1166b37'],
@@ -153,12 +153,12 @@ const PRECACHE_MANIFEST = [
     ["js/components/step-additional-info.js", '751daeb91335c7ce'],
     ["js/components/tabs.js", 'a015053226e78837'],
     ["js/components/theme-schedule.js", 'd5dd6a6eaded9b47'],
-    ["js/components/theme.js", '1cfdc244f912754b'],
+    ["js/components/theme.js", '4eac3055bccd7367'],
     ["js/config.js", '2616bef3f58715bc'],
-    ["js/constants-pwa.js", '9e3de066c2ec609e'],
+    ["js/constants-pwa.js", '398029876611a4ac'],
     ["js/constants.js", '1ffb3c3e84a01a1b'],
     ["js/core/kernel.js", 'ab0971cf727a7e47'],
-    ["js/data/changelog.js", '803a37cc281f2c5e'],
+    ["js/data/changelog.js", '99b3caa959801e3a'],
     ["js/data/novice-starter.js", '764f575c3a97580d'],
     ["js/db/favorites.js", 'ac084d5e56c315d0'],
     ["js/db/indexeddb.js", '32de3b3283541268'],

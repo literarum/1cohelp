@@ -147,6 +147,34 @@ await check('док появляется только при двух окнах
     );
 });
 
+await check('«Оформление» при закрытии гаснет один раз', async () => {
+    await page.evaluate(() => document.getElementById('openAppCustomizationModalBtn').click());
+    await page.waitForSelector('#appCustomizationModal', { state: 'visible' });
+    await page.waitForTimeout(1000);
+    const rise = await page.evaluate(
+        () =>
+            new Promise((resolve) => {
+                const modal = document.getElementById('appCustomizationModal');
+                let low = 1;
+                let worst = 0;
+                const started = performance.now();
+                const frame = () => {
+                    if (modal.getClientRects().length) {
+                        const opacity = Number(getComputedStyle(modal).opacity);
+                        low = Math.min(low, opacity);
+                        worst = Math.max(worst, opacity - low);
+                    }
+                    if (performance.now() - started < 900) requestAnimationFrame(frame);
+                    else resolve(worst);
+                };
+                document.getElementById('closeAppCustomizationModalBtn').click();
+                requestAnimationFrame(frame);
+            }),
+    );
+    assert(rise < 0.1, `окно проявилось снова: ${rise.toFixed(2)}`);
+    await page.waitForSelector('#appCustomizationModal', { state: 'hidden' });
+});
+
 await check('закладка: добавить, открыть, закрыть', async () => {
     await page.evaluate(() => window.setActiveTab('bookmarks'));
     await page.evaluate(() => window.showAddBookmarkModal());
