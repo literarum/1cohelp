@@ -35,6 +35,7 @@ import {
     askKnown,
     answerSearchText,
 } from './novice-diagnosis.js';
+import { answerText, normalizeQuestion } from '../training-quiz-core.js';
 import { caseSummary } from './novice-case.js';
 import { applyFailures, buildFailures, failuresFor } from './novice-failures.js';
 import { applyAttempts, focusText, readAttempts } from './novice-negation.js';
@@ -891,9 +892,9 @@ export async function collectSources(deps) {
     }
     const seenQuiz = new Set();
     const addQuiz = (q, key, source) => {
-        const options = Array.isArray(q?.options) ? q.options : [];
-        const right = options[q?.correctIndex];
-        if (!q?.question || typeof right !== 'string') return;
+        const ready = normalizeQuestion(q);
+        if (!ready) return;
+        const right = answerText(ready).replace(/\n/g, '; ');
         // Один и тот же вопрос бывает в тесте наставника и в учебном курсе — берём один раз.
         const norm = `${q.question}|${right}`
             .toLowerCase()
@@ -917,6 +918,8 @@ export async function collectSources(deps) {
             );
     }
     for (const p of await safe(() => deps.getAll('mentorQuizPackages'))) {
+        // Ответы зачёта, который прислал наставник, помощник не подсказывает.
+        if (p.received && p.rules?.mode === 'exam' && !p.rules.showAnswers) continue;
         (Array.isArray(p.questions) ? p.questions : []).forEach((q, i) =>
             addQuiz(q, `mqq:${p.id}:${i}`, p.title || 'Тест наставника'),
         );

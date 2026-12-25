@@ -4,8 +4,10 @@
  * WebKit — движок Safari. Подробные проверки — в smoke.mjs (Chromium).
  */
 import * as playwright from 'playwright';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startStaticServer } from './static-server.mjs';
 
 const name = process.env.BROWSER || 'chromium';
@@ -165,6 +167,68 @@ await check('настройки открываются и закрываются
     );
     await page.keyboard.press('Escape');
 });
+
+await check(
+    'наставник: тест собран, отправлен страницей, пройден, результат в журнале',
+    async () => {
+        const root = page.locator('#trainingMount');
+        const press = (name) => root.getByRole('button', { name, exact: true }).first().click();
+        const tab = (name) => root.getByRole('tab', { name, exact: true }).click();
+        const save = async (from, button, file) => {
+            const [d] = await Promise.all([from.waitForEvent('download'), button.click()]);
+            const path = join(tmp, file);
+            await d.saveAs(path);
+            return path;
+        };
+        const tmp = mkdtempSync(join(tmpdir(), 'mentor-'));
+        await page.evaluate(() => window.setActiveTab('training'));
+        await tab('Наставник');
+        await press('Новый тест');
+        await root.locator('.tst-title').fill('Проверка наставника');
+        await press('Вставить списком');
+        await page
+            .locator('#trainingPasteModal textarea')
+            .fill('1. Цвет неба?\nа) Синий *\nб) Красный\n\n2. Столица России\nОтвет: Москва');
+        await page.locator('#trainingPasteModal .nvl-btn--primary').click();
+        await root.getByRole('tab', { name: 'Правила', exact: true }).click();
+        await tab('Зачёт');
+        await press('Отправить');
+        const file = await save(
+            page,
+            page.locator('#trainingSendModal .nvl-btn--primary').first(),
+            'test.html',
+        );
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#trainingSendModal', { state: 'detached' });
+
+        const student = await context.newPage();
+        student.on('pageerror', (e) => errors.push(`страница ученика: ${e.message}`));
+        await student.goto(pathToFileURL(file).href);
+        await student.click('#start');
+        for (let i = 0; i < 2; i++) {
+            const question = await student.locator('.tq-question').innerText();
+            if (/неба/.test(question))
+                await student.locator('.tq-opt', { hasText: 'Красный' }).click();
+            else await student.locator('.tq-card .tq-input').fill('москва');
+            await student.locator('.tq-card .tq-btn--primary').last().click();
+        }
+        await student.fill('[data-role="student"]', 'Мария Тестовая');
+        const code = await save(student, student.locator('[data-tq="save"]'), 'result.txt');
+        await student.close();
+
+        await press('Готово');
+        await tab('Ученики');
+        await page.setInputFiles('#trainingResultFile', code);
+        await root.getByRole('button', { name: /Мария Тестовая/ }).click();
+    await root.getByText('Что пока не знает').waitFor();
+        const text = await root.innerText();
+        assert(
+            /50\s%/.test(text) && /Цвет неба/.test(text),
+            `страница ученика: ${text.slice(0, 300)}`,
+        );
+        await tab('Ученик');
+    },
+);
 
 await browser.close();
 server.close();

@@ -47,6 +47,8 @@
 @import url('./components/toasts.css');
 @import url('./components/diagnostics.css');
 @import url('./components/training.css');
+@import url('./components/quiz-player.css');
+@import url('./components/training-mentor.css');
 @import url('./components/client-analytics.css');
 @import url('./components/client-analytics-insights.css');
 @import url('./components/birthday-mode.css');

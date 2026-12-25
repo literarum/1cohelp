@@ -38,6 +38,8 @@ export const SYNCED_STORES = new Set([
     'clientAnalyticsCardMeta',
     'trainingUserCurriculum',
     'mentorQuizPackages',
+    'mentorLibrary',
+    'mentorJournal',
 ]);
 
 const STORE_LABELS = {
@@ -60,6 +62,8 @@ const STORE_LABELS = {
     clientAnalyticsCardMeta: 'база клиентов',
     trainingUserCurriculum: 'обучение',
     mentorQuizPackages: 'обучение',
+    mentorLibrary: 'обучение',
+    mentorJournal: 'обучение',
 };
 
 /** Человекочитаемый список изменённых разделов без повторов. */

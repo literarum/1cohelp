@@ -3,7 +3,7 @@
  * Списки ведут на отдельный экран модуля, шага или теста — на странице всегда что-то одно.
  */
 
-import { h, icon } from '../ui/kit/dom.js';
+import { h } from '../ui/kit/dom.js';
 import {
     backLink,
     bar,
@@ -23,13 +23,29 @@ import {
 import { pluralRu } from '../utils/plural.js';
 import { buildSrsFlipCardSectionHtml } from './training-srs-flip.js';
 import { PASS_THRESHOLD, plainQuestion } from './training-quiz-session.js';
+import { answerText } from './training-quiz-core.js';
+import { iconButton } from './training-quiz-editor.js';
+import { rulesText } from './training-quiz-export.js';
 
-export const SEGMENTS = [
-    ['textbook', 'Учебник'],
-    ['mentor', 'Тесты'],
-    ['srs', 'Карточки'],
-    ['stats', 'Прогресс'],
+export const ROLES = [
+    ['student', 'Ученик'],
+    ['mentor', 'Наставник'],
 ];
+/** Разделы каждого режима: ученик занимается, наставник готовит и проверяет. */
+export const SEGMENTS = {
+    student: [
+        ['textbook', 'Учебник'],
+        ['mentor', 'Тесты'],
+        ['srs', 'Карточки'],
+        ['stats', 'Прогресс'],
+    ],
+    mentor: [
+        ['tests', 'Тесты'],
+        ['modules', 'Модули'],
+        ['library', 'Библиотека'],
+        ['students', 'Ученики'],
+    ],
+};
 
 const PASS = Math.round(PASS_THRESHOLD * 100);
 const count = (n, forms) => `${num(n)} ${pluralRu(n, forms)}`;
@@ -37,16 +53,18 @@ const questions = (n) => count(n, ['вопрос', 'вопроса', 'вопро
 const steps = (n) => count(n, ['шаг', 'шага', 'шагов']);
 const cards = (n) => count(n, ['карточка', 'карточки', 'карточек']);
 
-export function shell(segment, body, act) {
+export function shell({ role, segment, wide }, body, act) {
     return h(
         'div',
-        { class: 'nvl training-shell' },
+        { class: ['nvl training-shell', wide && 'training-shell--wide'] },
         h(
             'header',
             { class: 'training-hero' },
             h('h2', null, 'Обучение'),
-            segmented(SEGMENTS, segment, act.openSegment, 'Разделы обучения'),
+            segmented(ROLES, role, act.setRole, 'Режим раздела'),
         ),
+        // В конструкторе у экрана своя навигация: лишний ряд кнопок только мешает.
+        wide ? null : segmented(SEGMENTS[role], segment, act.openSegment, 'Разделы обучения'),
         h('div', { class: 'nvl-page training-body' }, body),
     );
 }
@@ -107,24 +125,15 @@ function today({ next, due, weak }, act) {
     ]);
 }
 
-const newModule = (act, kind) => {
-    const b = button('Новый модуль', act.newModule, { kind });
-    b.dataset.trainingUserNewModule = '';
-    return b;
-};
-
 export function textbook({ tracks, today: todo }, act) {
     if (!tracks.length) {
         return [
             today(todo, act),
             emptyState({
                 ic: 'fa-book-open',
-                title: 'Начните со своего модуля',
-                text: 'Модуль — это материал, разбитый на короткие шаги, с проверкой в конце. Его можно написать самому или получить от наставника в разделе «Тесты».',
-                actions: [
-                    newModule(act, 'primary'),
-                    button('Перейти к тестам', () => act.openSegment('mentor')),
-                ],
+                title: 'Здесь будут учебные модули',
+                text: 'Модуль — это материал, разбитый на короткие шаги, с проверкой в конце. Загрузите файл, который прислал наставник. Свои модули пишут в режиме наставника.',
+                actions: [importPack(act, 'primary')],
             }),
         ];
     }
@@ -149,17 +158,18 @@ export function textbook({ tracks, today: todo }, act) {
         idle
             ? hero({ title: 'На сегодня всё', text: 'Модули пройдены, карточек к повторению нет.' })
             : today(todo, act),
-        open.length ? group('Модули', open.map(line), null, newModule(act)) : null,
-        done.length ? group('Пройдены', done.map(line), null, open.length ? null : newModule(act)) : null,
+        open.length ? group('Модули', open.map(line)) : null,
+        done.length ? group('Пройдены', done.map(line)) : null,
     ];
 }
 
 /** Экран модуля: шаги по порядку, управление модулем внизу. */
-export function trackPage({ track, stats, stepStates, own }, act) {
+export function trackPage({ track, stats, stepStates, own, role }, act) {
+    const mentor = role === 'mentor';
     return [
-        backLink('Учебник', act.back),
+        backLink(mentor ? 'Модули' : 'Учебник', act.back),
         title(track.title, track.subtitle),
-        stats.total
+        stats.total && !mentor
             ? h(
                   'div',
                   { class: 'training-progress' },
@@ -170,9 +180,9 @@ export function trackPage({ track, stats, stepStates, own }, act) {
         group(
             'Шаги',
             track.steps.map((step, i) => {
-                const { done, locked } = stepStates[i];
+                const { done, locked } = mentor ? {} : stepStates[i];
                 const r = row({
-                    ic: done ? 'fa-check' : locked ? 'fa-lock' : 'fa-play',
+                    ic: done ? 'fa-check' : locked ? 'fa-lock' : mentor ? 'fa-file-lines' : 'fa-play',
                     tone: done ? 'done' : locked ? 'plain' : undefined,
                     title: `${i + 1}. ${step.title}`,
                     text: locked
@@ -186,13 +196,24 @@ export function trackPage({ track, stats, stepStates, own }, act) {
                 return r;
             }),
         ),
-        manageTrack(track, own, act),
+        manageTrack(track, own, mentor, act),
     ];
 }
 
-const manageTrack = (track, own, act) =>
+const manageTrack = (track, own, mentor, act) =>
     group('Модуль', [
-        row({ ic: 'fa-pen', tone: 'plain', title: 'Изменить', onOpen: () => act.editTrack(track.id) }),
+        mentor
+            ? row({ ic: 'fa-pen', tone: 'plain', title: 'Изменить', onOpen: () => act.editTrack(track.id) })
+            : null,
+        mentor && own
+            ? row({
+                  ic: 'fa-paper-plane',
+                  tone: 'plain',
+                  title: 'Отправить ученику',
+                  text: 'Файлом, можно вместе с тестами и материалами',
+                  onOpen: () => act.openKit({ tracks: [track.id] }),
+              })
+            : null,
         own
             ? row({
                   ic: 'fa-trash-alt',
@@ -200,7 +221,9 @@ const manageTrack = (track, own, act) =>
                   title: 'Удалить',
                   onOpen: () => act.deleteTrack(track.id),
               })
-            : row({
+            : mentor
+              ? null
+              : row({
                   ic: 'fa-eye-slash',
                   tone: 'plain',
                   title: 'Убрать из списка',
@@ -225,7 +248,7 @@ const answerKey = (list, key, wrong = []) =>
                         'li',
                         { class: wrong.includes(i) && 'is-wrong' },
                         plainQuestion(q.question),
-                        h('b', null, q.options[q.correctIndex]),
+                        h('b', { class: 'tmv-lines' }, answerText(q)),
                         q.explanation ? h('span', null, q.explanation) : null,
                     ),
                 ),
@@ -234,22 +257,39 @@ const answerKey = (list, key, wrong = []) =>
     ]);
 
 /** Кнопки запуска теста: начать, продолжить с того же места или пройти заново. */
-function quizActions({ total, answered, tried }, start) {
+function quizActions({ total, answered, tried, exam = false, started = answered > 0, spent = false }, start) {
     const b = [];
-    if (total > 15) b.push(button('10 случайных', () => start('sample')));
-    if (answered) b.push(button('Заново', () => start('fresh')));
+    // Начатый зачёт можно только продолжить: иначе ограничения времени и попыток теряют смысл.
+    if (total > 15 && !exam) b.push(button('10 случайных', () => start('sample')));
+    if (started && !exam && !spent) b.push(button('Заново', () => start('fresh')));
     b.push(
         button(
-            answered ? 'Продолжить' : tried ? 'Пройти ещё раз' : 'Начать',
+            started ? 'Продолжить' : tried ? 'Пройти ещё раз' : 'Начать',
             () => start('resume'),
-            { kind: 'primary' },
+            { kind: 'primary', disabled: spent && !started },
         ),
     );
     return h('div', { class: 'nvl-buttons training-actions' }, b);
 }
 
 export function stepPage(m, act) {
-    const { track, step, index, done, read, passed, tried, wrong, last, answered, nextId, own } = m;
+    const { track, step, index, done, read, passed, tried, wrong, last, answered, nextId, own, role } = m;
+    if (role === 'mentor') {
+        const go = (i, label) =>
+            track.steps[i] ? button(label, () => act.openStep(track.id, track.steps[i].id)) : null;
+        return [
+            backLink(track.title, act.back),
+            title(step.title, `Шаг ${index + 1} из ${track.steps.length}`),
+            html(step.bodyHtml),
+            step.quiz?.length ? answerKey(step.quiz, `qa-${track.id}-${step.id}`) : null,
+            h(
+                'div',
+                { class: 'nvl-buttons training-actions' },
+                go(index - 1, 'Предыдущий шаг'),
+                go(index + 1, 'Следующий шаг'),
+            ),
+        ];
+    }
     const single = track.steps.length === 1;
     const total = step.quiz?.length || 0;
     const next = nextId
@@ -296,91 +336,109 @@ export function stepPage(m, act) {
                 : null,
             done ? next : null,
         ),
-        single ? manageTrack(track, own, act) : null,
+        single ? manageTrack(track, own, false, act) : null,
     ];
 }
 
-// ─── Тесты наставника ───────────────────────────────────────────────────────
+// ─── Тесты от наставника ────────────────────────────────────────────────────
 
-const resultText = (r) => (r ? (r.best >= PASS ? 'Пройден' : `${r.best}\u00a0% из ${PASS}`) : 'Не начат');
+const passMark = (pack) => pack.rules?.threshold ?? PASS;
+const resultText = (r, pack) =>
+    !r ? 'Не начат' : r.best >= passMark(pack) ? 'Пройден' : `${r.best}\u00a0% из ${passMark(pack)}`;
 
 const importPack = (act, kind) =>
     filePicker({
         id: 'trainingMentorImportFile',
         label: 'Загрузить файл',
-        accept: 'application/json,.json',
-        multiple: false,
+        accept: 'application/json,.json,.html',
         kind,
-        onFiles: ([f]) => act.importPack(f),
+        onFiles: (list) => act.importFiles(list),
     });
 
-export function mentor({ packs }, act) {
+export function mentor({ packs, files = [] }, act) {
+    const loose = group('Файлы от наставника', files.map(act.fileRow));
     if (!packs.length) {
         return [
             emptyState({
                 ic: 'fa-clipboard-question',
                 title: 'Здесь будут тесты',
-                text: 'Загрузите файл, который прислал наставник, или составьте тест сами. После каждого ответа сразу видно, что верно и почему.',
-                actions: [importPack(act, 'primary'), button('Новый тест', () => act.editPack(null))],
+                text: 'Загрузите файл, который прислал наставник, или перетащите его сюда.',
+                actions: [importPack(act, 'primary')],
             }),
+            loose,
         ];
     }
     return [
         group(
             'Тесты',
-            packs.map(({ pack, result, answered }) => {
+            packs.map(({ pack, result, answered, started }) => {
                 const n = pack.questions.length;
-                const passed = result?.best >= PASS;
+                const passed = result?.best >= passMark(pack);
                 return row({
                     ic: passed ? 'fa-check' : 'fa-clipboard-question',
                     tone: passed ? 'done' : undefined,
                     title: pack.title,
                     text: [
                         pack.subtitle,
-                        answered ? `отвечено ${num(answered)} из ${num(n)}` : questions(n),
+                        started ? `отвечено ${num(answered)}` : questions(pack.rules?.take || n),
+                        pack.rules?.mode === 'exam' ? 'зачёт' : null,
                     ]
                         .filter(Boolean)
                         .join(' · '),
-                    value: answered ? null : resultText(result),
+                    value: started ? 'Не закончен' : resultText(result, pack),
                     onOpen: () => act.openPack(pack.id),
                 });
             }),
             null,
-            h(
-                'div',
-                { class: 'nvl-buttons' },
-                importPack(act),
-                button('Новый тест', () => act.editPack(null)),
-            ),
+            importPack(act),
         ),
+        loose,
     ];
 }
 
-export function packPage({ pack, result, answered }, act) {
+export function packPage({ pack, result, answered, started, materials = [], name = '' }, act) {
     const n = pack.questions.length;
-    const nav = (ic, name, hint, fn, tone = 'plain') =>
-        row({ ic, tone, title: name, text: hint, onOpen: () => fn(pack.id) });
+    const rules = pack.rules || {};
+    const exam = rules.mode === 'exam';
+    const left = rules.attempts ? Math.max(0, rules.attempts - (result?.attempts || 0)) : null;
+    const spent = left === 0;
+    const student = h('input', {
+        type: 'text',
+        class: 'tqe-field',
+        maxlength: '80',
+        placeholder: 'Ваше имя',
+        'aria-label': 'Ваше имя',
+        value: name,
+    });
     return [
         backLink('Тесты', act.back),
         title(pack.title, pack.subtitle),
         h(
             'section',
-            { class: `nvl-list training-quiz${result?.best >= PASS ? ' is-passed' : ''}` },
+            { class: `nvl-list training-quiz${result?.best >= passMark(pack) ? ' is-passed' : ''}` },
             h(
                 'div',
                 { class: 'nvl-row-text' },
-                h('b', null, questions(n)),
+                h('b', null, spent && !started ? 'Попытки закончились' : exam ? 'Зачёт' : 'Тренировка'),
                 h(
                     'span',
                     null,
-                    answered
-                        ? `Отвечено ${num(answered)} — продолжите с того же места.`
-                        : `Нужно ${PASS}\u00a0% верных с первого раза.`,
+                    [
+                        ...rulesText(pack).filter((x) => x !== 'зачёт, ответы сразу не показываются'),
+                        started ? `отвечено ${num(answered)}` : null,
+                        left ? `осталось попыток: ${left}` : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' · '),
                 ),
             ),
-            quizActions({ total: n, answered, tried: !!result }, (mode) => act.startPack(pack.id, mode)),
+            quizActions(
+                { total: rules.take || n, answered, tried: !!result, exam, started, spent },
+                (mode) => act.startPack(pack.id, mode),
+            ),
         ),
         pack.instructionsHtml ? html(pack.instructionsHtml) : null,
+        group('Материалы', materials.map(act.fileRow)),
         result
             ? group('Результаты', [
                   row({ title: 'Лучший', value: `${result.best}\u00a0%` }),
@@ -388,13 +446,36 @@ export function packPage({ pack, result, answered }, act) {
                   row({ title: 'Попыток', value: num(result.attempts) }),
               ])
             : null,
-        result ? answerKey(pack.questions, `qa-${pack.id}`) : null,
-        group('Действия', [
-            nav('fa-file-export', 'Файл для ученика', 'Ученик загрузит его в этом же разделе.', act.exportPack),
-            nav('fa-book-open', 'Добавить в учебник', 'Появится модуль с заданием и проверкой.', act.publishPack),
-            nav('fa-pen', 'Изменить', null, act.editPack),
-            nav('fa-clone', 'Сделать копию', null, act.copyPack),
-            nav('fa-trash-alt', 'Удалить', null, act.deletePack, 'danger'),
+        result?.work
+            ? h(
+                  'section',
+                  { class: 'nvl-list training-quiz' },
+                  h(
+                      'div',
+                      { class: 'nvl-row-text' },
+                      h('b', null, 'Результат для наставника'),
+                      h('span', null, 'Скопируйте код последней попытки и вставьте его в сообщение.'),
+                  ),
+                  h(
+                      'div',
+                      { class: 'training-share' },
+                      student,
+                      button('Скопировать код', () => {
+                          if (student.value.trim()) act.copyWork(result.work, student.value.trim());
+                          else student.focus();
+                      }),
+                  ),
+              )
+            : null,
+        // В зачёте ключ виден, только если его разрешил наставник.
+        result && (!exam || rules.showAnswers) ? answerKey(pack.questions, `qa-${pack.id}`) : null,
+        group(null, [
+            row({
+                ic: 'fa-trash-alt',
+                tone: 'danger',
+                title: 'Удалить тест',
+                onOpen: () => act.deletePack(pack.id),
+            }),
         ]),
     ];
 }
@@ -569,16 +650,6 @@ export function srs(view, act) {
             row({ title: 'Новых карточек в день', action: limitEl }),
         ]),
     ];
-}
-
-function iconButton(ic, label, onClick) {
-    const b = h(
-        'button',
-        { type: 'button', class: 'training-icon', 'aria-label': label, title: label },
-        icon(`fas ${ic}`),
-    );
-    b.addEventListener('click', onClick);
-    return b;
 }
 
 // ─── Прогресс ───────────────────────────────────────────────────────────────

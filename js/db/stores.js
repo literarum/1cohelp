@@ -146,6 +146,16 @@ export const storeConfigs = [
         options: { keyPath: 'id' },
     },
     {
+        // Файлы наставника и материалы, пришедшие ученику вместе с тестом.
+        name: 'mentorLibrary',
+        options: { keyPath: 'id' },
+    },
+    {
+        // Журнал наставника: результаты, оценки разговоров, заметки об учениках.
+        name: 'mentorJournal',
+        options: { keyPath: 'id' },
+    },
+    {
         name: 'clientAnalyticsFiles',
         options: { keyPath: 'id', autoIncrement: true },
         indexes: [

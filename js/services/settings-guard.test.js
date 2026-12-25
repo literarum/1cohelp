@@ -19,6 +19,8 @@ const DIRECT = new Set([
     'features/loading-overlay/theme-resolver.js',
     'features/platform-health-probes.js',
     'features/health-localstorage-probe.js',
+    // Код страницы ученика: она работает отдельно от приложения, его модулей там нет.
+    'features/training-quiz-export.js',
 ]);
 
 const files = readdirSync(ROOT, { recursive: true })
@@ -65,7 +67,8 @@ describe('движок настроек', () => {
         const unknown = [];
         let seen = 0;
         for (const { name, code } of files) {
-            if (name === 'services/settings-store.js') continue;
+            if (name === 'services/settings-store.js' || name === 'features/training-quiz-export.js')
+                continue;
             const calls = callsOf(
                 code,
                 'readSetting|writeSetting|readJsonSetting|writeJsonSetting|readNumberSetting|onSettingRestored',

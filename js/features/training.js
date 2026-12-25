@@ -1,15 +1,22 @@
 'use strict';
 
-import { MIME, downloadFile } from '../services/files.js';
 import { State } from '../app/state.js';
 import {
     answeredInSaved,
     clearQuizSession,
+    isQuizStarted,
     openQuizSession,
     PASS_THRESHOLD,
     shuffledIndices,
 } from './training-quiz-session.js';
 import * as View from './training-view.js';
+import * as MentorView from './training-mentor-view.js';
+import { createMentorActions } from './training-mentor.js';
+import { loadJournal, questionIndex } from './training-journal.js';
+import { listFiles } from './training-library.js';
+import { answerText, buildResult, encodeResult, normalizeRules } from './training-quiz-core.js';
+import { copyText } from '../utils/clipboard.js';
+import { downloadFile, MIME } from '../services/files.js';
 import { animatePaneSwitch } from '../ui/motion.js';
 import {
     getAllFromIndexedDB,
@@ -29,9 +36,6 @@ import {
     loadMentorQuizPacks,
     saveMentorQuizPack,
     deleteMentorQuizPack,
-    buildMentorPackExportJson,
-    parseMentorPackImport,
-    assignMentorPackIdForImport,
     validateMentorPackStrict,
     mentorPackToUserTrack,
     duplicateMentorPack,
@@ -67,7 +71,6 @@ import {
     closeTrainingModal,
     openUserCurriculumEditorModal,
 } from './training-ui-modals.js';
-import { openMentorQuizPackEditorModal } from './training-mentor-modals.js';
 import { listenKeys } from '../services/hotkeys.js';
 import { htmlToLine } from '../utils/text.js';
 
@@ -400,8 +403,15 @@ export function initTrainingSystem() {
 
     document.addEventListener('copilot1co:tabShown', (e) => {
         const id = /** @type {CustomEvent} */ (e).detail?.tabId;
-        if (id && id !== 'training') closeTrainingModal();
+        if (id && id !== 'training') {
+            void studioActs.flush();
+            closeTrainingModal();
+        }
     });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) void studioActs.flush();
+    });
+    acceptDroppedFiles(root);
 
     // Горячие клавиши повторения: 1–4 — оценка, пробел — показать ответ (только пока видна карточка)
     listenKeys((e) => {
@@ -444,6 +454,28 @@ export function initTrainingSystem() {
     });
 }
 
+/** Файлы можно перетащить в любое место раздела; чьи они — решает текущий экран. */
+function acceptDroppedFiles(root) {
+    const withFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    root.addEventListener('dragover', (e) => {
+        if (!withFiles(e)) return;
+        e.preventDefault();
+        root.classList.add('is-drop');
+    });
+    root.addEventListener('dragleave', (e) => {
+        if (!root.contains(/** @type {Node} */ (e.relatedTarget))) root.classList.remove('is-drop');
+    });
+    root.addEventListener('drop', (e) => {
+        root.classList.remove('is-drop');
+        if (!withFiles(e) || e.defaultPrevented) return;
+        e.preventDefault();
+        const files = [...e.dataTransfer.files];
+        if (!files.length || trail.some((p) => p.kind === 'studio')) return;
+        if (place.role === 'mentor' && place.segment === 'library') studioActs.addFiles(files);
+        else studioActs.importFiles(files);
+    });
+}
+
 /** Переворот карточки; оценки появляются вместе с ответом. */
 function revealAnswer() {
     const flip = document.querySelector('#trainingMount [data-srs-flip-root]');
@@ -469,9 +501,11 @@ async function saveCardSetting(change) {
 /**
  * Где находится пользователь внутри раздела: экран модуля, шага или теста поверх списка.
  * Живёт до перезагрузки страницы; сам раздел (activeSegment) хранится в прогрессе.
- * @type {Array<{ kind: 'track' | 'step' | 'pack', trackId?: string, stepId?: string, packId?: string }>}
+ * @type {Array<{ kind: 'track' | 'step' | 'pack' | 'studio' | 'student', trackId?: string, stepId?: string, packId?: string, pack?: object, key?: string }>}
  */
 let trail = [];
+/** Что показано сейчас: режим и раздел. */
+let place = { role: 'student', segment: 'textbook' };
 
 function go(place) {
     trail.push(place);
@@ -480,6 +514,7 @@ function go(place) {
 
 /** Уйти с экрана, которого больше нет (модуль или тест удалён). */
 function leave() {
+    studioActs.closeStudio();
     trail = [];
 }
 
@@ -490,9 +525,38 @@ async function show() {
     if (mount && mount.getBoundingClientRect().top < 0) mount.scrollIntoView({ block: 'start' });
 }
 
-/** Действия экранов (training-view.js). */
+const studioActs = createMentorActions({
+    State,
+    notify: (text, tone) => deps.showNotification?.(text, tone),
+    confirm: async (o) =>
+        typeof deps.showAppConfirm === 'function'
+            ? deps.showAppConfirm({ cancelText: 'Отмена', tone: 'danger', ...o })
+            : window.confirm(o.title),
+    go,
+    /** Из конструктора — на страницу теста: оттуда его отправляют. */
+    back: (packId) => {
+        trail = [{ kind: 'pack', packId }];
+        void show();
+    },
+    replacePlace: (p) => {
+        trail[trail.length - 1] = p;
+    },
+    render: () => renderTrainingPage(),
+    role: () => place.role,
+    preview: (pack) =>
+        openQuizSession({
+            title: `${pack.title} · проверка`,
+            questions: pack.questions,
+            threshold: normalizeRules(pack.rules).threshold / 100,
+            rules: normalizeRules(pack.rules),
+        }),
+});
+
+/** Действия экранов (training-view.js, training-mentor-view.js). */
 const act = {
-    openSegment: (id) => void setSegment(id),
+    ...studioActs,
+    setRole: (role) => void setPlace({ role }),
+    openSegment: (id) => void setPlace({ activeSegment: id }),
     back: () => {
         trail.pop();
         void show();
@@ -500,7 +564,7 @@ const act = {
     openTrack: (trackId) => {
         const track = resolveTrainingTrack(trackId);
         // Модуль из одного шага открывается сразу на материале.
-        if (track?.steps.length === 1) act.openStep(trackId, track.steps[0].id);
+        if (track?.steps.length === 1 && place.role !== 'mentor') act.openStep(trackId, track.steps[0].id);
         else void go({ kind: 'track', trackId });
     },
     openStep: (trackId, stepId) => {
@@ -518,13 +582,18 @@ const act = {
     markRead: (trackId, stepId) => void handleAck(trackId, stepId),
     markWeak: (trackId, stepId) => void openWeakNotePrompt(trackId, stepId),
     startStepQuiz: (trackId, stepId, mode) => void handleStepQuiz(trackId, stepId, mode),
-    editPack: (id) => void openMentorEditorFlow(id),
-    importPack: (file) => void handleMentorImportFile(file),
-    exportPack: (id) => void handleMentorExportPack(id),
     publishPack: (id) => void handleMentorPublishPack(id),
     copyPack: (id) => void handleMentorDuplicatePack(id),
     deletePack: (id) => void handleMentorDeletePack(id),
     startPack: (id, mode) => void handleMentorRunPack(id, mode),
+    copyWork: async (work, name) => {
+        void rememberName(name);
+        const ok = await copyText(encodeResult({ ...work, student: name }));
+        deps.showNotification?.(
+            ok ? 'Код скопирован — вставьте его в сообщение наставнику' : 'Не удалось скопировать',
+            ok ? 'success' : 'error',
+        );
+    },
     flip: revealAnswer,
     grade: (id, g) => void handleSrsGrade(id, g),
     addCard: () => handleAddManualCard(),
@@ -544,15 +613,27 @@ const act = {
     deleteWeak: (id) => void deleteWeakSpot(id),
 };
 
-async function setSegment(segmentId) {
+/** Подпись ученика: нужна только в коде результата, хранится в его же браузере. */
+async function rememberName(name) {
+    const progress = await loadTrainingProgress(State);
+    if (progress.studentName === name) return;
+    progress.studentName = name;
+    await saveTrainingProgress(State, progress);
+}
+
+/** Сменить режим или раздел. Каждый режим помнит, где его оставили. */
+async function setPlace(change) {
     try {
+        await studioActs.flush();
         const progress = await loadTrainingProgress(State);
-        progress.activeSegment = segmentId;
+        progress.segments = { ...progress.segments, [place.role]: place.segment };
+        Object.assign(progress, change);
+        if (change.role) progress.activeSegment = progress.segments[change.role] || '';
         await saveTrainingProgress(State, progress);
         leave();
         await show();
     } catch (err) {
-        logTrainingEvent('error', 'SET_SEGMENT', String(err), { segmentId });
+        logTrainingEvent('error', 'SET_SEGMENT', String(err), change);
         deps.showNotification?.('Не удалось переключить раздел', 'error');
     }
 }
@@ -579,7 +660,7 @@ async function handleAck(trackId, stepId) {
 
 /**
  * Ошибки теста → карточки интервального повторения (одной пачкой, без дублей).
- * @param {Array<{ question: string, options: string[], correctIndex: number, explanation?: string }>} missed
+ * @param {object[]} missed
  * @param {string} sourceType
  * @param {string | null} sourceId
  */
@@ -595,7 +676,7 @@ async function addQuizMistakesToSrs(missed, sourceType, sourceId) {
     for (const q of missed) {
         const card = {
             front: q.question,
-            back: `${q.options[q.correctIndex]}${q.explanation ? `\n\n${q.explanation}` : ''}`,
+            back: `${answerText(q)}${q.explanation ? `\n\n${q.explanation}` : ''}`,
             sourceType,
             sourceId,
         };
@@ -638,7 +719,7 @@ function addQuizStats(progress, sum) {
  * Открыть тест. mode: 'resume' — с того же места, 'fresh' — с начала, 'sample' — 10 случайных
  * вопросов для разминки: они идут в общую статистику, но не в результат теста.
  */
-function startQuiz({ key, title, questions, mode, onFull, sourceType, sourceId }) {
+function startQuiz({ key, title, questions, mode, onFull, sourceType, sourceId, rules, ...more }) {
     const sample = mode === 'sample';
     if (mode === 'fresh') clearQuizSession(key);
     openQuizSession({
@@ -646,9 +727,12 @@ function startQuiz({ key, title, questions, mode, onFull, sourceType, sourceId }
         questions: sample
             ? shuffledIndices(questions.length).slice(0, 10).map((i) => questions[i])
             : questions,
-        threshold: PASS_THRESHOLD,
+        threshold: rules ? rules.threshold / 100 : PASS_THRESHOLD,
+        rules: sample ? undefined : rules,
+        ...(sample ? {} : more),
         saveKey: sample ? undefined : key,
         onFinish: async (sum, session, partial) => {
+            if (!sample && !partial) more.onDone?.();
             try {
                 const progress = await loadTrainingProgress(State);
                 addQuizStats(progress, sum);
@@ -684,14 +768,37 @@ async function handleMentorRunPack(packId, mode) {
         deps.showNotification?.('Тест не найден или в нём нет вопросов', 'error');
         return;
     }
+    const rules = normalizeRules(pack.rules);
+    const { mentorResults, studentName } = await loadTrainingProgress(State);
+    let attempts = mentorResults?.[packId]?.attempts || 0;
+    const started = isQuizStarted(packKey(packId), pack.questions);
+    if (rules.attempts && attempts >= rules.attempts && !started) {
+        deps.showNotification?.('Попытки закончились', 'info');
+        return;
+    }
+    const result = (sum, session, student) => buildResult({ pack, session, sum, student });
     startQuiz({
         key: packKey(packId),
         title: pack.title,
         questions: pack.questions,
-        mode,
+        rules,
+        onDone: () => {
+            attempts += 1;
+        },
+        noRestart: () => rules.attempts > 0 && attempts >= rules.attempts,
+        share: {
+            name: studentName || '',
+            code: (name, sum, session) => {
+                void rememberName(name);
+                return encodeResult(result(sum, session, name));
+            },
+            copy: copyText,
+            save: (code, name) => downloadFile(code, `Результат ${name}.txt`, MIME.text),
+        },
+        mode: rules.mode === 'exam' ? 'resume' : mode,
         sourceType: 'mentorQuiz',
         sourceId: packId,
-        onFull: (progress, sum) => {
+        onFull: (progress, sum, session) => {
             const prev = progress.mentorResults?.[packId] || {};
             const pct = Math.round(sum.score * 100);
             progress.mentorResults = {
@@ -702,6 +809,7 @@ async function handleMentorRunPack(packId, mode) {
                     last: pct,
                     lastAt: new Date().toISOString(),
                     passed: !!prev.passed || sum.passed,
+                    work: result(sum, session, ''),
                 },
             };
         },
@@ -997,66 +1105,6 @@ async function openWeakNotePrompt(trackId, stepId) {
 }
 
 /**
- * @param {string | null} packId
- */
-async function openMentorEditorFlow(packId) {
-    let packs = [];
-    try {
-        packs = await loadMentorQuizPacks(State);
-    } catch (e) {
-        logTrainingEvent('error', 'MENTOR_EDITOR_LOAD', String(e));
-        deps.showNotification?.('Не удалось загрузить тесты', 'error');
-        return;
-    }
-    const initial = packId ? packs.find((p) => p.id === packId) : null;
-    if (packId && !initial) {
-        deps.showNotification?.('Тест не найден', 'error');
-        return;
-    }
-    openMentorQuizPackEditorModal({
-        initialPack: initial || null,
-        onSave: async (pack) => {
-            await saveMentorQuizPack(State, pack);
-            logTrainingEvent('info', 'MENTOR_PACK_SAVE', pack.id);
-            deps.showNotification?.('Тест сохранён', 'success', { duration: 2500 });
-            await renderTrainingPage();
-        },
-    });
-}
-
-/**
- * @param {string} packId
- */
-async function handleMentorExportPack(packId) {
-    let packs = [];
-    try {
-        packs = await loadMentorQuizPacks(State);
-    } catch (e) {
-        logTrainingEvent('error', 'MENTOR_EXPORT_LOAD', String(e));
-        deps.showNotification?.('Не удалось прочитать тест', 'error');
-        return;
-    }
-    const p = packs.find((x) => x.id === packId);
-    if (!p) {
-        deps.showNotification?.('Тест не найден', 'error');
-        return;
-    }
-    try {
-        const json = buildMentorPackExportJson(p);
-        const safe = (p.title || 'quiz')
-            .replace(/[^\w\-\u0400-\u04FF]+/g, '_')
-            .replace(/_+/g, '_')
-            .slice(0, 72);
-        downloadFile(json, `copilot1co-mentor-quiz_${safe}.json`, MIME.json);
-        logTrainingEvent('info', 'MENTOR_PACK_EXPORT', packId);
-        deps.showNotification?.('Файл сохранён — отправьте его ученику', 'success', { duration: 2200 });
-    } catch (e) {
-        logTrainingEvent('error', 'MENTOR_EXPORT_FAIL', String(e));
-        deps.showNotification?.('Не удалось сформировать файл', 'error');
-    }
-}
-
-/**
  * @param {string} packId
  */
 async function handleMentorDuplicatePack(packId) {
@@ -1066,10 +1114,10 @@ async function handleMentorDuplicatePack(packId) {
         const copy = src ? duplicateMentorPack(src) : null;
         if (!copy) throw new Error('Тест не найден');
         await saveMentorQuizPack(State, copy);
-        leave();
+        trail = [{ kind: 'pack', packId: copy.id }];
         logTrainingEvent('info', 'MENTOR_PACK_DUPLICATE', packId, { newId: copy.id });
         deps.showNotification?.('Копия создана', 'success', { duration: 2200 });
-        await renderTrainingPage();
+        await show();
     } catch (e) {
         logTrainingEvent('error', 'MENTOR_DUPLICATE_FAIL', String(e));
         deps.showNotification?.('Не удалось создать копию', 'error');
@@ -1081,7 +1129,10 @@ async function handleMentorDeletePack(packId) {
         typeof deps.showAppConfirm === 'function'
             ? await deps.showAppConfirm({
                   title: 'Удалить тест?',
-                  message: 'Вопросы и инструкция будут удалены. Результаты в общей статистике останутся.',
+                  message:
+                      place.role === 'mentor'
+                          ? 'Вопросы и задание будут удалены. Присланные результаты учеников останутся.'
+                          : 'Тест исчезнет из списка. Чтобы пройти его снова, понадобится файл от наставника.',
                   confirmText: 'Удалить',
                   cancelText: 'Отмена',
                   tone: 'danger',
@@ -1128,62 +1179,11 @@ async function handleMentorPublishPack(packId) {
         const track = mentorPackToUserTrack(strict);
         await saveUserCurriculumTrack(State, track);
         logTrainingEvent('info', 'MENTOR_PUBLISH_TEXTBOOK', `${packId}->${track.id}`);
-        deps.showNotification?.('Модуль добавлен в «Учебник»', 'success', { duration: 2800 });
+        deps.showNotification?.('Модуль готов: он в разделе «Модули»', 'success', { duration: 2800 });
         await renderTrainingPage();
     } catch (e) {
         logTrainingEvent('error', 'MENTOR_PUBLISH_FAIL', String(e));
         deps.showNotification?.('Не удалось добавить в учебник', 'error');
-    }
-}
-
-/**
- * @param {File} file
- */
-async function handleMentorImportFile(file) {
-    let text = '';
-    try {
-        text = await file.text();
-    } catch (e) {
-        logTrainingEvent('error', 'MENTOR_IMPORT_READ', String(e));
-        deps.showNotification?.('Не удалось прочитать файл', 'error');
-        return;
-    }
-    const parsed = parseMentorPackImport(text);
-    if (!parsed.ok) {
-        logTrainingEvent('warn', 'MENTOR_IMPORT_PARSE', parsed.message);
-        deps.showNotification?.(parsed.message, 'error', { duration: 6000 });
-        return;
-    }
-    let packs = [];
-    try {
-        packs = await loadMentorQuizPacks(State);
-    } catch (e) {
-        logTrainingEvent('error', 'MENTOR_IMPORT_LIST', String(e));
-        deps.showNotification?.('Не удалось прочитать список тестов', 'error');
-        return;
-    }
-    const ids = new Set(packs.map((x) => x.id));
-    let toSave = parsed.pack;
-    const strict = validateMentorPackStrict(toSave);
-    if (!strict) {
-        deps.showNotification?.('В файле нет подходящих вопросов', 'error');
-        return;
-    }
-    toSave = assignMentorPackIdForImport(strict, ids);
-    try {
-        await saveMentorQuizPack(State, toSave);
-        logTrainingEvent('info', 'MENTOR_PACK_IMPORT', toSave.id);
-        deps.showNotification?.(
-            'Тест загружен',
-            'success',
-            {
-                duration: 4000,
-            },
-        );
-        await renderTrainingPage();
-    } catch (e) {
-        logTrainingEvent('error', 'MENTOR_IMPORT_SAVE', String(e));
-        deps.showNotification?.('Не удалось сохранить тест', 'error');
     }
 }
 
@@ -1258,30 +1258,56 @@ function cardsView(progress, all, now) {
     };
 }
 
+const packState = (progress, pack) => ({
+    pack,
+    result: progress.mentorResults?.[pack.id],
+    answered: answeredInSaved(packKey(pack.id), pack.questions),
+    started: isQuizStarted(packKey(pack.id), pack.questions),
+});
+
+/** Режим и раздел из сохранённого прогресса. */
+function placeOf(progress) {
+    const role = progress.role === 'mentor' ? 'mentor' : 'student';
+    const known = View.SEGMENTS[role].some(([id]) => id === progress.activeSegment);
+    // «Слабые места» раньше были отдельным разделом — теперь это часть «Прогресса».
+    const old = role === 'student' && progress.activeSegment === 'weak' ? 'stats' : '';
+    return { role, segment: known ? progress.activeSegment : old || View.SEGMENTS[role][0][0] };
+}
+
 /** Экран поверх списка: модуль, шаг или тест. null — такого больше нет. */
-function placeBody(place, progress, packs) {
-    if (place.kind === 'pack') {
-        const pack = packs.find((p) => p.id === place.packId);
+function placeBody(at, { progress, packs, journal, files }) {
+    const { role } = place;
+    if (at.kind === 'student') {
+        return MentorView.student({ key: at.key, journal, index: questionIndex(packs) }, act);
+    }
+    if (at.kind === 'studio') {
+        const pack = packs.find((p) => p.id === at.packId) || at.pack;
+        return pack ? [studioActs.studioFor(pack).el] : null;
+    }
+    if (at.kind === 'pack') {
+        const pack = packs.find((p) => p.id === at.packId);
         if (!pack) return null;
+        if (role === 'mentor') return MentorView.pack({ pack, journal, files }, act);
         return View.packPage(
             {
-                pack,
-                result: progress.mentorResults?.[pack.id],
-                answered: answeredInSaved(packKey(pack.id), pack.questions),
+                ...packState(progress, pack),
+                name: progress.studentName,
+                materials: (pack.materials || []).filter((m) => files.some((f) => f.id === m.id)),
             },
             act,
         );
     }
-    const track = resolveTrainingTrack(place.trackId);
+    const track = resolveTrainingTrack(at.trackId);
     if (!track) return null;
     const tp = ensureTrackProgress(progress, track.id);
     const own = String(track.id).startsWith('user-');
-    if (place.kind === 'track') {
+    if (at.kind === 'track') {
         return View.trackPage(
             {
                 track,
                 stats: computeTrackStats(progress, track),
                 own,
+                role,
                 stepStates: track.steps.map((step, i) => ({
                     done: isStepComplete(tp, step),
                     locked: !canOpenStep(track, tp, i),
@@ -1290,16 +1316,17 @@ function placeBody(place, progress, packs) {
             act,
         );
     }
-    const index = track.steps.findIndex((s) => String(s.id) === place.stepId);
+    const index = track.steps.findIndex((s) => String(s.id) === at.stepId);
     if (index < 0) return null;
     const step = track.steps[index];
-    const sid = place.stepId;
+    const sid = at.stepId;
     return View.stepPage(
         {
             track,
             step,
             index,
             own,
+            role,
             done: isStepComplete(tp, step),
             read: !!tp.acknowledged[sid],
             passed: !!tp.quizPassed[sid],
@@ -1331,33 +1358,46 @@ export async function renderTrainingPage() {
     cachedUserTracks = userTracks;
     cachedBuiltinOverrides = overrides;
     const progress = normalizeTrainingProgress(stored);
-    // «Слабые места» раньше были отдельным разделом — теперь это часть «Прогресса».
-    const segment = View.SEGMENTS.some(([id]) => id === progress.activeSegment)
-        ? progress.activeSegment
-        : progress.activeSegment === 'weak'
-          ? 'stats'
-          : 'textbook';
+    place = placeOf(progress);
+    const { role, segment } = place;
+    const mentor = role === 'mentor';
+    const [journal, files] = await Promise.all([
+        mentor
+            ? read('JOURNAL_LOAD', loadJournal, { results: [], reviews: [], students: [], criteria: [] })
+            : null,
+        mentor || segment === 'mentor'
+            ? read('LIBRARY_LOAD', () => listFiles({ received: !mentor }), [])
+            : [],
+    ]);
     const tracks = visibleTracks(progress);
 
     let body = null;
     while (trail.length && !body) {
-        body = placeBody(trail[trail.length - 1], progress, packs);
+        body = placeBody(trail[trail.length - 1], { progress, packs, journal, files });
         if (!body) trail.pop();
     }
-    if (!body && segment === 'mentor') {
+    if (body) {
+        // экран поверх списка уже готов
+    } else if (segment === 'tests') {
+        body = MentorView.tests({ packs, journal }, act);
+    } else if (segment === 'modules') {
+        body = MentorView.modules({ tracks }, act);
+    } else if (segment === 'library') {
+        body = MentorView.library({ files, packs }, act);
+    } else if (segment === 'students') {
+        body = MentorView.students({ journal }, act);
+    } else if (segment === 'mentor') {
+        const own = new Set(packs.flatMap((p) => (p.materials || []).map((m) => m.id)));
         body = View.mentor(
             {
-                packs: packs.map((pack) => ({
-                    pack,
-                    result: progress.mentorResults?.[pack.id],
-                    answered: answeredInSaved(packKey(pack.id), pack.questions),
-                })),
+                packs: packs.filter((p) => p.questions.length).map((p) => packState(progress, p)),
+                files: files.filter((f) => !own.has(f.id)),
             },
             act,
         );
-    } else if (!body && segment === 'srs') {
+    } else if (segment === 'srs') {
         body = View.srs(cards && cardsView(progress, cards, Date.now()), act);
-    } else if (!body && segment === 'stats') {
+    } else if (segment === 'stats') {
         const weak = weakRows
             .map((w) => {
                 const track = w.trackId ? resolveTrainingTrack(w.trackId) : null;
@@ -1368,7 +1408,7 @@ export async function renderTrainingPage() {
                 String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)),
             );
         body = View.progress({ quiz: progress.quizStats, tracks, weak }, act);
-    } else if (!body) {
+    } else {
         const queue = cards ? cardsView(progress, cards, Date.now()).queue.queue : [];
         const alive = weakRows.filter((w) => w.trackId && resolveTrainingStep(w.trackId, w.stepId));
         body = View.textbook(
@@ -1379,5 +1419,6 @@ export async function renderTrainingPage() {
             act,
         );
     }
-    mount.replaceChildren(View.shell(segment, body, act));
+    const wide = trail.at(-1)?.kind === 'studio';
+    mount.replaceChildren(View.shell({ role, segment, wide }, body, act));
 }

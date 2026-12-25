@@ -1716,6 +1716,26 @@ export async function _processActualImport(jsonString) {
                         if (fatalNoLossError) break;
                         let itemsToImport = validItemsForStore;
 
+                        if (storeName === 'mentorLibrary') {
+                            itemsToImport = itemsToImport.map((item) => {
+                                const b = item?.blob;
+                                if (!b || b instanceof Blob) return item;
+                                const blob =
+                                    typeof b.base64 === 'string' ? base64ToBlob(b.base64, b.type || '') : null;
+                                if (!(blob instanceof Blob)) {
+                                    errorsOccurred.push({
+                                        storeName,
+                                        error: 'Файл наставника повреждён',
+                                        item: String(item.id),
+                                    });
+                                    fatalNoLossError = new Error(
+                                        `Нарушение целостности импорта: некорректный blob для mentorLibrary (id=${item.id}).`,
+                                    );
+                                }
+                                return { ...item, blob };
+                            });
+                        }
+
                         if (storeName === 'screenshots') {
                             itemsToImport = itemsToImport
                                 .map((item) => {
@@ -2410,6 +2430,18 @@ async function applyScreenshotAndPdfBlobConversionForExport(results, { quiet }) 
             return item;
         });
         pdfData.data = await Promise.all(pdfConversionPromises);
+    }
+
+    const library = results.find((r) => r.storeName === 'mentorLibrary');
+    if (library && Array.isArray(library.data)) {
+        library.data = await Promise.all(
+            library.data.map(async (item) => {
+                if (!(item?.blob instanceof Blob)) return item;
+                const base64Data = await blobToBase64(item.blob);
+                if (!base64Data) throw new Error(`Не удалось сериализовать файл «${item.name}»`);
+                return { ...item, blob: base64Data };
+            }),
+        );
     }
 }
 

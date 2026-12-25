@@ -8,15 +8,15 @@
 import { TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY } from '../constants.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
 import {
-    normalizeQuizItem,
     sanitizeTrainingBodyHtml,
     newUserTrackId,
     newUserStepId,
 } from './training-user-curriculum.js';
+import { isDefaultRules, normalizeQuestion, normalizeRules, typeOf } from './training-quiz-core.js';
 import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
 export const MENTOR_QUIZ_EXPORT_KIND = 'mentorQuizPack';
-export const MENTOR_QUIZ_SCHEMA_VERSION = 1;
+export const MENTOR_QUIZ_SCHEMA_VERSION = 2;
 
 /**
  * @typedef {import('./training-curriculum.js').TrainingQuizItem} TrainingQuizItem
@@ -57,6 +57,8 @@ export function duplicateMentorPack(pack) {
     return {
         ...n,
         id: newMentorPackId(),
+        received: undefined,
+        sourceId: undefined,
         title: `${base} (копия)`.slice(0, 500),
         questions: n.questions.map((q) => JSON.parse(JSON.stringify(q))),
         createdAt: now,
@@ -80,8 +82,15 @@ export function normalizeMentorQuizPack(raw) {
     const subtitle = o.subtitle != null ? String(o.subtitle).trim().slice(0, 500) : undefined;
     const instructionsHtml = sanitizeTrainingBodyHtml(String(o.instructionsHtml || ''));
     const qRaw = Array.isArray(o.questions) ? o.questions : [];
-    const questions = qRaw.map(normalizeQuizItem).filter(Boolean);
-    if (questions.length < 1) return null;
+    const questions = qRaw.map(normalizeQuestion).filter(Boolean);
+    // Черновик конструктора: недописанные вопросы хранятся как есть, ученику не показываются.
+    const draft = Array.isArray(o.draft) && o.draft.length ? o.draft.slice(0, 500) : null;
+    if (questions.length < 1 && !draft) return null;
+    const rules = normalizeRules(o.rules);
+    const materials = (Array.isArray(o.materials) ? o.materials : [])
+        .filter((m) => /^file-[\w-]+$/.test(String(m?.id)) && m.name)
+        .map((m) => ({ id: String(m.id), name: String(m.name).slice(0, 300) }))
+        .slice(0, 50);
     const createdAt = String(o.createdAt || new Date().toISOString()).slice(0, 40);
     const updatedAt = String(o.updatedAt || createdAt).slice(0, 40);
     return {
@@ -90,14 +99,27 @@ export function normalizeMentorQuizPack(raw) {
         ...(subtitle ? { subtitle } : {}),
         instructionsHtml,
         questions,
+        ...(isDefaultRules(rules) ? {} : { rules }),
+        ...(materials.length ? { materials } : {}),
+        ...(draft ? { draft } : {}),
+        ...(o.received ? { received: true } : {}),
+        ...(String(o.sourceId || '').startsWith('mentor-') ? { sourceId: String(o.sourceId) } : {}),
         createdAt,
         updatedAt,
     };
 }
 
-function writeMirror(packs) {
+/** Зеркало — запасная копия текста: картинки в localStorage не поместятся. */
+const withoutImages = (list) => list.map((q) => (q?.image ? { ...q, image: undefined } : q));
+
+function writeMirror(full) {
+    const packs = full.map((p) => ({
+        ...p,
+        questions: withoutImages(p.questions),
+        ...(p.draft ? { draft: withoutImages(p.draft) } : {}),
+    }));
     writeJsonSetting(TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY, {
-        schemaVersion: MENTOR_QUIZ_SCHEMA_VERSION,
+        schemaVersion: 1,
         packs,
         updatedAt: new Date().toISOString(),
     });
@@ -172,12 +194,13 @@ export async function loadMentorQuizPacks(State) {
 /**
  * @param {import('../app/state.js').State} State
  * @param {MentorQuizPack} pack
+ * @param {{ keepDate?: boolean }} [opts] keepDate — оставить дату автора (загрузка из файла)
  */
-export async function saveMentorQuizPack(State, pack) {
+export async function saveMentorQuizPack(State, pack, { keepDate = false } = {}) {
     const n = normalizeMentorQuizPack(pack);
     if (!n) throw new Error('Некорректный пакет');
     if (!State?.db) throw new Error('База данных недоступна');
-    const payload = { ...n, updatedAt: new Date().toISOString() };
+    const payload = keepDate ? n : { ...n, updatedAt: new Date().toISOString() };
     await saveToIndexedDB('mentorQuizPackages', payload);
     const all = await getAllFromIndexedDB('mentorQuizPackages');
     const list = (Array.isArray(all) ? all : []).map(normalizeMentorQuizPack).filter(Boolean);
@@ -202,16 +225,22 @@ export async function deleteMentorQuizPack(State, id) {
  * @param {MentorQuizPack} pack
  * @returns {string}
  */
-export function buildMentorPackExportJson(pack) {
+export function buildMentorPackExportJson(pack, files = []) {
     const n = normalizeMentorQuizPack(pack);
     if (!n) throw new Error('Некорректный пакет для экспорта');
+    const { draft: _draft, received: _received, ...clean } = n;
+    if (!clean.questions.length) throw new Error('В тесте нет готовых вопросов');
+    // Обычный тест остаётся в прежнем формате — его прочитает и старая версия приложения.
+    const plain =
+        !clean.rules && !files.length && clean.questions.every((q) => typeOf(q) === 'single' && !q.image);
     const envelope = {
         copilot1coExport: true,
         kind: MENTOR_QUIZ_EXPORT_KIND,
-        schemaVersion: MENTOR_QUIZ_SCHEMA_VERSION,
+        schemaVersion: plain ? 1 : MENTOR_QUIZ_SCHEMA_VERSION,
         exportedAt: new Date().toISOString(),
         generator: 'Copilot1CO',
-        pack: n,
+        pack: clean,
+        ...(files.length ? { files } : {}),
     };
     return `${JSON.stringify(envelope, null, 2)}\n`;
 }
@@ -240,10 +269,10 @@ export function parseMentorPackImport(text) {
     if (o.kind !== MENTOR_QUIZ_EXPORT_KIND) {
         return { ok: false, message: `Ожидался kind="${MENTOR_QUIZ_EXPORT_KIND}".` };
     }
-    if (Number(o.schemaVersion) !== MENTOR_QUIZ_SCHEMA_VERSION) {
+    if (![1, MENTOR_QUIZ_SCHEMA_VERSION].includes(Number(o.schemaVersion))) {
         return {
             ok: false,
-            message: `Неподдерживаемая версия схемы: ${String(o.schemaVersion)} (ожидается ${MENTOR_QUIZ_SCHEMA_VERSION}).`,
+            message: 'Файл создан в более новой версии приложения — обновите Copilot 1СО.',
         };
     }
     const inner = normalizeMentorQuizPack(o.pack);
@@ -266,28 +295,6 @@ export function validateMentorPackStrict(pack) {
     if (!once) return null;
     const twice = normalizeMentorQuizPack(JSON.parse(JSON.stringify(once)));
     return twice;
-}
-
-/**
- * Импорт на устройство: при конфликте id выдаём новый id.
- * @param {MentorQuizPack} pack
- * @param {Set<string>} existingIds
- * @returns {MentorQuizPack}
- */
-export function assignMentorPackIdForImport(pack, existingIds) {
-    const n = normalizeMentorQuizPack(pack);
-    if (!n) throw new Error('Некорректный пакет');
-    let id = n.id;
-    if (existingIds.has(id)) {
-        id = newMentorPackId();
-    }
-    const now = new Date().toISOString();
-    return {
-        ...n,
-        id,
-        createdAt: n.createdAt || now,
-        updatedAt: now,
-    };
 }
 
 /**

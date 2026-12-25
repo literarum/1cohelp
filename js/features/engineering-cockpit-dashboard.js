@@ -37,6 +37,8 @@ const STORE_LABELS = {
     trainingUserCurriculum: 'Обучение: свои модули',
     trainingBuiltinCurriculum: 'Обучение: стандартные модули',
     mentorQuizPackages: 'Обучение: тесты наставника',
+    mentorLibrary: 'Обучение: файлы наставника',
+    mentorJournal: 'Обучение: журнал наставника',
     clientAnalyticsFiles: 'База клиентов: файлы',
     clientAnalyticsRecords: 'База клиентов: обращения',
     clientAnalyticsFolders: 'База клиентов: папки',

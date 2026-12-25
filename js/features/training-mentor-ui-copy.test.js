@@ -26,13 +26,31 @@ describe('экраны раздела «Обучение»', () => {
         const fresh = draw(View.packPage({ pack, result: null, answered: 0 }, act));
         expect(fresh.textContent).not.toContain('Синий');
         press(fresh, 'Начать');
-        press(fresh, 'Файл для ученика');
         press(fresh, 'Удалить');
         expect(act.startPack).toHaveBeenCalledWith('mentor-1', 'resume');
-        expect(act.exportPack).toHaveBeenCalledWith('mentor-1');
         expect(act.deletePack).toHaveBeenCalledWith('mentor-1');
         const result = { best: 90, last: 70, attempts: 2, lastAt: '2026-01-02T10:00:00Z' };
         expect(draw(View.packPage({ pack, result, answered: 0 }, act)).textContent).toContain('Синий');
+    });
+
+    it('ученику не видны инструменты наставника', () => {
+        const el = draw([
+            ...View.mentor({ packs: [{ pack, result: null, answered: 0 }] }, actions()),
+            ...View.packPage({ pack, result: null, answered: 0 }, actions()),
+            ...View.textbook({ tracks: [], today: {} }, actions()),
+        ]);
+        expect(el.textContent).not.toMatch(/Новый тест|Новый модуль|Изменить|Отправить|Распечатать/);
+    });
+
+    it('зачёт: ответы закрыты и после попытки, начатый можно только продолжить', () => {
+        const exam = { ...pack, rules: { mode: 'exam', attempts: 2, threshold: 80, showAnswers: false } };
+        const result = { best: 50, last: 50, attempts: 2, lastAt: '2026-01-02T10:00:00Z' };
+        const el = draw(View.packPage({ pack: exam, result, answered: 0 }, actions()));
+        expect(el.textContent).not.toContain('Синий');
+        expect(el.textContent).toContain('Попытки закончились');
+        const open = draw(View.packPage({ pack: exam, result: null, answered: 1, started: true }, actions()));
+        expect(open.textContent).toContain('Продолжить');
+        expect(open.textContent).not.toContain('Заново');
     });
 
     it('модуль: закрытый шаг не открывается', () => {
