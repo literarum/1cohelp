@@ -87,7 +87,8 @@ const SEDO_INFO_SECTIONS_HTML = `
 // Default SEDO data
 export const DEFAULT_SEDO_DATA = {
     id: SEDO_CONFIG_KEY,
-    articleLinks: ['https://track.astral.ru/support/pages/viewpage.action?pageId=11404156'],
+    // Адреса внутренних страниц здесь не храним: репозиторий открытый. Свои ссылки — в правке раздела.
+    articleLinks: [],
     tables: [
         {
             title: 'Описание типов сообщений СЭДО (Тип, Отправитель, Требует ответ, Описание)',

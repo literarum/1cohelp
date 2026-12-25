@@ -1631,7 +1631,7 @@ export async function loadAndRenderGoogleDoc(docId, targetContainerId, force = f
     const hud = window.BackgroundStatusHUD;
     const hudOk = hud && typeof hud.startTask === 'function';
     if (hudOk) {
-        hud.startTask(hudId, humanLabel, { weight: 0.4, total: 4 });
+        hud.startTask(hudId, humanLabel, { weight: 0.4, total: 4, quiet: true });
         hud.updateTask(hudId, 1, 4);
     }
 

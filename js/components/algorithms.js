@@ -81,7 +81,7 @@ export async function renderAlgorithmCards(section) {
     // Экспорт в PDF пустого раздела бессмыслен: кнопка неактивна, пока нет алгоритмов.
     document.querySelectorAll(`[data-algorithm-export="${containerId}"]`).forEach((btn) => {
         btn.disabled = !hasAlgorithms;
-        btn.title = hasAlgorithms ? '' : 'В разделе пока нет алгоритмов';
+        btn.title = hasAlgorithms ? 'Экспорт всех алгоритмов в PDF' : 'В разделе пока нет алгоритмов';
         btn.classList.toggle('opacity-50', !hasAlgorithms);
         btn.classList.toggle('cursor-not-allowed', !hasAlgorithms);
     });

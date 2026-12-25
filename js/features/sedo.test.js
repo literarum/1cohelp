@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = new Map();
@@ -29,6 +30,15 @@ beforeEach(async () => {
 afterEach(() => document.body.replaceChildren());
 
 describe('раздел СЭДО', () => {
+    it('встроенные данные не содержат адресов внутренних страниц', () => {
+        const files = ['js/features/sedo.js', 'script.js', 'index.html'];
+        const inner = ['track', 'confluence'].map((host) => `${host}.astral`);
+        for (const file of files) {
+            const text = readFileSync(file, 'utf8');
+            for (const host of inner) expect(text.includes(host), `${file}: ${host}`).toBe(false);
+        }
+    });
+
     it('без правок показывает встроенные таблицы', async () => {
         expect(await sedo.loadSedoData()).toEqual(sedo.DEFAULT_SEDO_DATA);
         expect(document.querySelectorAll('.sedo-table-container')).toHaveLength(

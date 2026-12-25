@@ -5,6 +5,7 @@
  * Содержит логику работы с избранным: добавление, удаление, отображение, навигация
  */
 
+import { sectionEmpty } from '../ui/section-empty.js';
 import { formatDate } from '../utils/datetime.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
 import { rankItems } from './smart-search.js';
@@ -271,10 +272,9 @@ export async function renderFavoritesPage() {
         State.viewPreferences['favoritesContainer'] || container.dataset.defaultView || 'cards';
 
     if (favoritesToRender.length === 0) {
-        container.innerHTML =
-            totalFavorites > 0 && favQuery
-                ? `<p class="text-center py-6 text-gray-500 dark:text-gray-400 col-span-full">По запросу «${escapeHtml(favQuery)}» в избранном ничего не найдено.</p>`
-                : '<p class="text-center py-6 text-gray-500 dark:text-gray-400 col-span-full">В избранном пока ничего нет.</p>';
+        if (totalFavorites > 0 && favQuery)
+            container.innerHTML = `<p class="text-center py-6 text-gray-500 dark:text-gray-400 col-span-full">По запросу «${escapeHtml(favQuery)}» в избранном ничего не найдено.</p>`;
+        else container.replaceChildren(sectionEmpty('favorites'));
     } else {
         container.innerHTML = '';
         const fragment = document.createDocumentFragment();

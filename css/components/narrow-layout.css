@@ -144,3 +144,124 @@
         grid-auto-flow: row;
     }
 }
+
+/* ---------- Цель нажатия — не меньше 24 px ---------- */
+/* Базовый шрифт 12,8 px сжимал отступы в rem: переключатель вида, звёздочка избранного и значки
+   в строках таблиц выходили 16–22 px. Нижняя граница в px от размера шрифта не зависит. */
+#appContent .view-toggle,
+#appContent .toggle-favorite-btn,
+#toggleAdvancedSearch,
+.ui-btn--icon-xs {
+    min-width: 28px;
+    min-height: 28px;
+}
+.view-toggle,
+.main-algo-density-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+#appContent .toggle-favorite-btn:not(.hidden),
+.ui-btn--icon-xs:not(.hidden) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.main-algo-density-btn {
+    min-height: 26px;
+}
+#sedoTypesContent input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+}
+
+/* ---------- Пустой раздел ---------- */
+.section-empty {
+    padding-block: 2rem;
+}
+.section-empty .ui-empty__text {
+    max-width: 34rem;
+    margin-inline: auto;
+}
+
+/* ---------- Телефон ---------- */
+@media (max-width: 767.98px) {
+    #appContent .view-toggle {
+        min-width: 34px;
+        min-height: 34px;
+    }
+    /* Разделы, у которых отступ стоит на самой вкладке или на своём блоке, — вровень с остальными */
+    html body #appContent .tab-content:is(.p-4, .p-content, #sedoTypesContent, #shablonyContent) {
+        padding: 0.25rem 0 0 !important;
+    }
+    html body #appContent :is(#sedoTypesRenderContainer, #shablonyContent > .p-4) {
+        background: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        border-radius: 0;
+        padding: 0 !important;
+    }
+
+    /* Шапка: таймер и смена темы помещаются без прокрутки вбок */
+    #staticHeaderWrapper .header-toolbar-cluster-scroll {
+        column-gap: 0.125rem !important;
+        justify-content: space-between;
+    }
+    #staticHeaderWrapper .header-toolbar-cluster-scroll .w-px {
+        display: none;
+    }
+    #staticHeaderWrapper .header-toolbar-cluster-scroll > .flex {
+        column-gap: 0.125rem;
+    }
+
+    /* Экспорт алгоритмов — значок, как в «Закладках»: «Добавить» остаётся в той же строке */
+    [data-algorithm-export] > span {
+        display: none;
+    }
+    #appContent [data-algorithm-export] {
+        width: 40px;
+        min-height: 38px;
+        padding: 0;
+        flex: 0 0 auto;
+    }
+    [data-algorithm-export] > i {
+        margin: 0;
+        font-size: 1rem;
+    }
+
+    /* Инструменты закладок переносятся, а не уезжают за край */
+    #bookmarksToolsRow {
+        flex-wrap: wrap;
+        overflow: visible;
+    }
+    #bookmarksToolsRow > .bm-tools-sep {
+        display: none;
+    }
+    #bookmarksToolsRow > .cs-wrap {
+        flex: 1 1 10rem;
+        min-width: 0;
+        max-width: none;
+    }
+    #bookmarksToolsRow > #bookmarksSelectModeBtn,
+    #bookmarksToolsRow > #bookmarkDuplicatesBtn {
+        flex: 1 1 40%;
+    }
+
+    /* «Чёрный список»: заголовок над кнопками, кнопки переносятся */
+    #blacklistedClientsContent > .flex:first-child {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    #blacklistHeaderActions {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+}
+@media (max-width: 379.98px) {
+    #staticHeaderWrapper .header-toolbar-cluster-scroll button {
+        padding-inline: 0.375rem;
+    }
+    #staticHeaderWrapper #timerDisplay {
+        padding-inline: 0.25rem;
+    }
+}

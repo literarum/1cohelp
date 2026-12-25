@@ -5,6 +5,7 @@
  * индексация в общем поиске, экспорт/импорт только раздела.
  */
 
+import { sectionEmpty } from '../ui/section-empty.js';
 import { looksLikePhone } from '../utils/inn.js';
 import { callWorker } from '../services/background.js';
 import { yieldToMain } from '../utils/yield.js';
@@ -2046,9 +2047,10 @@ export async function renderClientAnalyticsPage(opts = {}) {
 
     applyContainerClasses();
 
-    const emptyMsg = (html) => {
+    const emptyMsg = (content) => {
         destroyClientAnalyticsGrid();
-        container.innerHTML = html;
+        if (typeof content === 'string') container.innerHTML = content;
+        else container.replaceChildren(content);
         caHadItems = false;
     };
 
@@ -2059,7 +2061,7 @@ export async function renderClientAnalyticsPage(opts = {}) {
                 ? `<p class="text-gray-500 dark:text-gray-400 text-center col-span-full py-6">По запросу «${escapeHtml(
                       query,
                   )}» ничего не найдено.</p>`
-                : '<p class="text-gray-500 dark:text-gray-400 text-center col-span-full py-6">Записей пока нет. Загрузите один или несколько .txt файлов выше.</p>',
+                : sectionEmpty('clients'),
         );
     } else {
         const metaRecord = Object.fromEntries(orgState.metaById);
