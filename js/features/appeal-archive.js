@@ -17,7 +17,7 @@ import {
     getFromIndexedDB,
 } from '../db/indexeddb.js';
 import { escapeHtml } from '../utils/html.js';
-import { isValidInn10Checksum, isValidInn12Checksum } from './client-analytics-parse.js';
+import { isPhoneNotInn, isValidInn10Checksum, isValidInn12Checksum } from '../utils/inn.js';
 import { showAppConfirm } from '../ui/app-confirm-modal.js';
 import { ui } from '../ui/kit/recipes.js';
 import { bindHotkey, pushEscape } from '../services/hotkeys.js';
@@ -34,7 +34,7 @@ export function extractInns(text) {
     while ((m = re.exec(String(text || '')))) {
         const v = m[1];
         const ok = v.length === 10 ? isValidInn10Checksum(v) : isValidInn12Checksum(v);
-        if (ok && !out.includes(v)) out.push(v);
+        if (ok && !out.includes(v) && !isPhoneNotInn(String(text), m.index, v)) out.push(v);
     }
     return out;
 }

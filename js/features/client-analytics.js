@@ -5,6 +5,7 @@
  * индексация в общем поиске, экспорт/импорт только раздела.
  */
 
+import { looksLikePhone } from '../utils/inn.js';
 import { callWorker } from '../services/background.js';
 import { yieldToMain } from '../utils/yield.js';
 import { MIME, downloadFile, readAsBuffer } from '../services/files.js';
@@ -2276,6 +2277,7 @@ function factsHtml(rows) {
 }
 
 const innNote = (inn) => {
+    if (looksLikePhone(inn)) return 'похоже на номер телефона, а не на ИНН';
     const di = describeInn(inn);
     if (!di) return '';
     const valid = innConfidence(inn) === 'high' ? '' : 'проверьте: контрольная сумма не сходится';

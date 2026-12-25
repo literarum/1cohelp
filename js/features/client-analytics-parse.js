@@ -9,9 +9,10 @@
 import { cleanDisplayText } from './client-analytics-text.js';
 import { stripCallSeparators } from './client-notes-calls.js';
 import { escapeRegExp } from '../utils/text.js';
+import { hasPhoneContext, isPhoneNotInn, isValidInn10Checksum, isValidInn12Checksum, looksLikePhone } from '../utils/inn.js';
 
 /** Версия разборщика: записи со старой версией можно переобработать из исходного текста файла. */
-export const CA_PARSER_VERSION = 4;
+export const CA_PARSER_VERSION = 5;
 
 /**
  * КПП: NNNN PP XXX, где P — цифра или ЗАГЛАВНАЯ латинская буква A–Z
@@ -22,40 +23,7 @@ const KPP_STANDALONE_RE = new RegExp(`(?<![\\dA-Za-z])(${KPP_SRC})(?![\\dA-Za-z]
 const KPP_STANDALONE_RE_G = new RegExp(KPP_STANDALONE_RE.source, 'g');
 const KPP_LABELED_RE = new RegExp(`(?:КПП|Кпп|кпп|KPP|kpp)\\s*[:№]?\\s*(${KPP_SRC})(?![\\dA-Za-z])`);
 
-const INN_10_COEFF = [2, 4, 10, 3, 5, 9, 4, 6, 8];
-const INN_12_COEFF_11 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
-const INN_12_COEFF_12 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
-
-/**
- * @param {string} inn
- * @returns {boolean}
- */
-export function isValidInn10Checksum(inn) {
-    if (!/^\d{10}$/.test(inn)) return false;
-    let s = 0;
-    for (let i = 0; i < 9; i++) s += parseInt(inn[i], 10) * INN_10_COEFF[i];
-    let c = s % 11;
-    if (c === 10) c = 0;
-    return c === parseInt(inn[9], 10);
-}
-
-/**
- * @param {string} inn
- * @returns {boolean}
- */
-export function isValidInn12Checksum(inn) {
-    if (!/^\d{12}$/.test(inn)) return false;
-    let s = 0;
-    for (let i = 0; i < 10; i++) s += parseInt(inn[i], 10) * INN_12_COEFF_11[i];
-    let c1 = s % 11;
-    if (c1 === 10) c1 = 0;
-    if (c1 !== parseInt(inn[10], 10)) return false;
-    s = 0;
-    for (let i = 0; i < 11; i++) s += parseInt(inn[i], 10) * INN_12_COEFF_12[i];
-    let c2 = s % 11;
-    if (c2 === 10) c2 = 0;
-    return c2 === parseInt(inn[11], 10);
-}
+export { isValidInn10Checksum, isValidInn12Checksum, hasPhoneContext };
 
 /**
  * @param {string} digits
@@ -159,27 +127,9 @@ export function extractPhoneExtensions(text) {
     return out;
 }
 
-/**
- * Признак «рядом стоит телефон»: подпись тел./моб./phone/WhatsApp или префикс +7 / 8 перед числом.
- * @param {string} text
- * @param {number} index начало числа
- */
-export function hasPhoneContext(text, index) {
-    const before = String(text || '').slice(Math.max(0, index - 24), index).toLowerCase();
-    return /(?:тел|моб|сот|phone|whatsapp|ватсап|вацап|viber|телеграм|telegram|номер|звонить|перезвон)[^\d]{0,12}$/.test(
-        before,
-    ) || /(?:\+7|(?<!\d)8)[\s(-]*$/.test(before);
-}
-
-/**
- * 10 цифр после подписи «тел.»/префикса +7: если начинается с 9 (мобильный без кода страны) —
- * это телефон даже при случайно сошедшейся контрольной сумме ИНН (вероятность 1/11); иначе —
- * телефон, только если контрольная сумма ИНН не сходится.
- */
+/** Число в тексте — телефон, а не ИНН (правило общее для приложения: utils/inn.js). */
 export function isPhoneLikeInnOccurrence(text, o) {
-    if (!hasPhoneContext(text, o.index)) return false;
-    if (o.digits.length === 10 && o.digits[0] === '9') return true;
-    return innConfidence(o.digits) !== 'high';
+    return isPhoneNotInn(text, o.index, o.digits);
 }
 
 export function extractPhoneCandidates(text) {
@@ -195,6 +145,7 @@ export function extractPhoneCandidates(text) {
             digits.length === 10 &&
             /^\d{10}$/.test(raw.trim()) &&
             isValidInn10Checksum(digits) &&
+            !looksLikePhone(digits) &&
             !hasPhoneContext(text, index)
         ) {
             return;
@@ -606,8 +557,21 @@ function parseTxtIntoRecordsCore(fullText, fileName = '') {
     const seen = new Set();
 
     for (const block of blocks) {
-        const occ = findInnOccurrences(block);
-        if (occ.length === 0) continue;
+        const all = findInnOccurrences(block);
+        const occ = all.filter((o) => !isPhoneLikeInnOccurrence(block, o));
+        // в блоке только телефон — обращение сохраняется, но без ИНН
+        if (!occ.length && all.length) {
+            results.push({
+                inn: '',
+                kpp: extractKppFromBlock(block),
+                phones: extractPhoneCandidates(block),
+                emails: extractEmailCandidates(block),
+                question: extractQuestionHeuristic(block),
+                contextSnippet: snippetAround(block, all[0].index, 500),
+                confidence: 'medium',
+                __block: block,
+            });
+        }
 
         for (const { index, digits } of occ) {
             const conf = innConfidence(digits);
@@ -636,7 +600,7 @@ function parseTxtIntoRecordsCore(fullText, fileName = '') {
     }
 
     if (results.length === 0 && fileName) {
-        const occ = findInnOccurrences(fullText);
+        const occ = findInnOccurrences(fullText).filter((o) => !isPhoneLikeInnOccurrence(fullText, o));
         for (const { index, digits } of occ) {
             const conf = innConfidence(digits);
             const win = snippetAround(fullText, index, 500);

@@ -15,6 +15,7 @@ import {
     validateEmail,
 } from './xml-analyzer-ids.js';
 import { fold } from '../utils/text.js';
+import { isPhone11, isPhoneNotInn, isValidInn } from '../utils/inn.js';
 
 export const REQUISITE_KIND_LABELS = {
     inn: 'ИНН',
@@ -139,12 +140,16 @@ export function scanRequisites(text) {
         }
         if (value.length > maxLen) {
             const lens = { inn: [12, 10], ogrn: [15, 13] }[kind] || [maxLen];
-            const fit = lens.find((l) => value.length >= l && /^\d+$/.test(value.slice(0, l)));
+            const fit =
+                (kind === 'inn' && lens.find((l) => isValidInn(value.slice(0, l)))) ||
+                lens.find((l) => value.length >= l && /^\d+$/.test(value.slice(0, l)));
             value = value.slice(0, fit || maxLen);
         }
         const start = m.index;
         const end = m.index + m[0].length;
         take(start, end);
+        // «ИНН:» пустой, а дальше телефон
+        if (kind === 'inn' && (isPhone11(raw.replace(/[\s-]/g, '')) || isPhoneNotInn(src, end - m[2].length, value))) continue;
         found.push({ kind, value, index: start, labeled: true });
     }
 
@@ -171,6 +176,7 @@ export function scanRequisites(text) {
         if (overlaps(m.index, end)) continue;
         const kind = classifyBare(m[0]);
         if (!kind) continue;
+        if (kind === 'inn' && isPhoneNotInn(src, m.index, m[0])) continue;
         take(m.index, end);
         found.push({ kind, value: m[0], index: m.index, labeled: false });
     }
