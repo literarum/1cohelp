@@ -1001,6 +1001,8 @@ export function renderSedoTypesContent(data, isEditing, searchQuery = '') {
  * Save SEDO changes
  */
 export async function saveSedoChanges() {
+    // Вне правки полей ввода на странице нет: сохранение собрало бы пустые таблицы и стёрло данные.
+    if (!isSedoEditing) return;
     console.log('[SedoSave V4] Начало сохранения изменений СЭДО...');
 
     const sedoTabPanel = document.getElementById('sedoTypesContent');

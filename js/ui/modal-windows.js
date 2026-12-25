@@ -1743,8 +1743,12 @@ function syncDockUi() {
     const floatingCount = visibleFloating().length;
     const onScreen = windowsOnScreen().length + externalOnScreen().length;
     const total = onScreen + chipCount;
+    // Открытый помощник — панель рядом с работой, а не второе окно: сам по себе он многооконный
+    // режим не включает, иначе док появлялся бы при каждой модалке.
+    const windows =
+        windowsOnScreen().filter((o) => !o.hasAttribute('data-mw-tool')).length + chipCount;
     const tools = d.querySelector('.mw-dock-tools');
-    tools.hidden = total < 2;
+    tools.hidden = windows < 2;
     tools.querySelector('.mw-tile').hidden = floatingCount < 2;
     tools.querySelector('.mw-min-all').hidden = onScreen < 1;
     tools.querySelector('.mw-restore-all').hidden = chipCount < 2 || onScreen >= windowCapacity();
@@ -1753,7 +1757,7 @@ function syncDockUi() {
     const closeLabel = `Закрыть все окна (${total})`;
     closeAll.title = closeLabel;
     closeAll.setAttribute('aria-label', closeLabel);
-    const show = hasChips || total >= 2;
+    const show = hasChips || windows >= 2;
     const wasHidden = d.hidden;
     if (show && d.hidden) {
         d.hidden = false;

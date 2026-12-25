@@ -127,6 +127,26 @@ await check('заметки переживают перезагрузку', asyn
     await notes('');
 });
 
+await check('док появляется только при двух окнах, помощник не в счёт', async () => {
+    const dock = () => page.isVisible('#mwDock');
+    await page.evaluate(async () =>
+        (await import('./js/features/novice/novice-panel.js')).openNovicePanel(),
+    );
+    await page.waitForSelector('#noviceAssistantWindow', { state: 'visible' });
+    await page.click('#customizeUIBtn');
+    await page.waitForSelector('#customizeUIModal', { state: 'visible' });
+    await page.waitForTimeout(500);
+    assert(!(await dock()), 'док показан при одном окне');
+    await page.evaluate(() => window.showAddBookmarkModal());
+    await page.waitForSelector('#mwDock', { state: 'visible' });
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#customizeUIModal', { state: 'hidden' });
+    await page.waitForSelector('#mwDock', { state: 'hidden' });
+    await page.evaluate(async () =>
+        (await import('./js/features/novice/novice-panel.js')).closeNovicePanel(),
+    );
+});
+
 await check('закладка: добавить, открыть, закрыть', async () => {
     await page.evaluate(() => window.setActiveTab('bookmarks'));
     await page.evaluate(() => window.showAddBookmarkModal());

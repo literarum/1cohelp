@@ -36,6 +36,12 @@ describe('раздел СЭДО', () => {
         );
     });
 
+    it('сохранение вне режима правки ничего не меняет', async () => {
+        await sedo.saveSedoChanges();
+        expect(store.size).toBe(0);
+        expect(await sedo.loadSedoData()).toEqual(sedo.DEFAULT_SEDO_DATA);
+    });
+
     it('запись без признака правок не подменяет встроенные данные', async () => {
         store.set(SEDO_CONFIG_KEY, {
             id: SEDO_CONFIG_KEY,

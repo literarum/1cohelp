@@ -285,6 +285,20 @@ describe('оконный режим модалок', () => {
         expect(list.every((o) => o.classList.contains('hidden') && !mw.isDocked(o))).toBe(true);
     });
 
+    it('док — только при двух окнах: открытый помощник вторым окном не считается', () => {
+        const dock = document.getElementById('mwDock');
+        const helper = makeModal('dockHelperWindow');
+        helper.dataset.mwTool = '';
+        show(helper);
+        const a = makeModal('dockOneModal');
+        show(a);
+        expect(dock.hidden).toBe(true);
+        const b = makeModal('dockTwoModal');
+        show(b);
+        expect(dock.hidden).toBe(false);
+        expect(dock.querySelector('.mw-dock-tools').hidden).toBe(false);
+    });
+
     it('кнопка «На весь экран» в шапке окна разворачивает его, а «Вернуть» — обратно в центр', () => {
         const o = makeModal('hdrMaxModal');
         const own = document.createElement('button');
