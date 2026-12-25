@@ -160,12 +160,9 @@ await check('поиск находит закладку', async () => {
 await check('настройки открываются и закрываются', async () => {
     await page.evaluate(() => window.setActiveTab('main'));
     await page.click('#customizeUIBtn');
-    await page.waitForFunction(() =>
-        document.querySelector(
-            '[role="dialog"]:not(.hidden), .customization-studio, #customizeUIModal:not(.hidden)',
-        ),
-    );
+    await page.waitForSelector('#customizeUIModal', { state: 'visible' });
     await page.keyboard.press('Escape');
+    await page.waitForSelector('#customizeUIModal', { state: 'hidden' });
 });
 
 await check(
