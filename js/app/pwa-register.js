@@ -241,41 +241,137 @@ function listenForInstallingWorker(registration) {
     });
 }
 
+/** Сколько ждать ответа сайта, выясняя причину неудачной проверки. */
+const PROBE_TIMEOUT_MS = 10 * 1000;
+/** Сколько ждать скачивания новой версии при ручной проверке. */
+const INSTALL_WAIT_MS = 60 * 1000;
+
+/**
+ * Почему браузер не смог прочитать sw.js: сам он сообщает об этом одной общей ошибкой.
+ * @param {string} url
+ * @returns {Promise<{status: string, code?: number}>}
+ */
+async function explainUpdateFailure(url) {
+    if (navigator.onLine === false) return { status: 'offline' };
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), PROBE_TIMEOUT_MS);
+    try {
+        const res = await fetch(url, { cache: 'no-store', signal: abort.signal });
+        if (!res.ok) return { status: 'refused', code: res.status };
+        if (!/javascript|ecmascript/i.test(res.headers.get('content-type') || ''))
+            return { status: 'replaced' };
+        return { status: 'failed' }; // сейчас файл доступен: сбой был временным
+    } catch {
+        return { status: 'unreachable' };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** Ждёт конца установки. false — за отведённое время файлы не успели скачаться. */
+function waitForInstall(worker) {
+    return new Promise((resolve) => {
+        let timer = 0;
+        const done = () => {
+            if (worker.state === 'installing') return;
+            clearTimeout(timer);
+            worker.removeEventListener('statechange', done);
+            resolve(true);
+        };
+        worker.addEventListener('statechange', done);
+        timer = setTimeout(() => {
+            worker.removeEventListener('statechange', done);
+            resolve(false);
+        }, INSTALL_WAIT_MS);
+        done();
+    });
+}
+
 /**
  * Ручная проверка обновления (кнопка в настройках).
- * @returns {Promise<'unsupported'|'none'|'ready'|'error'>}
+ * status: none — новой версии нет; ready — готова; downloading — ещё скачивается;
+ * incomplete — найдена, но скачалась не целиком; offline, unreachable, refused, replaced, failed —
+ * проверить не удалось; unsupported — браузер не умеет.
+ * @returns {Promise<{status: string, code?: number}>}
  */
 export async function checkForAppUpdateNow() {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return 'unsupported';
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator))
+        return { status: 'unsupported' };
+    let reg;
+    let found = null;
+    const onFound = () => {
+        found = reg.installing || found;
+    };
     try {
-        const reg = currentRegistration || (await navigator.serviceWorker.getRegistration());
-        if (!reg) return 'unsupported';
-        await reg.update();
-        // Установка новой версии (загрузка файлов) может занять несколько секунд
-        const installing = reg.installing;
-        if (installing) {
-            await new Promise((resolve) => {
-                const done = () => {
-                    if (installing.state !== 'installing') {
-                        installing.removeEventListener('statechange', done);
-                        resolve();
-                    }
-                };
-                installing.addEventListener('statechange', done);
-                setTimeout(resolve, 60000);
-            });
+        reg = currentRegistration || (await navigator.serviceWorker.getRegistration());
+        if (!reg) return { status: 'unsupported' };
+        reg.addEventListener('updatefound', onFound);
+        try {
+            await reg.update();
+        } catch (err) {
+            console.warn('[pwa] update check failed', err);
+            // Уже скачанную раньше версию можно поставить и без связи.
+            if (!reg.waiting) {
+                const url = reg.active?.scriptURL || new URL('sw.js', window.location.href).href;
+                return await explainUpdateFailure(url);
+            }
         }
+        const installing = reg.installing || found;
+        const finished = installing ? await waitForInstall(installing) : true;
         if (reg.waiting && navigator.serviceWorker.controller) {
             wiredWaiting = null;
+            snoozedWaiting = null; // пользователь сам спросил — «Позже» больше не действует
             userInteracted = true; // пользователь сам нажал — показываем баннер, не перезагружаем
             wireWaitingWorker(reg);
-            return 'ready';
+            return { status: 'ready' };
         }
-        return 'none';
+        if (!finished) return { status: 'downloading' };
+        if (installing?.state === 'redundant') return { status: 'incomplete' };
+        return { status: 'none' };
     } catch (err) {
         console.warn('[pwa] update check failed', err);
-        return 'error';
+        return { status: 'failed' };
+    } finally {
+        reg?.removeEventListener?.('updatefound', onFound);
     }
+}
+
+/**
+ * Итог проверки словами: short — на кнопке, note — что случилось и что делать.
+ * @param {{status: string, code?: number}} result
+ * @returns {{short: string, note: string}}
+ */
+export function describeUpdateCheck({ status, code }) {
+    const failed = 'Не удалось проверить';
+    const filter = 'Похоже на прокси, антивирус или сетевой фильтр.';
+    const texts = {
+        none: ['Установлена последняя версия', ''],
+        ready: ['Новая версия готова — см. панель сверху', ''],
+        downloading: [
+            'Новая версия скачивается',
+            'Сеть медленная. Когда загрузка закончится, сверху появится панель с кнопкой «Обновить».',
+        ],
+        incomplete: [
+            'Новая версия не скачалась',
+            'Она вышла, но часть файлов загрузить не удалось. Работает прежняя версия. Повторите через несколько минут.',
+        ],
+        offline: [failed, 'Нет подключения к интернету.'],
+        unreachable: [
+            failed,
+            'Сайт приложения не отвечает. Проверьте интернет и VPN; возможно, доступ закрыт в рабочей сети.',
+        ],
+        refused: [
+            failed,
+            code >= 500
+                ? `Сайт приложения временно не работает (код ${code}). Повторите позже.`
+                : `Доступ к файлу обновления закрыт (код ${code}). ${filter}`,
+        ],
+        replaced: [failed, `Вместо файла обновления пришла другая страница. ${filter}`],
+        failed: [failed, 'Сбой был временным. Повторите проверку.'],
+        unsupported: ['Обновления недоступны в этом браузере', ''],
+    };
+    const [short, note] = texts[status] || texts.failed;
+    return { short, note };
 }
 
 /**

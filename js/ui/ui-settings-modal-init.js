@@ -2,7 +2,7 @@
 
 import { formatDateTime } from '../utils/datetime.js';
 import { renderAppVersionLabel } from '../app/app-version.js';
-import { checkForAppUpdateNow } from '../app/pwa-register.js';
+import { checkForAppUpdateNow, describeUpdateCheck } from '../app/pwa-register.js';
 import { syncNewYearEffectsGroupState } from './ui-settings-modal.js';
 
 import {
@@ -541,14 +541,12 @@ export function initUISettingsModalHandlers() {
                 const idle = 'Проверить обновление';
                 checkAppUpdateBtn.disabled = true;
                 checkAppUpdateBtn.textContent = 'Проверяем…';
-                const result = await checkForAppUpdateNow();
-                const messages = {
-                    none: 'Установлена последняя версия',
-                    ready: 'Новая версия готова — см. панель сверху',
-                    error: 'Не удалось проверить (нет сети?)',
-                    unsupported: 'Обновления недоступны в этом браузере',
-                };
-                checkAppUpdateBtn.textContent = messages[result] || idle;
+                const noteEl = document.getElementById('appUpdateNote');
+                if (noteEl) noteEl.textContent = '';
+                const { short, note } = describeUpdateCheck(await checkForAppUpdateNow());
+                checkAppUpdateBtn.textContent = short;
+                // Причина остаётся на месте: за четыре секунды её не прочитать.
+                if (noteEl) noteEl.textContent = note;
                 setTimeout(() => {
                     checkAppUpdateBtn.textContent = idle;
                     checkAppUpdateBtn.disabled = false;
