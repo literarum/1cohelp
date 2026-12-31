@@ -172,7 +172,7 @@ async function openDuplicatesModal() {
     document.body.appendChild(modal);
     offDupEscape = pushEscape(closeDuplicatesModal, { element: modal });
     modal.addEventListener('click', (e) => {
-        if (e.target === modal || e.target.closest('[data-close]')) closeDuplicatesModal();
+        if (e.target.closest('[data-close]')) closeDuplicatesModal();
     });
     modal.querySelector('[data-close]')?.focus();
 

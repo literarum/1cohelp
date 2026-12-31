@@ -358,6 +358,7 @@ export const INDEX_HTML_UNIQUE_ELEMENT_IDS = Object.freeze([
     'openClientNotesWindowBtn',
     'openCommandPaletteBtn',
     'openNotificationSettingsBtn',
+    'openPdfBookBtn',
     'openRecentlyDeletedBtn',
     'openReminderArchiveBtn',
     'organizeBookmarksBtn',

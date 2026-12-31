@@ -1,12 +1,13 @@
 'use strict';
 
+import { exportAllBookmarksPdf } from '../features/pdf-export.js';
 import { formatDate, formatDateTime, toDate } from '../utils/datetime.js';
 import { rankItems } from '../features/smart-search.js';
 import { renderSearchHint } from '../features/search-hint.js';
 import { escapeHtml, truncateText } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { extractRichMediaText } from '../features/search-query-rewrite.js';
-import { bookmarkDescriptionState, bookmarkPreviewHtml } from '../features/bookmark-rich-text.js';
+import { bookmarkDescriptionState, bookmarkPreviewText } from '../features/bookmark-rich-text.js';
 
 import {
     getAllFromIndexedDB,
@@ -404,8 +405,8 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
 
     const safeTitle = escapeHtml(bookmark.title || 'Без названия');
     const safeDescription = escapeHtml(bookmark.description || '');
-    // Карточка показывает только начало текста — в DOM кладётся лишь оно.
-    const descriptionLinked = viewMode === 'cards' ? bookmarkPreviewHtml(bookmark) : '';
+    // В плитках и строках — только текст: оформление видно в самой записи.
+    const preview = bookmarkPreviewText(bookmark);
     const tagList = coerceTagsArray(bookmark.tags);
     const tagsChipsHtml =
         tagList.length > 0
@@ -421,8 +422,8 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
         bookmarkElement.className =
             'bookmark-item view-item group relative cursor-pointer bg-white dark:bg-gray-700 transition-shadow duration-200 rounded-lg border border-gray-200 dark:border-gray-700 p-4';
 
-        const descriptionHTML = descriptionLinked
-            ? `<div class="bookmark-description bookmark-rich-content text-gray-600 dark:text-gray-300 text-sm line-clamp-3" title="${safeDescription}">${descriptionLinked}</div>`
+        const descriptionHTML = preview
+            ? `<div class="bookmark-description text-gray-600 dark:text-gray-300 text-sm line-clamp-3" title="${safeDescription}">${escapeHtml(preview)}</div>`
             : bookmark.url
               ? '<p class="bookmark-description text-sm mt-1 mb-2 italic text-gray-500">Нет описания</p>'
               : '<p class="bookmark-description text-sm mt-1 mb-2 italic text-gray-500">Текстовая заметка</p>';
@@ -465,9 +466,6 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
         const listIconHTML = bookmark.url
             ? '<i class="bm-row-icon fas fa-link" aria-hidden="true" title="Закладка со ссылкой"></i>'
             : '<i class="bm-row-icon is-note fas fa-sticky-note" aria-hidden="true" title="Текстовая заметка"></i>';
-        const plainDescription = stripAppLinkTokens(bookmark.description || '')
-            .replace(/\s+/g, ' ')
-            .trim();
         let hostLabel = '';
         if (cardClickOpensUrl) {
             try {
@@ -476,9 +474,7 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
                 hostLabel = fixedUrl;
             }
         }
-        const listDescText = plainDescription
-            ? truncateText(plainDescription, 220)
-            : hostLabel || 'Текстовая заметка';
+        const listDescText = preview || hostLabel || 'Текстовая заметка';
         const shownTags = tagList.slice(0, 3);
         const listTagsHTML = shownTags.length
             ? `<span class="bm-row-tags" aria-label="Теги">${shownTags
@@ -499,8 +495,8 @@ export function createBookmarkElement(bookmark, folderMap = {}, viewMode = 'card
                         ${listTagsHTML}
                     </div>
                     <p class="bookmark-description text-sm text-gray-500 dark:text-gray-400 truncate mt-0.5" title="${escapeHtml(
-                        plainDescription || hostLabel,
-                    )}">${hostLabel && !plainDescription ? '<i class="fas fa-globe mr-1 opacity-60" aria-hidden="true"></i>' : ''}${escapeHtml(listDescText)}</p>
+                        preview || hostLabel,
+                    )}">${hostLabel && !preview ? '<i class="fas fa-globe mr-1 opacity-60" aria-hidden="true"></i>' : ''}${escapeHtml(listDescText)}</p>
                 </div>
             </div>`;
         bookmarkElement.innerHTML = mainContentHTML + actionsHTML;
@@ -584,11 +580,7 @@ export function initBookmarkSystem() {
 
     if (exportAllBookmarksBtn && !exportAllBookmarksBtn.dataset.listenerAttached) {
         exportAllBookmarksBtn.addEventListener('click', () => {
-            if (typeof window.exportAllBookmarksToPdf === 'function') {
-                window.exportAllBookmarksToPdf();
-            } else if (typeof showNotification === 'function') {
-                showNotification('Экспорт всех закладок в PDF недоступен.', 'error');
-            }
+            void exportAllBookmarksPdf();
         });
         exportAllBookmarksBtn.dataset.listenerAttached = 'true';
         console.log('Обработчик для exportAllBookmarksToPdfBtn добавлен в initBookmarkSystem.');
@@ -1014,6 +1006,7 @@ function buildBookmarkNode(bookmark, folderMap, mode) {
     decorateCardForView(el, mode);
     if (bmSelection.active) {
         const selected = bmSelection.ids.has(bookmark.id);
+        el.classList.add('vg-selectable');
         el.classList.toggle('vg-selected', selected);
         const cb = document.createElement('input');
         cb.type = 'checkbox';

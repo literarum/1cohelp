@@ -1,10 +1,11 @@
 'use strict';
 
+import { exportMainAlgorithmPdf } from '../features/pdf-export.js';
+
 let deps = {
     deleteAlgorithm: null,
     showNotification: null,
     editAlgorithm: null,
-    ExportService: null,
     closeAnimatedModal: null,
     showAppConfirm: null,
     showAddModal: null,
@@ -67,14 +68,7 @@ export function initAlgorithmModalControls() {
     }
 
     const exportMainBtn = document.getElementById('exportMainBtn');
-    if (exportMainBtn) {
-        exportMainBtn.addEventListener('click', () => {
-            const mainAlgorithmContainer = document.getElementById('mainAlgorithm');
-            const mainTitleElement = document.querySelector('#mainContent h2');
-            const title = mainTitleElement ? mainTitleElement.textContent : 'Главная';
-            deps.ExportService?.exportElementToPdf(mainAlgorithmContainer, title);
-        });
-    }
+    exportMainBtn?.addEventListener('click', () => exportMainAlgorithmPdf());
 
     if (!deleteAlgorithmBtn) return;
 

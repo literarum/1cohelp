@@ -4,7 +4,7 @@ import {
     bookmarkHtmlToText,
     bookmarkDescriptionHtml,
     bookmarkLink,
-    bookmarkPreviewHtml,
+    bookmarkPreviewText,
 } from './bookmark-rich-text.js';
 
 describe('bookmark rich document contract', () => {
@@ -91,32 +91,12 @@ describe('bookmark rich document contract', () => {
     });
 });
 
-describe('bookmarkPreviewHtml — начало текста для карточки', () => {
-    it('короткий текст не меняется', () => {
-        const b = {
-            descriptionHtml:
-                '<p>Короткий <b>текст</b></p><table><tbody><tr><td>1</td></tr></tbody></table>',
-        };
-        expect(bookmarkPreviewHtml(b)).toBe(bookmarkDescriptionHtml(b));
-    });
-
-    it('длинный текст обрезается с запасом: начало и оформление сохраняются', () => {
-        const long =
-            '<p><b>Важно:</b> ' + 'слово '.repeat(400) + '</p>' + '<p>абзац</p>'.repeat(300);
-        const html = bookmarkPreviewHtml({ descriptionHtml: long });
-        const host = document.createElement('div');
-        host.innerHTML = html;
-        expect(host.querySelector('b').textContent).toBe('Важно:');
-        expect(host.textContent.length).toBeLessThanOrEqual(905);
-        expect(host.textContent.length).toBeGreaterThan(800);
-        expect(host.querySelectorAll('p').length).toBe(1);
-    });
-
-    it('много коротких блоков — не больше 80 элементов', () => {
-        const html = bookmarkPreviewHtml({ descriptionHtml: '<p>x</p>'.repeat(300) });
-        const host = document.createElement('div');
-        host.innerHTML = html;
-        expect(host.querySelectorAll('*').length).toBeLessThanOrEqual(80);
-        expect(host.textContent.startsWith('xxx')).toBe(true);
+describe('bookmarkPreviewText — текст для карточек и строк', () => {
+    it('одна строка без оформления, длинный текст обрезается', () => {
+        expect(
+            bookmarkPreviewText({ description: 'Код\t111\n\nСтатус', descriptionHtml: '<b>x</b>' }),
+        ).toBe('Код 111 Статус');
+        expect(bookmarkPreviewText({ description: 'слово '.repeat(400) }).length).toBeLessThan(402);
+        expect(bookmarkPreviewText(null)).toBe('');
     });
 });

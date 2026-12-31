@@ -134,15 +134,30 @@
     outline: 2px solid var(--color-primary, #2563eb);
     outline-offset: -2px;
 }
+/* Режим «Выбрать»: слева место под отметку, кнопки записи не нужны. */
+#appContent .vg-selectable {
+    padding-left: 2.75rem;
+}
+#appContent .vg-selectable .bookmark-actions :is(button, a) {
+    display: none;
+}
+/* В списке отметка встаёт на место значка. */
+#appContent [data-view='list'] .vg-selectable .bm-row-icon {
+    visibility: hidden;
+}
 .vg-select-box {
     position: absolute;
-    top: 0.5rem;
-    left: 0.5rem;
+    top: 1.05rem;
+    left: 0.95rem;
     z-index: 11;
     width: 1.1rem;
     height: 1.1rem;
     cursor: pointer;
     accent-color: var(--color-primary, #2563eb);
+}
+
+[data-view='list'] .vg-select-box {
+    top: calc(50% - 0.55rem);
 }
 
 @media (prefers-reduced-motion: reduce) {

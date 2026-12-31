@@ -5,6 +5,7 @@
  * Содержит функции для отображения деталей алгоритмов
  */
 
+import { exportAlgorithmPdf } from '../features/pdf-export.js';
 import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { resolveAdditionalInfo, additionalInfoHtml } from './step-additional-info.js';
@@ -20,7 +21,6 @@ import { ui } from '../ui/kit/recipes.js';
 let isFavorite = null;
 let getFavoriteButtonHTML = null;
 let showNotification = null;
-let ExportService = null;
 let renderScreenshotIcon = null;
 let handleViewScreenshotClick = null;
 let openAnimatedModal = null;
@@ -35,7 +35,6 @@ export function setAlgorithmsRendererDependencies(deps) {
     isFavorite = deps.isFavorite;
     getFavoriteButtonHTML = deps.getFavoriteButtonHTML;
     showNotification = deps.showNotification;
-    ExportService = deps.ExportService;
     renderScreenshotIcon = deps.renderScreenshotIcon;
     handleViewScreenshotClick = deps.handleViewScreenshotClick;
     openAnimatedModal = deps.openAnimatedModal;
@@ -148,18 +147,11 @@ export async function showAlgorithmDetail(algorithm, section) {
             exportButtonContainer.appendChild(exportButton);
         }
         const exportBtn = headerControlsContainer.querySelector('#exportAlgorithmToPdfBtn');
-        if (exportBtn && ExportService) {
+        if (exportBtn) {
             if (exportBtn._clickHandler) {
                 exportBtn.removeEventListener('click', exportBtn._clickHandler);
             }
-            exportBtn._clickHandler = () => {
-                const content = document.getElementById('algorithmSteps');
-                const title = document.getElementById('modalTitle').textContent;
-                ExportService.exportElementToPdf(content, title, {
-                    type: 'algorithm',
-                    data: algorithm,
-                });
-            };
+            exportBtn._clickHandler = () => exportAlgorithmPdf(algorithm, section);
             exportBtn.addEventListener('click', exportBtn._clickHandler);
         }
 

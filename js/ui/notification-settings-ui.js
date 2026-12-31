@@ -159,13 +159,6 @@ function buildModal() {
         resetPrefs({ keepMuted: true });
         render(body);
     });
-    modal.addEventListener('mousedown', (e) => {
-        if (e.target === modal || e.target === shell) modal._downOnBackdrop = true;
-        else modal._downOnBackdrop = false;
-    });
-    modal.addEventListener('click', (e) => {
-        if ((e.target === modal || e.target === shell) && modal._downOnBackdrop) doClose();
-    });
     return modal;
 }
 

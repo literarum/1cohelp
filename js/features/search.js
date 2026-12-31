@@ -5443,8 +5443,12 @@ export function initSearchSystem() {
             searchResultsContainer.style.top = '';
             return;
         }
+        const host = advancedSearchOptions.offsetParent || document.body;
+        // offsetTop/Height не зависят от сдвига при появлении панели.
         const offset =
-            advancedSearchOptions.getBoundingClientRect().bottom -
+            host.getBoundingClientRect().top +
+            advancedSearchOptions.offsetTop +
+            advancedSearchOptions.offsetHeight -
             anchor.getBoundingClientRect().top +
             4;
         searchResultsContainer.style.top = `${Math.max(0, Math.round(offset))}px`;

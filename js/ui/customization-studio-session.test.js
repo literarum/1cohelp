@@ -185,8 +185,7 @@ describe('customization preview session and explicit persistence', () => {
 
     it('backdrop policy keeps the draft open without saving; later X discards it', async () => {
         await edit();
-        const { requestBackdropClose } = await import('./modal-choreographer.js');
-        expect(requestBackdropClose(root, root)).toBe(false);
+        root.click();
         expect(root.classList.contains('hidden')).toBe(false);
         await vi.advanceTimersByTimeAsync(1000);
         expect(saveRecord).not.toHaveBeenCalled();

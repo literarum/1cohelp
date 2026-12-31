@@ -6,8 +6,7 @@ import {
     verifyBackupStoreHashes,
 } from './import-export.js';
 import { buildStoreRecordSnapshot } from '../history/store-record-history.js';
-import { __bookmarksPdfExportTestables } from './bookmarks-pdf-export.js';
-import { extractPdfContent } from '../services/export.js';
+import { bookmarkContentBlocks } from './bookmark-pdf-content.js';
 
 const sample = {
     id: 7,
@@ -35,25 +34,12 @@ describe('bookmark formatting consumer compatibility', () => {
             expect(card.querySelector('.bookmark-description').getAttribute('title')).toBe(text);
         }
     });
-    it('renders formatting in card mode and keeps a readable plain list preview', () => {
-        const card = createBookmarkElement(sample, {}, 'cards');
-        expect(card.querySelector('.bookmark-rich-content td b').textContent).toBe('111');
-        const list = createBookmarkElement(sample, {}, 'list');
-        expect(list.textContent).toContain('Нет данных');
-        expect(list.textContent).not.toContain('<table>');
-    });
-    it('sanitizes rich markup at the actual card rendering boundary', () => {
-        const card = createBookmarkElement(
-            {
-                ...sample,
-                descriptionHtml:
-                    '<p onclick="x()">Safe</p><img src=x onerror="x()"><script>x()</script>',
-            },
-            {},
-            'cards',
-        );
-        expect(card.querySelector('.bookmark-rich-content').textContent).toBe('Safe');
-        expect(card.querySelector('img,script,[onclick],[onerror]')).toBeNull();
+    it('в плитках и строках — только текст, без оформления', () => {
+        for (const mode of ['cards', 'list']) {
+            const el = createBookmarkElement(sample, {}, mode).querySelector('.bookmark-description');
+            expect(el.textContent).toContain('Код 111 Статус Нет данных');
+            expect(el.querySelector('table,b,[style]')).toBeNull();
+        }
     });
     it('retains rich content through JSON import normalization, integrity hashing and history snapshots', async () => {
         const data = normalizeLegacyImportData(JSON.parse(JSON.stringify({ bookmarks: [sample] })));
@@ -67,15 +53,10 @@ describe('bookmark formatting consumer compatibility', () => {
             (await buildStoreRecordSnapshot('bookmarks', data.bookmarks[0])).record.descriptionHtml,
         ).toBe(sample.descriptionHtml);
     });
-    it('keeps all formatted-note text and table cell values in the existing PDF path', async () => {
-        const root = await __bookmarksPdfExportTestables.buildAllBookmarksExportElement(
-            [sample],
-            new Map(),
-            new Map(),
-            new Map(),
-        );
-        const text = extractPdfContent(root)
-            .map((block) => block.text || '')
+    it('keeps all formatted-note text and table cell values in the PDF', () => {
+        const [table] = bookmarkContentBlocks(sample);
+        const text = table.rows
+            .flatMap((r) => r.cells.flatMap((c) => c.runs.map((x) => x.text)))
             .join('\n');
         for (const value of ['Код', '111', 'Статус', 'Нет данных']) expect(text).toContain(value);
         expect(text).not.toContain('<table>');

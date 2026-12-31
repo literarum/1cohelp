@@ -197,9 +197,6 @@ class ReportAnalyzerApp {
         this.root.addEventListener('click', (e) => this.handleAppClicks(e));
 
         if (this.modalOverlay) {
-            this.modalOverlay.addEventListener('click', (e) => {
-                if (e.target === this.modalOverlay) this.hideCertificateDetails();
-            });
             pushEscape(() => this.hideCertificateDetails(), { element: this.modalOverlay });
             this.modalOverlay.addEventListener('cancel', (e) => {
                 e.preventDefault();

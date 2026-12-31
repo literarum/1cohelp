@@ -1,0 +1,50 @@
+/* Окно «База знаний в PDF» (js/features/pdf-book-dialog.js); строки — rows.css. */
+
+#pdfBookModal {
+    --nv-text: var(--color-text-primary);
+    --nv-text-2: var(--color-text-secondary);
+    --nv-text-3: var(--color-text-secondary);
+    --nv-surface: var(--color-surface-2);
+    --nv-border: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+}
+.pdf-book {
+    display: grid;
+    gap: 1.25rem;
+    padding: 1.25rem;
+    color: var(--nv-text);
+}
+.pdf-book__lead {
+    margin: 0;
+    color: var(--nv-text-2);
+    line-height: 1.5;
+}
+.pdf-book__footer {
+    padding: 0.875rem 1.25rem;
+}
+.pdf-book__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+.pdf-book__work {
+    display: grid;
+    justify-items: center;
+    gap: 0.625rem;
+    padding: 3rem 1rem;
+    text-align: center;
+}
+.pdf-book__work > i {
+    font-size: 2.25rem;
+    color: var(--color-primary-ink, var(--color-primary));
+}
+.pdf-book__work > b {
+    font-size: 1.125rem;
+}
+.pdf-book__status {
+    margin: 0;
+    color: var(--nv-text-2);
+    font-variant-numeric: tabular-nums;
+}
+.pdf-book__track {
+    width: min(100%, 22rem);
+}

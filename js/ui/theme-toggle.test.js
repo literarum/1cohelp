@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { initThemeToggle, setThemeToggleDependencies } from './theme-toggle.js';
 
-describe('theme-toggle: цикл темы идёт от выбранного режима, а не от разрешённого', () => {
+describe('theme-toggle: каждое нажатие меняет то, что видно', () => {
     let calls;
     beforeEach(() => {
         calls = [];
@@ -32,16 +32,13 @@ describe('theme-toggle: цикл темы идёт от выбранного р�
         await click('dark', 'dark');
         expect(calls).toEqual(['light']);
     });
-    it('light → auto', async () => {
+    it('light → dark с первого нажатия', async () => {
         await click('light', 'light');
-        expect(calls).toEqual(['auto']);
+        expect(calls).toEqual(['dark']);
     });
-    it('auto (на экране light) → dark, а не снова auto', async () => {
+    it('auto: переключает на противоположную тому, что на экране', async () => {
         await click('auto', 'light');
-        expect(calls).toEqual(['dark']);
-    });
-    it('auto (на экране dark) → dark', async () => {
         await click('auto', 'dark');
-        expect(calls).toEqual(['dark']);
+        expect(calls).toEqual(['dark', 'light']);
     });
 });

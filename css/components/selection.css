@@ -1,0 +1,43 @@
+/* Что можно выделять мышью. Содержимое записей, поля и коды — да; оформление и управление — нет:
+   при двойном щелчке и протягивании подсвечивались название приложения, вкладки и подписи кнопок. */
+
+header,
+nav,
+button,
+summary,
+label,
+[role='tab'],
+[role='button'],
+[role='menuitem'],
+[role='toolbar'],
+#staticHeaderWrapper,
+#app-copyright,
+#scrollNavButtons,
+#mwDock,
+#commandPaletteModal,
+#notification-container :is(button, i),
+.app-section-header,
+.nvl-h,
+.nvl-row-icon,
+.nvl-chevron,
+.set-group,
+.vg-status,
+.vg-bulkbar,
+.bookmark-actions,
+.tab-content > div > .flex:first-child > h2,
+.birthday-garland,
+i[class*='fa-'] {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* Внутри оформления выделять можно только то, что вводят или копируют. */
+input,
+textarea,
+[contenteditable='true'],
+[contenteditable='true'] *:not(.bookmark-shot-tools, .bookmark-shot-tools *),
+code,
+pre {
+    -webkit-user-select: text;
+    user-select: text;
+}

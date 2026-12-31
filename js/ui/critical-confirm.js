@@ -101,9 +101,6 @@ export function confirmCriticalDeletion(o = {}) {
 
         $('[data-cc-close]').addEventListener('click', () => finish(false));
         $('[data-cc-cancel]').addEventListener('click', () => finish(false));
-        modal.addEventListener('mousedown', (e) => {
-            if (e.target === modal) finish(false);
-        });
         next.addEventListener('click', () => {
             step1.classList.add('hidden');
             step2.classList.remove('hidden');

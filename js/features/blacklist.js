@@ -1,5 +1,6 @@
 'use strict';
 
+import { MIME, downloadFile } from '../services/files.js';
 import { isReducedMotion } from '../utils/motion-pref.js';
 import { enter } from '../ui/motion-engine.js';
 
@@ -9,7 +10,7 @@ import { enter } from '../ui/motion-engine.js';
  */
 
 import { State } from '../app/state.js';
-import { dayKey, formatDate, formatDateTime, formatTime, localFileTimestamp } from '../utils/datetime.js';
+import { formatDate, formatDateTime, localFileTimestamp } from '../utils/datetime.js';
 import { wrapMatchesEscaped } from '../utils/html.js';
 import { currentCallText } from './client-notes-calls.js';
 import { smartFilterItems } from './smart-search.js';
@@ -43,7 +44,6 @@ let deps = {
     setActiveTab: null,
     updateSearchIndex: null,
     NotificationService: null,
-    XLSX: null,
     /** @type {null | (() => void | Promise<void>)} */
     refreshClientAnalyticsPage: null,
 };
@@ -618,75 +618,27 @@ export async function handleBlacklistSearchInput() {
  */
 export async function exportBlacklistToExcel() {
     try {
-        if (typeof window !== 'undefined' && window.VendorLoader?.ensureVendor) {
-            await window.VendorLoader.ensureVendor(['xlsx']);
-        }
-        const XLSX = window.XLSX || deps.XLSX;
-        if (typeof XLSX === 'undefined') {
-            deps.showNotification?.(
-                'Библиотека XLSX не загружена. Проверьте подключение в index.html.',
-                'error',
-            );
-            return;
-        }
         const entries = (await getAllBlacklistEntriesDB()) || [];
         if (!entries.length) {
-            deps.showNotification?.('Нет данных для экспорта.', 'warning');
+            deps.showNotification?.('Чёрный список пуст — выгружать нечего.', 'warning');
             return;
         }
-
-        const levelLabel = (n) => (n === 3 ? 'Высокий' : n === 2 ? 'Средний' : 'Низкий');
-        const sanitizeExcelText = (val) => {
-            if (val === null || val === undefined) return '';
-            const s = String(val);
-            return /^[\s]*[=+\-@\t\r]/.test(s) ? "'" + s : s;
-        };
-
-        // Год впереди: в Excel такой столбец сортируется по времени.
-        const dayKeyTime = (v) => `${dayKey(v)} ${formatTime(v)}`.trim();
-
-        const grouped = { 1: [], 2: [], 3: [] };
-        for (const e of entries) {
-            const lvl = [1, 2, 3].includes(e.level) ? e.level : 1;
-            grouped[lvl].push({
-                Организация: sanitizeExcelText(e.organizationName || ''),
-                ИНН: sanitizeExcelText(e.inn || ''),
-                Телефон: sanitizeExcelText(e.phone || ''),
-                Уровень: levelLabel(lvl),
-                'Дата добавления': dayKeyTime(e.dateAdded || e.dateUpdated),
-                Примечание: sanitizeExcelText(e.notes || ''),
-            });
-        }
-
-        const headers = [
-            'Организация',
-            'ИНН',
-            'Телефон',
-            'Уровень',
-            'Дата добавления',
-            'Примечание',
-        ];
-        const wb = XLSX.utils.book_new();
-        const addSheet = (rows, name) => {
-            const ws = XLSX.utils.json_to_sheet(rows, { header: headers });
-            const colWidths = headers.map((h) => {
-                const maxLen = Math.max(
-                    h.length,
-                    ...rows.map((r) => (r[h] ? String(r[h]).length : 0)),
-                );
-                return { wch: Math.min(Math.max(maxLen + 2, 10), 60) };
-            });
-            ws['!cols'] = colWidths;
-            XLSX.utils.book_append_sheet(wb, ws, name);
-        };
-
-        addSheet(grouped[1], 'Низкий (уровень 1)');
-        addSheet(grouped[2], 'Средний (уровень 2)');
-        addSheet(grouped[3], 'Высокий (уровень 3)');
-
-        const ts = localFileTimestamp(new Date());
-        XLSX.writeFile(wb, `Черный_список_жаб_${ts}.xlsx`);
-        deps.showNotification?.('Экспорт в Excel выполнен.', 'success');
+        const appeals = await Promise.resolve(deps.getClientAnalyticsAppealCounts?.()).catch(
+            () => null,
+        );
+        const [{ buildXlsx }, { blacklistBook }] = await Promise.all([
+            import('../services/xlsx.js'),
+            import('./blacklist-excel.js'),
+        ]);
+        const bytes = buildXlsx(
+            blacklistBook(entries, { appeals: appeals instanceof Map ? appeals : null }),
+        );
+        downloadFile(
+            bytes,
+            `Черный_список_жаб_${localFileTimestamp(new Date())}.xlsx`,
+            MIME.xlsx,
+        );
+        deps.showNotification?.('Файл Excel сохранён в папку загрузок.', 'success');
     } catch (err) {
         console.error('[exportBlacklistToExcel] Ошибка экспорта:', err);
         deps.showNotification?.(

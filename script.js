@@ -12,6 +12,7 @@ import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
 import { initRecordModes } from './js/ui/record-modes.js';
 import { initStyleFlags } from './js/ui/style-flags.js';
+import { initScrollNavPlacement } from './js/ui/scroll-nav-placement.js';
 import { initModalWindows, openBeside } from './js/ui/modal-windows.js';
 import { initOverlayScrollbar, initOverlayScrollAreas } from './js/ui/overlay-scrollbar.js';
 import { initFormModalAutoEnhance } from './js/ui/form-modal-autoenhance.js';
@@ -310,7 +311,7 @@ import { removeFromFavoritesDB, loadInitialFavoritesCache } from './js/db/favori
 import { NotificationService, showNotification } from './js/services/notification.js';
 import { registerCoreServices } from './js/core/kernel.js';
 
-import { ExportService, setLoadingOverlayManager } from './js/services/export.js';
+import { setLoadingOverlayManager } from './js/services/export.js';
 
 import { loadingOverlayManager } from './js/features/loading-overlay/index.js';
 
@@ -380,16 +381,9 @@ import {
 } from './js/features/background-health-tests-lazy.js';
 
 // Algorithms PDF Export (PR11)
-import {
-    setAlgorithmsPdfExportDependencies,
-    initAlgorithmsPdfExportSystem,
-} from './js/features/algorithms-pdf-export.js';
+import { exportBookmarkPdf, initPdfExport } from './js/features/pdf-export.js';
 
 // Bookmarks PDF Export
-import {
-    setBookmarksPdfExportDependencies,
-    exportSingleBookmarkToPdf,
-} from './js/features/bookmarks-pdf-export.js';
 
 // XMLизатор
 // XML-анализатор (~380 КБ с зависимостями) загружается при первом открытии вкладки — см. onTabShown ниже.
@@ -951,7 +945,6 @@ import {
 // ============================================================================
 // Экспортируем сервисы в window для глобального доступа
 window.NotificationService = NotificationService;
-window.ExportService = ExportService;
 
 // Ранний перехват консоли для централизованного логирования и снижения шумных warning-сообщений.
 initRuntimeIssueHub();
@@ -992,10 +985,6 @@ initEngineeringCockpit();
 // NotificationService и showNotification импортируются из services/notification.js
 // Дубликат кода NotificationService был удален (было ~440 строк дублирующего кода)
 // Весь функционал доступен через импортированный модуль из services/notification.js
-
-// ExportService теперь импортируется из services/export.js
-// Оставляем вызов init() для инициализации
-ExportService.init();
 
 // UNIFIED_FULLSCREEN_MODAL_CLASSES теперь импортируется из js/ui/modals-manager.js
 // Используем импортированную константу напрямую
@@ -1254,7 +1243,7 @@ let algorithms = {
 
 // loadingOverlayManager импортируется из js/features/loading-overlay/index.js
 
-// Устанавливаем loadingOverlayManager для ExportService
+// Индикатор выгрузки в PDF
 setLoadingOverlayManager(loadingOverlayManager);
 
 function _showOverlayForFixedDuration(duration = 2000) {
@@ -1453,6 +1442,7 @@ function initScrollNavButtons() {
     };
 
     const SCROLL_THRESHOLD = 2;
+    const placeNav = initScrollNavPlacement(container);
 
     // Пишем в DOM только при реальном изменении: лишние setAttribute/toggle порождали мутации
     // и пересчёт стилей даже в простое.
@@ -1504,6 +1494,7 @@ function initScrollNavButtons() {
         const canScrollDown = scrollTop + clientHeight < scrollHeight - SCROLL_THRESHOLD;
 
         applyNavState(show, canScrollUp, canScrollDown);
+        placeNav();
         return found;
     };
 
@@ -1697,7 +1688,6 @@ setAppInitDependencies({
     initTimerSystem,
     initSedoTypesSystem,
     initBlacklistSystem,
-    initAlgorithmsPdfExportSystem,
     initBackgroundHealthTestsSystem,
     initReloadButton,
     initClearDataFunctionality,
@@ -1839,28 +1829,11 @@ setOnloadHandlerDependencies({
     backgroundStatusHUD: window.BackgroundStatusHUD || null,
     afterInitCallbacks: [
         () => {
-            setAlgorithmsPdfExportDependencies({
-                algorithms,
-                ExportService,
+            initPdfExport({
+                getAlgorithms: () => algorithms,
+                getCategories: () => categoryDisplayInfo,
                 showNotification,
-                getFromIndexedDB,
             });
-            if (typeof initAlgorithmsPdfExportSystem === 'function')
-                initAlgorithmsPdfExportSystem();
-        },
-        () => {
-            try {
-                setBookmarksPdfExportDependencies({
-                    ExportService,
-                    getFromIndexedDB,
-                    getAllFromIndex,
-                    getAllFromIndexedDB,
-                    getPdfsForParent,
-                    showNotification,
-                });
-            } catch (e) {
-                console.error('[script.js] Failed to init bookmarks PDF export deps:', e);
-            }
         },
         () => {
             setTimeout(() => {
@@ -3509,14 +3482,7 @@ async function showBookmarkDetailModal(bookmarkId) {
                 showNotification('Не удалось определить ID закладки для экспорта.', 'error');
                 return;
             }
-            if (typeof exportSingleBookmarkToPdf === 'function') {
-                await exportSingleBookmarkToPdf(currentId);
-            } else {
-                showNotification(
-                    'Ошибка: экспорт закладки в PDF недоступен (функция не настроена).',
-                    'error',
-                );
-            }
+            await exportBookmarkPdf(currentId);
         });
     }
 }
@@ -4390,7 +4356,6 @@ setBlacklistDependencies({
     updateSearchIndex,
     NotificationService,
     showAppConfirm: showAppConfirmModule,
-    XLSX: window.XLSX,
     refreshClientAnalyticsPage:
         typeof renderClientAnalyticsPageModule !== 'undefined'
             ? renderClientAnalyticsPageModule
@@ -4687,14 +4652,10 @@ setAlgorithmModalControlDependencies({
     deleteAlgorithm: deleteAlgorithmModule,
     showNotification,
     editAlgorithm: editAlgorithmModule,
-    ExportService,
     closeAnimatedModal: closeAnimatedModalModule,
     showAppConfirm: showAppConfirmModule,
     showAddModal: showAddModalModule,
 });
-
-// Algorithms PDF Export Dependencies (PR11) — algorithms, ExportService, showNotification задаются после загрузки данных
-// setAlgorithmsPdfExportDependencies вызывается в onload-handler (afterInitCallbacks) после appInit
 
 // UI Customization Dependencies (PR11)
 setUICustomizationDependencies({
@@ -4890,7 +4851,6 @@ setReglamentsDependencies({
     addEscapeHandler,
     toggleModalFullscreen,
     getVisibleModals,
-    ExportService,
     reglamentDetailModalConfig,
     reglamentModalConfigGlobal,
     handleViewToggleClick,
@@ -4972,7 +4932,6 @@ setAlgorithmsRendererDependencies({
     isFavorite,
     getFavoriteButtonHTML,
     showNotification,
-    ExportService,
     renderScreenshotIcon: renderScreenshotIconModule,
     handleViewScreenshotClick: handleViewScreenshotClickModule,
     openAnimatedModal: openAnimatedModalModule,

@@ -6,9 +6,7 @@
  *
  *  1. Фокус: при открытии — ловушка Tab и перевод фокуса внутрь, при закрытии — возврат на кнопку-источник.
  *     Окна, у которых ловушку уже включил собственный код, не трогаем.
- *  2. Клик по затемнению закрывает только окна «для чтения» (список BACKDROP_CLOSABLE_IDS):
- *     закрытие делается нажатием штатной кнопки закрытия, чтобы отработали все проверки модуля.
- *     У окон с формами клик по затемнению по-прежнему не закрывает (защита от потери ввода).
+ *  2. Щелчок по свободному месту окно не закрывает (это умеет только палитра команд).
  *  3. Подсказка прокрутки: у длинного контента появляется тень сверху/снизу, пока есть что прокручивать.
  *  4. Блокировка прокрутки страницы синхронизируется с реально открытыми окнами.
  */
@@ -16,21 +14,9 @@
 import {
     activateModalFocus,
     deactivateModalFocus,
-    getVisibleModals,
-    getTopmostModal,
     syncBodyScrollLockAfterModalClose,
 } from './modals-manager.js';
 import { scheduleHeaderIcons } from './window-header-icons.js';
-
-export const BACKDROP_CLOSABLE_IDS = Object.freeze([
-    'algorithmModal',
-    'bookmarkDetailModal',
-    'reglamentDetailModal',
-    'hotkeysModal',
-    'healthReportModal',
-    'whatsNewModal',
-    'changelogModal',
-]);
 
 const CLOSE_SELECTORS = [
     '[data-modal-close]',
@@ -40,10 +26,6 @@ const CLOSE_SELECTORS = [
     'button[aria-label*="акрыть" i]',
 ];
 
-export function isBackdropClosable(modal) {
-    return !!modal && BACKDROP_CLOSABLE_IDS.includes(modal.id);
-}
-
 export function findCloseButton(modal) {
     if (!modal) return null;
     for (const sel of CLOSE_SELECTORS) {
@@ -51,16 +33,6 @@ export function findCloseButton(modal) {
         if (el && !el.disabled) return el;
     }
     return null;
-}
-
-/** Закрыть окно по клику на затемнение; true, если закрытие запрошено. */
-export function requestBackdropClose(modal, target) {
-    if (!isBackdropClosable(modal)) return false;
-    if (target !== modal && !target?.hasAttribute?.('data-modal-backdrop')) return false;
-    const btn = findCloseButton(modal);
-    if (!btn) return false;
-    btn.click();
-    return true;
 }
 
 /**
@@ -397,16 +369,5 @@ export function initModalChoreographer() {
         attributes: true,
         attributeOldValue: true,
         attributeFilter: ['class'],
-    });
-
-    document.addEventListener('click', (event) => {
-        // Действуем только при клике по самому оверлею (корень модалки с id …Modal):
-        // проверка видимости всех модалок на каждый клик стоила синхронного пересчёта стилей.
-        const target = event.target;
-        if (!target || typeof target.id !== 'string' || !target.id.endsWith('Modal')) return;
-        const visible = getVisibleModals();
-        if (!visible.length) return;
-        const top = getTopmostModal(visible);
-        if (top && event.target === top) requestBackdropClose(top, event.target);
     });
 }

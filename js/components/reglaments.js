@@ -10,7 +10,7 @@ import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { mountRichTextEditor } from '../features/rich-text-engine.js';
-import { exportReglamentToPdf } from '../features/bookmarks-pdf-export.js';
+import { exportReglamentPdf } from '../features/pdf-export.js';
 import { renderRichTextInto, sanitizeBookmarkHtml } from '../features/bookmark-rich-text.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
@@ -35,7 +35,6 @@ let removeEscapeHandler = null;
 let addEscapeHandler = null;
 let toggleModalFullscreen = null;
 let getVisibleModals = null;
-let ExportService = null;
 let reglamentDetailModalConfig = null;
 let reglamentModalConfigGlobal = null;
 let handleViewToggleClick = null;
@@ -63,7 +62,6 @@ export function setReglamentsDependencies(deps) {
     if (deps.addEscapeHandler) addEscapeHandler = deps.addEscapeHandler;
     if (deps.toggleModalFullscreen) toggleModalFullscreen = deps.toggleModalFullscreen;
     if (deps.getVisibleModals) getVisibleModals = deps.getVisibleModals;
-    if (deps.ExportService) ExportService = deps.ExportService;
     if (deps.reglamentDetailModalConfig)
         reglamentDetailModalConfig = deps.reglamentDetailModalConfig;
     if (deps.reglamentModalConfigGlobal)
@@ -658,11 +656,7 @@ export async function showReglamentDetail(reglamentId) {
             exportBtn.addEventListener('click', async () => {
                 const id = Number(modalElement.dataset.currentReglamentId);
                 const reglament = id ? await getFromIndexedDB('reglaments', id) : null;
-                const category = categoryDisplayInfo?.[reglament?.category]?.title || '';
-                if (reglament && (await exportReglamentToPdf(reglament, category))) return;
-                const content = modalElement.querySelector('#reglamentDetailContent');
-                const title = modalElement.querySelector('#reglamentDetailTitle').textContent;
-                ExportService.exportElementToPdf(content, title);
+                if (reglament) await exportReglamentPdf(reglament);
             });
         }
 
