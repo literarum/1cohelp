@@ -50,28 +50,44 @@ html.dark .xa-result {
 .xa-head {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem 1rem;
-    align-items: flex-start;
-    justify-content: space-between;
-    margin-bottom: 0.75rem;
+    align-items: center;
+    gap: 0.75rem 0.875rem;
+    margin-bottom: 1.25rem;
+}
+.xa-head-icon,
+.xa-art {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 0.875rem;
+    font-size: 1.25rem;
+    color: var(--color-text-on-primary, #fff);
+    background: linear-gradient(
+        160deg,
+        color-mix(in srgb, var(--color-primary) 82%, #fff),
+        var(--color-primary)
+    );
 }
 .xa-head-main {
     min-width: 0;
-    flex: 1 1 20.3125rem;
+    flex: 1 1 14rem;
 }
 .xa-title {
-    font-size: 1.35rem;
+    margin: 0;
+    font-size: 1.25rem;
     font-weight: 700;
     line-height: 1.25;
-    margin: 0;
+    letter-spacing: -0.01em;
     overflow-wrap: anywhere;
 }
 .xa-sub {
-    margin: 0.15rem 0 0;
+    margin: 0.2rem 0 0;
     color: var(--xa-muted);
     font-size: 0.875rem;
+    line-height: 1.4;
 }
-.xa-chips,
 .xa-topnames {
     display: flex;
     flex-wrap: wrap;
@@ -82,20 +98,19 @@ html.dark .xa-result {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.1rem 0.55rem;
+    padding: 0.2rem 0.6rem;
+    border: 0;
     border-radius: 999px;
-    font-size: 0.75rem;
-    background: var(--xa-bg);
-    border: 1px solid var(--xa-border);
+    font-size: 0.8125rem;
+    background: color-mix(in srgb, var(--xa-text) 8%, transparent);
     color: var(--xa-text);
 }
 .xa-chip-btn {
     cursor: pointer;
-    transition: background-color var(--motion-fast), transform var(--motion-fast);
+    transition: background-color var(--motion-fast) var(--ease-standard);
 }
 .xa-chip-btn:hover {
-    background: var(--color-hover-subtle, rgba(0, 0, 0, 0.06));
-    transform: translateY(-1px);
+    background: color-mix(in srgb, var(--xa-text) 14%, transparent);
 }
 .xa-actions {
     display: flex;
@@ -107,20 +122,23 @@ html.dark .xa-result {
 .xa-btn {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem 0.65rem;
-    font-size: 0.8125rem;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.125rem;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.875rem;
     font-weight: 600;
-    border-radius: 0.5rem;
-    border: 1px solid var(--xa-border);
-    background: var(--xa-card);
-    color: var(--xa-text);
+    border: 0;
+    border-radius: 0.625rem;
+    background: color-mix(in srgb, var(--xa-text, currentColor) 9%, transparent);
+    color: var(--xa-text, inherit);
     cursor: pointer;
-    transition: background-color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
+    transition:
+        background-color var(--motion-fast) var(--ease-standard),
+        transform var(--motion-fast) var(--ease-standard);
 }
 .xa-btn:hover:not(:disabled) {
-    background: var(--color-hover-subtle, rgba(0, 0, 0, 0.06));
-    border-color: var(--color-primary, #9933ff);
+    background: color-mix(in srgb, var(--xa-text, currentColor) 15%, transparent);
 }
 .xa-btn:active:not(:disabled) {
     transform: scale(0.97);
@@ -139,52 +157,55 @@ html.dark .xa-result {
     outline-offset: 1px;
 }
 .xa-btn-icon {
-    padding: 0.25rem 0.45rem;
-    min-width: 1.9rem;
-    justify-content: center;
+    flex: none;
+    width: 2rem;
+    min-height: 2rem;
+    padding: 0;
+    background: transparent;
+    color: var(--xa-muted);
 }
 
-/* Вкладки */
+/* Вкладки: один ряд равных кнопок, на узком экране прокручивается */
 .xa-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.35rem;
-    padding: 0.35rem;
-    border: 1px solid var(--xa-border);
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 1.25rem;
+    padding: 0.25rem;
     border-radius: 0.75rem;
-    background: var(--xa-bg);
-    margin-bottom: 0.75rem;
+    background: color-mix(in srgb, var(--xa-text) 7%, transparent);
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 .xa-tab {
+    flex: 1 1 auto;
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.5rem 0.55rem;
-    font-size: 0.85rem;
-    font-weight: 600;
-    min-width: 0;
     justify-content: center;
-    text-align: center;
-    line-height: 1.35;
+    gap: 0.45rem;
+    min-height: 2.25rem;
+    padding: 0.35rem 0.75rem;
+    border: 0;
+    border-radius: 0.55rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
     color: var(--xa-muted);
     background: transparent;
-    border: 0;
-    border-radius: 0.45rem;
-    min-height: 2.75rem;
     cursor: pointer;
-    transition: color var(--motion-fast), border-color var(--motion-fast), background-color var(--motion-fast);
+    transition:
+        color var(--motion-fast) var(--ease-standard),
+        background-color var(--motion-fast) var(--ease-standard);
 }
 .xa-tab:hover {
     color: var(--xa-text);
-    background: var(--color-hover-subtle, rgba(0, 0, 0, 0.05));
 }
-.xa-tab-active {
+.xa-tab-active,
+.xa-tab-active:hover {
     color: var(--color-primary-ink, var(--color-primary));
     background: var(--xa-card);
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--xa-text) 10%, transparent);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
 }
-.xa-tab-label { min-width: 0; white-space: normal; }
-.xa-tab > i, .xa-tab-count { flex-shrink: 0; }
+.xa-tab-count { flex-shrink: 0; }
 @container xml-result (min-width: 32rem) {
     .xa-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -205,89 +226,119 @@ html.dark .xa-result {
     display: none;
 }
 
-/* Карточки */
+/* Группы: заголовок над списком строк, как в «Настройках» */
 .xa-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 29.6875rem), 1fr));
-    gap: 0.9rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 1.5rem 1.25rem;
     align-items: start;
 }
-.xa-card-wide {
+.xa-card-wide,
+.xa-verdict {
     grid-column: 1 / -1;
 }
 .xa-card {
-    background: var(--xa-card);
-    border: 1px solid var(--xa-border);
-    border-radius: 0.85rem;
-    padding: 0.85rem 1rem;
     min-width: 0;
-    animation: xa-fade-in var(--motion-base) var(--ease-out) both;
-    margin-bottom: 0.9rem;
+    margin-bottom: 1.5rem;
 }
 .xa-grid > .xa-card {
     margin-bottom: 0;
 }
-.xa-card-ok {
-    border-color: var(--xa-border);
-}
-.xa-card-warn {
-    border-color: var(--xa-border);
-}
-.xa-card-error {
-    border-color: var(--xa-border);
-}
 .xa-card-head {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.6rem;
+    gap: 0.5rem;
+    min-height: 2.125rem;
+    margin-bottom: 0.5rem;
+    padding: 0 0.25rem;
 }
 .xa-card-title {
-    font-size: 1rem;
-    font-weight: 700;
     margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
     overflow-wrap: anywhere;
 }
 .xa-card-title i {
-    color: var(--color-primary-ink, var(--color-primary));
-    margin-right: 0.2rem;
+    display: none;
+}
+.xa-card-body {
+    padding: 0.25rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+    border-radius: calc(var(--border-radius, 8px) * 2);
+    background: var(--xa-card);
+    overflow-wrap: anywhere;
+}
+/* Группа внутри группы — без второй рамки */
+.xa-card-body .xa-card-body {
+    padding: 0;
+    border: 0;
+    background: transparent;
 }
 
-/* Быстрые выводы */
+/* Итог проверки */
+.xa-verdict {
+    --v: var(--xa-ok);
+    padding: 1rem 1.125rem;
+    border: 1px solid color-mix(in srgb, var(--v) 32%, transparent);
+    border-radius: calc(var(--border-radius, 8px) * 2);
+    background: color-mix(in srgb, var(--v) 9%, var(--xa-card));
+}
+.xa-verdict-warn {
+    --v: var(--xa-warn);
+}
+.xa-verdict-error {
+    --v: var(--xa-err);
+}
+.xa-verdict-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+.xa-verdict-head > h3 {
+    flex: 1 1 12rem;
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+.xa-verdict-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    color: var(--xa-card);
+    background: var(--v);
+}
+
+/* Выводы */
 .xa-findings {
     list-style: none;
+    margin: 0.75rem 0 0;
     padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
 }
 .xa-finding {
     display: flex;
-    gap: 0.6rem;
     align-items: flex-start;
-    padding: 0.5rem 0.65rem;
-    border-radius: 0.6rem;
-    font-size: 0.875rem;
+    gap: 0.625rem;
+    padding: 0.625rem 0 0.625rem 0.375rem;
+    border-top: 1px solid color-mix(in srgb, var(--xa-text) 9%, transparent);
+    font-size: 0.9375rem;
+    line-height: 1.45;
     overflow-wrap: anywhere;
+}
+.xa-finding:last-child {
+    padding-bottom: 0;
 }
 .xa-f-text {
     flex: 1 1 auto;
     min-width: 0;
 }
-.xa-f-error {
-    background: var(--xa-err-bg);
-}
-.xa-f-warn {
-    background: var(--xa-warn-bg);
-}
-.xa-f-info {
-    background: var(--xa-info-bg);
-}
-.xa-f-ok {
-    background: var(--xa-ok-bg);
+.xa-finding .xa-btn-icon {
+    margin-block: -0.35rem;
 }
 .xa-ico {
     margin-top: 0.15rem;
@@ -336,16 +387,17 @@ html.dark .xa-result {
     display: grid;
     grid-template-columns: minmax(7rem, 36%) minmax(0, 1fr);
     gap: 0.15rem 0.75rem;
-    padding: 0.35rem 0;
-    border-bottom: 1px dashed var(--xa-border);
-    font-size: 0.875rem;
+    align-items: baseline;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+    font-size: 0.9375rem;
+    line-height: 1.4;
 }
 .xa-kv:last-child {
     border-bottom: 0;
 }
 .xa-k {
     color: var(--xa-muted);
-    font-weight: 600;
     min-width: 0;
     overflow-wrap: anywhere;
 }
@@ -404,52 +456,85 @@ html.dark .xa-result {
 
 /* Реквизиты */
 .xa-req-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 0.35rem 0.6rem;
-    padding: 0.35rem 0;
-    border-bottom: 1px dashed var(--xa-border);
+    gap: 0.25rem 0.625rem;
+    min-height: 2.75rem;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
 }
-.xa-req-row:last-of-type {
+.xa-req > .xa-req-row:last-child {
     border-bottom: 0;
 }
 .xa-req-label {
-    flex: 0 0 9.5rem;
     color: var(--xa-muted);
-    font-weight: 600;
-    font-size: 0.8125rem;
+    font-size: 0.9375rem;
+}
+.xa-req-main {
+    min-width: 0;
 }
 .xa-req-val {
-    background: transparent;
+    max-width: 100%;
+    padding: 0.1rem 0.25rem;
+    margin-left: -0.25rem;
     border: 0;
-    padding: 0;
+    border-radius: 0.375rem;
+    background: transparent;
     color: inherit;
-    cursor: copy;
+    font-size: 0.875rem;
     text-align: left;
     overflow-wrap: anywhere;
-    max-width: 100%;
-    border-radius: 0.25rem;
+    cursor: copy;
 }
 .xa-req-val:hover {
-    background: var(--color-hover-subtle, rgba(0, 0, 0, 0.06));
+    background: color-mix(in srgb, var(--xa-text) 9%, transparent);
 }
 .xa-req-cnt {
+    margin-left: 0.35rem;
     color: var(--xa-muted);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
 }
 .xa-req-note {
-    flex-basis: 100%;
+    display: block;
     color: var(--xa-err);
-    font-size: 0.78rem;
-    padding-left: 10.1rem;
+    font-size: 0.8125rem;
+}
+.xa-more > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    color: var(--color-primary-ink, var(--color-primary));
+    font-size: 0.9375rem;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+}
+.xa-more > summary::-webkit-details-marker {
+    display: none;
+}
+.xa-more > summary::after {
+    content: '\f078';
+    margin-left: auto;
+    padding-right: 0.5rem;
+    font: 900 0.7rem/1 'Font Awesome 6 Free';
+    opacity: 0.7;
+    transition: rotate var(--motion-fast) var(--ease-standard);
+}
+.xa-more[open] > summary::after {
+    rotate: 180deg;
+}
+.xa-more + * {
+    border-top: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
 }
 @media (max-width: 520px) {
-    .xa-req-label {
-        flex-basis: 100%;
+    .xa-req-row {
+        grid-template-columns: minmax(0, 1fr) auto auto;
     }
-    .xa-req-note {
-        padding-left: 0;
+    .xa-req-label {
+        grid-column: 1 / -1;
+        font-size: 0.8125rem;
     }
 }
 .xa-sig-line {
@@ -1010,10 +1095,9 @@ html.dark .xa-result {
     align-items: flex-start;
     gap: 0.15rem 1rem;
     padding: 0.45rem 0;
-    border-bottom: 1px dashed var(--color-border, #d1d5db);
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
 }
 .xa-info-row .info-key {
-    font-weight: 700;
     color: var(--color-text-secondary, #4b5563);
     min-width: 0;
     overflow-wrap: anywhere;
@@ -1106,45 +1190,6 @@ html.dark .xa-result {
 .xa-doc-x:hover {
     background: var(--color-hover-subtle, rgba(0, 0, 0, 0.08));
 }
-.xa-recent {
-    margin-top: 0.75rem;
-    font-size: 0.8125rem;
-}
-.xa-recent-title {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    color: var(--color-text-secondary, #6b7280);
-    font-weight: 600;
-    margin-bottom: 0.3rem;
-}
-.xa-recent-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-}
-.xa-recent-item {
-    padding: 0.2rem 0.6rem;
-    border-radius: 999px;
-    border: 1px solid var(--color-border, #d1d5db);
-    background: var(--color-surface-2, #fff);
-    cursor: pointer;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.xa-recent-item:hover {
-    border-color: var(--color-primary, #9933ff);
-}
-.xa-link-btn {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--color-primary-ink, var(--color-primary));
-    cursor: pointer;
-    font-size: 0.78rem;
-}
 .xml-analyzer-shell.xa-dragging #xmlAnalyzerDropZone,
 .xml-analyzer-shell.xa-dragging #xmlAnalyzerOutputContainer {
     outline: 3px dashed var(--color-primary, #9933ff);
@@ -1208,14 +1253,137 @@ html.dark .xa-result {
     }
 }
 
+/* Страница: старт — одна колонка по центру, после разбора — сертификаты слева и результат */
 .xml-analyzer-shell {
     position: relative;
+    display: grid;
+    gap: 1.25rem;
+}
+.xa-app-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.xml-analyzer-shell:not(.analysis-done) .xa-app-head > button,
+.xml-analyzer-shell:not(.analysis-done) :is(#xmlAnalyzerOutputContainer, .xa-certs),
+.xml-analyzer-shell.analysis-done .xa-start,
+.xml-analyzer-shell.analysis-done:not(.show-cert-manager) .xa-side {
+    display: none !important;
+}
+.xml-analyzer-shell.analysis-done :is(#xmlAnalyzerOutputContainer, #xmlAnalyzerOutput) {
+    display: block !important;
+    min-width: 0;
+}
+.xml-analyzer-shell.show-cert-manager .xa-columns {
+    display: grid;
+    grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+@media (max-width: 1023px) {
+    .xml-analyzer-shell.show-cert-manager .xa-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.xa-start {
+    display: grid;
+    gap: 1.5rem;
+    max-width: 46rem;
+    margin-inline: auto;
+}
+.xa-drop {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 2.25rem 1.5rem;
+    border: 2px dashed color-mix(in srgb, var(--color-text-primary) 22%, transparent);
+    border-radius: 1.25rem;
+    text-align: center;
+    transition:
+        border-color var(--motion-fast) var(--ease-standard),
+        background-color var(--motion-fast) var(--ease-standard);
+}
+.xa-drop:hover,
+.xa-drop.drag-over {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+}
+.xa-drop > .xa-art {
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-bottom: 0.75rem;
+    border-radius: 1.375rem;
+    font-size: 1.75rem;
+}
+.xa-drop > h3 {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+}
+.xa-drop > p {
+    max-width: 30rem;
+    margin: 0 0 0.875rem;
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+    text-wrap: balance;
+}
+.xa-paste > label {
+    display: block;
+    margin: 0 0.25rem 0.5rem;
+    font-size: 1rem;
+    font-weight: 650;
+}
+.xa-paste > textarea {
+    display: block;
+    width: 100%;
+    min-height: 7rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+    border-radius: calc(var(--border-radius, 8px) * 2);
+    background: var(--color-surface-2);
+    color: var(--color-text-primary);
+    font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    resize: vertical;
+}
+.xa-paste > textarea:focus-visible {
+    outline: var(--ui-focus-ring-width) solid var(--ui-focus-ring-color);
+    outline-offset: -1px;
+}
+.xa-paste-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    padding-left: 0.25rem;
+}
+.xa-paste-foot small {
+    color: var(--color-text-secondary);
+    font-size: 0.8125rem;
+}
+.xa-certs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.xa-side-title {
+    margin: 0 0.25rem;
+    font-size: 1rem;
+    font-weight: 650;
+}
+.xa-cert-list {
+    display: grid;
+    gap: 0.5rem;
+    max-height: 60vh;
+    overflow-y: auto;
 }
 
 /* Certificate sections use the same surfaces and spacing as the rest of the app. */
 .xa-cert-section + .xa-cert-section { margin-top: 1.1rem; padding-top: 0.9rem; border-top: 1px solid var(--xa-border); }
 .xa-cert-section-title { margin: 0 0 0.35rem; font-size: 0.9rem; font-weight: 700; }
-.xa-cert-card .xa-card-head { padding-bottom: 0.75rem; border-bottom: 1px solid var(--xa-border); }
 .xa-cert-actions { padding-top: 0.9rem; border-top: 1px solid var(--xa-border); }
 .xa-cert-card .xa-v { line-height: 1.65; }
 .xa-cert-card .xa-kv { grid-template-columns: minmax(7rem, min(36%, 15rem)) minmax(0, 1fr); }
@@ -1283,7 +1451,6 @@ html.dark .xa-result {
 /* Exchange records stay readable inside either analyzer column and fullscreen. */
 .xa-sedo-report, .xa-sedo-records, .xa-sedo-messages, .xa-sedo-record > .xa-card-body { display: grid; gap: 1rem; min-width: 0; }
 .xa-sedo-report .xa-card { margin: 0; min-width: 0; }
-.xa-sedo-report .xa-card-head { border-bottom: 1px solid var(--xa-border); }
 .xa-sedo-report .xa-card-title, .xa-sedo-message-head > h4 { overflow-wrap: anywhere; }
 .xa-sedo-summary .xa-sub { margin: 0.9rem 0 0; line-height: 1.65; }
 .xa-sedo-summary .xa-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.25rem 1.5rem; }
@@ -1314,4 +1481,67 @@ html.dark .xa-result {
     #xmlAnalyzerModalContent { padding: 0.75rem; }
     .xa-cert-property-content { padding-inline: 0.75rem; }
     .xa-info-row { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
+}
+
+/* Подробный отчёт: каждая часть — раскрываемая группа */
+.xa-report-title {
+    /* Название отчёта уже стоит в шапке результата. */
+    display: none;
+}
+.xa-fold {
+    border: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+    border-radius: calc(var(--border-radius, 8px) * 2);
+    background: var(--xa-card);
+    overflow: clip;
+}
+.xa-fold + .xa-fold {
+    margin-top: 0.75rem;
+}
+.xa-fold > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding: 0.5rem 1rem;
+    font-size: 1rem;
+    font-weight: 650;
+    list-style: none;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.xa-fold > summary::-webkit-details-marker {
+    display: none;
+}
+.xa-fold > summary::after {
+    content: '\f078';
+    margin-left: auto;
+    font: 900 0.75rem/1 'Font Awesome 6 Free';
+    color: var(--xa-muted);
+    transition: rotate var(--motion-fast) var(--ease-standard);
+}
+.xa-fold[open] > summary::after {
+    rotate: 180deg;
+}
+.xa-fold > summary:hover {
+    background: color-mix(in srgb, var(--xa-text) 5%, transparent);
+}
+.xa-fold > .accordion-content {
+    padding: 0.25rem 1rem 0.625rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+}
+.xa-info-row:last-child {
+    border-bottom: 0;
+}
+.cert-list-item {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--color-border, #888) 60%, transparent);
+    border-radius: calc(var(--border-radius, 8px) * 2);
+    background: var(--color-surface-2);
+    cursor: pointer;
+    transition: border-color var(--motion-fast) var(--ease-standard);
+}
+.cert-list-item:hover {
+    border-color: var(--color-primary);
 }

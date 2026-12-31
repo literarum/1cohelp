@@ -156,38 +156,6 @@
     transition: none !important;
 }
 
-/* Анализатор XML: состояния после анализа */
-.xml-analyzer-shell:not(.analysis-done) #xmlAnalyzerOutputContainer {
-    display: none !important;
-}
-.xml-analyzer-shell:not(.analysis-done) #xmlAnalyzerCertManagerWrapper {
-    display: none !important;
-}
-.xml-analyzer-shell.analysis-done #xmlAnalyzerOutputContainer {
-    display: flex !important;
-}
-.xml-analyzer-shell.analysis-done #xmlAnalyzerOutput {
-    display: block !important;
-    /* Контейнер результата — flex: без этого блок сжимается по контенту и занимает ~35% ширины */
-    flex: 1 1 auto;
-    min-width: 0;
-    width: 100%;
-}
-.xml-analyzer-shell.analysis-done.show-cert-manager #xmlAnalyzerCertManagerWrapper {
-    display: flex !important;
-}
-.xml-analyzer-shell.analysis-done #xmlAnalyzerInitialView {
-    display: none !important;
-}
-/* После анализа без сертификатов левая колонка пуста — убираем её, результат занимает всю ширину */
-.xml-analyzer-shell.analysis-done:not(.show-cert-manager) #xmlAnalyzerInputContainer {
-    display: none !important;
-}
-#xmlAnalyzerDropZone.drag-over {
-    border-color: var(--color-primary);
-    background-color: rgba(59, 130, 246, 0.05);
-}
-
 /* Централизованный padding для всех вкладок контента (кроме кнопки «Ещё») */
 .tab-btn:not(#moreTabsBtn) {
     padding-left: 0.4rem;

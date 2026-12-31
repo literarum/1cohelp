@@ -10,6 +10,7 @@ import { downloadFile } from '../services/files.js';
 import { copyText } from '../utils/clipboard.js';
 import { formatDateTime } from '../utils/datetime.js';
 import { formatBytes } from '../utils/format.js';
+import { pluralRu } from '../utils/plural.js';
 import { pushEscape } from '../services/hotkeys.js';
 import {
     NODE_KIND,
@@ -595,7 +596,7 @@ export function createExplorerView(ctx) {
     tabs.push({ id: 'overview', label: 'Обзор', icon: 'fa-gauge-high' });
     if (doc) {
         tabs.push({ id: 'tree', label: 'Дерево', icon: 'fa-sitemap' });
-        tabs.push({ id: 'structure', label: 'Структура и таблицы', icon: 'fa-table' });
+        tabs.push({ id: 'structure', label: 'Таблицы', icon: 'fa-table' });
     }
     tabs.push({ id: 'signatures', label: 'Подписи', icon: 'fa-file-signature', count: (sign.certificates || []).length });
     if (doc) tabs.push({ id: 'compare', label: 'Сравнение', icon: 'fa-code-compare' });
@@ -681,12 +682,11 @@ export function createExplorerView(ctx) {
     function buildHeader() {
         const st = doc ? doc.stats() : null;
         const chips = [];
-        if (meta.size !== undefined) chips.push(['fa-weight-hanging', formatBytes(meta.size)]);
+        if (meta.size !== undefined) chips.push(formatBytes(meta.size));
         if (st) {
-            chips.push(['fa-circle-nodes', `${fmtNum(st.elements)} эл.`]);
-            chips.push(['fa-layer-group', `глубина ${st.maxDepth}`]);
+            chips.push(`${fmtNum(st.elements)} ${pluralRu(st.elements, 'элемент', 'элемента', 'элементов')}`);
         }
-        if (meta.encodingUsed) chips.push(['fa-font', meta.encodingUsed]);
+        if (meta.encodingUsed) chips.push(meta.encodingUsed);
         const actions = h('div', { class: 'xa-actions' });
         expandButton = button('На весь экран', { icon: 'fa-expand', onclick: () => fullscreen ? leaveFullscreen() : enterFullscreen() });
         expandButton.setAttribute('data-xa-expand', '');
@@ -700,12 +700,12 @@ export function createExplorerView(ctx) {
         return h(
             'div',
             { class: 'xa-head' },
+            h('span', { class: 'xa-head-icon', 'aria-hidden': 'true' }, h('i', { class: `fas ${doc ? 'fa-file-code' : 'fa-file-signature'}` })),
             h(
                 'div',
                 { class: 'xa-head-main' },
                 h('h2', { class: 'xa-title', text: meta.title || meta.fileName || 'Результат анализа' }),
-                meta.subtitle ? h('p', { class: 'xa-sub', text: meta.subtitle }) : null,
-                h('div', { class: 'xa-chips' }, chips.map(([ic, tx]) => h('span', { class: 'xa-chip' }, h('i', { class: `fas ${ic}`, 'aria-hidden': 'true' }), ' ', tx))),
+                h('p', { class: 'xa-sub', text: [meta.subtitle, ...chips].filter(Boolean).join(' · ') }),
             ),
             actions,
         );
@@ -762,39 +762,67 @@ export function createExplorerView(ctx) {
             }
             list.appendChild(li);
         }
-        const worst = findings.some((f) => f.level === 'error') ? 'error' : findings.some((f) => f.level === 'warn') ? 'warn' : 'ok';
+        const errors = findings.filter((f) => f.level === 'error').length;
+        const warns = findings.filter((f) => f.level === 'warn').length;
+        const worst = errors ? 'error' : warns ? 'warn' : 'ok';
+        const verdict = errors
+            ? `${pluralRu(errors, 'Найдена', 'Найдены', 'Найдено')} ${errors} ${pluralRu(errors, 'ошибка', 'ошибки', 'ошибок')}`
+            : warns
+              ? `Ошибок нет, но стоит проверить: ${warns}`
+              : 'Ошибок не найдено';
         wrap.appendChild(
-            card(
-                'Быстрые выводы',
-                'fa-bolt',
-                list,
-                {
-                    cls: `xa-card-wide xa-card-${worst}`,
-                    actions: doc ? button('Копировать для тикета', { icon: 'fa-copy', onclick: () => copy(textReport(), 'Сводка скопирована — вставьте её в тикет') }) : null,
-                },
+            h(
+                'section',
+                { class: `xa-verdict xa-verdict-${worst}` },
+                h(
+                    'div',
+                    { class: 'xa-verdict-head' },
+                    h('span', { class: 'xa-verdict-icon', 'aria-hidden': 'true' }, h('i', { class: `fas ${worst === 'ok' ? 'fa-check' : 'fa-exclamation'}` })),
+                    h('h3', { text: verdict }),
+                    doc ? button('Копировать для тикета', { icon: 'fa-copy', onclick: () => copy(textReport(), 'Сводка скопирована — вставьте её в тикет') }) : null,
+                ),
+                findings.length ? list : null,
             ),
         );
 
         // ключевые реквизиты
         if (requisites && (requisites.items.length || requisites.empty.length)) {
             const body = h('div', { class: 'xa-req' });
-            for (const it of requisites.items) {
-                const level = it.status === 'ok' ? 'ok' : it.status === 'error' ? 'error' : 'info';
-                const row = h(
+            const reqRow = (it) =>
+                h(
                     'div',
-                    { class: 'xa-req-row' },
+                    { class: `xa-req-row${it.status === 'error' ? ' is-error' : ''}` },
                     h('span', { class: 'xa-req-label', text: it.label }),
-                    h('button', { type: 'button', class: 'xa-req-val xa-mono', title: 'Копировать значение', onclick: () => copy(it.value, `${it.label} скопирован`), text: it.value }),
+                    h(
+                        'span',
+                        { class: 'xa-req-main' },
+                        h('button', { type: 'button', class: 'xa-req-val xa-mono', title: 'Копировать значение', onclick: () => copy(it.value, `${it.label} скопирован`), text: it.value }),
+                        it.count > 1 ? h('span', { class: 'xa-req-cnt', title: 'Сколько раз встречается', text: `×${it.count}` }) : null,
+                        it.status === 'error' && it.note ? h('span', { class: 'xa-req-note', text: it.note }) : null,
+                    ),
                     it.status === 'ok' || it.status === 'error'
-                        ? badge(it.status === 'ok' ? 'корректно' : 'ошибка', level, it.note || '')
+                        ? h('i', { class: `fas ${it.status === 'ok' ? 'fa-circle-check xa-ico-ok' : 'fa-circle-xmark xa-ico-error'}`, title: it.status === 'ok' ? 'Проверено: корректно' : 'Ошибка', role: 'img', 'aria-label': it.status === 'ok' ? 'корректно' : 'ошибка' })
                         : null,
-                    it.count > 1 ? h('span', { class: 'xa-req-cnt', title: 'Сколько раз встречается', text: `×${it.count}` }) : null,
-                    it.status === 'error' && it.note ? h('span', { class: 'xa-req-note', text: it.note }) : null,
                     doc ? button('', { icon: 'fa-location-crosshairs', title: 'Показать в дереве', cls: 'xa-btn-icon', onclick: () => locate(it.node) }) : null,
                 );
-                body.appendChild(row);
+            // Одинаковых по смыслу значений (даты, суммы) бывает много: сначала три, остальные раскрываются.
+            const kinds = new Map();
+            for (const it of requisites.items) {
+                if (!kinds.has(it.label)) kinds.set(it.label, []);
+                kinds.get(it.label).push(it);
             }
-            if (requisites.hiddenCount > 0) body.appendChild(h('p', { class: 'xa-hint', text: `Ещё значений не показано: ${fmtNum(requisites.hiddenCount)}. Остальное — в разделе «Структура и таблицы».` }));
+            for (const [label, items] of kinds) {
+                items.sort((a, b) => (b.status === 'error') - (a.status === 'error'));
+                const head = items.length > 4 ? items.slice(0, 3) : items;
+                body.append(...head.map(reqRow));
+                const rest = items.slice(head.length);
+                if (rest.length) {
+                    body.appendChild(
+                        h('details', { class: 'xa-more' }, h('summary', { text: `${label}: ещё ${rest.length}` }), rest.map(reqRow)),
+                    );
+                }
+            }
+            if (requisites.hiddenCount > 0) body.appendChild(h('p', { class: 'xa-hint', text: `Ещё значений не показано: ${fmtNum(requisites.hiddenCount)}. Остальное — в разделе «Таблицы».` }));
             if (requisites.amountTotal !== null && requisites.amountCount > 1) {
                 body.appendChild(h('p', { class: 'xa-hint', text: `Сумма по полям «сумма/итого/всего»: ${requisites.amountTotal.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} (значений: ${fmtNum(requisites.amountCount)}).` }));
             }
@@ -831,12 +859,15 @@ export function createExplorerView(ctx) {
                 kv('Уникальных путей', fmtNum(st.distinctPaths)),
                 kv('Ошибок структуры', doc.errors.length ? fmtNum(doc.errors.length + (doc.errorsSuppressed || 0)) : 'нет', { level: doc.errors.length ? 'error' : 'ok' }),
             ];
-            rows.forEach((r) => r && body.appendChild(r));
+            const main = [0, 2, 3, 13];
+            main.forEach((i) => rows[i] && body.appendChild(rows[i]));
+            const more = h('details', { class: 'xa-more' }, h('summary', { text: 'Подробно' }), rows.filter((r, i) => r && !main.includes(i)));
+            body.appendChild(more);
             if (st.namespaces.length) {
                 const ns = h('div', { class: 'xa-ns' }, h('div', { class: 'xa-k', text: 'Пространства имён' }));
                 st.namespaces.slice(0, 12).forEach((n) => ns.appendChild(h('div', { class: 'xa-ns-row xa-mono' }, h('b', { text: n.prefix || '(по умолчанию)' }), ' → ', n.uri)));
                 if (st.namespaces.length > 12) ns.appendChild(h('div', { class: 'xa-hint', text: `… и ещё ${st.namespaces.length - 12}` }));
-                body.appendChild(ns);
+                more.appendChild(ns);
             }
             if (st.topNames.length) {
                 const chips = h('div', { class: 'xa-topnames' });
@@ -845,10 +876,10 @@ export function createExplorerView(ctx) {
                         h('button', { type: 'button', class: 'xa-chip xa-chip-btn', title: 'Найти в дереве', onclick: () => { activate('tree'); searchApi.run(t.name, { names: true, attrs: false, values: false }); } }, t.name, ' ', h('b', { text: fmtNum(t.count) })),
                     ),
                 );
-                body.appendChild(h('div', { class: 'xa-k xa-topnames-label', text: 'Частые теги' }));
-                body.appendChild(chips);
+                more.appendChild(h('div', { class: 'xa-k xa-topnames-label', text: 'Частые теги' }));
+                more.appendChild(chips);
             }
-            wrap.appendChild(card('Статистика документа', 'fa-chart-simple', body));
+            wrap.appendChild(card('О файле', 'fa-chart-simple', body));
         }
 
         // подписи (кратко)

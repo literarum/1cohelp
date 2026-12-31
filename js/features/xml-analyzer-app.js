@@ -1,4 +1,5 @@
 /* eslint-disable no-dupe-keys, no-dupe-class-members, no-control-regex, no-case-declarations -- ported from external XML analyzer app */
+import { showNotification as notifyApp } from '../services/notification.js';
 import { yieldToMain } from '../utils/yield.js';
 import { downloadFile } from '../services/files.js';
 import { formatDate, formatDateTime, toDate } from '../utils/datetime.js';
@@ -16,7 +17,6 @@ const XML_ANALYZER_ID_MAP = {
     output: 'xmlAnalyzerOutput',
     'analyze-btn': 'xmlAnalyzerAnalyzeBtn',
     'drop-zone': 'xmlAnalyzerDropZone',
-    placeholder: 'xmlAnalyzerPlaceholder',
     'certificate-manager-wrapper': 'xmlAnalyzerCertManagerWrapper',
     'cert-search-input': 'xmlAnalyzerCertSearch',
     'cert-list': 'xmlAnalyzerCertList',
@@ -117,7 +117,6 @@ class ReportAnalyzerApp {
         this.outputArea = getEl('output');
         this.analyzeBtn = getEl('analyze-btn');
         this.dropZone = getEl('drop-zone');
-        this.placeholder = getEl('placeholder');
 
         this.dataInputTextarea = getEl('data-input');
         this.loadFileBtn = getEl('load-file-btn');
@@ -707,7 +706,6 @@ class ReportAnalyzerApp {
         if (rec.view.mount) rec.view.mount(wrapper);
         else wrapper.appendChild(rec.view.element);
         this.outputArea.replaceChildren(wrapper);
-        if (this.placeholder) this.placeholder.style.display = 'none';
         const mainElement = this.root.querySelector('.xml-analyzer-shell');
         if (mainElement) {
             mainElement.classList.add('analysis-done');
@@ -1035,39 +1033,7 @@ class ReportAnalyzerApp {
     }
 
     showNotification(message, type = 'error') {
-        const container = this.getEl('notification-container');
-        if (!container) {
-            console.error(
-                'Критическая ошибка: Контейнер для уведомлений #notification-container не найден в DOM!',
-            );
-            return;
-        }
-
-        const notificationElement = document.createElement('div');
-        const colorClass = type === 'error' ? 'bg-red-500' : 'bg-green-500';
-        notificationElement.className = `p-4 text-white rounded-lg shadow-lg transition-all duration-300 transform-gpu animate-fade-in-out ${colorClass}`;
-        notificationElement.textContent = message;
-        notificationElement.style.pointerEvents = 'auto';
-        notificationElement.setAttribute('role', type === 'error' ? 'alert' : 'status');
-
-        const closeButton = document.createElement('button');
-        closeButton.innerHTML = '×';
-        closeButton.className = ui('btn plain none', 'absolute top-1 right-2 font-bold text-xl');
-        closeButton.onclick = () => {
-            notificationElement.classList.add('opacity-0', 'scale-90');
-            setTimeout(() => notificationElement.remove(), 300);
-        };
-        notificationElement.classList.add('relative', 'pr-8');
-
-        notificationElement.appendChild(closeButton);
-        container.appendChild(notificationElement);
-
-        setTimeout(() => {
-            if (notificationElement.parentElement) {
-                notificationElement.classList.add('opacity-0', 'scale-90');
-                setTimeout(() => notificationElement.remove(), 300);
-            }
-        }, 5000);
+        notifyApp(message, type);
     }
 
     clearAnalysis() {
@@ -1094,9 +1060,6 @@ class ReportAnalyzerApp {
 
         if (this.outputArea) {
             this.outputArea.replaceChildren();
-        }
-        if (this.placeholder) {
-            this.placeholder.style.display = 'flex';
         }
 
         const analyzeBtnContent = this.getEl('analyze-btn-content');
@@ -1635,7 +1598,7 @@ class ReportAnalyzerApp {
         wrapper.id = 'zped-report';
 
         const titleElement = document.createElement('h2');
-        titleElement.className = 'text-2xl font-bold text-slate-900 dark:text-white';
+        titleElement.className = 'xa-report-title';
         let reportDate = '';
         if (data.serviceInfo.dateTime) {
             reportDate = ` от ${this._fmtDateOnly(data.serviceInfo.dateTime)}`;
@@ -1808,7 +1771,7 @@ class ReportAnalyzerApp {
         wrapper.appendChild(this._createWarningsNode(warnings));
 
         const titleElement = document.createElement('h2');
-        titleElement.className = 'text-2xl font-bold text-slate-900 dark:text-white';
+        titleElement.className = 'xa-report-title';
         titleElement.textContent = 'Общая информация из документа';
         wrapper.appendChild(titleElement);
 
@@ -1966,7 +1929,7 @@ class ReportAnalyzerApp {
         wrapper.id = 'efs1-report';
 
         const titleElement = document.createElement('h2');
-        titleElement.className = 'text-2xl font-bold text-slate-900 dark:text-white';
+        titleElement.className = 'xa-report-title';
         titleElement.textContent = `Анализ отчета ЕФС-1${data.fillDate ? ' от ' + this._fmtDateOnly(data.fillDate) : ''}`;
         wrapper.appendChild(titleElement);
 
@@ -2173,7 +2136,7 @@ class ReportAnalyzerApp {
         wrapper.id = 'szv-td-report';
 
         const titleElement = document.createElement('h2');
-        titleElement.className = 'text-2xl font-bold text-slate-900 dark:text-white';
+        titleElement.className = 'xa-report-title';
         titleElement.textContent = `Анализ отчета СЗВ-ТД${data.fillDate ? ' от ' + this._fmtDateOnly(data.fillDate) : ''}`;
         wrapper.appendChild(titleElement);
 
@@ -2293,7 +2256,7 @@ class ReportAnalyzerApp {
         wrapper.className = 'space-y-4';
 
         const mainTitle = document.createElement('h2');
-        mainTitle.className = 'text-2xl font-bold mb-4 text-slate-900 dark:text-white';
+        mainTitle.className = 'xa-report-title';
         mainTitle.textContent = 'Диагностический отчет 1С';
         wrapper.appendChild(mainTitle);
 
@@ -2310,7 +2273,10 @@ class ReportAnalyzerApp {
         const subscriberContent = document.createDocumentFragment();
         subscriberContent.appendChild(this.createField('Название:', data.subscriber.name));
         subscriberContent.appendChild(
-            this.createField('ИНН/КПП:', `${data.subscriber.inn}/${data.subscriber.kpp}`),
+            this.createField(
+                'ИНН/КПП:',
+                [data.subscriber.inn, data.subscriber.kpp].filter(Boolean).join(' / '),
+            ),
         );
         if (data.subscriber.account.licenseType) {
             subscriberContent.appendChild(
@@ -2347,7 +2313,7 @@ class ReportAnalyzerApp {
         envContent.appendChild(
             this.createField(
                 'Версия конфигурации:',
-                `${info['Метаданные.Синоним'] || 'N/A'} (${info['Метаданные.Версия'] || 'N/A'})`,
+                [info['Метаданные.Синоним'], info['Метаданные.Версия']].filter(Boolean).join(' '),
             ),
         );
         envContent.appendChild(this.createField('Версия ОС:', osVersion));
@@ -3038,7 +3004,7 @@ class ReportAnalyzerApp {
         wrapper.id = 'statement-report';
 
         const titleElement = document.createElement('h2');
-        titleElement.className = 'text-2xl font-bold text-slate-900 dark:text-white';
+        titleElement.className = 'xa-report-title';
         titleElement.textContent = 'Анализ файла выгрузки заявления';
         wrapper.appendChild(titleElement);
 
@@ -3193,7 +3159,7 @@ class ReportAnalyzerApp {
         wrapper.className = 'analysis-container space-y-4';
 
         const titleElement = document.createElement('h2');
-        titleElement.className = 'text-2xl font-bold text-slate-900 dark:text-white';
+        titleElement.className = 'xa-report-title';
         titleElement.textContent = 'Анализ регистрационного файла';
         wrapper.appendChild(titleElement);
 
@@ -3216,7 +3182,10 @@ class ReportAnalyzerApp {
             this.createField('Краткое наименование: ', data.general.shortOrgName),
         );
         generalContent.appendChild(
-            this.createField('ИНН / КПП: ', `${data.general.inn} / ${data.general.kpp}`),
+            this.createField(
+                'ИНН / КПП: ',
+                [data.general.inn, data.general.kpp].filter(Boolean).join(' / '),
+            ),
         );
         generalContent.appendChild(this.createField('ОГРН', data.general.ogrn));
         generalContent.appendChild(this.createField('Email (внутренний): ', data.general.email));
