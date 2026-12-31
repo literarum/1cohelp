@@ -10,13 +10,16 @@ import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { mountRichTextEditor } from '../features/rich-text-engine.js';
-import { exportReglamentToPdf } from '../features/bookmarks-pdf-export.js';
+import { exportReglamentPdf } from '../features/pdf-export.js';
 import { renderRichTextInto, sanitizeBookmarkHtml } from '../features/bookmark-rich-text.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
 import { formatTagsForInput, parseTagsFromUserString } from '../features/global-tags.js';
 import { ui } from '../ui/kit/recipes.js';
-import { Spinner } from '../ui/kit/feedback.js';
+import { EmptyState, Spinner } from '../ui/kit/feedback.js';
+import { deleteAction, editAction, recordHtml } from '../ui/kit/record.js';
+import { smartFilterItems } from '../features/smart-search.js';
+import { htmlToLine } from '../utils/text.js';
 
 // ========== Dependencies (будут инъектированы через setReglamentsDependencies) ==========
 let State = null;
@@ -35,7 +38,6 @@ let removeEscapeHandler = null;
 let addEscapeHandler = null;
 let toggleModalFullscreen = null;
 let getVisibleModals = null;
-let ExportService = null;
 let reglamentDetailModalConfig = null;
 let reglamentModalConfigGlobal = null;
 let handleViewToggleClick = null;
@@ -63,7 +65,6 @@ export function setReglamentsDependencies(deps) {
     if (deps.addEscapeHandler) addEscapeHandler = deps.addEscapeHandler;
     if (deps.toggleModalFullscreen) toggleModalFullscreen = deps.toggleModalFullscreen;
     if (deps.getVisibleModals) getVisibleModals = deps.getVisibleModals;
-    if (deps.ExportService) ExportService = deps.ExportService;
     if (deps.reglamentDetailModalConfig)
         reglamentDetailModalConfig = deps.reglamentDetailModalConfig;
     if (deps.reglamentModalConfigGlobal)
@@ -227,67 +228,159 @@ export function getReglamentsByCategory(category) {
 
 // ========== Render Functions ==========
 
-/**
- * Создает DOM-элемент категории
- * @param {string} categoryId - ID категории
- * @param {string} title - Название категории
- * @param {string} iconClass - CSS класс иконки
- * @param {string} color - Цвет категории
- * @returns {HTMLElement} DOM-элемент категории
- */
-export function createCategoryElement(categoryId, title, iconClass = 'fa-folder', color = 'gray') {
-    const categoryElement = document.createElement('div');
-    categoryElement.className = `reglament-category view-item bg-white dark:bg-gray-700 p-content rounded-lg shadow-sm transition cursor-pointer flex flex-col justify-between group relative border-l-4 border-transparent`;
-    categoryElement.dataset.category = categoryId;
+const CATEGORY_TONES = { red: 'red', blue: 'blue', orange: 'orange', gray: 'gray' };
+/** Сколько регламентов категории видно сразу; остальные — по кнопке «Показать все». */
+const GROUP_PREVIEW = 6;
+let reglamentQuery = '';
+let groupsRenderId = 0;
 
-    const iconColorMap = {
-        red: 'text-red-400',
-        blue: 'text-blue-400',
-        orange: 'text-orange-400',
-        gray: 'text-gray-300',
-        default: 'text-gray-300',
-    };
-
-    const iconColorClass = iconColorMap[color] || iconColorMap['default'];
-    const titleBaseColorClass = 'card-title-text';
-    const titleHoverColorClass = 'group-hover:text-primary';
-
-    categoryElement.innerHTML = `
-        <div class="category-content-wrapper flex-grow flex w-full min-w-0 flex-col items-center text-center md:items-stretch md:text-left">
-            <div class="category-header-info flex w-full min-w-0 flex-row flex-nowrap items-center justify-center gap-3 md:justify-start">
-                <span class="category-icon-wrap flex h-[1.35em] w-[1.35em] flex-shrink-0 items-center justify-center md:h-[1.25em] md:w-[1.25em]" aria-hidden="true">
-                    <i class="category-icon fas ${iconClass} ${iconColorClass} text-2xl leading-none md:text-xl"></i>
-                </span>
-                <h4 class="category-title min-w-0 flex-1 font-bold text-lg leading-snug m-0 ${titleBaseColorClass} ${titleHoverColorClass} transition-colors duration-150 ease-in-out">${title}</h4>
-            </div>
-        </div>
-    `;
-    return categoryElement;
+/** Запись регламента: одинаковая в общем списке, в категории и в поиске. */
+function createReglamentElement(reglament) {
+    const el = document.createElement('div');
+    const text = htmlToLine(stripAppLinkTokens(reglament.content || ''));
+    const info = categoryDisplayInfo?.[reglament.category];
+    el.className = 'reglament-item view-item rec';
+    el.dataset.id = reglament.id;
+    el.innerHTML = recordHtml({
+        icon: `fas ${info?.icon || 'fa-file-lines'}`,
+        tone: CATEGORY_TONES[info?.color] || 'gray',
+        heading: 'h4',
+        title: reglament.title,
+        text: text.slice(0, 240),
+        actions:
+            editAction('edit-reglament-inline') +
+            deleteAction('delete-reglament-inline') +
+            getFavoriteButtonHTML(
+                reglament.id,
+                'reglament',
+                'reglaments',
+                reglament.title,
+                text.slice(0, 100) + '...',
+                isFavorite('reglament', String(reglament.id)),
+            ),
+        actionsClass: 'reglament-actions',
+        action: 'view',
+    });
+    return el;
 }
 
 /**
- * Рендерит сетку категорий регламентов
+ * Группа регламентов одной категории: заголовок открывает категорию целиком.
+ * @param {string} categoryId
+ * @param {{title: string}} info
+ */
+function createCategoryElement(categoryId, info) {
+    const group = document.createElement('section');
+    group.className = 'reglament-group rec-group';
+    group.dataset.category = categoryId;
+    group.innerHTML = `
+        <div class="rec-group-head">
+            <button type="button" class="rec-group-title" data-open-category title="Открыть категорию">
+                <span>${escapeHtml(info.title)}</span><span class="rec-count"></span><i class="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="rec-link" data-add-to-category>Добавить</button>
+        </div>
+        <div class="rec-box"></div>`;
+    return group;
+}
+
+/**
+ * Рисует категории с их регламентами. Заголовки появляются сразу, записи — после чтения базы.
  */
 export function renderReglamentCategories() {
-    const categoryGrid = document.getElementById('reglamentCategoryGrid');
-    if (!categoryGrid) {
+    const grid = document.getElementById('reglamentCategoryGrid');
+    if (!grid) {
         console.error('Category grid container (#reglamentCategoryGrid) not found.');
         return;
     }
-    categoryGrid.innerHTML = '';
-
-    const categories =
-        categoryDisplayInfo && typeof categoryDisplayInfo === 'object' ? categoryDisplayInfo : {};
-    Object.entries(categories).forEach(([categoryId, info]) => {
-        const categoryElement = createCategoryElement(
-            categoryId,
-            info.title,
-            info.icon,
-            info.color,
+    const ids = Object.keys(categoryDisplayInfo || {});
+    const shown = [...grid.children].map((el) => el.dataset.category).filter(Boolean);
+    if (ids.join('\n') !== shown.join('\n'))
+        grid.replaceChildren(
+            ...ids.map((id) => createCategoryElement(id, categoryDisplayInfo[id])),
         );
-        categoryGrid.appendChild(categoryElement);
-    });
+    void fillReglamentGroups(grid);
 }
+
+async function fillReglamentGroups(grid) {
+    if (!State?.db) return;
+    const renderId = ++groupsRenderId;
+    let all;
+    try {
+        all = (await getAllReglaments()) || [];
+    } catch (error) {
+        console.error('Не удалось прочитать регламенты:', error);
+        return;
+    }
+    if (renderId !== groupsRenderId) return;
+    const found = reglamentQuery
+        ? smartFilterItems(
+              all,
+              reglamentQuery,
+              (r) => [
+                  { text: String(r.title || ''), weight: 3 },
+                  htmlToLine(stripAppLinkTokens(r.content || '')),
+              ],
+              { cacheKey: 'reglaments' },
+          ).items
+        : all;
+    grid.querySelector('.rec-nothing')?.remove();
+    // Категорию могли убрать или не передать при загрузке базы — такие регламенты не прячем.
+    const known = categoryDisplayInfo || {};
+    const lost = (r) => !Object.hasOwn(known, r.category);
+    let other = grid.querySelector('[data-category=""]');
+    if (all.some(lost)) {
+        if (!other) {
+            other = createCategoryElement('', { title: 'Без категории' });
+            for (const b of other.querySelectorAll('button')) {
+                b.removeAttribute('data-open-category');
+                b.removeAttribute('title');
+            }
+            other.querySelector('.fa-chevron-right').remove();
+            other.querySelector('.rec-link').remove();
+            grid.append(other);
+        }
+    } else other?.remove();
+    for (const group of grid.querySelectorAll('.reglament-group')) {
+        const items = found.filter(
+            group === other ? lost : (r) => r.category === group.dataset.category,
+        );
+        const box = group.querySelector('.rec-box');
+        group.hidden = !!reglamentQuery && !items.length;
+        group.querySelector('.rec-count').textContent = items.length;
+        const visible = reglamentQuery || group === other ? items : items.slice(0, GROUP_PREVIEW);
+        box.replaceChildren(...visible.map(createReglamentElement));
+        group.querySelector('.rec-more')?.remove();
+        if (!items.length) {
+            box.innerHTML = '<p class="rec-note">Пока пусто.</p>';
+        } else if (visible.length < items.length) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'rec-link rec-more';
+            more.dataset.openCategory = '';
+            more.textContent = `Показать все (${items.length})`;
+            group.append(more);
+        }
+    }
+    if (reglamentQuery && !found.length) {
+        const nothing = EmptyState.create({
+            icon: 'fa-magnifying-glass',
+            title: 'Ничего не нашлось',
+            text: 'Попробуйте другое слово или очистите поиск.',
+        });
+        nothing.classList.add('rec-nothing');
+        grid.append(nothing);
+    }
+}
+
+/** После правки или удаления: общий список показывает то, что лежит в базе. */
+function refreshReglamentGroups() {
+    const grid = document.getElementById('reglamentCategoryGrid');
+    if (grid) void fillReglamentGroups(grid);
+}
+
+const EMPTY_CATEGORY_HTML =
+    '<div class="py-6 text-gray-500 dark:text-gray-400 col-span-full text-center">В этой категории пока нет регламентов. <br> Вы можете <button class="bg-transparent text-primary hover:underline font-medium px-1 py-0.5 rounded" data-action="add-reglament-from-empty">добавить регламент</button> в эту категорию.</div>';
 
 /**
  * Показывает регламенты для выбранной категории
@@ -331,50 +424,12 @@ export async function showReglamentsForCategory(categoryId) {
         reglamentsContainer.innerHTML = '';
 
         if (!reglaments || reglaments.length === 0) {
-            reglamentsContainer.innerHTML =
-                '<div class="py-6 text-gray-500 dark:text-gray-400 col-span-full text-center">В этой категории пока нет регламентов. <br> Вы можете <button class="bg-transparent text-primary hover:underline font-medium px-1 py-0.5 rounded" data-action="add-reglament-from-empty">добавить регламент</button> в эту категорию.</div>';
+            reglamentsContainer.innerHTML = EMPTY_CATEGORY_HTML;
             applyCurrentView('reglamentsContainer');
             return;
         }
 
-        const fragment = document.createDocumentFragment();
-        reglaments.forEach((reglament) => {
-            const reglamentElement = document.createElement('div');
-            reglamentElement.className = 'reglament-item view-item group relative flex flex-col';
-            reglamentElement.dataset.id = reglament.id;
-
-            const isFav = isFavorite('reglament', String(reglament.id));
-            const favButtonHTML = getFavoriteButtonHTML(
-                reglament.id,
-                'reglament',
-                'reglaments',
-                reglament.title,
-                stripAppLinkTokens(reglament.content || '').substring(0, 100) + '...',
-                isFav,
-            );
-
-            reglamentElement.innerHTML = `
-                <div class="flex flex-col justify-center h-full min-h-[3rem] sm:min-h-[3.5rem] pt-10 w-full" data-action="view">
-                    <h4 class="font-semibold card-title-text group-hover:text-primary dark:group-hover:text-primary truncate w-full" title="${escapeHtml(
-                        reglament.title,
-                    )}">
-                        ${escapeHtml(reglament.title)}
-                    </h4>
-                </div>
-                <div class="reglament-actions absolute top-2 right-2 z-10 flex items-center space-x-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                    ${favButtonHTML}
-                    <button data-action="edit" class="${ui('btn accent icon-sm round', 'edit-reglament-inline')}" title="Редактировать">
-                        <i class="fas fa-edit fa-sm"></i>
-                    </button>
-                    <button data-action="delete" class="${ui('btn ghost-danger icon-sm round', 'delete-reglament-inline ml-1')}" title="Удалить">
-                        <i class="fas fa-trash fa-sm"></i>
-                    </button>
-                </div>
-            `;
-            fragment.appendChild(reglamentElement);
-        });
-
-        reglamentsContainer.appendChild(fragment);
+        reglamentsContainer.replaceChildren(...reglaments.map(createReglamentElement));
         applyCurrentView('reglamentsContainer');
     } catch (error) {
         console.error(`Ошибка при загрузке регламентов для категории ${categoryId}:`, error);
@@ -480,8 +535,7 @@ export async function deleteReglamentFromList(reglamentId, reglamentItemElement)
                 parentContainer.id === 'reglamentsContainer' &&
                 parentContainer.children.length === 0
             ) {
-                parentContainer.innerHTML =
-                    '<div class="py-6 text-gray-500 dark:text-gray-400 col-span-full text-center">В этой категории пока нет регламентов. <br> Вы можете <button class="bg-transparent text-primary hover:underline font-medium px-1 py-0.5 rounded" data-action="add-reglament-from-empty">добавить регламент</button> в эту категорию.</div>';
+                parentContainer.innerHTML = EMPTY_CATEGORY_HTML;
                 if (typeof applyCurrentView === 'function') {
                     applyCurrentView('reglamentsContainer');
                 }
@@ -497,6 +551,7 @@ export async function deleteReglamentFromList(reglamentId, reglamentItemElement)
             }
         }
 
+        refreshReglamentGroups();
         if (typeof showNotification === 'function') {
             showNotification('Регламент успешно удален.', 'success');
         }
@@ -658,11 +713,7 @@ export async function showReglamentDetail(reglamentId) {
             exportBtn.addEventListener('click', async () => {
                 const id = Number(modalElement.dataset.currentReglamentId);
                 const reglament = id ? await getFromIndexedDB('reglaments', id) : null;
-                const category = categoryDisplayInfo?.[reglament?.category]?.title || '';
-                if (reglament && (await exportReglamentToPdf(reglament, category))) return;
-                const content = modalElement.querySelector('#reglamentDetailContent');
-                const title = modalElement.querySelector('#reglamentDetailTitle').textContent;
-                ExportService.exportElementToPdf(content, title);
+                if (reglament) await exportReglamentPdf(reglament);
             });
         }
 
@@ -1009,6 +1060,7 @@ export async function showAddReglamentModal(currentCategoryId = null) {
                         );
                     }
 
+                    refreshReglamentGroups();
                     const reglamentsListDiv = document.getElementById('reglamentsList');
                     if (reglamentsListDiv && !reglamentsListDiv.classList.contains('hidden')) {
                         const displayedCategoryId = reglamentsListDiv.dataset.currentCategory;
@@ -1340,18 +1392,17 @@ export function initReglamentsSystem() {
     populateReglamentCategoryDropdowns();
 
     categoryGrid.addEventListener('click', (event) => {
-        const categoryElement = event.target.closest('.reglament-category');
-        if (!categoryElement) return;
-        const categoryId = categoryElement.dataset.category;
-
-        if (event.target.closest('.delete-category-btn')) {
-            // Функционал удаления категорий убран
-        } else if (event.target.closest('.edit-category-btn')) {
-            // Функционал редактирования категорий убран
-        } else {
-            showReglamentsForCategory(categoryId);
-            if (reglamentsListDiv) reglamentsListDiv.dataset.currentCategory = categoryId;
-        }
+        const categoryId = event.target.closest('.reglament-group')?.dataset.category;
+        if (event.target.closest('[data-open-category]')) void showReglamentsForCategory(categoryId);
+        else if (event.target.closest('[data-add-to-category]')) void showAddReglamentModal(categoryId);
+        else void handleReglamentAction(event);
+    });
+    const searchInput = document.getElementById('reglamentSearchInput');
+    searchInput?.addEventListener('input', () => {
+        reglamentQuery = searchInput.value.trim();
+        // Поиск идёт по всем категориям: из открытой категории возвращаемся к общему списку.
+        if (!reglamentsListDiv.classList.contains('hidden')) backToCategoriesBtn?.click();
+        else void fillReglamentGroups(categoryGrid);
     });
 
     if (backToCategoriesBtn) {
@@ -1360,7 +1411,8 @@ export function initReglamentsSystem() {
                 reglamentsListDiv.classList.add('hidden');
                 delete reglamentsListDiv.dataset.currentCategory;
             }
-            if (categoryGrid) categoryGrid.classList.remove('hidden');
+            categoryGrid.classList.remove('hidden');
+            void fillReglamentGroups(categoryGrid);
 
             if (typeof applyCurrentView === 'function') {
                 applyCurrentView('reglamentCategoryGrid');

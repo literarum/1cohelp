@@ -213,7 +213,13 @@ export function openCommandPalette() {
     offKeys?.();
     const offEscape = pushEscape(closeCommandPalette, { element: modal });
     const offList = listenKeys((e) => ui.onKeydown(e), { phase: 'capture' });
+    // Единственное окно, которое закрывается щелчком по свободному месту.
+    const onFree = (e) => {
+        if (e.target === modal) closeCommandPalette();
+    };
+    modal.addEventListener('click', onFree);
     offKeys = () => {
+        modal.removeEventListener('click', onFree);
         offEscape();
         offList();
     };

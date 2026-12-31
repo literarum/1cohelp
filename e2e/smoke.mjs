@@ -578,7 +578,8 @@ await check('многооконность: вторая закладка отк�
         );
     });
     // Щелчок мышью по видимой части второй карточки — окно первой закладки не модальное.
-    const point = await p.evaluate((id) => {
+    // Окно открывается по центру и может накрыть карточку: тогда его отодвигают за заголовок.
+    const freePoint = () => p.evaluate((id) => {
         const el = document.querySelector(`#bookmarksContainer .bookmark-item[data-id="${id}"]`);
         el.scrollIntoView({ block: 'nearest' });
         const r = el.getBoundingClientRect();
@@ -590,7 +591,19 @@ await check('многооконность: вторая закладка отк�
         }
         return null;
     }, ids[1]);
-    assert(point, 'вторая карточка целиком закрыта окном — щёлкнуть по ней нельзя');
+    let point = await freePoint();
+    if (!point) {
+        const t = await p.locator('#bookmarkDetailTitle').boundingBox();
+        const y = t.y + t.height / 2;
+        await p.mouse.move(t.x + 20, y);
+        await p.mouse.down();
+        await p.mouse.move(t.x + 200, y + 60, { steps: 6 });
+        await p.mouse.move(t.x + 420, y + 120, { steps: 6 });
+        await p.mouse.up();
+        await p.waitForTimeout(400);
+        point = await freePoint();
+    }
+    assert(point, 'вторая карточка закрыта окном, даже когда его отодвинули, — щёлкнуть по ней нельзя');
     await p.mouse.click(point.x, point.y);
     await p.waitForFunction(() => /окно 2/.test(document.getElementById('bookmarkDetailTitle')?.textContent || ''), null, { timeout: 10000 });
     const layout = await p.evaluate(() => {

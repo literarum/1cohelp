@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { stems } from './novice-text.js';
 import {
     ANSWER,
+    LEAD,
     SURE,
     answerChance,
     errorTexts,
+    leadChance,
     queryStemShare,
     queryStemsOf,
     relevanceChance,
@@ -209,5 +211,13 @@ describe('есть ли ответ вообще', () => {
         expect(unknownError(notes, base('Если лоток выгрузки занят другим процессом'))).toBe('');
         expect(unknownError('пишет «Неизвестный лоток»', base('Подпись'))).toBe('');
         expect(unknownError('как продлить подпись', base('Подпись'))).toBe('');
+    });
+
+    it('leadChance: метку получает подсказка с отрывом и редкими словами, а не общая тема', () => {
+        expect(leadChance({ margin: 3, share: 1, mass: 25 })).toBeGreaterThan(LEAD);
+        // Почти равный сосед: выбор ненадёжен, даже если название целиком об обращении.
+        expect(leadChance({ margin: 0.1, share: 1, mass: 12 })).toBeLessThan(LEAD);
+        // Отрыв есть, но совпало одно общее слово.
+        expect(leadChance({ margin: 1.5, share: 1, mass: 5 })).toBeLessThan(LEAD);
     });
 });

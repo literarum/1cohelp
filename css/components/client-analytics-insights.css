@@ -1440,7 +1440,7 @@ html.dark .ca-ins-period[aria-checked='true'] {
     border: 1px solid var(--viz-border);
     background: var(--viz-card);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
-    animation: ca-pop-in var(--motion-fast) var(--ease-out);
+    animation: motion-drop-in var(--motion-fast) var(--ease-out);
 }
 
 .ca-ins-filter-pop {
@@ -1480,14 +1480,6 @@ html.dark .ca-ins-period[aria-checked='true'] {
     font-weight: 600;
     color: var(--viz-link);
 }
-
-@keyframes ca-pop-in {
-    from {
-        opacity: 0;
-        transform: translateY(-4px) scale(0.98);
-    }
-}
-
 /* вкладки: «Ещё» для редких разделов */
 .ca-ins-tabs {
     align-items: flex-end;

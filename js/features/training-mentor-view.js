@@ -16,6 +16,7 @@ import {
     num,
     percent,
     row,
+    segmented,
     when,
 } from '../ui/kit/rows.js';
 import { formatBytes } from '../utils/format.js';
@@ -23,6 +24,7 @@ import { pluralRu } from '../utils/plural.js';
 import { rulesText } from './training-quiz-export.js';
 import { answerText } from './training-quiz-core.js';
 import { iconButton } from './training-quiz-editor.js';
+import { archiveButton, deleteButton, resetGroup, title } from './training-view.js';
 import { plainQuestion } from './training-quiz-session.js';
 import { fileIcon } from './training-library.js';
 import { groupStudents, hardQuestions, openGaps, reviewScore } from './training-journal.js';
@@ -34,13 +36,6 @@ const pct = (n) => `${n}\u00a0%`;
 const SEARCH_FROM = 8;
 
 const buttons = (...list) => h('div', { class: 'nvl-buttons training-actions' }, list);
-const heading = (name, subtitle) =>
-    h(
-        'div',
-        { class: 'training-title' },
-        h('h3', null, name),
-        subtitle ? h('p', null, subtitle) : null,
-    );
 
 /** Поиск прячет неподходящие строки на месте: экран не перерисовывается, курсор не теряется. */
 function searchable(placeholder, sections) {
@@ -77,7 +72,7 @@ const loadTest = (act, kind) =>
         onFiles: (list) => act.importFiles(list),
     });
 
-export function tests({ packs, journal }, act) {
+export function tests({ packs, journal, archived = 0 }, act) {
     if (!packs.length)
         return [
             emptyState({
@@ -87,6 +82,7 @@ export function tests({ packs, journal }, act) {
                 actions: [
                     button('Новый тест', () => act.newPack(), { kind: 'primary' }),
                     loadTest(act),
+                    archived ? button('Открыть архив', () => act.openArchive()) : null,
                 ],
             }),
         ];
@@ -135,11 +131,18 @@ export function pack({ pack: p, journal, files }, act) {
     const n = p.questions.length;
     const known = new Set(files.map((f) => f.id));
     const lost = (p.materials || []).filter((m) => !known.has(m.id));
-    const go = (ic, name, text, fn, tone = 'plain') =>
-        row({ ic, tone, title: name, text, onOpen: () => fn(p.id) });
     return [
         backLink('Тесты', act.back),
-        heading(p.title, p.subtitle),
+        title(p.title, p.subtitle, [
+            button('Распечатать', () => act.printPack(p.id), { ic: 'fa-print', disabled: !n }),
+            button('Сделать модулем', () => act.publishPack(p.id), {
+                ic: 'fa-book-open',
+                disabled: !n,
+            }),
+            button('Сделать копию', () => act.copyPack(p.id), { ic: 'fa-clone' }),
+            archiveButton(!!p.archivedAt, (on) => act.archivePack(p.id, on)),
+            deleteButton(() => act.deletePack(p.id)),
+        ]),
         h(
             'section',
             { class: 'nvl-list training-quiz' },
@@ -173,6 +176,13 @@ export function pack({ pack: p, journal, files }, act) {
                       title: 'Кто проходил',
                       key: `who-${p.id}`,
                       details: facts(got.map((r) => [`${r.student}, ${when(r.at)}`, pct(r.score)])),
+                  }),
+                  row({
+                      title: 'Начать сбор заново',
+                      text: 'Убрать из журнала присланные работы по этому тесту',
+                      action: button('Сбросить результаты', () => act.resetResults(p, got), {
+                          ic: 'fa-rotate-left',
+                      }),
                   }),
               ])
             : group('Результаты', [
@@ -212,28 +222,6 @@ export function pack({ pack: p, journal, files }, act) {
                       : null,
               )
             : null,
-        asCards(
-            group('Действия', [
-                n
-                    ? go(
-                          'fa-print',
-                          'Распечатать',
-                          'Бланк и ответы на отдельной странице',
-                          act.printPack,
-                      )
-                    : null,
-                n
-                    ? go(
-                          'fa-book-open',
-                          'Сделать модулем учебника',
-                          'Задание и проверка одним шагом',
-                          act.publishPack,
-                      )
-                    : null,
-                go('fa-clone', 'Сделать копию', 'Для второго варианта', act.copyPack),
-                go('fa-trash-alt', 'Удалить', null, act.deletePack, 'danger'),
-            ]),
-        ),
     ];
 }
 
@@ -275,28 +263,95 @@ export function modules({ tracks }, act) {
 }
 
 // ─── Библиотека ─────────────────────────────────────────────────────────────
-export function library({ files, packs }, act) {
+const SHOW = [
+    ['active', 'Текущие'],
+    ['archive', 'Архив'],
+    ['all', 'Все'],
+];
+
+/**
+ * Всё, что было создано или получено: тесты, модули и файлы, текущие и убранные в архив.
+ * Отсюда материал открывают, отправляют, возвращают в работу или удаляют.
+ */
+export function library({ packs, tracks, files, show = 'active', mentor }, act) {
     const upload = (kind) =>
-        filePicker({
-            id: 'trainingLibraryFile',
-            label: 'Добавить файлы',
-            accept: '',
-            kind,
-            onFiles: (list) => act.addFiles(list),
-        });
-    if (!files.length)
+        mentor
+            ? filePicker({
+                  id: 'trainingLibraryFile',
+                  label: 'Добавить файлы',
+                  accept: '',
+                  kind,
+                  onFiles: (list) => act.addFiles(list),
+              })
+            : loadTest(act, kind);
+    if (!files.length && !packs.length && !tracks.length)
         return [
             emptyState({
                 ic: 'fa-folder-open',
-                title: 'Библиотека наставника',
-                text: 'Памятки, снимки экрана, документы, записи. Перетащите файлы сюда или выберите их. Любой можно приложить к тесту или отправить ученику.',
+                title: mentor ? 'Библиотека наставника' : 'Ваша библиотека',
+                text: mentor
+                    ? 'Здесь хранятся все тесты и модули, текущие и архивные, а ещё памятки, документы и записи. Файлы можно перетащить прямо сюда.'
+                    : 'Здесь хранятся все тесты, модули и файлы от наставника — и текущие, и убранные в архив.',
                 actions: [upload('primary')],
             }),
         ];
+    const visible = (x) => show === 'all' || (show === 'archive') === !!x.archivedAt;
+    const kept = (x) => (x.archivedAt ? `в архиве: ${when(x.archivedAt)}` : null);
+    const tools = (x, name, { send, archive, remove }) =>
+        h(
+            'div',
+            { class: 'tmv-tools' },
+            send ? iconButton('fa-paper-plane', `Отправить: ${name}`, send) : null,
+            iconButton(
+                x.archivedAt ? 'fa-box-open' : 'fa-box-archive',
+                x.archivedAt ? 'Вернуть из архива' : 'В архив',
+                archive,
+            ),
+            iconButton('fa-trash-alt', 'Удалить', remove),
+        );
+    const byDate = (a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt));
+    const packRow = (p) =>
+        row({
+            ic: 'fa-clipboard-question',
+            tone: p.archivedAt ? 'plain' : undefined,
+            title: p.title,
+            text: [
+                p.subtitle,
+                questions(p.questions.length),
+                kept(p) || `изменён: ${when(p.updatedAt)}`,
+            ]
+                .filter(Boolean)
+                .join(' · '),
+            onOpen: () => act.openPack(p.id),
+            action: tools(p, p.title, {
+                send: p.questions.length ? () => act.sendPack(p) : null,
+                archive: () => act.archivePack(p.id, !p.archivedAt),
+                remove: () => act.deletePack(p.id),
+            }),
+        });
+    const trackRow = (t) =>
+        row({
+            ic: 'fa-book-open',
+            tone: t.archivedAt ? 'plain' : undefined,
+            title: t.title,
+            text: [
+                t.subtitle,
+                count(t.steps.length, ['шаг', 'шага', 'шагов']),
+                kept(t) || `изменён: ${when(t.updatedAt)}`,
+            ]
+                .filter(Boolean)
+                .join(' · '),
+            onOpen: () => act.openTrack(t.id),
+            action: tools(t, t.title, {
+                send: () => act.openKit({ tracks: [t.id] }),
+                archive: () => act.archiveTrack(t.id, !t.archivedAt),
+                remove: () => act.deleteTrack(t.id),
+            }),
+        });
     const used = new Map();
     for (const p of packs)
         for (const m of p.materials || []) used.set(m.id, [...(used.get(m.id) || []), p.title]);
-    const line = (f) =>
+    const fileLine = (f) =>
         row({
             ic: fileIcon(f),
             tone: 'plain',
@@ -312,40 +367,86 @@ export function library({ files, packs }, act) {
             action: h(
                 'div',
                 { class: 'tmv-tools' },
-                iconButton('fa-paper-plane', 'Отправить ученику', () =>
-                    act.openKit({ files: [f.id] }),
-                ),
-                iconButton('fa-pen', 'Название, папка, заметка', () => act.editFile(f)),
+                mentor
+                    ? iconButton('fa-paper-plane', 'Отправить ученику', () =>
+                          act.openKit({ files: [f.id] }),
+                      )
+                    : null,
+                mentor
+                    ? iconButton('fa-pen', 'Название, папка, заметка', () => act.editFile(f))
+                    : null,
                 iconButton('fa-download', 'Скачать', () => act.downloadFile(f.id)),
                 iconButton('fa-trash-alt', 'Удалить', () =>
                     act.deleteFile(f, used.get(f.id) || []),
                 ),
             ),
         });
-    const folders = [...new Set(files.map((f) => f.folder || ''))].sort(
+    const shownPacks = packs.filter(visible).sort(byDate);
+    const shownTracks = tracks.filter(visible).sort(byDate);
+    // У файлов архива нет: они лежат в папках и видны вместе с текущими материалами.
+    const shownFiles = show === 'archive' ? [] : files;
+    const folders = [...new Set(shownFiles.map((f) => f.folder || ''))].sort(
         (a, b) => !a - !b || a.localeCompare(b, 'ru'),
     );
-    const total = files.reduce((n, f) => n + (f.size || 0), 0);
-    const sections = folders.map((name) =>
-        asCards(
+    const sections = [
+        group('Тесты', shownPacks.map(packRow)),
+        group('Модули', shownTracks.map(trackRow)),
+        ...folders.map((name) =>
             group(
-                name || (folders.length > 1 ? 'Без папки' : 'Файлы'),
-                files.filter((f) => (f.folder || '') === name).map(line),
+                name ? `Файлы: ${name}` : folders.length > 1 ? 'Файлы без папки' : 'Файлы',
+                shownFiles.filter((f) => (f.folder || '') === name).map(fileLine),
             ),
         ),
-    );
+    ]
+        .filter(Boolean)
+        .map(asCards);
+    const archived = [...packs, ...tracks].filter((x) => x.archivedAt).length;
+    const total = files.reduce((n, f) => n + (f.size || 0), 0);
+    const rows = shownPacks.length + shownTracks.length + shownFiles.length;
     return [
         h(
             'div',
-            { class: 'nvl-h-row' },
-            h(
-                'p',
-                { class: 'nvl-note' },
-                `${count(files.length, ['файл', 'файла', 'файлов'])}, ${formatBytes(total)}. Новые можно просто перетащить сюда.`,
+            { class: 'training-libbar' },
+            segmented(
+                SHOW.map(([id, label]) => [
+                    id,
+                    id === 'archive' && archived ? `${label}: ${num(archived)}` : label,
+                ]),
+                show,
+                act.showLibrary,
+                'Что показать',
             ),
-            upload(),
+            h(
+                'div',
+                { class: 'nvl-buttons' },
+                packs.length || tracks.length
+                    ? button('Сохранить копию', () => act.saveCopy(), { ic: 'fa-download' })
+                    : null,
+                upload(),
+            ),
         ),
-        ...(files.length >= SEARCH_FROM ? searchable('Найти файл', sections) : sections),
+        ...(sections.length
+            ? rows >= SEARCH_FROM
+                ? searchable('Найти тест, модуль или файл', sections)
+                : sections
+            : [
+                  emptyState({
+                      ic: 'fa-box-archive',
+                      title: show === 'archive' ? 'Архив пуст' : 'Текущих материалов нет',
+                      text:
+                          show === 'archive'
+                              ? 'Тест или модуль, который пока не нужен, уберите в архив: он исчезнет из списков, но сохранится целиком вместе с результатами.'
+                              : 'Все тесты и модули лежат в архиве — их можно вернуть в любой момент.',
+                  }),
+              ]),
+        files.length && show !== 'archive'
+            ? h(
+                  'p',
+                  { class: 'nvl-note' },
+                  `${count(files.length, ['файл', 'файла', 'файлов'])}, ${formatBytes(total)}.${mentor ? ' Новые можно просто перетащить сюда.' : ''}`,
+              )
+            : null,
+        resetGroup(act),
     ];
 }
 
@@ -432,7 +533,7 @@ export function student({ key, journal, index }, act) {
     }
     return [
         backLink('Ученики', act.back),
-        heading(s.name, s.average === null ? null : `Средний результат ${pct(s.average)}`),
+        title(s.name, s.average === null ? null : `Средний результат ${pct(s.average)}`),
         buttons(
             button('Имя и заметка', () => act.editStudent(s)),
             button('Оценить разговор', () => act.review({ student: s.name })),

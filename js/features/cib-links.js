@@ -5,9 +5,9 @@
  * Содержит логику работы со ссылками 1С: добавление, редактирование, удаление, отображение
  */
 
+import { deleteAction, editAction, recordAction, recordHtml } from '../ui/kit/record.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { smartFilterItems } from './smart-search.js';
-import { State } from '../app/state.js';
 import { SEED_FLAG, setSeedFlag, shouldSeedDefaults } from '../db/seed-flags.js';
 import {
     getAllFromIndexedDB,
@@ -17,7 +17,6 @@ import {
 } from '../db/indexeddb.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
-import { ui } from '../ui/kit/recipes.js';
 import { EmptyState } from '../ui/kit/feedback.js';
 import { Collection } from '../ui/kit/collection.js';
 
@@ -410,81 +409,39 @@ export async function renderCibLinks(links) {
         return;
     }
 
-    const currentView =
-        (State && State.viewPreferences && State.viewPreferences['linksContainer']) ||
-        linksContainer.dataset.defaultView ||
-        'cards';
-
-    function linkValueHtml(linkUrl) {
-        const raw = String(linkUrl || '').trim();
-        if (/^https?:\/\//i.test(raw)) {
-            const safeHref = raw.replace(/"/g, '&quot;');
-            return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline break-all" onclick="event.stopPropagation()">${escapeHtml(raw)}</a>`;
-        }
-        return `<code class="text-xs text-gray-500 dark:text-gray-400 truncate block">${escapeHtml(raw)}</code>`;
-    }
-
-    function linkValueHtmlCard(linkUrl) {
-        const raw = String(linkUrl || '').trim();
-        if (/^https?:\/\//i.test(raw)) {
-            const safeHref = raw.replace(/"/g, '&quot;');
-            return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" class="text-xs text-primary hover:underline break-all inline-block w-full" onclick="event.stopPropagation()">${escapeHtml(raw)}</a>`;
-        }
-        return `<code class="text-xs text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded break-all inline-block w-full">${escapeHtml(raw)}</code>`;
-    }
-
-    /** Заполняет карточку/строку ссылки (и новую, и уже показанную). */
+    /** Заполняет запись ссылки (и новую, и уже показанную). */
     function fillLinkElement(linkElement, link) {
         linkElement.dataset.id = link.id;
         if (link.link) linkElement.dataset.linkValue = link.link;
         else delete linkElement.dataset.linkValue;
 
-        const buttonsHTML = `
-            <button data-action="copy" class="${ui('btn accent icon-sm round', 'copy-cib-link')}" title="Копировать ссылку">
-                <i class="fas fa-copy fa-fw"></i>
-            </button>
-            <button data-action="edit" class="${ui('btn accent icon-sm round', 'edit-cib-link')}" title="Редактировать">
-                <i class="fas fa-edit fa-fw"></i>
-            </button>
-            <button data-action="delete" class="${ui('btn ghost-danger icon-sm round', 'delete-cib-link')}" title="Удалить">
-                <i class="fas fa-trash fa-fw"></i>
-            </button>
-        `;
-
-        const linkDisplay = linkValueHtml(link.link);
-        const linkDisplayCard = linkValueHtmlCard(link.link);
-        const descHtml = link.description ? linkify(link.description) : '';
-
-        if (currentView === 'list') {
-            linkElement.className =
-                'cib-link-item view-item group flex items-center p-content-sm rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150 cursor-pointer';
-            linkElement.innerHTML = `
-                <div class="flex-grow min-w-0 flex items-center cursor-pointer" data-action="open-cib-link">
-                    <i class="fas fa-link text-gray-400 dark:text-gray-500 mr-4 flex-shrink-0"></i>
-                    <div class="min-w-0 flex-1">
-                        <h3 class="font-medium text-gray-900 dark:text-gray-100 truncate" title="${(link.title || '').replace(/"/g, '&quot;')}">${link.title || 'Без названия'}</h3>
-                        <div class="text-xs text-gray-500 dark:text-gray-400 truncate block">${linkDisplay}</div>
-                    </div>
-                </div>
-                <div class="cib-link-actions flex-shrink-0 ml-4 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                    ${buttonsHTML}
-                </div>
-            `;
-        } else {
-            linkElement.className =
-                'cib-link-item view-item group relative border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#374151] rounded-lg shadow-sm transition-shadow duration-200 cursor-pointer';
-            linkElement.innerHTML = `
-                <div class="cib-link-actions absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                    ${buttonsHTML}
-                </div>
-                <div class="p-4 flex flex-col h-full pt-10">
-                    <h3 class="font-semibold text-base text-gray-900 dark:text-gray-100 mb-1 truncate w-full" title="${(link.title || '').replace(/"/g, '&quot;')}">${link.title || 'Без названия'}</h3>
-                    <div class="mb-2">${linkDisplayCard}</div>
-                    ${descHtml ? `<p class="text-gray-500 dark:text-gray-400 text-sm mt-auto flex-grow">${descHtml}</p>` : '<div class="flex-grow"></div>'}
-                </div>
-            `;
-        }
-
+        const raw = String(link.link || '').trim();
+        const isWeb = /^https?:\/\//i.test(raw);
+        linkElement.className = 'cib-link-item view-item rec';
+        linkElement.innerHTML = recordHtml({
+            icon: isWeb ? 'fas fa-globe' : 'fas fa-link',
+            tone: isWeb ? 'cyan' : 'amber',
+            title: link.title,
+            textHtml: link.description ? linkify(link.description) : '',
+            meta: [
+                raw && {
+                    html: isWeb
+                        ? `<a href="${escapeHtml(raw)}" target="_blank" rel="noopener noreferrer" class="text-primary" onclick="event.stopPropagation()">${escapeHtml(raw)}</a>`
+                        : `<code>${escapeHtml(raw)}</code>`,
+                },
+            ],
+            actions:
+                recordAction({
+                    icon: 'fas fa-copy',
+                    label: 'Копировать ссылку',
+                    action: 'copy',
+                    cls: 'copy-cib-link',
+                }) +
+                editAction('edit-cib-link') +
+                deleteAction('delete-cib-link'),
+            actionsClass: 'cib-link-actions',
+            action: 'open-cib-link',
+        });
     }
 
     const validLinks = (links || []).filter((link) => {

@@ -46,7 +46,6 @@ describe('initAlgorithmModalControls — кнопка «Редактироват
             editAlgorithm,
             deleteAlgorithm: vi.fn(),
             showNotification: vi.fn(),
-            ExportService: {},
             closeAnimatedModal: vi.fn(),
             showAppConfirm: vi.fn(),
             showAddModal: vi.fn(),

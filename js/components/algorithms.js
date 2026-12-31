@@ -1,5 +1,9 @@
 'use strict';
 
+import { recordHtml } from '../ui/kit/record.js';
+import { pluralRu } from '../utils/plural.js';
+import { htmlToLine } from '../utils/text.js';
+import { stripAppLinkTokens } from '../features/app-links.js';
 import { escapeHtml } from '../utils/html.js';
 import { getSectionName, formatExampleForTextarea, deepEqual } from '../utils/helpers.js';
 import { renderMainAlgorithm } from './main-algorithm.js';
@@ -12,8 +16,14 @@ import {
     normalizeAdditionalInfoFields,
     buildAdditionalInfoFields,
 } from './step-additional-info.js';
-import { readStepDescription } from './step-description.js';
+import {
+    readStepDescription,
+    readStepDescriptionForSave,
+    readStepExample,
+    readStepExampleForSave,
+} from './step-description.js';
 import { ui } from '../ui/kit/recipes.js';
+import { focusFieldSoon } from '../ui/modals-manager.js';
 
 // ============================================================================
 // КОМПОНЕНТ РАБОТЫ С АЛГОРИТМАМИ
@@ -60,6 +70,8 @@ export function setAlgorithmsDependencies(deps) {
 /**
  * Рендерит карточки алгоритмов для секции
  */
+const SECTION_TONES = { program: 'violet', skzi: 'green', webReg: 'cyan', lk1c: 'blue' };
+
 export async function renderAlgorithmCards(section) {
     if (!algorithms) {
         console.error('[renderAlgorithmCards] algorithms не инициализирован');
@@ -99,7 +111,6 @@ export async function renderAlgorithmCards(section) {
     }
 
     const fragment = document.createDocumentFragment();
-    const safeEscapeHtml = typeof escapeHtml === 'function' ? escapeHtml : (text) => text;
 
     for (const algorithm of sectionAlgorithms) {
         if (!algorithm || typeof algorithm !== 'object' || !algorithm.id) {
@@ -111,8 +122,7 @@ export async function renderAlgorithmCards(section) {
         }
 
         const card = document.createElement('div');
-        card.className =
-            'algorithm-card js-algorithm-card-style-target view-item group relative transition cursor-pointer h-full flex flex-col bg-white dark:bg-gray-700 shadow-sm rounded-lg p-4';
+        card.className = 'algorithm-card js-algorithm-card-style-target view-item rec';
         card.dataset.id = algorithm.id;
 
         const titleText = algorithm.title || 'Без заголовка';
@@ -121,12 +131,6 @@ export async function renderAlgorithmCards(section) {
         if (!descriptionText && algorithm.steps && algorithm.steps.length > 0) {
             descriptionText = algorithm.steps[0].description || algorithm.steps[0].title || '';
         }
-
-        const descriptionHTML = descriptionText
-            ? `<p class="text-gray-600 dark:text-gray-400 text-sm mt-1 line-clamp-2 flex-grow">${safeEscapeHtml(
-                  descriptionText,
-              )}</p>`
-            : '';
 
         const isFav =
             isFavorite && typeof isFavorite === 'function'
@@ -144,15 +148,18 @@ export async function renderAlgorithmCards(section) {
                   )
                 : '';
 
-        card.innerHTML = `
-            <div class="pt-10">
-                <h3 class="font-bold text-gray-900 dark:text-gray-100 truncate mb-2 w-full" title="${safeEscapeHtml(
-                    titleText,
-                )}">${safeEscapeHtml(titleText)}</h3>
-                ${descriptionHTML}
-            </div>
-            <div class="algorithm-fav-actions absolute top-2 right-2 z-10 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">${favButtonHTML}</div>
-        `;
+        const steps = algorithm.steps?.length || 0;
+        card.innerHTML = recordHtml({
+            icon: 'fas fa-list-check',
+            tone: SECTION_TONES[section],
+            title: titleText,
+            text: htmlToLine(stripAppLinkTokens(descriptionText || '')),
+            meta: [
+                steps && { icon: 'fas fa-shoe-prints', text: `${steps} ${pluralRu(steps, 'шаг', 'шага', 'шагов')}` },
+            ],
+            actions: favButtonHTML,
+            actionsClass: 'algorithm-fav-actions',
+        });
 
         card.addEventListener('click', (event) => {
             if (event.target.closest('.toggle-favorite-btn')) {
@@ -209,7 +216,7 @@ export function createStepElementHTML(stepNumber, isMainAlgorithm, includeScreen
     <div class="mt-2 step-numbers-mode-hide">
         <label class="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Пример / Список (опционально)</label>
         <textarea class="step-example ${commonTextareaClasses}" aria-label="Пример или список" rows="4" placeholder="Пример: Текст примера...\nИЛИ\n- Элемент списка 1\n- Элемент списка 2"></textarea>
-        <p class="text-xs text-gray-500 mt-1">Для списка используйте дефис (-) или звездочку (*) в начале каждой строки. Первая строка без дефиса/звездочки будет вступлением.</p>
+        <p class="text-xs text-gray-500 mt-1">Список — кнопкой на панели или дефисом (-) в начале каждой строки. Первая строка без дефиса будет вступлением.</p>
     </div>
 `
         : '';
@@ -371,6 +378,7 @@ export function normalizeAlgorithmSteps(stepsArray) {
             description: step.description || '',
             ...(step.descriptionHtml ? { descriptionHtml: step.descriptionHtml } : {}),
             example: step.example,
+            ...(step.exampleHtml ? { exampleHtml: step.exampleHtml } : {}),
             isCopyable: typeof step.isCopyable === 'boolean' ? step.isCopyable : false,
             ...normalizeAdditionalInfoFields(step),
             showNoInnHelp: typeof step.showNoInnHelp === 'boolean' ? step.showNoInnHelp : false,
@@ -627,7 +635,7 @@ export function addEditStep() {
     stepDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     const newTitleInput = stepDiv.querySelector('.step-title');
     if (newTitleInput) {
-        setTimeout(() => newTitleInput.focus(), 100);
+        focusFieldSoon(newTitleInput, 100);
     }
     console.log(
         "Шаг добавлен в форму редактирования. Отслеживание изменений через hasChanges('edit').",
@@ -737,7 +745,7 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
         const groupIdSelect = isMainAlgorithm ? stepDiv.querySelector('.step-group-id') : null;
 
         const title = titleInput ? titleInput.value.trim() : '';
-        const descriptionFields = readStepDescription(stepDiv);
+        const descriptionFields = readStepDescriptionForSave(stepDiv);
         const { description } = descriptionFields;
         const additionalInfoText = addInfoFields.additionalInfoTopText || addInfoFields.additionalInfoBottomText;
         const isCopyable =
@@ -801,11 +809,7 @@ export function extractStepsDataFromEditForm(containerElement, isMainAlgorithm =
         }
 
         if (isMainAlgorithm && exampleInput) {
-            const exampleValue = exampleInput.value.trim();
-            const parsedExample = parseExample(exampleValue);
-            if (parsedExample !== undefined) {
-                step.example = parsedExample;
-            }
+            Object.assign(step, readStepExampleForSave(stepDiv, parseExample));
         } else if (!isMainAlgorithm) {
             delete step.example;
         }
@@ -983,7 +987,6 @@ export function getCurrentEditState() {
 
     stepDivs.forEach((stepDiv) => {
         const titleInput = stepDiv.querySelector('.step-title');
-        const exampleInput = stepDiv.querySelector('.step-example');
         const isCopyableCheckbox = isMainAlgorithm
             ? stepDiv.querySelector('.step-is-copyable')
             : null;
@@ -1000,7 +1003,7 @@ export function getCurrentEditState() {
             ...readAdditionalInfoEditor(stepDiv),
         };
         if (isMainAlgorithm) {
-            currentStepData.example = exampleInput ? exampleInput.value.trim() : '';
+            Object.assign(currentStepData, readStepExample(stepDiv));
             if (isCopyableCheckbox) {
                 currentStepData.isCopyable = isCopyableCheckbox.checked;
             } else {
@@ -1346,6 +1349,7 @@ export function captureInitialEditState(algorithm, section) {
                         description: formatExampleForTextarea(step.description),
                         ...(step.descriptionHtml ? { descriptionHtml: step.descriptionHtml } : {}),
                         example: formatExampleForTextarea(step.example),
+                        ...(step.exampleHtml ? { exampleHtml: step.exampleHtml } : {}),
                         ...normalizeAdditionalInfoFields(step),
                         ...(step.type && { type: step.type }),
                     };
@@ -1371,6 +1375,7 @@ export function captureInitialEditState(algorithm, section) {
 
                     if (!isMainAlgorithm) {
                         delete initialStep.example;
+                        delete initialStep.exampleHtml;
                         initialStep.existingScreenshotIds = Array.isArray(step.screenshotIds)
                             ? step.screenshotIds
                                   .filter((id) => id !== null && id !== undefined)

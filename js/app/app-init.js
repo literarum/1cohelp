@@ -69,7 +69,6 @@ export async function appInit(context = 'normal') {
         initTimerSystem,
         initSedoTypesSystem,
         initBlacklistSystem,
-        initAlgorithmsPdfExportSystem,
         initBackgroundHealthTestsSystem,
         initReloadButton,
         initClearDataFunctionality,
@@ -594,14 +593,6 @@ export async function appInit(context = 'normal') {
                         typeof initBlacklistSystem === 'function'
                             ? initBlacklistSystem
                             : () => console.warn('initBlacklistSystem not defined'),
-                    critical: false,
-                },
-                {
-                    name: 'initAlgorithmsPdfExportSystem',
-                    func:
-                        typeof initAlgorithmsPdfExportSystem === 'function'
-                            ? initAlgorithmsPdfExportSystem
-                            : () => console.warn('initAlgorithmsPdfExportSystem not defined'),
                     critical: false,
                 },
                 {

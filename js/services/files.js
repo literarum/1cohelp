@@ -19,6 +19,7 @@ export const MIME = Object.freeze({
     text: 'text/plain;charset=utf-8',
     pdf: 'application/pdf',
     zip: 'application/zip',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 });
 
 /** Имя, которое примет любая система: без запрещённых знаков, точек в конце и лишней длины. */

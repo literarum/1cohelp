@@ -5,12 +5,13 @@
  * Содержит функции для отображения деталей алгоритмов
  */
 
+import { exportAlgorithmPdf } from '../features/pdf-export.js';
 import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { resolveAdditionalInfo, additionalInfoHtml } from './step-additional-info.js';
 import { getStepContentAsText } from '../utils/helpers.js';
 import { embedAlgorithmStepScreenshotsInDetail } from '../features/screenshots.js';
-import { stepDescriptionViewHtml } from './step-description.js';
+import { exampleRichHtml, stepDescriptionViewHtml } from './step-description.js';
 import { ui } from '../ui/kit/recipes.js';
 
 // ============================================================================
@@ -20,7 +21,6 @@ import { ui } from '../ui/kit/recipes.js';
 let isFavorite = null;
 let getFavoriteButtonHTML = null;
 let showNotification = null;
-let ExportService = null;
 let renderScreenshotIcon = null;
 let handleViewScreenshotClick = null;
 let openAnimatedModal = null;
@@ -35,7 +35,6 @@ export function setAlgorithmsRendererDependencies(deps) {
     isFavorite = deps.isFavorite;
     getFavoriteButtonHTML = deps.getFavoriteButtonHTML;
     showNotification = deps.showNotification;
-    ExportService = deps.ExportService;
     renderScreenshotIcon = deps.renderScreenshotIcon;
     handleViewScreenshotClick = deps.handleViewScreenshotClick;
     openAnimatedModal = deps.openAnimatedModal;
@@ -148,18 +147,11 @@ export async function showAlgorithmDetail(algorithm, section) {
             exportButtonContainer.appendChild(exportButton);
         }
         const exportBtn = headerControlsContainer.querySelector('#exportAlgorithmToPdfBtn');
-        if (exportBtn && ExportService) {
+        if (exportBtn) {
             if (exportBtn._clickHandler) {
                 exportBtn.removeEventListener('click', exportBtn._clickHandler);
             }
-            exportBtn._clickHandler = () => {
-                const content = document.getElementById('algorithmSteps');
-                const title = document.getElementById('modalTitle').textContent;
-                ExportService.exportElementToPdf(content, title, {
-                    type: 'algorithm',
-                    data: algorithm,
-                });
-            };
+            exportBtn._clickHandler = () => exportAlgorithmPdf(algorithm, section);
             exportBtn.addEventListener('click', exportBtn._clickHandler);
         }
 
@@ -240,7 +232,7 @@ export async function showAlgorithmDetail(algorithm, section) {
 
             const addInfo = resolveAdditionalInfo(step);
             const additionalInfoTopHTML = addInfo.top.text
-                ? additionalInfoHtml(addInfo.top.text, addInfo.top.level, 'top', linkify)
+                ? additionalInfoHtml(addInfo.top.text, addInfo.top.level, 'top', linkify, addInfo.top.html)
                 : '';
 
             let screenshotIconHtml = '';
@@ -266,7 +258,10 @@ export async function showAlgorithmDetail(algorithm, section) {
                 'Нет описания.',
             );
             let exampleHtml = '';
-            if (step.example) {
+            const exampleRich = exampleRichHtml(step);
+            if (exampleRich) {
+                exampleHtml = `<div class="example-container mt-2 text-sm break-words step-rich-view bookmark-rich-content rich-text-view">${typeof step.example === 'string' ? '<strong>Пример:</strong>' : ''}${exampleRich}</div>`;
+            } else if (step.example) {
                 exampleHtml = `<div class="example-container mt-2 text-sm prose dark:prose-invert max-w-none break-words">`;
                 if (
                     typeof step.example === 'object' &&
@@ -295,7 +290,7 @@ export async function showAlgorithmDetail(algorithm, section) {
             }
 
             const additionalInfoBottomHTML = addInfo.bottom.text
-                ? additionalInfoHtml(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify)
+                ? additionalInfoHtml(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify, addInfo.bottom.html)
                 : '';
 
             const stepTitle = escapeHtml(step.title ?? `Шаг ${index + 1}`);

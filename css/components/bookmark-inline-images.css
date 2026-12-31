@@ -415,12 +415,7 @@ figure.is-resizing > .bm-fig-badge {
     background: rgba(0, 0, 0, 0.55);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
-    animation: bm-fade-in var(--motion-fast) var(--ease-out);
-}
-@keyframes bm-fade-in {
-    from {
-        opacity: 0;
-    }
+    animation: motion-fade-in var(--motion-fast) var(--ease-out);
 }
 .bm-crop-sheet {
     display: flex;

@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'" />
         <meta name="referrer" content="strict-origin-when-cross-origin" />
-        <script src="js/search-startup.js?v=20261231-1232"></script>
+        <script src="js/search-startup.js?v=20261231-1805"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>Copilot 1СО 2.0</title>
         <meta name="description" content="Copilot 1СО — локальный помощник оператора: алгоритмы, закладки, регламенты, анализатор XML и данные клиента. Работает офлайн." />
@@ -287,8 +287,8 @@
             rel="icon"
             href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>SOS Icon (Red)</title><defs><style>.sos-text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";font-size:12px;font-weight:bold;text-anchor:middle;dominant-baseline:central;fill:%23DC2626;letter-spacing:-0.5px}.frame{fill:none;stroke:%23DC2626;stroke-width:2}</style></defs><rect x="4" y="4" width="24" height="24" rx="4" class="frame"/><text x="16" y="16" class="sos-text">SOS</text></svg>'
         />
-        <script src="js/vendor-config.js?v=20261231-1232"></script>
-        <script src="js/vendor-loader.js?v=20261231-1232"></script>
+        <script src="js/vendor-config.js?v=20261231-1805"></script>
+        <script src="js/vendor-loader.js?v=20261231-1805"></script>
         <script type="text/javascript">
             if (window.VendorLoader) VendorLoader.writeVendors('main', '');
         </script>
@@ -354,12 +354,12 @@
         <link
             id="tailwind-built"
             rel="stylesheet"
-            href="css/tailwind.generated.css?v=20261231-1232"
+            href="css/tailwind.generated.css?v=20261231-1805"
             onerror="window.__loadTailwindCDN && window.__loadTailwindCDN()"
         />
         <!-- Основные стили (main.css импортирует все модули, включая inline-styles.css) -->
-        <link rel="stylesheet" href="css/main.css?v=20261231-1232" />
-        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261231-1232" />
+        <link rel="stylesheet" href="css/main.css?v=20261231-1805" />
+        <link rel="stylesheet" href="css/components/header-layout-hotfix.css?v=20261231-1805" />
         <script id="early-loading-overlay-theme-init">
             (function () {
                 const root = document.documentElement;
@@ -1700,6 +1700,7 @@
                     <div
                         id="programAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="programAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1752,6 +1753,7 @@
                     <div
                         id="skziAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="skziAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1804,6 +1806,7 @@
                     <div
                         id="lk1cAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="lk1cAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1856,6 +1859,7 @@
                     <div
                         id="webRegAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="webRegAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1924,6 +1928,7 @@
                     <div
                         id="linksContainer"
                         class="flex flex-col"
+                        data-records
                         data-section-id="linksContainer"
                         data-default-view="cards"
                     >
@@ -1972,16 +1977,23 @@
                         </div>
                     </div>
 
+                    <div class="rec-search">
+                        <input data-ui="field soft"
+                            type="search"
+                            id="reglamentSearchInput"
+                            aria-label="Поиск по регламентам"
+                            placeholder="Поиск по названию и тексту…"
+                            autocomplete="off"
+                            class="ui-field ui-field--plain ui-field--regular ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-lg"
+                        />
+                    </div>
                     <div
                         id="reglamentCategoryGrid"
-                        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-content mb-content-lg"
+                        data-records
+                        data-records-groups
                         data-section-id="reglamentCategoryGrid"
-                        data-default-view="cards"
-                    >
-                        <div class="text-center py-6 text-gray-500 md:col-span-3">
-                            Загрузка категорий...
-                        </div>
-                    </div>
+                        data-default-view="list"
+                    ></div>
 
                     <div id="reglamentsList" class="hidden">
                         <div
@@ -2001,7 +2013,8 @@
                         <div
                             id="reglamentsContainer"
                             class="auto-rows-fr"
-                            data-section-id="reglamentsContainer"
+                            data-records
+                        data-section-id="reglamentsContainer"
                             data-default-view="list"
                         ></div>
                     </div>
@@ -2465,7 +2478,7 @@
                     </div>
                     <div
                         id="extLinksContainer"
-                        class="grid gap-content"
+                        data-records
                         data-section-id="extLinksContainer"
                         data-default-view="cards"
                     ></div>
@@ -2520,70 +2533,88 @@
                 class="tab-content hidden p-4"
                 aria-labelledby="xmlAnalyzerTab"
             >
-                <div class="xml-analyzer-shell h-full flex flex-col gap-4">
-                    <div class="flex flex-wrap items-center justify-between gap-4">
-                        <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100">
-                            XMLизатор
-                        </h2>
-                        <div class="flex items-center gap-2 flex-shrink-0">
-                            <button data-ui="btn surface soft"
-                                type="button"
-                                id="xmlAnalyzerResetBtn"
-                                class="ui-btn ui-btn--surface ui-btn--md ui-btn--soft bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-4 py-2 rounded-lg transition flex-shrink-0 font-semibold"
-                                disabled
-                            >
-                                <i class="fas fa-redo mr-1"></i>Сбросить
-                            </button>
-                            <button data-ui="btn soft"
-                                type="button"
-                                id="xmlAnalyzerAnalyzeBtn"
-                                class="ui-btn ui-btn--primary ui-btn--md ui-btn--soft bg-primary hover:bg-secondary text-white px-4 py-2 rounded-lg transition flex-shrink-0 min-w-[140px] font-bold inline-flex items-center justify-center"
-                                disabled
-                            >
-                                <span id="xmlAnalyzerAnalyzeBtnContent">Анализировать</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="flex flex-col lg:flex-row gap-4 flex-1 min-h-0">
-                        <div
-                            id="xmlAnalyzerInputContainer"
-                            class="flex flex-col flex-1 min-h-0 overflow-hidden"
+                <div class="xml-analyzer-shell">
+                    <header class="xa-app-head">
+                        <h2 class="text-2xl font-bold">XMLизатор</h2>
+                        <button data-ui="btn neutral"
+                            type="button"
+                            id="xmlAnalyzerResetBtn"
+                            class="ui-btn ui-btn--neutral ui-btn--md bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-4 py-2 transition rounded-md"
+                            disabled
                         >
-                            <div id="xmlAnalyzerInitialView" class="flex flex-col flex-grow">
-                                <div
-                                    id="xmlAnalyzerDropZone"
-                                    class="flex flex-col flex-grow min-h-0 border-2 border-dashed border-gray-300 dark:border-gray-500 rounded-xl overflow-hidden transition-colors"
-                                >
-                                    <textarea
-                                        aria-label="XML для анализа" id="xmlAnalyzerDataInput"
-                                        class="w-full flex-grow min-h-[200px] p-4 border-0 border-transparent rounded-xl resize-none bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 focus:ring-0 focus:outline-none"
-                                        placeholder="Вставьте любой XML (отчёт, рег. файл, ЕФС, СЭДО), JSON, base64 сертификата — или перетащите сюда несколько файлов (.xml, .zip, .json, .txt). Ctrl/Cmd+Enter — анализ"
-                                    ></textarea>
-                                </div>
-                                <div class="flex gap-2 mt-4">
-                                    <button data-ui="btn surface soft"
+                            <i class="fas fa-file-circle-plus mr-1" aria-hidden="true"></i>Новый файл
+                        </button>
+                    </header>
+                    <div class="xa-columns">
+                        <div id="xmlAnalyzerInputContainer" class="xa-side">
+                            <div id="xmlAnalyzerInitialView" class="xa-start">
+                                <div id="xmlAnalyzerDropZone" class="xa-drop">
+                                    <span class="xa-art" aria-hidden="true"><i class="fas fa-file-code"></i></span>
+                                    <h3>Перетащите сюда файл</h3>
+                                    <p>XML, JSON, сертификат или ZIP-архив. Можно сразу несколько — их можно сравнить.</p>
+                                    <button data-ui="btn"
                                         type="button"
                                         id="xmlAnalyzerLoadFileBtn"
-                                        class="ui-btn ui-btn--surface ui-btn--md ui-btn--soft bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 px-4 py-2 rounded-lg transition font-semibold"
+                                        class="ui-btn ui-btn--primary ui-btn--md bg-primary hover:bg-secondary text-white px-4 py-2 transition rounded-md"
                                     >
-                                        <i class="fas fa-upload mr-1"></i>Загрузить для анализа
+                                        <i class="fas fa-folder-open mr-1" aria-hidden="true"></i>Выбрать файлы
                                     </button>
                                 </div>
+                                <div class="xa-paste">
+                                    <label for="xmlAnalyzerDataInput">Или вставьте текст</label>
+                                    <textarea
+                                        id="xmlAnalyzerDataInput"
+                                        spellcheck="false"
+                                        placeholder="&lt;?xml version=&quot;1.0&quot;…"
+                                    ></textarea>
+                                    <div class="xa-paste-foot">
+                                        <small>Ctrl + Enter — проверить. Файлы не покидают компьютер.</small>
+                                        <button data-ui="btn"
+                                            type="button"
+                                            id="xmlAnalyzerAnalyzeBtn"
+                                            class="ui-btn ui-btn--primary ui-btn--md bg-primary hover:bg-secondary text-white px-4 py-2 transition rounded-md"
+                                            disabled
+                                        >
+                                            <span id="xmlAnalyzerAnalyzeBtnContent">Анализировать</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <section class="set-group xa-knows">
+                                    <h3>Что можно проверить</h3>
+                                    <div class="set-list">
+                                        <div class="set-row">
+                                            <span class="set-icon" style="--set-tone: #7c3aed" aria-hidden="true"><i class="fas fa-file-invoice"></i></span>
+                                            <span class="set-text"><b>Отчёт</b><small>ФНС, СФР, Росстат: реквизиты, контрольные суммы, структура</small></span>
+                                        </div>
+                                        <div class="set-row">
+                                            <span class="set-icon" style="--set-tone: #2563eb" aria-hidden="true"><i class="fas fa-id-card"></i></span>
+                                            <span class="set-text"><b>Регистрационный файл и заявление</b><small>Организация, лицензия, направления, владельцы подписей</small></span>
+                                        </div>
+                                        <div class="set-row">
+                                            <span class="set-icon" style="--set-tone: #0891b2" aria-hidden="true"><i class="fas fa-comments"></i></span>
+                                            <span class="set-text"><b>Журнал СЭДО и диагностика 1С</b><small>Этапы доставки, ошибки, состояние системы</small></span>
+                                        </div>
+                                        <div class="set-row">
+                                            <span class="set-icon" style="--set-tone: #16a34a" aria-hidden="true"><i class="fas fa-file-signature"></i></span>
+                                            <span class="set-text"><b>Подпись и сертификат</b><small>Владелец, срок действия, издатель — в том числе из base64</small></span>
+                                        </div>
+                                    </div>
+                                </section>
                             </div>
                             <div
                                 id="xmlAnalyzerCertManagerWrapper"
-                                class="hidden flex-col h-full bg-gray-100 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-600 p-4"
+                                class="hidden xa-certs"
                             >
-                                <h3 class="text-lg font-bold mb-2">Менеджер сертификатов</h3>
+                                <h3 class="xa-side-title">Сертификаты</h3>
                                 <input data-ui="field"
                                     type="search"
                                     id="xmlAnalyzerCertSearch"
                                     placeholder="Поиск по ИНН, названию, ФИО..."
-                                    class="ui-field ui-field--plain ui-field--regular border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-md w-full mb-4"
+                                    class="ui-field ui-field--plain ui-field--regular border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-md w-full"
                                 />
                                 <div
                                     id="xmlAnalyzerCertList"
-                                    class="flex-grow overflow-y-auto space-y-2 min-h-[100px]"
+                                    class="xa-cert-list"
                                 ></div>
                                 <div
                                     id="xmlAnalyzerCertPlaceholder"
@@ -2591,35 +2622,23 @@
                                 >
                                     Сертификаты не найдены.
                                 </div>
-                                <button
+                                <button data-ui="btn neutral"
                                     type="button"
                                     id="xmlAnalyzerExportZipBtn"
-                                    class="w-full mt-4 py-2 rounded-lg bg-gray-500 hover:bg-gray-600 text-white font-semibold disabled:opacity-50"
+                                    class="ui-btn ui-btn--neutral ui-btn--md bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-500 px-4 py-2 transition rounded-md w-full"
                                     disabled
                                 >
-                                    Экспортировать все в ZIP
+                                    <i class="fas fa-file-zipper mr-1" aria-hidden="true"></i>Скачать все в ZIP
                                 </button>
                             </div>
                         </div>
                         <div
                             id="xmlAnalyzerOutputContainer"
-                            class="flex-1 min-h-0 hidden bg-gray-100 dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-600 overflow-y-auto"
+                            class="hidden xa-main"
                         >
-                            <div
-                                id="xmlAnalyzerPlaceholder"
-                                class="flex flex-col items-center justify-center text-center p-8 text-gray-500 dark:text-gray-400"
-                            >
-                                <i class="fas fa-file-code text-4xl mb-4"></i>
-                                <p class="font-semibold">Готов к анализу</p>
-                                <p class="text-sm mt-1">Вставьте текст или выберите файл слева</p>
-                            </div>
-                            <div id="xmlAnalyzerOutput" class="p-6 hidden"></div>
+                            <div id="xmlAnalyzerOutput" class="hidden"></div>
                         </div>
                     </div>
-                    <div
-                        id="xmlAnalyzerNotificationContainer"
-                        class="fixed bottom-5 right-5 max-w-sm space-y-3 z-50 pointer-events-none"
-                    ></div>
                 </div>
                 <dialog
                     id="xmlAnalyzerCertModalOverlay"
@@ -2656,31 +2675,9 @@
                     <pre class="text-xs overflow-auto max-h-64 whitespace-pre-wrap"></pre>
                 </div>
                 <template id="xmlAnalyzerAccordionSectionTemplate">
-                    <details
-                        class="overflow-hidden p-0 border border-gray-200 dark:border-gray-600 rounded-xl mb-3"
-                    >
-                        <summary
-                            class="text-lg font-semibold cursor-pointer list-none flex justify-between items-center p-4 bg-gray-50 dark:bg-gray-700/50 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                        >
-                            <span class="accordion-title"></span
-                            ><span class="accordion-toggle-container"
-                                ><svg
-                                    class="w-6 h-6 text-gray-500 accordion-arrow"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M19 9l-7 7-7-7"
-                                    ></path></svg
-                            ></span>
-                        </summary>
-                        <div
-                            class="accordion-content p-4 rounded-b-xl border-t border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-800/50"
-                        ></div>
+                    <details class="xa-fold">
+                        <summary><span class="accordion-title"></span></summary>
+                        <div class="accordion-content"></div>
                     </details>
                 </template>
                 <template id="xmlAnalyzerInfoRowTemplate">
@@ -2713,7 +2710,7 @@
                 </template>
                 <template id="xmlAnalyzerCertListItemTemplate">
                     <div
-                        class="cert-list-item flex items-center justify-between gap-4 p-3 rounded-lg hover:bg-sky-500/10 transition-colors cursor-pointer"
+                        class="cert-list-item"
                         title="Нажмите для просмотра деталей"
                     >
                         <div class="cert-info flex-grow min-w-0">
@@ -3293,6 +3290,11 @@
                                             <input type="checkbox" id="toggleBlacklistWarning" name="showBlacklistUsageWarning" class="app-toggle-input" />
                                             <span class="app-toggle__track"></span>
                                         </label>
+                                        <button type="button" id="openPdfBookBtn" class="set-row set-row--link">
+                                            <span class="set-icon" style="--set-tone: #7c3aed" aria-hidden="true"><i class="fas fa-book"></i></span>
+                                            <span class="set-text"><b>База знаний в PDF</b><small>Одна книга с содержанием: алгоритмы, регламенты, закладки, справочники</small></span>
+                                            <i class="fas fa-chevron-right set-chevron" aria-hidden="true"></i>
+                                        </button>
                                         <button type="button" id="openRecentlyDeletedBtn" class="set-row set-row--link">
                                             <span class="set-icon" style="--set-tone: #64748b" aria-hidden="true"><i class="fas fa-trash"></i></span>
                                             <span class="set-text"><b>Недавно удалённые</b><small>Посмотреть и вернуть удалённое</small></span>
@@ -4614,9 +4616,9 @@
                                     <i class="fas fa-list"></i>
                                 </button>
                             </div>
-                            <button data-ui="btn danger" 
+                            <button data-ui="btn danger-soft" 
                                 id="clearFavoritesBtn"
-                                class="ui-btn ui-btn--danger ui-btn--md bg-red-600 hover:bg-red-700 text-white px-4 py-2 transition rounded-md text-sm"
+                                class="ui-btn ui-btn--danger-soft ui-btn--md text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 px-4 py-2 transition rounded-md text-sm"
                                 title="Очистить все избранное"
                             >
                                 <i class="fas fa-trash-alt mr-1"></i> Очистить всё
@@ -4641,9 +4643,11 @@
                             <i class="fas fa-times"></i>
                         </button>
                     </div>
+                    <div id="favoritesTypes" class="rec-pills" data-motion-switch></div>
                     <div
                         id="favoritesContainer"
                         class="grid gap-content auto-rows-fr"
+                        data-records
                         data-section-id="favoritesContainer"
                         data-default-view="cards"
                     >
@@ -4662,8 +4666,7 @@
                                 Напоминания
                             </h2>
                             <p class="text-sm text-gray-600 dark:text-gray-400 mt-1 max-w-xl">
-                                «Вернуться к закладке через N дней», перезвон,
-                                уточнение по задаче — без сервера.
+                                Перезвонить, уточнить, вернуться к закладке: приложение напомнит в срок.
                             </p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
@@ -5403,7 +5406,7 @@
                 }
             });
         </script>
-        <script type="module" src="./script.js?v=20261231-1232"></script>
-        <script type="module" src="./js/entry.js?v=20261231-1232"></script>
+        <script type="module" src="./script.js?v=20261231-1805"></script>
+        <script type="module" src="./js/entry.js?v=20261231-1805"></script>
     </body>
 </html>

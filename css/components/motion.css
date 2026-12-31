@@ -136,7 +136,7 @@ html :is(.motion-surface, #searchResults, #moreTabsDropdown):not(.motion-static)
 @keyframes motion-pop-in {
     from {
         opacity: 0;
-        transform: scale(0.96) translateY(6px);
+        transform: translateY(var(--motion-distance)) scale(var(--motion-scale-from));
     }
     to {
         opacity: 1;
@@ -146,17 +146,37 @@ html :is(.motion-surface, #searchResults, #moreTabsDropdown):not(.motion-static)
 @keyframes motion-rise-in {
     from {
         opacity: 0;
-        transform: translateY(8px);
+        transform: translateY(var(--motion-distance));
     }
     to {
         opacity: 1;
         transform: none;
     }
 }
+@keyframes motion-drop-in {
+    from {
+        opacity: 0;
+        transform: translateY(calc(var(--motion-distance-sm) * -1)) scale(var(--motion-scale-from));
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@keyframes motion-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+@keyframes motion-spin {
+    to {
+        transform: rotate(1turn);
+    }
+}
 @keyframes motion-slide-in {
     from {
         opacity: 0;
-        transform: translateX(10px);
+        transform: translateX(var(--motion-distance));
     }
     to {
         opacity: 1;
@@ -165,7 +185,7 @@ html :is(.motion-surface, #searchResults, #moreTabsDropdown):not(.motion-static)
 }
 @keyframes motion-sheet-in {
     from {
-        transform: translateY(24px);
+        transform: translateY(calc(var(--motion-distance-lg) * 1.5));
         opacity: 0;
     }
     to {
@@ -229,6 +249,43 @@ details[open] > :not(summary) {
 }
 details > summary {
     cursor: pointer;
+}
+
+/* Высота раскрывается плавно там, где браузер умеет считать «auto»; иначе — только проявление. */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    html[data-motion='full'] details:not([data-motion-static]) {
+        interpolate-size: allow-keywords;
+    }
+    html[data-motion='full'] details:not([data-motion-static])::details-content {
+        block-size: 0;
+        overflow-y: clip;
+        transition:
+            block-size var(--motion-base) var(--ease-out),
+            content-visibility var(--motion-base) allow-discrete;
+    }
+    html[data-motion='full'] details[open]:not([data-motion-static])::details-content {
+        block-size: auto;
+        overflow-y: visible;
+        animation: motion-unfold-clip var(--motion-base);
+    }
+}
+
+/* Обрезать содержимое нужно только на время раскрытия: меню внутри блока должны выходить за край. */
+@keyframes motion-unfold-clip {
+    from,
+    to {
+        overflow-y: clip;
+    }
+}
+
+/* ---------- Смена панели внутри вкладок ---------- */
+[role='tabpanel']:not([hidden]):not(.hidden):not([data-motion-static]) {
+    animation: motion-fade-in var(--motion-base) var(--ease-out);
+}
+/* Подложка переключателя переезжает под подписями (js/ui/motion-attach.js). */
+.motion-switching {
+    position: relative;
+    isolation: isolate;
 }
 
 /* ---------- Удаление элемента: плавное схлопывание (js: animateRemoval) ---------- */

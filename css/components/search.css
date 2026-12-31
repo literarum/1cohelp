@@ -80,6 +80,31 @@ mark {
 /* ----------------------------------- */
 /*      Расширенные параметры поиска   */
 /* ----------------------------------- */
+/* Панель лежит поверх страницы: раньше она раздвигала шапку, и вся страница пересчитывалась
+   на открытии. Появление — только прозрачность и сдвиг, без раскладки. */
+#staticHeaderWrapper > header {
+    position: relative;
+}
 #advancedSearchOptions {
-    transition: opacity var(--motion-base) var(--ease-out);
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 45;
+    margin: 0;
+    box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.45);
+    transition:
+        opacity var(--motion-fast) var(--ease-out),
+        transform var(--motion-base) var(--ease-emph),
+        display var(--motion-base) allow-discrete;
+}
+#advancedSearchOptions.hidden {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+}
+@starting-style {
+    #advancedSearchOptions:not(.hidden) {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
 }

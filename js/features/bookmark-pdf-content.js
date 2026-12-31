@@ -7,17 +7,19 @@
  *
  * Блок:
  *   { type: 'paragraph', runs, align }      runs — [{ text, bold, italic, underline, strike,
- *   { type: 'heading', level, runs }                   color, highlight, href, appLink, code,
- *                                                      scale (кегль к обычному), pad (отступ строки) } | { br: true }]
+ *   { type: 'heading', level, runs }                   color, highlight, href, app, code,
+ *                                                      pt (кегль), font (sans|serif|mono), script (sub|sup),
+ *                                                      pad (отступ строки) } | { br: true }]
+ *                                          align, lh (интервал), indent (пт)
  *   { type: 'list', ordered, items: [{ runs, depth, marker }] }
  *   { type: 'quote', blocks }
  *   { type: 'code', text }
- *   { type: 'table', rows: [{ header, cells: [runs] }] }
+ *   { type: 'table', rows: [{ header, cells: [{ runs, align, span }] }] }
  *   { type: 'hr' }
  *   { type: 'figures', items: [figureModel] }  — одна строка («Рядом») или одно изображение
  */
 
-import { BOOKMARK_SIZES, readFigureModel } from './bookmark-rich-text.js';
+import { BOOKMARK_SIZES, cleanFontName, readFigureModel } from './bookmark-rich-text.js';
 import { splitAppLinkTokens } from './app-links.js';
 
 const BLOCK_TAGS = new Set([
@@ -45,11 +47,44 @@ const BLOCK_TAGS = new Set([
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
 const URL_RE = /\b(https?:\/\/[^\s<>"')\]]+[^\s<>"')\].,;:!?])/gi;
 
+/** Именованные цвета, которые встречаются во вставленном тексте (Word, почта, сайты). */
+const NAMED_COLORS = {
+    black: '#000000',
+    white: '#ffffff',
+    gray: '#808080',
+    grey: '#808080',
+    silver: '#c0c0c0',
+    red: '#ff0000',
+    maroon: '#800000',
+    crimson: '#dc143c',
+    orange: '#ffa500',
+    yellow: '#ffff00',
+    olive: '#808000',
+    lime: '#00ff00',
+    green: '#008000',
+    darkgreen: '#006400',
+    lightgreen: '#90ee90',
+    aqua: '#00ffff',
+    cyan: '#00ffff',
+    teal: '#008080',
+    blue: '#0000ff',
+    navy: '#000080',
+    darkblue: '#00008b',
+    lightblue: '#add8e6',
+    fuchsia: '#ff00ff',
+    magenta: '#ff00ff',
+    purple: '#800080',
+    pink: '#ffc0cb',
+    brown: '#a52a2a',
+    darkred: '#8b0000',
+};
+
 /** Цвет из CSS: rgb()/rgba()/#hex → [r, g, b] в 0..1; прозрачный/невалидный → null. */
 export function parseCssColor(value) {
-    const v = String(value || '')
+    const raw = String(value || '')
         .trim()
         .toLowerCase();
+    const v = NAMED_COLORS[raw] || raw;
     if (!v || v === 'transparent' || v === 'inherit' || v === 'initial' || v === 'currentcolor')
         return null;
     let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(v);
@@ -76,23 +111,42 @@ export function safeExternalHref(href) {
     return /^(https?:\/\/|mailto:)/i.test(h) ? h : null;
 }
 
-const BASE_PX = BOOKMARK_SIZES[3];
 const NAMED_PX = { 'x-small': 1, small: 2, medium: 3, large: 4, 'x-large': 5, 'xx-large': 6 };
-/** Кегль из CSS → множитель к обычному тексту; null — размер не задан или непонятен. */
-function fontScale(value, parent = 1) {
+/** Кегль из CSS → пункты; null — размер не задан или непонятен. parent — кегль вокруг, пт. */
+function fontPt(value, parent) {
     const v = String(value || '')
         .trim()
         .toLowerCase();
     const n = parseFloat(v);
-    let k = null;
-    if (v in NAMED_PX) k = BOOKMARK_SIZES[NAMED_PX[v]] / BASE_PX;
+    let pt = null;
+    if (v in NAMED_PX) pt = BOOKMARK_SIZES[NAMED_PX[v]] * 0.75;
     else if (!(n > 0)) return null;
-    else if (v.endsWith('px')) k = n / BASE_PX;
-    else if (v.endsWith('pt')) k = (n * 4) / 3 / BASE_PX;
-    else if (v.endsWith('rem')) k = n;
-    else if (v.endsWith('em')) k = n * parent;
-    else if (v.endsWith('%')) k = (n / 100) * parent;
-    return k && Math.round(Math.max(0.7, Math.min(2.6, k)) * 100) / 100;
+    else if (v.endsWith('px')) pt = n * 0.75;
+    else if (v.endsWith('pt')) pt = n;
+    else if (v.endsWith('rem')) pt = n * 10;
+    else if (v.endsWith('em')) pt = n * (parent || 10);
+    else if (v.endsWith('%')) pt = (n / 100) * (parent || 10);
+    return pt && Math.round(Math.max(6, Math.min(72, pt)) * 10) / 10;
+}
+
+/** Род шрифта: в PDF встраиваются свои гарнитуры, поэтому переносится начертание, а не имя. */
+function fontKind(value) {
+    const name = cleanFontName(value);
+    if (!name || name === 'system-ui') return null;
+    if (/mono|consol|courier|code/i.test(name)) return 'mono';
+    const serif = /times|georgia|cambria|garamond|palatino|book|roman|antiqua|serif/i.test(name);
+    return serif && !/sans/i.test(name) ? 'serif' : 'sans';
+}
+
+/** Отступ и межстрочный интервал блока. */
+function boxOf(el) {
+    const box = { align: alignOf(el) };
+    const lh = parseFloat(el.style?.lineHeight);
+    if (lh >= 1 && lh <= 3) box.lh = lh;
+    const left = el.style?.marginLeft || '';
+    const px = parseFloat(left) * (left.endsWith('em') ? 13 : 1);
+    if (px > 0) box.indent = Math.min(150, Math.round(px * 0.75));
+    return box;
 }
 
 function styleOf(el, parent) {
@@ -102,12 +156,14 @@ function styleOf(el, parent) {
     if (tag === 'I' || tag === 'EM') s.italic = true;
     if (tag === 'U' || tag === 'INS') s.underline = true;
     if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') s.strike = true;
+    if (tag === 'SUB') s.script = 'sub';
+    if (tag === 'SUP') s.script = 'sup';
     if (tag === 'CODE' || tag === 'KBD' || tag === 'SAMP') s.code = true;
     if (tag === 'A') {
         const raw = el.getAttribute('href') || '';
         const ext = safeExternalHref(raw);
         if (ext) s.href = ext;
-        else if (raw.startsWith('#app/')) s.appLink = true;
+        else if (raw.startsWith('#app/')) s.app = raw;
     }
     if (tag === 'FONT' && el.getAttribute('color')) {
         const c = parseCssColor(el.getAttribute('color'));
@@ -123,8 +179,12 @@ function styleOf(el, parent) {
         const deco = `${st.textDecoration || ''} ${st.textDecorationLine || ''}`;
         if (deco.includes('underline')) s.underline = true;
         if (deco.includes('line-through')) s.strike = true;
-        const k = fontScale(st.fontSize, parent.scale);
-        if (k) s.scale = Math.abs(k - 1) < 0.04 ? undefined : k;
+        const pt = fontPt(st.fontSize, parent.pt);
+        if (pt) s.pt = pt;
+        const kind = fontKind(st.fontFamily);
+        if (kind) s.font = kind;
+        if (st.verticalAlign === 'sub') s.script = 'sub';
+        else if (st.verticalAlign === 'super') s.script = 'sup';
         const c = parseCssColor(st.color);
         // Светлый цвет текста (тёмная тема редактора) на белой бумаге не читается.
         if (c) s.color = luminance(c) > 0.82 ? null : c;
@@ -142,9 +202,19 @@ function pushText(runs, text, style) {
 }
 function cleanStyle(s) {
     const o = {};
-    for (const k of ['bold', 'italic', 'underline', 'strike', 'code', 'href', 'appLink'])
+    for (const k of [
+        'bold',
+        'italic',
+        'underline',
+        'strike',
+        'code',
+        'href',
+        'app',
+        'pt',
+        'font',
+        'script',
+    ])
         if (s[k]) o[k] = s[k];
-    if (s.scale) o.scale = s.scale;
     if (s.color) o.color = s.color;
     if (s.highlight) o.highlight = s.highlight;
     return o;
@@ -187,7 +257,7 @@ const hasText = (runs) => runs.some((r) => !r.br && r.text.trim());
 
 function alignOf(el) {
     const a = (el.style?.textAlign || el.getAttribute?.('align') || '').toLowerCase();
-    return a === 'center' || a === 'right' ? a : 'left';
+    return a === 'center' || a === 'right' || a === 'justify' ? a : 'left';
 }
 
 /** Внутренние ссылки [текст](#app/...) и голые URL в простом тексте → runs. */
@@ -195,7 +265,7 @@ function plainTextRuns(text, style = {}) {
     const runs = [];
     for (const part of splitAppLinkTokens(text)) {
         if (part.type === 'link') {
-            pushText(runs, part.label, { ...style, appLink: true });
+            pushText(runs, part.label, { ...style, app: part.href || true });
             continue;
         }
         const lines = part.text.split('\n');
@@ -296,7 +366,7 @@ function handleBlock(el, out, ctx) {
         const norm = normalizeRuns(runs);
         // Уровни редактора: h2 = «Заголовок 1», h3 = «Заголовок 2», h4+ = «Заголовок 3».
         const level = Math.min(3, Math.max(1, Number(tag[1]) - 1 || 1));
-        if (hasText(norm)) out.push({ type: 'heading', level, runs: norm });
+        if (hasText(norm)) out.push({ type: 'heading', level, runs: norm, ...boxOf(el) });
         return;
     }
     if (tag === 'UL' || tag === 'OL') {
@@ -326,14 +396,16 @@ function handleBlock(el, out, ctx) {
             if (!cells.length) continue;
             rows.push({
                 header: cells.every((c) => c.tagName === 'TH'),
-                cells: cells.map((c) => {
-                    const runs = [];
-                    collectInline(c, styleOf(c, {}), runs);
-                    return normalizeRuns(runs);
-                }),
+                cells: cells.map((c) => ({
+                    runs: normalizeRuns(cellRuns(c, styleOf(c, ctx.style || {}))),
+                    align: alignOf(c),
+                    span: Math.max(1, Math.min(20, Number(c.getAttribute('colspan')) || 1)),
+                })),
             });
         }
         if (rows.length) out.push({ type: 'table', rows });
+        for (const fig of el.querySelectorAll('figure[data-shot], figure[data-shot-temp]'))
+            out.push({ type: 'figures', items: [readFigureModel(fig)] });
         return;
     }
     // p, div, section, li вне списка — абзац или контейнер с блоками.
@@ -345,29 +417,87 @@ function handleBlock(el, out, ctx) {
     const runs = [];
     collectInline(el, styleOf(el, ctx.style || {}), runs);
     const norm = normalizeRuns(runs);
-    if (hasText(norm)) out.push({ type: 'paragraph', runs: norm, align: alignOf(el) });
+    if (hasText(norm)) out.push({ type: 'paragraph', runs: norm, ...boxOf(el) });
 }
+
+/** Содержимое ячейки строками: абзацы и пункты списков внутри неё не склеиваются. */
+function cellRuns(el, style) {
+    const runs = [];
+    const brk = () => runs.length && !runs[runs.length - 1].br && runs.push({ br: true });
+    for (const node of el.childNodes) {
+        if (node.nodeType !== 1 || !BLOCK_TAGS.has(node.tagName)) {
+            collectInline(node, style, runs);
+            continue;
+        }
+        if (isFigure(node)) continue;
+        brk();
+        const st = styleOf(node, style);
+        if (node.tagName === 'LI') {
+            const list = node.parentElement;
+            const n = list?.tagName === 'OL' ? [...list.children].indexOf(node) + 1 : 0;
+            pushText(runs, n ? `${n}. ` : '– ', {});
+        }
+        runs.push(...cellRuns(node, st));
+        brk();
+    }
+    return runs;
+}
+
+const ROMAN = [
+    [50, 'l'],
+    [40, 'xl'],
+    [10, 'x'],
+    [9, 'ix'],
+    [5, 'v'],
+    [4, 'iv'],
+    [1, 'i'],
+];
+/** Номер пункта в виде, выбранном для списка (1, a, i). */
+function listNumber(n, kind) {
+    let text = String(n);
+    if (/alpha$/.test(kind)) {
+        text = '';
+        for (let k = n; k > 0; k = Math.floor((k - 1) / 26))
+            text = String.fromCharCode(97 + ((k - 1) % 26)) + text;
+    } else if (/roman$/.test(kind) && n < 90) {
+        text = '';
+        let rest = n;
+        for (const [v, s] of ROMAN) for (; rest >= v; rest -= v) text += s;
+    }
+    return `${/^upper/.test(kind) ? text.toUpperCase() : text}.`;
+}
+const BULLETS = ['disc', 'circle', 'square'];
 
 function collectList(listEl, list, depth, ctx) {
     let n = Number(listEl.getAttribute('start')) || 1;
+    const kind = listEl.style?.listStyleType || '';
+    const own = styleOf(listEl, ctx.style || {});
     for (const li of listEl.children) {
         if (li.tagName !== 'LI') continue;
         const runs = [];
         const nested = [];
+        const style = styleOf(li, own);
+        const box = boxOf(li);
         for (const ch of li.childNodes) {
             if (ch.nodeType === 1 && (ch.tagName === 'UL' || ch.tagName === 'OL')) nested.push(ch);
             else if (ch.nodeType === 1 && isFigure(ch)) continue;
             else if (ch.nodeType === 1 && BLOCK_TAGS.has(ch.tagName)) {
                 if (runs.length) runs.push({ br: true });
-                collectInline(ch, styleOf(ch, ctx.style || {}), runs);
-            } else collectInline(ch, ctx.style || {}, runs);
+                collectInline(ch, styleOf(ch, style), runs);
+                const inner = boxOf(ch);
+                if (inner.align !== 'left') box.align = inner.align;
+                if (inner.lh) box.lh = inner.lh;
+            } else collectInline(ch, style, runs);
         }
         const norm = normalizeRuns(runs);
         if (hasText(norm)) {
             list.items.push({
                 runs: norm,
                 depth,
-                marker: list.ordered ? `${n}.` : null,
+                marker: list.ordered ? listNumber(n, kind) : null,
+                bullet: BULLETS.includes(kind) ? kind : BULLETS[depth % 3],
+                align: box.align,
+                lh: box.lh,
                 ordered: listEl.tagName === 'OL',
                 index: n,
             });

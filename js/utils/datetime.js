@@ -62,6 +62,14 @@ export function formatDateLong(value, fallback = '—') {
         : fallback;
 }
 
+/** «декабрь 2026» */
+export function formatMonth(value, fallback = '—') {
+    const d = toDate(value);
+    return d
+        ? intl('month', { month: 'long', year: 'numeric' }).format(d).replace(' г.', '')
+        : fallback;
+}
+
 /** «13.12.2026, 09:05»; { seconds: true } — с секундами (подписи, отчёты). */
 export function formatDateTime(value, fallback = '—', { seconds = false } = {}) {
     const d = toDate(value);

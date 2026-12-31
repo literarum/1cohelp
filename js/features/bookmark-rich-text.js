@@ -1,3 +1,4 @@
+import { stripAppLinkTokens } from './app-links.js';
 import { linkify } from '../utils/html.js';
 import { isAppLinkHref } from './app-links.js';
 
@@ -14,11 +15,49 @@ const DROP = new Set(
 export const BOOKMARK_FONTS = [
     'system-ui',
     'Arial',
+    'Calibri',
+    'Cambria',
+    'Consolas',
+    'Courier New',
+    'Georgia',
+    'Segoe UI',
+    'Tahoma',
+    'Times New Roman',
+    'Trebuchet MS',
+    'Verdana',
+];
+/** Прежний набор хранится без запасного шрифта — записи не меняются от одного открытия. */
+const PLAIN_FONTS = new Set([
+    'system-ui',
+    'Arial',
     'Verdana',
     'Georgia',
     'Times New Roman',
     'Courier New',
-];
+]);
+const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|inherit|initial|unset|-apple-system|BlinkMacSystemFont|ui-[a-z-]+)$/i;
+/** Имя шрифта из CSS → чистое имя; общие и системные семейства — ''. */
+export function cleanFontName(value) {
+    const name = String(value || '')
+        .split(',')[0]
+        .replace(/["']/g, '')
+        .trim();
+    if (/^system-ui$/i.test(name)) return 'system-ui';
+    const known = BOOKMARK_FONTS.find((f) => f.toLowerCase() === name.toLowerCase());
+    if (known) return known;
+    return GENERIC.test(name) || !/^[\p{L}][\p{L}\d .-]{1,40}$/u.test(name) ? '' : name;
+}
+/** Имя → значение font-family с запасным шрифтом того же рода: на другом ПК шрифта может не быть. */
+export function fontStack(value) {
+    const name = cleanFontName(value);
+    if (!name || PLAIN_FONTS.has(name)) return name;
+    const spare = /mono|consol|courier|code/i.test(name)
+        ? 'monospace'
+        : /cambria|serif|roman|garamond|book|palatino|times/i.test(name) && !/sans/i.test(name)
+          ? 'serif'
+          : 'sans-serif';
+    return `"${name}", ${spare}`;
+}
 export const BOOKMARK_SIZES = { 1: 10, 2: 13, 3: 16, 4: 18, 5: 24, 6: 32, 7: 48 };
 
 /*
@@ -201,8 +240,8 @@ function cleanStyles(source, target) {
         const v = color(style.getPropertyValue(key).trim());
         if (v) target.style.setProperty(key, v);
     }
-    const font = style.fontFamily.replace(/["']/g, '').trim();
-    if (BOOKMARK_FONTS.includes(font)) target.style.fontFamily = font;
+    const font = fontStack(style.fontFamily);
+    if (font) target.style.fontFamily = font;
     const namedSizes = {
         'xx-small': '10px',
         'x-small': '13px',
@@ -216,8 +255,12 @@ function cleanStyles(source, target) {
     const size = Object.hasOwn(namedSizes, style.fontSize)
         ? namedSizes[style.fontSize]
         : style.fontSize;
-    if (/^\d+(\.\d+)?px$/.test(size) && parseFloat(size) >= 10 && parseFloat(size) <= 72)
-        target.style.fontSize = size;
+    if (/^\d*\.?\d+(px|pt)$/.test(size)) {
+        // Word хранит кегль в пунктах; 6–96 пт.
+        const px = parseFloat(size) * (size.endsWith('pt') ? 4 / 3 : 1);
+        if (px >= 8 && px <= 128) target.style.fontSize = `${Math.round(px * 100) / 100}px`;
+    }
+    if (/^[1-3](\.\d{1,2})?$/.test(style.lineHeight)) target.style.lineHeight = style.lineHeight;
     if (/^(left|center|right|justify)$/.test(style.textAlign))
         target.style.textAlign = style.textAlign;
     if (/^(normal|bold|[4-9]00)$/.test(style.fontWeight))
@@ -279,7 +322,7 @@ export function sanitizeBookmarkHtml(value) {
             const span = document.createElement('span');
             span.style.cssText = el.style.cssText;
             const face = el.getAttribute('face');
-            if (BOOKMARK_FONTS.includes(face)) span.style.fontFamily = face;
+            if (fontStack(face)) span.style.fontFamily = fontStack(face);
             const size = Object.hasOwn(BOOKMARK_SIZES, el.getAttribute('size'))
                 ? BOOKMARK_SIZES[el.getAttribute('size')]
                 : null;
@@ -349,69 +392,13 @@ export function bookmarkDescriptionHtml(bookmark) {
     return bookmark?.description ? `<p>${linkify(String(bookmark.description))}</p>` : '';
 }
 
-const previewCache = new Map();
-const PREVIEW_CACHE_MAX = 400;
-
-/** Удаляет всё, что идёт в документе после узла (узел остаётся). */
-function dropFollowing(node, root) {
-    for (let n = node; n && n !== root; n = n.parentNode)
-        while (n.nextSibling) n.nextSibling.remove();
-}
-
-/**
- * Начало оформленного текста для карточки закладки. Карточка показывает лишь первые строки
- * (max-height 6rem, изображения скрыты), поэтому в DOM не нужно класть весь текст: длинная
- * закладка давала сотни узлов на карточку и замедляла вкладку. Обрезка идёт с запасом — видимая
- * часть совпадает с полным текстом. Результат кэшируется по содержимому.
- * @param {{description?: string, descriptionHtml?: string|null}} bookmark
- * @param {{maxChars?: number, maxNodes?: number}} [opts]
- */
-export function bookmarkPreviewHtml(bookmark, { maxChars = 900, maxNodes = 80 } = {}) {
-    const key = `${maxChars}|${maxNodes}|${bookmark?.descriptionHtml || ''}\u0000${bookmark?.description || ''}`;
-    const hit = previewCache.get(key);
-    if (hit !== undefined) return hit;
-    let html = bookmarkDescriptionHtml(bookmark);
-    if (html && typeof document !== 'undefined') {
-        const template = document.createElement('template');
-        template.innerHTML = html;
-        const root = template.content;
-        const walker = document.createTreeWalker(
-            root,
-            NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-        );
-        let chars = 0;
-        let nodes = 0;
-        let cut = false;
-        while (walker.nextNode()) {
-            const n = walker.currentNode;
-            if (n.nodeType === 3) {
-                const len = n.data.length;
-                if (chars + len > maxChars) {
-                    n.data = n.data.slice(0, Math.max(0, maxChars - chars)) + '…';
-                    dropFollowing(n, root);
-                    cut = true;
-                    break;
-                }
-                chars += len;
-            } else if (++nodes > maxNodes) {
-                // Пустой элемент сверх лимита не нужен; всё после него — тоже.
-                const prev = n.previousSibling || n.parentNode;
-                n.remove();
-                if (prev && prev !== root) dropFollowing(prev, root);
-                else while (root.lastChild && root.lastChild !== prev) root.lastChild.remove();
-                cut = true;
-                break;
-            }
-        }
-        if (cut) {
-            const div = document.createElement('div');
-            div.append(root);
-            html = div.innerHTML;
-        }
-    }
-    if (previewCache.size >= PREVIEW_CACHE_MAX) previewCache.clear();
-    previewCache.set(key, html);
-    return html;
+/** Начало текста закладки для карточек и строк: одной строкой, без оформления. */
+export function bookmarkPreviewText(bookmark, maxChars = 400) {
+    const text = stripAppLinkTokens(String(bookmark?.description || ''))
+        .slice(0, maxChars * 3)
+        .replace(/\s+/g, ' ')
+        .trim();
+    return text.length > maxChars ? `${text.slice(0, maxChars).trimEnd()}…` : text;
 }
 
 export function bookmarkDescriptionState(form) {

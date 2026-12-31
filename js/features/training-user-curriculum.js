@@ -7,7 +7,8 @@
 
 import { TRAINING_USER_CURRICULUM_BACKUP_KEY } from '../constants.js';
 import { getAllFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/indexeddb.js';
-import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { readJsonSetting } from '../services/settings-store.js';
+import { createMirror } from './training-mirror.js';
 import { htmlToLine } from '../utils/text.js';
 import { normalizeQuestion } from './training-quiz-core.js';
 
@@ -238,6 +239,7 @@ export function normalizeUserTrackRecord(raw) {
         ...(subtitle ? { subtitle } : {}),
         mode: 'textbook',
         steps,
+        ...(o.archivedAt ? { archivedAt: String(o.archivedAt).slice(0, 40) } : {}),
         createdAt,
         updatedAt,
     };
@@ -259,12 +261,25 @@ export function dedupeStepIds(steps) {
     });
 }
 
-function writeMirror(tracks) {
-    writeJsonSetting(TRAINING_USER_CURRICULUM_BACKUP_KEY, {
-        schemaVersion: 1,
-        tracks,
-        updatedAt: new Date().toISOString(),
-    });
+const mirror = createMirror(TRAINING_USER_CURRICULUM_BACKUP_KEY, (tracks) => ({
+    schemaVersion: 1,
+    tracks,
+    updatedAt: new Date().toISOString(),
+}));
+
+/** Запись той же версии уже проверена: разбирать материал при каждой перерисовке незачем. */
+const checked = new Map();
+function readRecord(raw) {
+    const version = [raw?.updatedAt, raw?.archivedAt, raw?.steps?.length].join('|');
+    const known = checked.get(raw?.id);
+    if (known?.version === version) return known.track;
+    const track = normalizeUserTrackRecord(raw);
+    if (track && raw.updatedAt) checked.set(raw.id, { version, track });
+    return track;
+}
+async function readAll() {
+    const all = await getAllFromIndexedDB('trainingUserCurriculum');
+    return (Array.isArray(all) ? all : []).map(readRecord).filter(Boolean);
 }
 
 function readMirrorTracks() {
@@ -308,17 +323,13 @@ export function reconcileUserCurriculumLists(a, b) {
 export async function loadUserCurriculumTracks(State) {
     let fromDb = [];
     try {
-        if (State?.db) {
-            const all = await getAllFromIndexedDB('trainingUserCurriculum');
-            fromDb = Array.isArray(all) ? all : [];
-        }
+        if (State?.db) fromDb = await readAll();
     } catch (e) {
         console.warn('[training-user-curriculum] IndexedDB read failed', e);
     }
-    const normalizedDb = fromDb.map(normalizeUserTrackRecord).filter(Boolean);
-    if (normalizedDb.length) {
-        writeMirror(normalizedDb);
-        return normalizedDb;
+    if (fromDb.length) {
+        if (!mirror.isKnown(fromDb)) mirror.later(readAll);
+        return fromDb;
     }
     const fromMirror = readMirrorTracks();
     if (fromMirror.length && State?.db) {
@@ -343,9 +354,20 @@ export async function saveUserCurriculumTrack(State, track, { keepDate = false }
     if (!State?.db) throw new Error('База данных недоступна');
     const payload = keepDate ? n : { ...n, updatedAt: new Date().toISOString() };
     await saveToIndexedDB('trainingUserCurriculum', payload);
-    const all = await getAllFromIndexedDB('trainingUserCurriculum');
-    const list = (Array.isArray(all) ? all : []).map(normalizeUserTrackRecord).filter(Boolean);
-    writeMirror(list);
+    checked.delete(payload.id);
+    mirror.later(readAll);
+}
+
+/** В архив и обратно. Дата правки не меняется: содержание модуля то же. */
+export async function setTrackArchived(State, id, on) {
+    const track = (await loadUserCurriculumTracks(State)).find((t) => t.id === id);
+    if (!track) throw new Error('Модуль не найден');
+    const { archivedAt: _was, ...rest } = track;
+    await saveUserCurriculumTrack(
+        State,
+        on ? { ...rest, archivedAt: new Date().toISOString() } : rest,
+        { keepDate: true },
+    );
 }
 
 /**
@@ -357,9 +379,8 @@ export async function deleteUserCurriculumTrack(State, id) {
     const sid = String(id || '').trim();
     if (!sid.startsWith('user-')) throw new Error('Некорректный идентификатор');
     await deleteFromIndexedDB('trainingUserCurriculum', sid);
-    const all = await getAllFromIndexedDB('trainingUserCurriculum');
-    const list = (Array.isArray(all) ? all : []).map(normalizeUserTrackRecord).filter(Boolean);
-    writeMirror(list);
+    checked.delete(sid);
+    mirror.now(await readAll());
 }
 
 /**

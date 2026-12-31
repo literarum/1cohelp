@@ -43,6 +43,8 @@ export const LOCAL_ENTRIES = Object.freeze({
     copilotSearchScopeV1: { kind: 'setting', label: 'Где искать', format: 'json' },
     xmlAnalyzerSearchOpts: { kind: 'setting', label: 'Поиск в анализаторе XML', format: 'json' },
     'copilot.clientAnalytics.expert.v1': { kind: 'setting', label: 'Подробный вид аналитики', format: 'text' },
+    'copilot1co:pdfBook_v1': { kind: 'setting', label: 'Разделы книги PDF', format: 'json' },
+    'copilot1co:richTextPasteMode_v1': { kind: 'setting', label: 'Вставка текста в редакторе', format: 'text' },
     'novice.builtInKnowledge': { kind: 'setting', label: 'Встроенные знания помощника', format: 'text' },
     'novice.builtInNeural': { kind: 'setting', label: 'Встроенная нейросеть помощника', format: 'text' },
     'copilot.whatsNew.v1': {

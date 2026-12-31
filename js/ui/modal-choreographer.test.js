@@ -3,13 +3,10 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
-    BACKDROP_CLOSABLE_IDS,
     changesLook,
     initModalChoreographer,
-    isBackdropClosable,
     findCloseButton,
     findPreferredField,
-    requestBackdropClose,
 } from './modal-choreographer.js';
 
 function mount(html) {
@@ -18,14 +15,6 @@ function mount(html) {
 
 describe('modal-choreographer', () => {
     beforeEach(() => mount(''));
-
-    it('закрытие по затемнению — только для окон из белого списка', () => {
-        expect(isBackdropClosable({ id: 'hotkeysModal' })).toBe(true);
-        expect(isBackdropClosable({ id: 'addModal' })).toBe(false);
-        expect(isBackdropClosable(null)).toBe(false);
-        expect(BACKDROP_CLOSABLE_IDS).toContain('algorithmModal');
-        expect(BACKDROP_CLOSABLE_IDS).not.toContain('editModal');
-    });
 
     it('findCloseButton: [data-modal-close], id*close, aria-label', () => {
         mount(
@@ -42,26 +31,14 @@ describe('modal-choreographer', () => {
         expect(findCloseButton(document.getElementById('m'))).toBeNull();
     });
 
-    it('requestBackdropClose нажимает штатную кнопку только при клике по самому затемнению', () => {
+    it('щелчок по свободному месту не закрывает окно', () => {
+        initModalChoreographer();
         mount(
-            `<div id="hotkeysModal"><div id="inner"><button id="closeHotkeysModalBtn">x</button></div></div>`,
+            `<div id="hotkeysModal" role="dialog" class="fixed inset-0"><button id="closeHotkeysModalBtn">x</button></div>`,
         );
-        const modal = document.getElementById('hotkeysModal');
-        const btn = document.getElementById('closeHotkeysModalBtn');
         const spy = vi.fn();
-        btn.addEventListener('click', spy);
-        expect(requestBackdropClose(modal, document.getElementById('inner'))).toBe(false);
-        expect(spy).not.toHaveBeenCalled();
-        expect(requestBackdropClose(modal, modal)).toBe(true);
-        expect(spy).toHaveBeenCalledTimes(1);
-    });
-
-    it('requestBackdropClose не закрывает окна с формами', () => {
-        mount(`<div id="addModal"><button id="closeAddModalBtn">x</button></div>`);
-        const modal = document.getElementById('addModal');
-        const spy = vi.fn();
-        document.getElementById('closeAddModalBtn').addEventListener('click', spy);
-        expect(requestBackdropClose(modal, modal)).toBe(false);
+        document.getElementById('closeHotkeysModalBtn').addEventListener('click', spy);
+        document.getElementById('hotkeysModal').click();
         expect(spy).not.toHaveBeenCalled();
     });
 

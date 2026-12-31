@@ -487,9 +487,6 @@ header .tab-btn { margin-inline: 0.0625rem; }
 #shablonyContent > :not(:last-child):not(.absolute):not(.fixed):not(.hidden):not([hidden]) {
     margin-bottom: var(--sp-block) !important;
 }
-.xml-analyzer-shell {
-    gap: var(--sp-block) !important;
-}
 
 /* ---------- Подсказка умного поиска ---------- */
 .search-hint {
@@ -526,8 +523,7 @@ header .tab-btn { margin-inline: 0.0625rem; }
 /* ---------- Контраст мелкого акцентного текста в тёмной теме (WCAG ≥ 4.5:1) ----------
    Фиолетовый акцент на тёмных поверхностях давал ~3:1 для 11–12 px текста.
    (#clientAnalyticsRecordCount — теперь метка ядра `chip primary`, контраст в ui-kit.css.) */
-html.dark #resetFontBtn,
-html.dark .xa-tab-active {
+html.dark #resetFontBtn {
     color: var(--color-primary-ink, var(--color-primary)) !important;
 }
 

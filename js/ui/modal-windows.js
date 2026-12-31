@@ -2392,15 +2392,25 @@ export function openBeside(overlay, key) {
  * (max-width), высота — не меньше 80% экрана. При показе содержимое часто ещё «Загрузка…».
  * @param {HTMLElement} panel
  */
-/** Последний щелчок (pointerdown): куда поставить окно для чтения, чтобы не закрыть карточки. */
-let lastPointer = null;
-
 function infoWindowSize(panel) {
     const natural = layoutRect(panel);
     const maxW = parseFloat(getComputedStyle(panel).maxWidth);
     const w = Math.min(vw() - EDGE * 2, Math.max(natural.w, Number.isFinite(maxW) ? maxW : 0, MIN_W));
     const h = Math.min(vh() - TOP_GAP - 24, Math.max(natural.h, Math.round(vh() * 0.8)));
     return { w, h };
+}
+
+/** Место по центру рабочей области для окна такого размера. */
+function centeredRect({ w, h }) {
+    const area = workArea();
+    const cw = Math.min(w, area.w);
+    const ch = Math.min(h, area.h);
+    return {
+        x: Math.round(area.x + (area.w - cw) / 2),
+        y: Math.max(TOP_GAP, Math.round((vh() - ch) / 2)),
+        w: cw,
+        h: ch,
+    };
 }
 
 /** Окно стало видимым (открыто модулем, развернуто из дока или создано). */
@@ -2450,7 +2460,9 @@ function afterShown(overlay, opts = {}) {
         syncBarState(overlay);
         followFor(overlay, 420);
         return;
-    } else if (memory[overlay.id]) rect = memory[overlay.id];
+    } else if (memory[overlay.id] && overlay.hasAttribute('data-mw-tool')) rect = memory[overlay.id];
+    // Размер, выбранный пользователем, помнится; место — всегда по центру.
+    else if (memory[overlay.id] && !others.length) rect = centeredRect(memory[overlay.id]);
     else if (others.length || overlay.hasAttribute('data-mw-clone')) {
         // Окно для чтения при показе часто ещё пустое («Загрузка…») и сжато по содержимому:
         // его размер — предельный (как у первого окна), иначе рядом вставало узкое окно 320 px.
@@ -2495,17 +2507,7 @@ function afterShown(overlay, opts = {}) {
         // часто ещё загружается («Загрузка…»), а у окна фиксированная высота.
         // Ширина — предельная ширина окна (max-width): часть окон сжимается по содержимому, а
         // в момент показа там ещё «Загрузка…», и окно вышло бы узким.
-        let { w, h } = infoWindowSize(s.panel);
-        let x = Math.round((vw() - w) / 2);
-        // Окно открыто щелчком по карточке — встаёт в половину экрана напротив щелчка, чтобы
-        // соседние карточки оставались видимыми и щелчок по следующей открыл её рядом.
-        const p = lastPointer;
-        const halfW = Math.floor((vw() - EDGE * 2 - SNAP_GAP) / 2);
-        if (p && performance.now() - p.t < 1500 && halfW >= MIN_W) {
-            w = Math.min(w, halfW);
-            x = p.x < vw() / 2 ? vw() - EDGE - w : EDGE;
-        }
-        rect = { x, y: Math.max(TOP_GAP, Math.round((vh() - h) / 2)), w, h };
+        rect = centeredRect(infoWindowSize(s.panel));
     }
     if (rect) enterFloating(overlay, rect, { animateBackdrop: false });
     else bringToFront(overlay);
@@ -2732,13 +2734,6 @@ export function initModalWindows() {
         else afterHidden(modal);
     });
     document.addEventListener('pointerdown', onPanelPointerDown, true);
-    document.addEventListener(
-        'pointerdown',
-        (e) => {
-            lastPointer = { x: e.clientX, t: performance.now() };
-        },
-        { capture: true, passive: true },
-    );
     document.addEventListener('dblclick', onPanelDblClick, true);
     document.addEventListener('click', onHeaderMaxClick, true);
     for (const id of ['win.up', 'win.side', 'win.down']) {

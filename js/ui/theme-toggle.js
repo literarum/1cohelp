@@ -17,22 +17,13 @@ export function setThemeToggleDependencies(dependencies) {
 export function initThemeToggle() {
     const themeToggleBtn = document.getElementById('themeToggle');
     themeToggleBtn?.addEventListener('click', async () => {
-        // Берём ВЫБРАННЫЙ режим (dark/light/auto), а не разрешённый: в режиме «Авто» на экране уже
-        // dark или light, и по нему цикл тёмная → светлая → авто → тёмная застревал.
-        const storedMode = deps.State?.userPreferences?.theme;
-        const currentAppTheme =
-            (['dark', 'light', 'auto'].includes(storedMode) ? storedMode : null) ||
-            document.documentElement.dataset.theme ||
-            deps.DEFAULT_UI_SETTINGS?.themeMode;
-        let nextTheme;
-
-        if (currentAppTheme === 'dark') {
-            nextTheme = 'light';
-        } else if (currentAppTheme === 'light') {
-            nextTheme = 'auto';
-        } else {
-            nextTheme = 'dark';
-        }
+        // Кнопка всегда меняет то, что видно: светлое на тёмное и обратно. Раньше в цикле был режим
+        // «Авто», и нажатие, ведущее в него, на экране ничего не меняло. «Авто» — в настройках.
+        const root = document.documentElement;
+        const shown =
+            root.dataset.theme || (root.classList.contains('dark') ? 'dark' : 'light');
+        const currentAppTheme = deps.State?.userPreferences?.theme || shown;
+        const nextTheme = shown === 'dark' ? 'light' : 'dark';
 
         if (typeof deps.setTheme !== 'function') {
             console.error('Функция setTheme не найдена!');

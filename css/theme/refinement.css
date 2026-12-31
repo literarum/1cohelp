@@ -99,7 +99,6 @@ html.dark {
 .cib-link-item,
 .ext-link-item,
 .reglament-item,
-.reglament-category,
 #mainAlgorithm .algorithm-step {
     border: 1px solid var(--refine-hairline);
     box-shadow: none;
@@ -112,8 +111,7 @@ html.dark {
 .bookmark-item:hover,
 .cib-link-item:hover,
 .ext-link-item:hover,
-.reglament-item:hover,
-.reglament-category:hover {
+.reglament-item:hover {
     border-color: color-mix(in srgb, var(--color-primary, #9933ff) 38%, var(--refine-hairline-strong));
     box-shadow: var(--refine-shadow-hover);
 }

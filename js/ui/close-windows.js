@@ -121,12 +121,17 @@ function closeQuiet(seen) {
 }
 
 let run = 0;
+let closingAll = 0;
+
+/** Идёт ли закрытие всех окон: в этот момент новые окна открывать нельзя. */
+export const isClosingAll = () => closingAll > 0;
 
 /** Закрыть все окна. @returns {boolean} было что закрывать */
 export function closeAll() {
     const id = ++run;
     const isCurrent = () => id === run;
     const seen = new Set();
+    closingAll++;
     const quiet = closeQuiet(seen);
     const rest = () => openWindows().filter((w) => w.asks && !seen.has(w.el));
     const any = quiet > 0 || rest().length > 0;
@@ -140,7 +145,9 @@ export function closeAll() {
             if (closeQuiet(seen)) await wait(REFOCUS_MS);
             deps.afterClose();
         }
-    })();
+    })()
+        // Исчезновение окон замечают чуть позже самого закрытия.
+        .finally(() => wait(REFOCUS_MS).then(() => closingAll--));
     return any;
 }
 

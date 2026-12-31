@@ -6,6 +6,7 @@ import { getFromIndexedDB, saveToIndexedDB, deleteFromIndexedDB } from '../db/in
 import { escapeHtml, highlightTextInString } from '../utils/html.js';
 import { ui } from '../ui/kit/recipes.js';
 import { EmptyState } from '../ui/kit/feedback.js';
+import { pillsHtml, recordHtml } from '../ui/kit/record.js';
 
 // ============================================================================
 // SEDO TYPES SYSTEM
@@ -887,7 +888,7 @@ export function renderSedoTypesContent(data, isEditing, searchQuery = '') {
     }
 
     mainContentContainer.className =
-        'bg-white dark:bg-gray-800 p-4 md:p-6 rounded-lg shadow-lg flex flex-col h-full';
+        'bg-gray-100 dark:bg-gray-800 p-content rounded-lg shadow-md';
     mainContentContainer.classList.toggle('sedo-is-editing', isEditing);
 
     console.log(
@@ -1225,6 +1226,146 @@ export function handleSedoSearch() {
     _renderSedoContentInner(infoContainer, filteredData, isSedoEditing, query);
 }
 
+/** Кто отправляет сообщение — свой цвет, чтобы таблица читалась по диагонали. */
+const SENDER_COLORS = { фонд: '#2563eb', страхователь: '#16a34a', оператор: '#d97706' };
+/** Выбранный отправитель: пусто — все. */
+let sedoSender = '';
+
+const senderOf = (item) =>
+    SENDER_COLORS[String(item.name || '').trim().toLowerCase()] ? String(item.name).trim() : '';
+
+/** Справка раздела: каждый блок — раскрывающаяся строка, а не сплошной текст под галочкой. */
+function createSedoMemo(blocks) {
+    const group = document.createElement('details');
+    group.className = 'sedo-box sedo-memo mb-6';
+    group.innerHTML = `<summary><i class="fas fa-circle-info" aria-hidden="true"></i><span>Справка по СЭДО</span><span class="rec-count">${blocks.length}</span><i class="fas fa-chevron-right" aria-hidden="true"></i></summary><div></div>`;
+    const box = group.lastElementChild;
+    for (const block of blocks) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.innerHTML = `<span>${escapeHtml(block.querySelector('h3')?.textContent || '')}</span><i class="fas fa-chevron-right" aria-hidden="true"></i>`;
+        const body = document.createElement('div');
+        body.className = 'sedo-memo-body';
+        body.append(block);
+        details.append(summary, body);
+        box.append(details);
+    }
+    return group;
+}
+
+/** Просмотр раздела: ссылки, отбор по отправителю и таблицы без пустых столбцов. */
+function renderSedoView(container, data, highlight, searchQuery) {
+    const articles = (Array.isArray(data.articleLinks) ? data.articleLinks : [])
+        .map((a) => (typeof a === 'string' ? { url: a } : a))
+        .filter((a) => a?.url || a?.text);
+    if (articles.length) {
+        const links = document.createElement('section');
+        links.className = 'rec-group mb-6';
+        links.innerHTML = `<div class="rec-group-head"><h3 class="rec-group-title">Полезные ссылки<span class="rec-count">${articles.length}</span></h3></div><div class="rec-box rec-box--list"></div>`;
+        for (const { url, text } of articles) {
+            const el = document.createElement(url ? 'a' : 'div');
+            el.className = 'rec';
+            if (url) {
+                el.href = url;
+                el.target = '_blank';
+                el.rel = 'noopener noreferrer';
+            }
+            el.innerHTML = recordHtml({
+                icon: url ? 'fas fa-globe' : 'fas fa-circle-info',
+                tone: url ? 'cyan' : 'gray',
+                heading: 'h4',
+                title: text || 'Статья о СЭДО',
+                meta: [url && { html: highlight(url) }],
+            });
+            links.lastElementChild.append(el);
+        }
+        container.append(links);
+    }
+
+    const tables = Array.isArray(data.tables) ? data.tables : [];
+    if (searchQuery && !tables.some((t) => t.items?.length)) {
+        container.append(
+            EmptyState.create({
+                icon: 'fa-magnifying-glass',
+                title: 'Ничего не нашлось',
+                text: `По запросу «${searchQuery}» нет ни кода, ни названия.`,
+            }),
+        );
+        return;
+    }
+
+    const senders = new Map();
+    for (const item of tables.flatMap((t) => t.items || [])) {
+        const who = senderOf(item);
+        if (who) senders.set(who, (senders.get(who) || 0) + 1);
+    }
+    if (!senders.has(sedoSender)) sedoSender = '';
+    const pills = document.createElement('div');
+    pills.className = 'rec-pills';
+    const applySender = () => {
+        const total = [...senders.values()].reduce((a, b) => a + b, 0);
+        pills.innerHTML =
+            senders.size > 1
+                ? pillsHtml(
+                      [
+                          { id: '', label: 'Все отправители', count: total },
+                          ...[...senders].map(([id, count]) => ({ id, label: id, count })),
+                      ],
+                      sedoSender,
+                  )
+                : '';
+        for (const row of container.querySelectorAll('tr[data-sender]'))
+            row.hidden = !!sedoSender && row.dataset.sender !== sedoSender;
+    };
+    pills.addEventListener('click', (e) => {
+        const pill = e.target.closest('[data-pill]');
+        if (!pill) return;
+        sedoSender = pill.dataset.pill;
+        applySender();
+    });
+
+    tables.forEach((tableData, tableIndex) => {
+        const items = tableData.items || [];
+        const columns = tableData.columns || Object.keys(items[0] || {});
+        const fields =
+            tableData.fields || ['code', 'name', 'in1C', 'desc'].slice(0, Math.max(3, columns.length));
+        // Столбец, в котором ни у одной строки ничего нет, только занимает место.
+        const used = fields
+            .slice(0, columns.length)
+            .map((field, i) => ({ field, title: columns[i] }))
+            .filter(({ field }) => items.some((item) => String(item[field] || '').trim()));
+        const cell = (item, { field }) => {
+            const value = highlight(String(item[field] || ''));
+            if (field === 'code') return `<td class="sedo-code">${value}</td>`;
+            const who = field === 'name' && senderOf(item);
+            return who
+                ? `<td><span class="sedo-who" style="--who:${SENDER_COLORS[who.toLowerCase()]}">${value}</span></td>`
+                : `<td>${value}</td>`;
+        };
+        const title = String(tableData.title || 'Без названия').replace(/\s*\(Тип, Отправитель[^)]*\)$/, '');
+        const box = document.createElement('section');
+        box.className = 'sedo-table-container rec-group mb-6';
+        box.dataset.tableIndex = tableIndex;
+        box.innerHTML = `<div class="rec-group-head"><h3 class="rec-group-title"><span>${highlight(title)}</span><span class="rec-count">${items.length}</span></h3></div>${
+            items.length
+                ? `<div class="sedo-box"><table class="sedo-table"><thead><tr>${used
+                      .map((c) => `<th>${escapeHtml(c.title)}</th>`)
+                      .join('')}</tr></thead><tbody>${items
+                      .map((item) => {
+                          const who = senderOf(item);
+                          return `<tr${who ? ` data-sender="${escapeHtml(who)}"` : ''}>${used.map((c) => cell(item, c)).join('')}</tr>`;
+                      })
+                      .join('')}</tbody></table></div>`
+                : '<p class="rec-note">Таблица пуста.</p>'
+        }`;
+        if (!pills.parentNode && items.some(senderOf)) {
+            box.querySelector('.rec-group-head').after(pills);
+        }
+        container.append(box);
+    });
+    applySender();
+}
+
 /**
  * Internal render function for SEDO content
  */
@@ -1282,36 +1423,18 @@ function _renderSedoContentInner(container, data, isEditing, searchQuery) {
         container.appendChild(descriptionSection);
         container.appendChild(infoWrap);
     } else {
-        const detailsLabel = document.createElement('label');
-        detailsLabel.className =
-            'flex items-center gap-2 mb-3 cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300 select-none';
-        const detailsCheckbox = document.createElement('input');
-        detailsCheckbox.type = 'checkbox';
-        detailsCheckbox.className =
-            'rounded border-gray-300 dark:border-gray-600 text-primary focus:ring-primary';
-        detailsCheckbox.setAttribute('aria-label', 'Показать дополнительную информацию по СЭДО');
-        detailsLabel.appendChild(detailsCheckbox);
-        detailsLabel.appendChild(document.createTextNode('Показать дополнительную информацию'));
-
-        const detailsWrapper = document.createElement('div');
-        detailsWrapper.id = 'sedoDetailsExtra';
-        detailsWrapper.className =
-            'sedo-details-extra overflow-hidden transition-[max-height] duration-300 ease-in-out';
-        detailsWrapper.appendChild(descriptionSection);
-        detailsWrapper.appendChild(infoWrap);
-
-        detailsCheckbox.addEventListener('change', () => {
-            detailsWrapper.classList.toggle('sedo-details-extra-visible', detailsCheckbox.checked);
-        });
-
-        container.appendChild(detailsLabel);
-        container.appendChild(detailsWrapper);
+        container.appendChild(createSedoMemo([descriptionSection, ...infoWrap.children]));
     }
 
     const highlight = (text) => {
         if (!searchQuery || isEditing || !text) return escapeHtml(String(text));
         return highlightTextInString(String(text), searchQuery);
     };
+
+    if (!isEditing) {
+        renderSedoView(container, data, highlight, searchQuery);
+        return;
+    }
 
     // Render article links section
     const linksSectionContainer = document.createElement('div');
@@ -1330,72 +1453,25 @@ function _renderSedoContentInner(container, data, isEditing, searchQuery) {
     const linksDisplayArea = document.createElement('div');
     linksDisplayArea.className = 'bg-white dark:bg-gray-700 p-3 rounded-lg shadow mb-3';
 
-    if (isEditing) {
-        const textarea = document.createElement('textarea');
-        textarea.id = 'sedoArticleLinksEditInput';
-        textarea.className =
-            'w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700/80 focus:outline-none focus:ring-2 focus:ring-primary text-gray-900 dark:text-gray-100 min-h-[100px] text-sm';
-        textarea.placeholder =
-            'Каждая ссылка с новой строки. Для добавления описания используйте | (вертикальная черта) после URL.';
-        textarea.value = articles
-            .map((item) => {
-                if (typeof item === 'string') return item;
-                return item.url ? `${item.url}${item.text ? `|${item.text}` : ''}` : item.text;
-            })
-            .join('\n');
-        linksDisplayArea.appendChild(textarea);
-    } else {
-        if (articles.length > 0) {
-            const ul = document.createElement('ul');
-            ul.className = 'space-y-2';
-            articles.forEach((item) => {
-                if (!item) return;
-                const li = document.createElement('li');
-                li.className =
-                    'text-gray-700 dark:text-gray-300 break-words list-disc list-inside ml-5';
-
-                const itemUrl = typeof item === 'string' ? item : item.url;
-                const itemText = typeof item === 'object' ? item.text : null;
-
-                if (itemUrl) {
-                    const a = document.createElement('a');
-                    a.href = itemUrl;
-                    a.innerHTML = highlight(itemUrl);
-                    a.className = 'text-primary hover:underline break-all';
-                    a.target = '_blank';
-                    a.rel = 'noopener noreferrer';
-                    li.appendChild(a);
-                    if (itemText) {
-                        const descSpan = document.createElement('span');
-                        descSpan.className = 'ml-2 text-sm text-gray-500 dark:text-gray-400 italic';
-                        descSpan.innerHTML = `— ${highlight(itemText)}`;
-                        li.appendChild(descSpan);
-                    }
-                } else if (itemText) {
-                    li.innerHTML = highlight(itemText);
-                }
-                ul.appendChild(li);
-            });
-            linksDisplayArea.appendChild(ul);
-        } else {
-            linksDisplayArea.innerHTML =
-                '<p class="text-sm text-gray-500 dark:text-gray-400">Ссылок или дополнительной информации не добавлено.</p>';
-        }
-    }
+    const textarea = document.createElement('textarea');
+    textarea.id = 'sedoArticleLinksEditInput';
+    textarea.className =
+        'w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700/80 focus:outline-none focus:ring-2 focus:ring-primary text-gray-900 dark:text-gray-100 min-h-[100px] text-sm';
+    textarea.placeholder =
+        'Каждая ссылка с новой строки. Для добавления описания используйте | (вертикальная черта) после URL.';
+    textarea.value = articles
+        .map((item) => {
+            if (typeof item === 'string') return item;
+            return item.url ? `${item.url}${item.text ? `|${item.text}` : ''}` : item.text;
+        })
+        .join('\n');
+    linksDisplayArea.appendChild(textarea);
 
     linksSectionContainer.appendChild(linksDisplayArea);
     container.appendChild(linksSectionContainer);
 
     // Render tables
     if (data.tables && Array.isArray(data.tables)) {
-        if (data.tables.length === 0 && searchQuery && !isEditing) {
-            const noResultsEl = document.createElement('p');
-            noResultsEl.className = 'text-center text-gray-500 dark:text-gray-400 py-4';
-            noResultsEl.textContent = `По запросу "${searchQuery}" в таблицах ничего не найдено.`;
-            container.appendChild(noResultsEl);
-            return;
-        }
-
         data.tables.forEach((tableData, tableIndex) => {
             const tableContainerDiv = document.createElement('div');
             tableContainerDiv.className = 'sedo-table-container mb-6';
@@ -1507,12 +1583,6 @@ function injectSedoEditStyles() {
         .dark .sedo-is-editing .editing-cell:focus {
             background-color: rgba(255, 200, 0, 0.15);
         }
-        .sedo-details-extra {
-            max-height: 0;
-        }
-        .sedo-details-extra.sedo-details-extra-visible {
-            max-height: 5000px;
-        }
     `;
     document.head.appendChild(style);
     console.log('Стили для режима редактирования СЭДО успешно добавлены.');
@@ -1531,6 +1601,14 @@ export async function highlightAndScrollSedoItem(
     if (!sedoTabPanel) {
         console.error('highlightAndScrollSedoItem: Панель СЭДО не найдена.');
         return;
+    }
+
+    // Номера строк относятся к полной таблице: поиск и отбор на время перехода снимаем.
+    const search = document.getElementById('sedoSearchInput');
+    if (!isSedoEditing && (search?.value || sedoSender)) {
+        if (search) search.value = '';
+        sedoSender = '';
+        handleSedoSearch();
     }
 
     // Find the table

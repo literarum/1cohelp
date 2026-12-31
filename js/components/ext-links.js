@@ -5,11 +5,11 @@
  * Содержит функции для работы с внешними ссылками.
  */
 
-import { escapeHtml, linkify } from '../utils/html.js';
+import { deleteAction, editAction, recordHtml } from '../ui/kit/record.js';
+import { linkify } from '../utils/html.js';
 import { getAllFromIndexedDB } from '../db/indexeddb.js';
 import { folderColorStyle } from '../utils/folder-colors.js';
 import { NotificationService } from '../services/notification.js';
-import { ui } from '../ui/kit/recipes.js';
 import { EmptyState } from '../ui/kit/feedback.js';
 
 // Цвета категорий: палитра + произвольный #rrggbb (js/utils/folder-colors.js), отрисовка через --fc
@@ -80,7 +80,7 @@ export async function getAllExtLinks() {
 /**
  * Создает DOM элемент внешней ссылки
  */
-export function createExtLinkElement(link, categoryMap = {}, viewMode = 'cards') {
+export function createExtLinkElement(link, categoryMap = {}) {
     if (!link || typeof link !== 'object' || typeof link.id === 'undefined') {
         console.warn('createExtLinkElement: передан невалидный объект link.', link);
         return null;
@@ -134,24 +134,7 @@ export function createExtLinkElement(link, categoryMap = {}, viewMode = 'cards')
         : link.category != null
           ? `Категория (ID: ${link.category})`
           : '';
-    let categoryBadgeHTML = '';
-    if (categoryData) {
-        categoryBadgeHTML = `
-            <span class="${ui('chip tag', 'folder-badge folder-chip')}" style="${folderColorStyle(categoryData.color)}" title="Папка: ${escapeHtml(
-                categoryData.name,
-            )}">
-                ${escapeHtml(categoryData.name)}
-            </span>`;
-    } else if (categoryDisplayName) {
-        categoryBadgeHTML = `
-             <span class="${ui('chip tag', 'folder-badge')}" title="Категория с ID: ${escapeHtml(
-                 String(link.category),
-             )} не найдена в списке">
-                ${escapeHtml(categoryDisplayName)}
-            </span>`;
-    }
-
-    let urlHostnameHTML = '';
+    let host = '';
     let cardClickOpensUrl = false;
     let urlForHref = '#';
     try {
@@ -162,15 +145,9 @@ export function createExtLinkElement(link, categoryMap = {}, viewMode = 'cards')
             }
         }
         urlForHref = new URL(fixedUrl).href;
-        const hostnameForDisplay = new URL(urlForHref).hostname.replace('www.', '');
-        urlHostnameHTML = `<a href="${urlForHref}" target="_blank" rel="noopener noreferrer" class="text-gray-500 dark:text-gray-400 text-xs inline-flex items-center hover:underline" title="Перейти: ${escapeHtml(
-            link.url,
-        )}"><i class="fas fa-link mr-1 opacity-75"></i>${escapeHtml(hostnameForDisplay)}</a>`;
+        host = new URL(urlForHref).hostname.replace(/^www\./, '');
         cardClickOpensUrl = true;
     } catch {
-        urlHostnameHTML = `<span class="text-red-500 text-xs inline-flex items-center" title="Некорректный URL: ${escapeHtml(
-            String(link.url),
-        )}"><i class="fas fa-exclamation-triangle mr-1"></i>Некорр. URL</span>`;
         cardClickOpensUrl = false;
     }
 
@@ -184,59 +161,28 @@ export function createExtLinkElement(link, categoryMap = {}, viewMode = 'cards')
             ? getFavBtnFunc(link.id, 'extLink', 'extLinks', link.title, link.description, isFav)
             : '';
 
-    const safeTitle = escapeHtml(link.title);
-    const safeDescription = escapeHtml(link.description || 'Нет описания');
-    const descriptionLinked = linkify(link.description || 'Нет описания');
-
-    if (viewMode === 'cards') {
-        linkElement.className =
-            'ext-link-item view-item group relative flex flex-col justify-between p-4 rounded-lg shadow-sm bg-white dark:bg-gray-700 transition-shadow duration-200 border border-gray-200 dark:border-gray-700 h-full';
-
-        const mainContentHTML = `
-            <div class="flex-grow min-w-0 cursor-pointer pt-10 mb-3" data-action="open-link">
-                <h3 class="font-semibold text-base text-gray-900 dark:text-gray-100 mb-1 truncate w-full" title="${safeTitle}">${safeTitle}</h3>
-                <p class="ext-link-description text-gray-600 dark:text-gray-400 text-sm mb-2 line-clamp-2 w-full" title="${safeDescription}">${descriptionLinked}</p>
-            </div>
-            <div class="ext-link-meta mt-auto pt-2 border-t border-gray-200 dark:border-gray-600 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                ${categoryBadgeHTML}
-                ${urlHostnameHTML}
-            </div>
-        `;
-        const actionsHTML = `
-            <div class="ext-link-actions absolute top-2 right-2 z-10 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                ${favButtonHTML}
-                <button data-action="edit" class="${ui('btn accent icon-sm round')}" title="Редактировать">
-                    <i class="fas fa-edit fa-fw text-sm"></i>
-                </button>
-                <button data-action="delete" class="${ui('btn ghost-danger icon-sm round')}" title="Удалить">
-                    <i class="fas fa-trash fa-fw text-sm"></i>
-                </button>
-            </div>
-        `;
-        linkElement.innerHTML = mainContentHTML + actionsHTML;
-    } else {
-        linkElement.className =
-            'ext-link-item view-item group flex items-center p-content-sm rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors duration-150 cursor-pointer';
-        linkElement.innerHTML = `
-            <div class="flex-grow min-w-0 flex items-center cursor-pointer" data-action="open-link">
-                <i class="fas fa-link text-gray-400 dark:text-gray-500 mr-4 flex-shrink-0"></i>
-                <div class="min-w-0 flex-1">
-                    <h3 class="font-medium text-gray-900 dark:text-gray-100 truncate" title="${safeTitle}">${safeTitle}</h3>
-                    <p class="ext-link-description text-sm text-gray-500 dark:text-gray-400 truncate mt-0.5" title="${safeDescription}">${descriptionLinked}</p>
-                </div>
-            </div>
-            <div class="ext-link-actions flex-shrink-0 ml-4 flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                ${categoryBadgeHTML}
-                ${favButtonHTML}
-                <button data-action="edit" class="${ui('btn accent icon-sm round')}" title="Редактировать">
-                    <i class="fas fa-edit fa-fw text-sm"></i>
-                </button>
-                <button data-action="delete" class="${ui('btn ghost-danger icon-sm round')}" title="Удалить">
-                    <i class="fas fa-trash fa-fw text-sm"></i>
-                </button>
-            </div>
-        `;
-    }
+    const color = categoryData?.color;
+    linkElement.className = 'ext-link-item view-item rec';
+    linkElement.innerHTML = recordHtml({
+        icon: 'fas fa-globe',
+        tone: color ? 'var(--fc)' : 'cyan',
+        title: link.title,
+        textHtml: link.description ? linkify(link.description) : '',
+        meta: [
+            cardClickOpensUrl
+                ? { icon: 'fas fa-arrow-up-right-from-square', text: host, title: String(link.url) }
+                : { icon: 'fas fa-triangle-exclamation', text: 'Адрес записан с ошибкой', tone: 'red' },
+            categoryDisplayName && {
+                icon: 'fas fa-folder',
+                text: categoryDisplayName,
+                title: categoryData ? '' : `Категория ${link.category} не найдена в списке`,
+            },
+        ],
+        actions: editAction() + deleteAction() + favButtonHTML,
+        actionsClass: 'ext-link-actions',
+        action: 'open-link',
+    });
+    if (color) linkElement.setAttribute('style', folderColorStyle(color));
 
     linkElement.dataset.url = cardClickOpensUrl ? urlForHref : '';
     return linkElement;
@@ -252,10 +198,6 @@ export async function renderExtLinks(links, categoryInfoMap = {}) {
         return;
     }
 
-    const currentView =
-        (State && State.viewPreferences && State.viewPreferences['extLinksContainer']) ||
-        extLinksContainer.dataset.defaultView ||
-        'cards';
     const resolvedCategoryMap = { ...(categoryInfoMap || {}) };
 
     // Подтягиваем категории из БД, если в карточках есть category, но map пустой/неполный.
@@ -288,11 +230,11 @@ export async function renderExtLinks(links, categoryInfoMap = {}) {
 
     if (!links || links.length === 0) {
         extLinksContainer.innerHTML =
-            EmptyState.html({ title: 'Нет сохраненных внешних ресурсов.' });
+            EmptyState.html({ icon: 'fa-globe', title: 'Здесь будут нужные сайты', text: 'Добавьте кабинеты, справочники и сервисы, которые открываете каждый день.' });
     } else {
         const fragment = document.createDocumentFragment();
         for (const link of links) {
-            const linkElement = createExtLinkElement(link, resolvedCategoryMap, currentView);
+            const linkElement = createExtLinkElement(link, resolvedCategoryMap);
             if (linkElement) {
                 fragment.appendChild(linkElement);
             }

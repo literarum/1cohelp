@@ -18,7 +18,7 @@ import * as FavoritesDB from './db/favorites.js';
 
 // Импорты сервисов
 import { NotificationService } from './services/notification.js';
-import { ExportService, setLoadingOverlayManager } from './services/export.js';
+import { setLoadingOverlayManager } from './services/export.js';
 import { registerCoreServices } from './core/kernel.js';
 
 // Импорты компонентов
@@ -65,7 +65,6 @@ export async function initApp() {
         // 2. Инициализация сервисов
         console.log('[App Init] Инициализация сервисов...');
         NotificationService.init();
-        ExportService.init();
         console.log('[App Init] Сервисы инициализированы.');
 
         // 3. Инициализация компонентов
@@ -142,7 +141,7 @@ export function setDependencies(deps) {
         showAppConfirm: deps.showAppConfirm,
     });
 
-    // Установка loadingOverlayManager для ExportService
+    // Установка loadingOverlayManager для выгрузки в PDF
     if (deps.loadingOverlayManager) {
         setLoadingOverlayManager(deps.loadingOverlayManager);
     }
@@ -165,7 +164,6 @@ window.CopilotApp = {
     },
     Services: {
         notification: NotificationService,
-        export: ExportService,
     },
     Components: {
         modals: Modals,

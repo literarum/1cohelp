@@ -214,6 +214,14 @@ const MODAL_REGISTRY = [
         run: () => tryWindowFn('startNewAppeal'),
     },
     {
+        key: 'pdfBook',
+        label: 'База знаний в PDF',
+        subtitle: 'Одна книга: обложка, содержание, разделы, указатель. Можно выбрать, что включить',
+        score: 0.95,
+        keywords: ['pdf', 'пдф', 'книга', 'экспорт', 'печать', 'база', 'выгруз', 'документ', 'book'],
+        run: () => tryWindowFn('openPdfBook'),
+    },
+    {
         key: 'encryptedExport',
         label: 'Экспорт базы с паролем',
         subtitle: 'Сжатая зашифрованная копия (AES-256): ИНН и заметки не читаются без пароля',

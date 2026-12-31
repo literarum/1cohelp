@@ -304,6 +304,7 @@ details[open] > summary > .nvl-chevron {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 0.5rem;
     min-width: 5.75rem;
     min-height: 2rem;
     padding: 0.25rem 0.75rem;

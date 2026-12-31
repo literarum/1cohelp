@@ -18,7 +18,7 @@ import { stepNeedsNoInnHelpLink } from './main-algo-inn-link.js';
 import { getFromIndexedDB, saveToIndexedDB } from '../db/indexeddb.js';
 import { animateFreshItems } from '../ui/motion.js';
 import { resolveAdditionalInfo, createAdditionalInfoElement } from './step-additional-info.js';
-import { stepRichHtml } from './step-description.js';
+import { exampleRichHtml, stepRichHtml } from './step-description.js';
 import { Segmented } from '../ui/kit/segmented.js';
 import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
 
@@ -390,7 +390,7 @@ export async function renderMainAlgorithm() {
 
         const addInfo = resolveAdditionalInfo(step);
         if (addInfo.top.text) {
-            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', linkify));
+            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', linkify, addInfo.top.html));
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
@@ -430,7 +430,12 @@ export async function renderMainAlgorithm() {
         if (!numbersOnly && step.example) {
             const exampleDiv = document.createElement('div');
             exampleDiv.className = 'mt-2 p-2 main-algo-example';
-            if (typeof step.example === 'string') {
+            if (exampleRichHtml(step)) {
+                exampleDiv.classList.add('step-rich-view', 'bookmark-rich-content', 'rich-text-view');
+                exampleDiv.innerHTML =
+                    (typeof step.example === 'string' ? '<strong>Пример:</strong>' : '') +
+                    exampleRichHtml(step);
+            } else if (typeof step.example === 'string') {
                 exampleDiv.innerHTML = `<strong>Пример:</strong><br>${escapeHtml(step.example)}`;
             } else if (typeof step.example === 'object' && step.example.type === 'list') {
                 let ex = '';
@@ -452,7 +457,7 @@ export async function renderMainAlgorithm() {
             collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
         if (addInfo.bottom.text) {
-            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify));
+            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify, addInfo.bottom.html));
         }
         stepDiv.appendChild(collapsibleBody);
         titleH3.addEventListener('click', async () => {
@@ -523,7 +528,7 @@ export async function renderMainAlgorithm() {
         });
         const addInfo = resolveAdditionalInfo(step);
         if (addInfo.top.text) {
-            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', linkify));
+            stepDiv.appendChild(createAdditionalInfoElement(addInfo.top.text, addInfo.top.level, 'top', linkify, addInfo.top.html));
         }
         const titleH3 = document.createElement('h3');
         titleH3.className = 'font-semibold text-gray-900 dark:text-gray-100 mb-2';
@@ -563,7 +568,12 @@ export async function renderMainAlgorithm() {
         if (!numbersOnly && step.example) {
             const exampleDiv = document.createElement('div');
             exampleDiv.className = 'mt-2 p-2 main-algo-example';
-            if (typeof step.example === 'string') {
+            if (exampleRichHtml(step)) {
+                exampleDiv.classList.add('step-rich-view', 'bookmark-rich-content', 'rich-text-view');
+                exampleDiv.innerHTML =
+                    (typeof step.example === 'string' ? '<strong>Пример:</strong>' : '') +
+                    exampleRichHtml(step);
+            } else if (typeof step.example === 'string') {
                 exampleDiv.innerHTML = `<strong>Пример:</strong><br>${escapeHtml(step.example)}`;
             } else if (typeof step.example === 'object' && step.example.type === 'list') {
                 let exampleHTML = '';
@@ -586,7 +596,7 @@ export async function renderMainAlgorithm() {
             collapsibleBody.appendChild(buildPhonesListElement(step, true));
         }
         if (addInfo.bottom.text) {
-            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify));
+            collapsibleBody.appendChild(createAdditionalInfoElement(addInfo.bottom.text, addInfo.bottom.level, 'bottom', linkify, addInfo.bottom.html));
         }
         stepDiv.appendChild(collapsibleBody);
         if (isCollapsible) {

@@ -11,6 +11,7 @@ import {
     attachModalBackdropWheelScroll,
     deactivateModalFocus,
     enhanceModalAccessibility,
+    focusFieldSoon,
 } from '../ui/modals-manager.js';
 import { SCREENSHOT_EDIT_FIELD } from '../ui/screenshot-attachment-field.js';
 import { formatTagsForInput } from '../features/global-tags.js';
@@ -574,15 +575,7 @@ export async function showAddBookmarkModal(bookmarkToEditId = null) {
     document.body.classList.add('overflow-hidden');
     activateModalFocus(modal);
 
-    if (titleInput) {
-        setTimeout(() => {
-            try {
-                titleInput.focus();
-            } catch (focusError) {
-                console.warn(`${LOG_PREFIX} Не удалось установить фокус:`, focusError);
-            }
-        }, 50);
-    }
+    focusFieldSoon(titleInput);
 
     refreshModalEntityHistoryToolbar('bookmarkModal').catch(() => {});
 }
@@ -693,15 +686,7 @@ export async function showEditBookmarkModal(id) {
         activateModalFocus(modal);
         if (typeof addEscapeHandler === 'function') addEscapeHandler(modal);
 
-        if (titleInput) {
-            setTimeout(() => {
-                try {
-                    titleInput.focus();
-                } catch (focusError) {
-                    console.warn('Не удалось установить фокус (edit bookmark):', focusError);
-                }
-            }, 50);
-        }
+        focusFieldSoon(titleInput);
 
         refreshModalEntityHistoryToolbar('bookmarkModal').catch(() => {});
     } catch (error) {

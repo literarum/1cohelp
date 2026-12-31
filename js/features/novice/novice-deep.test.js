@@ -210,6 +210,24 @@ describe('гибридные подсказки с глубокой модель
         const k = await buildKnowledge(deps({ deep: reviveDeep(await model()) }));
         expect(advise(k, { notes: 'принтер не печатает' }).materials[0].key).toBe('bm:2');
     });
+    it('из соседних статей первая — та, чьё название целиком об обращении; OLD не мешает', async () => {
+        const text = 'Принтер не печатает: проверьте лоток, бумагу и драйвер.';
+        const list = [
+            { id: 1, title: 'Принтер не печатает чеки кассы склада (2/3)', description: text },
+            { id: 2, title: 'OLD Принтер не печатает (1/3)', description: text },
+            ...bookmarks.filter((b) => b.id !== 2).map((b) => ({ ...b, id: b.id + 10 })),
+        ];
+        const k = await buildKnowledge(
+            deps({
+                deep: reviveDeep(await model()),
+                getAll: async (s) => (s === 'bookmarks' ? list : []),
+            }),
+        );
+        const { materials } = advise(k, { notes: 'принтер не печатает' });
+        expect(materials[0].key).toBe('bm:2');
+        // Метка «Скорее всего, это» бывает только у первой подсказки.
+        expect(materials.slice(1).some((m) => m.lead)).toBe(false);
+    });
     it('поиск по группам векторов (IVF) на большой базе находит то же по смыслу', async () => {
         // ivfMin: 1 — группы строятся и на трёх материалах (обычно с 20 000).
         const k = await buildKnowledge(deps({ deep: reviveDeep(await model()), ivfMin: 1 }));

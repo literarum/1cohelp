@@ -13,7 +13,13 @@ import {
     QUESTION_TYPES,
     typeOf,
 } from './training-quiz-core.js';
-import { createQuestionForm, iconButton, questionProblem } from './training-quiz-editor.js';
+import {
+    createQuestionForm,
+    iconButton,
+    questionLine,
+    questionProblem,
+    TYPE_ICON,
+} from './training-quiz-editor.js';
 import { plainQuestion } from './training-quiz-session.js';
 import { mountTrainingRichEditor } from './training-rich-editor.js';
 
@@ -23,13 +29,9 @@ const PAGES = [
     ['task', 'Задание'],
     ['rules', 'Правила'],
 ];
-const TYPE_ICON = {
-    single: 'fa-circle-dot',
-    multi: 'fa-square-check',
-    text: 'fa-pen',
-    order: 'fa-arrow-down-1-9',
-    match: 'fa-right-left',
-};
+/** Список длиннее этого открывается кратким: одна строка на вопрос. */
+const COMPACT_FROM = 12;
+const SEARCH_FROM = 6;
 const newId = () => `q-${crypto.randomUUID().slice(0, 13)}`;
 /** У вопроса из прежнего теста id — отпечаток текста: по нему узнаются уже присланные результаты. */
 const oldId = (q) => (q.question && questionKey(q).length >= 4 ? questionKey(q) : newId());
@@ -68,6 +70,7 @@ export function createStudio(pack, act) {
     let timer = 0;
     let dirty = false;
     let saving = Promise.resolve();
+    let compact = questions.length > COMPACT_FROM;
 
     const title = h('input', {
         type: 'text',
@@ -93,11 +96,22 @@ export function createStudio(pack, act) {
 
     let rich = null;
     let richHost = null;
+    let richWas = '';
     const taskHtml = () => (rich ? rich.getHtml() : pack.instructionsHtml || '');
 
-    const ready = () => questions.filter((q) => !questionProblem(q));
-    function read() {
+    // Правка создаёт новый объект вопроса, остальные не меняются: проверять их заново незачем.
+    const problems = new WeakMap();
+    const problemOf = (q) => {
+        if (!problems.has(q)) problems.set(q, questionProblem(q));
+        return problems.get(q);
+    };
+    const ready = () => questions.filter((q) => !problemOf(q));
+    /** Набранное в открытой форме — в список вопросов. */
+    const capture = () => {
         if (form && questions[at]) questions[at] = form.read();
+    };
+    function read() {
+        capture();
         const good = ready().map(normalizeQuestion).filter(Boolean);
         const unfinished = good.length !== questions.length;
         return {
@@ -120,7 +134,7 @@ export function createStudio(pack, act) {
 
     function showStatus(text = '') {
         const n = ready().length;
-        const left = questions.filter((q) => questionProblem(q) && !isEmpty(q)).length;
+        const left = questions.filter((q) => problemOf(q) && !isEmpty(q)).length;
         status.textContent = [
             `Готово: ${n} ${pluralRu(n, ['вопрос', 'вопроса', 'вопросов'])}`,
             left ? `не дописано: ${left}` : '',
@@ -133,7 +147,7 @@ export function createStudio(pack, act) {
 
     function changed() {
         dirty = true;
-        read();
+        capture();
         refreshItem(at);
         showStatus('сохраняю…');
         clearTimeout(timer);
@@ -161,7 +175,7 @@ export function createStudio(pack, act) {
 
     // ─── Список вопросов ────────────────────────────────────────────────────
     function item(q, i) {
-        const problem = questionProblem(q);
+        const line = questionLine(q);
         const li = h(
             'li',
             { class: ['tst-item', i === at && 'is-active'], draggable: 'true' },
@@ -177,8 +191,10 @@ export function createStudio(pack, act) {
                 h(
                     'span',
                     { class: 'tst-text' },
-                    plainQuestion(q.question) || 'Новый вопрос',
-                    problem && !isEmpty(q) ? h('small', null, problem) : null,
+                    h('span', { class: 'tst-q' }, plainQuestion(q.question) || 'Новый вопрос'),
+                    isEmpty(q)
+                        ? null
+                        : h('small', { class: line.problem && 'is-problem' }, line.text),
                 ),
                 icon(`fas ${TYPE_ICON[typeOf(q)]} tst-type`),
             ),
@@ -186,13 +202,48 @@ export function createStudio(pack, act) {
         li.dataset.i = String(i);
         return li;
     }
-    const refreshItem = (i) => questions[i] && list.children[i]?.replaceWith(item(questions[i], i));
-    const drawList = () => list.replaceChildren(...questions.map(item));
+    const refreshItem = (i) => {
+        if (!questions[i]) return;
+        const next = item(questions[i], i);
+        next.hidden = list.children[i]?.hidden || false;
+        list.children[i]?.replaceWith(next);
+    };
+    const drawList = () => {
+        list.replaceChildren(...questions.map(item));
+        filterList();
+    };
+
+    const search = h('input', {
+        type: 'search',
+        class: 'tqe-field tst-search',
+        placeholder: 'Найти вопрос',
+        'aria-label': 'Найти вопрос',
+    });
+    const density = button('', () => {
+        compact = !compact;
+        filterList();
+        list.children[at]?.scrollIntoView({ block: 'nearest' });
+    });
+    const tools = h('div', { class: 'tst-tools' }, search, density);
+    function filterList() {
+        const q = search.value.trim().toLowerCase();
+        for (const li of list.children)
+            li.hidden = !!q && !li.textContent.toLowerCase().includes(q);
+        search.hidden = questions.length < SEARCH_FROM && !q;
+        density.hidden = questions.length < 2;
+        list.classList.toggle('is-compact', compact);
+        density.textContent = compact ? 'Развернуть все' : 'Свернуть все';
+        density.setAttribute('aria-expanded', String(!compact));
+    }
+    search.addEventListener('input', filterList);
 
     function open(i, focus = true) {
-        read();
+        capture();
+        const was = at;
         at = Math.max(0, Math.min(questions.length - 1, i));
-        drawList();
+        // Перерисовываются только прежняя и новая строки: в тесте бывают сотни вопросов.
+        refreshItem(was);
+        refreshItem(at);
         drawEditor();
         showStatus();
         list.children[at]?.scrollIntoView({ block: 'nearest' });
@@ -208,6 +259,7 @@ export function createStudio(pack, act) {
             where = 0;
         }
         // Свой id вопроса сохраняется: результаты разных тестов по нему складываются.
+        search.value = '';
         const taken = new Set(questions.map((q) => q.id));
         for (const q of items) {
             const id = q.id && !taken.has(q.id) ? q.id : newId();
@@ -324,6 +376,7 @@ export function createStudio(pack, act) {
         h(
             'aside',
             { class: 'tst-side' },
+            tools,
             list,
             listNote,
             h(
@@ -433,11 +486,16 @@ export function createStudio(pack, act) {
                 placeholder: 'Что прочитать и на что обратить внимание…',
             });
             rich.setHtml(pack.instructionsHtml || '');
-            richHost.addEventListener('input', changed);
-            richHost.addEventListener('focusout', () => {
+            richWas = rich.getHtml();
+            const richChanged = () => {
                 // Кнопки форматирования меняют текст без события input.
-                if (rich.getHtml() !== (pack.instructionsHtml || '')) changed();
-            });
+                const now = rich.getHtml();
+                if (now === richWas) return;
+                richWas = now;
+                changed();
+            };
+            richHost.addEventListener('input', richChanged);
+            richHost.addEventListener('focusout', richChanged);
         }
         return [
             h(

@@ -297,19 +297,8 @@ html.dark .ac-status[data-state='error'] i {
     display: none;
 }
 .ac-pane:not([hidden]) {
-    animation: ac-pane-in var(--motion-base) var(--ease-out) both;
+    animation: motion-rise-in var(--motion-base) var(--ease-out) both;
 }
-@keyframes ac-pane-in {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
 /* ---------- Группы, заголовки, подсказки ---------- */
 .ac-group {
     min-width: 0;

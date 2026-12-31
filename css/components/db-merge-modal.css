@@ -565,12 +565,7 @@ button.dbm-row-main {
     border-radius: 50%;
     border: 0.25rem solid color-mix(in srgb, var(--color-primary) 22%, transparent);
     border-top-color: var(--color-primary);
-    animation: dbm-spin 0.9s linear infinite;
-}
-@keyframes dbm-spin {
-    to {
-        transform: rotate(1turn);
-    }
+    animation: motion-spin 0.9s linear infinite;
 }
 .dbm-progress {
     width: min(20rem, 100%);

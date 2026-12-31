@@ -11,13 +11,14 @@
  */
 #appContent > main[data-app-main='true'],
 #sedoTypesInfoContainer,
-#doc-content-shablony,
-#extLinksContainer {
+#doc-content-shablony {
     overflow-x: clip !important;
     overflow-y: visible !important;
     overflow-clip-margin: 0.75rem;
 }
+/* Обрезка по дробной ширине съедала правую рамку строк — внешним ресурсам она не нужна. */
 #extLinksContainer {
+    overflow: visible !important;
     margin-right: 0 !important;
     padding-right: 0 !important;
 }

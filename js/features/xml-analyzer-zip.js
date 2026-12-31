@@ -39,11 +39,12 @@ export function uniqueZipNames(names) {
 
 /**
  * @param {Array<{name:string, data:Uint8Array}>} files
+ * @param {{ paths?: boolean }} [opts] paths — имена уже с папками (внутреннее устройство документа)
  * @returns {Uint8Array}
  */
-export function buildZipStored(files) {
+export function buildZipStored(files, { paths = false } = {}) {
     const enc = new TextEncoder();
-    const names = uniqueZipNames(files.map((f) => f.name));
+    const names = paths ? files.map((f) => f.name) : uniqueZipNames(files.map((f) => f.name));
     const parts = [];
     const central = [];
     let offset = 0;

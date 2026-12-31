@@ -29,7 +29,7 @@ export const fileTitle = (title) =>
 // Комплект
 // ---------------------------------------------------------------------------
 const forStudent = (pack) => {
-    const { draft: _draft, received: _received, ...rest } = pack;
+    const { draft: _draft, received: _received, archivedAt: _archived, ...rest } = pack;
     return rest;
 };
 
@@ -44,7 +44,7 @@ export function buildKit({ title, message = '', packs = [], tracks = [], files =
             title,
             message,
             packs: packs.filter((p) => p.questions.length).map(forStudent),
-            tracks,
+            tracks: tracks.map(({ archivedAt: _archived, ...t }) => t),
             files,
         },
         null,

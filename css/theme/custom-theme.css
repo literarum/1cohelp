@@ -179,10 +179,6 @@ body.custom-background-active
     background-color: var(--color-surface-2) !important;
 }
 
-.reglament-category {
-    background-color: var(--color-surface-2) !important;
-}
-
 /* --- ГРАНИЦЫ И РАЗДЕЛИТЕЛИ --- */
 body.custom-background-active
     :is(

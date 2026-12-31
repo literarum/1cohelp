@@ -159,10 +159,11 @@ export function chips(list) {
 export const text = (...children) => h('p', { class: 'nvl-text' }, ...children);
 
 /** Кнопка строки: primary — главное действие, danger — удаление. */
-export function button(label, onClick, { kind = '', disabled = false } = {}) {
+export function button(label, onClick, { kind = '', disabled = false, ic = '' } = {}) {
     const b = h(
         'button',
         { type: 'button', class: `nvl-btn${kind ? ` nvl-btn--${kind}` : ''}` },
+        ic ? icon(`fas ${ic}`) : null,
         label,
     );
     b.disabled = disabled;

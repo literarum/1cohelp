@@ -54,16 +54,8 @@ html.dark .tq-modal {
 }
 
 .tq-anim .tq-shell {
-    animation: tq-in var(--motion-base) var(--ease-out);
+    animation: motion-pop-in var(--motion-base) var(--ease-out);
 }
-
-@keyframes tq-in {
-    from {
-        opacity: 0;
-        transform: translateY(10px) scale(0.985);
-    }
-}
-
 .tq-head {
     display: flex;
     align-items: flex-start;
@@ -129,16 +121,8 @@ html.dark .tq-modal {
 }
 
 .tq-anim .tq-card {
-    animation: tq-card-in var(--motion-base) var(--ease-out);
+    animation: motion-slide-in var(--motion-base) var(--ease-out);
 }
-
-@keyframes tq-card-in {
-    from {
-        opacity: 0;
-        transform: translateX(10px);
-    }
-}
-
 .tq-chip {
     align-self: flex-start;
     margin: 0;

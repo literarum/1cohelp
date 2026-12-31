@@ -3,11 +3,13 @@
  * Одна и та же форма стоит в конструкторе тестов (training-studio.js) и в редакторе модуля.
  */
 
+import { yieldToMain } from '../utils/yield.js';
 import { h, icon } from '../ui/kit/dom.js';
 import { button, filePicker } from '../ui/kit/rows.js';
 import { readAsDataUrl } from '../services/files.js';
 import { plainQuestion } from './training-quiz-session.js';
-import { normalizeQuestion, QUESTION_TYPES, typeOf } from './training-quiz-core.js';
+import { pluralRu } from '../utils/plural.js';
+import { answerText, normalizeQuestion, QUESTION_TYPES, typeOf } from './training-quiz-core.js';
 
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 12;
@@ -356,87 +358,249 @@ const isBlank = (q) =>
     !q.question &&
     !q.explanation &&
     !q.image &&
-    !(q.options || q.answers || q.pairs || []).length;
+    !(q.options || q.answers || q.pairs || []).some((x) => (Array.isArray(x) ? x[0] || x[1] : x));
+
+export const TYPE_ICON = {
+    single: 'fa-circle-dot',
+    multi: 'fa-square-check',
+    text: 'fa-pen',
+    order: 'fa-arrow-down-1-9',
+    match: 'fa-right-left',
+};
+
+/** Ответ одной строкой для списка вопросов; у недописанного — чего не хватает. */
+export function questionLine(q) {
+    if (isBlank(q)) return { text: 'Пустой вопрос', problem: false };
+    const problem = questionProblem(q);
+    return problem
+        ? { text: problem, problem: true }
+        : { text: answerText(q).split('\n').join(' · '), problem: false };
+}
+
+/** Поле поиска нужно, когда список не помещается на экран. */
+const SEARCH_FROM = 6;
+/** Сколько форм строится за один проход при «Развернуть все»: окно не замирает. */
+const BATCH = 8;
 
 /**
- * Список вопросов шага модуля.
+ * Список вопросов шага модуля: карточки с номером, вопросом и верным ответом. Форма вопроса
+ * строится при первом раскрытии — сотни вопросов открываются мгновенно.
  * @param {object[]} items
- * @returns {{ el: HTMLElement, read: () => object[], incomplete: () => HTMLElement | null }}
+ * @returns {{ el: HTMLElement, read: () => object[], incomplete: () => HTMLElement | null,
+ *   changed: () => boolean }}
  */
 export function createQuizEditor(items = []) {
+    let structure = false;
+    let expanding = 0;
+    const cards = () => [...list.children];
     const list = h('ol', { class: 'tqe-list' });
-    const add = button('Добавить вопрос', () => {
-        const q = question({ question: '', options: ['', '', ''], correctIndex: 0 }, true);
-        list.append(q);
-        renumber();
-        q.querySelector('textarea').focus();
+    const total = h('span', { class: 'tqe-total', role: 'status' });
+    const search = h('input', {
+        type: 'search',
+        class: 'tqe-field tqe-search',
+        placeholder: 'Найти вопрос',
+        'aria-label': 'Найти вопрос',
     });
-    const el = h('div', { class: 'tqe' }, list, add);
+    const all = button('Развернуть все', () => void toggleAll());
+    const add = button(
+        'Добавить вопрос',
+        () => {
+            const q = question({ question: '', options: ['', '', ''], correctIndex: 0 });
+            list.append(q);
+            search.value = '';
+            refresh();
+            open(q, true);
+            q.querySelector('textarea').focus();
+        },
+        { kind: 'primary' },
+    );
+    const nothing = h('p', { class: 'nvl-note', hidden: true }, 'Таких вопросов нет');
+    const el = h(
+        'div',
+        { class: 'tqe' },
+        h('div', { class: 'tqe-tools' }, total, search, all),
+        list,
+        nothing,
+        add,
+    );
 
-    const renumber = () =>
-        [...list.children].forEach((li, i) => {
+    function refresh() {
+        const all_ = cards();
+        const q = search.value.trim().toLowerCase();
+        let shown = 0;
+        all_.forEach((li, i) => {
             li.querySelector('.tqe-number').textContent = `${i + 1}.`;
+            li.hidden = !!q && !li.querySelector('summary').textContent.toLowerCase().includes(q);
+            if (!li.hidden) shown += 1;
         });
+        const bad = all_.filter((li) => li.classList.contains('is-unfinished')).length;
+        total.textContent = [
+            `${all_.length} ${pluralRu(all_.length, ['вопрос', 'вопроса', 'вопросов'])}`,
+            bad ? `не дописано: ${bad}` : '',
+        ]
+            .filter(Boolean)
+            .join(' · ');
+        search.hidden = all_.length < SEARCH_FROM && !q;
+        nothing.hidden = !q || shown > 0;
+        all.hidden = all_.length < 2;
+        syncAll();
+    }
+    const syncAll = () => {
+        const visible = cards().filter((li) => !li.hidden);
+        const opened = visible.length > 0 && visible.every((li) => li.firstChild.open);
+        all.textContent = opened || expanding ? 'Свернуть все' : 'Развернуть все';
+        all.setAttribute('aria-expanded', String(opened));
+    };
 
-    function question(item, open = false) {
+    /** Раскрыть или свернуть карточку; форма появляется вместе с первым раскрытием. */
+    function open(li, on) {
+        if (on) li.build();
+        li.firstChild.open = on;
+        if (!on) li.sync();
+        syncAll();
+    }
+
+    async function toggleAll() {
+        if (expanding || all.getAttribute('aria-expanded') === 'true') {
+            expanding = 0;
+            for (const li of cards()) if (li.firstChild.open) open(li, false);
+            syncAll();
+            return;
+        }
+        const run = (expanding = Date.now());
+        const queue = cards().filter((li) => !li.hidden && !li.firstChild.open);
+        while (queue.length && expanding === run) {
+            for (const li of queue.splice(0, BATCH)) open(li, true);
+            if (queue.length) await yieldToMain();
+        }
+        if (expanding === run) expanding = 0;
+        syncAll();
+    }
+
+    function question(item) {
         const heading = h('span', { class: 'tqe-title' });
-        const form = createQuestionForm(item, { onChange: () => syncTitle() });
-        const syncTitle = () => {
-            heading.textContent = plainQuestion(form.question.value).trim() || 'Новый вопрос';
-        };
-        syncTitle();
-        const li = h(
-            'li',
-            { class: 'tqe-item' },
+        const answer = h('span', { class: 'tqe-answer' });
+        const kind = h('span', { class: 'tqe-kind' });
+        const body = h('div', { class: 'tqe-body' });
+        let form = null;
+        let initial = '';
+        const value = () => (form ? form.read() : item);
+        const details = h(
+            'details',
+            null,
             h(
-                'details',
-                open ? { open: true } : null,
-                h(
-                    'summary',
-                    null,
-                    h('span', { class: 'tqe-number' }),
-                    heading,
-                    icon('fas fa-chevron-right nvl-chevron'),
-                ),
+                'summary',
+                null,
+                h('span', { class: 'tqe-number' }),
+                h('span', { class: 'tqe-text' }, heading, answer),
+                kind,
+                icon('fas fa-chevron-right nvl-chevron'),
+            ),
+            body,
+        );
+        const li = h('li', { class: 'tqe-item' }, details);
+        li.sync = () => {
+            const q = value();
+            const line = questionLine(q);
+            heading.textContent = plainQuestion(q.question || '').trim() || 'Новый вопрос';
+            answer.textContent = line.text;
+            answer.classList.toggle('is-problem', line.problem);
+            li.classList.toggle('is-unfinished', line.problem);
+            kind.replaceChildren(icon(`fas ${TYPE_ICON[typeOf(q)]}`));
+            kind.title = QUESTION_TYPES[typeOf(q)];
+        };
+        li.build = () => {
+            if (form) return;
+            form = createQuestionForm(item, {
+                onChange: () => {
+                    const was = li.classList.contains('is-unfinished');
+                    li.sync();
+                    if (was !== li.classList.contains('is-unfinished')) refresh();
+                },
+            });
+            initial = JSON.stringify(form.read());
+            const shift = (by) => {
+                const near = by < 0 ? li.previousElementSibling : li.nextElementSibling;
+                if (!near) return;
+                if (by < 0) near.before(li);
+                else near.after(li);
+                structure = true;
+                refresh();
+                li.scrollIntoView?.({ block: 'nearest' });
+            };
+            body.replaceChildren(
+                form.el,
                 h(
                     'div',
-                    { class: 'tqe-body' },
-                    form.el,
+                    { class: 'tqe-foot' },
+                    iconButton('fa-arrow-up', 'Выше', () => shift(-1)),
+                    iconButton('fa-arrow-down', 'Ниже', () => shift(1)),
+                    iconButton('fa-clone', 'Копия вопроса', () => {
+                        const { id: _id, ...copy } = structuredClone(value());
+                        const next = question(copy);
+                        li.after(next);
+                        structure = true;
+                        refresh();
+                        open(next, true);
+                        next.scrollIntoView?.({ block: 'nearest' });
+                    }),
                     button(
                         'Удалить вопрос',
                         () => {
                             li.remove();
-                            renumber();
+                            structure = true;
+                            refresh();
                         },
                         { kind: 'danger' },
                     ),
                 ),
-            ),
-        );
-        li.readQuestion = form.read;
+            );
+        };
+        // Форма должна быть готова до раскрытия: иначе карточка раскрылась бы пустой.
+        details.firstChild.addEventListener('click', () => li.build());
+        details.addEventListener('toggle', () => {
+            li.build();
+            syncAll();
+        });
+        li.readQuestion = value;
+        li.isChanged = () => !!form && JSON.stringify(form.read()) !== initial;
+        li.sync();
         return li;
     }
 
-    list.append(...items.map((x) => question(x, !x.question)));
-    renumber();
+    search.addEventListener('input', refresh);
+    list.append(...items.map(question));
+    refresh();
+    // Пустая заготовка нового шага сразу готова к набору.
+    for (const li of cards()) if (isBlank(li.readQuestion())) open(li, true);
 
     return {
         el,
         /** Готовые вопросы; совсем пустые заготовки пропускаются. */
         read: () =>
-            [...list.children]
+            cards()
                 .map((li) => li.readQuestion())
                 .filter((q) => !isBlank(q))
                 .map(normalizeQuestion)
                 .filter(Boolean),
         /** Первый недописанный вопрос (раскрывается) или null. */
         incomplete: () => {
-            const li = [...list.children].find((x) => {
+            const li = cards().find((x) => {
                 const q = x.readQuestion();
                 return !isBlank(q) && questionProblem(q);
             });
-            if (li) li.querySelector('details').open = true;
+            if (li) {
+                li.hidden = false;
+                open(li, true);
+            }
             return li || null;
         },
+        /** Были ли настоящие правки: раскрытие вопросов ими не считается. */
+        changed: () =>
+            structure ||
+            cards()
+                .slice(items.length)
+                .some((li) => !isBlank(li.readQuestion())) ||
+            cards().some((li) => li.isChanged()),
     };
 }

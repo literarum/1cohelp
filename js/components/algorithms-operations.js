@@ -1,6 +1,6 @@
 'use strict';
 
-import { fillStepDescription } from './step-description.js';
+import { fillStepDescription, fillStepExample } from './step-description.js';
 import { escapeHtml } from '../utils/html.js';
 import { refreshAlgorithmHistoryToolbar } from '../history/algorithm-history-bridge.js';
 import {
@@ -11,6 +11,7 @@ import { formatTagsForInput } from '../features/global-tags.js';
 import { isMainStepCollapsibleInView } from './main-algo-collapse-persist.js';
 import { fillAdditionalInfoEditor } from './step-additional-info.js';
 import { ui } from '../ui/kit/recipes.js';
+import { focusFieldSoon } from '../ui/modals-manager.js';
 
 /**
  * Модуль операций с алгоритмами (редактирование, добавление)
@@ -704,7 +705,6 @@ export async function editAlgorithm(algorithmId, section = 'main') {
 
                 const titleInput = stepDiv.querySelector('.step-title');
                 const titlePreview = stepDiv.querySelector('.step-title-preview');
-                const exampleTextarea = stepDiv.querySelector('.step-example');
                 const isCopyableCheckbox = stepDiv.querySelector('.step-is-copyable');
                 const isCollapsibleCheckbox = stepDiv.querySelector('.step-is-collapsible');
                 const noInnHelpCheckbox = stepDiv.querySelector('.step-no-inn-help-checkbox');
@@ -729,9 +729,7 @@ export async function editAlgorithm(algorithmId, section = 'main') {
                     applyNumbersModeToStepDiv(stepDiv, !!numbersModeInputForInit?.checked);
                 }
                 fillStepDescription(stepDiv, step);
-                if (exampleTextarea && typeof formatExampleForTextarea === 'function') {
-                    exampleTextarea.value = formatExampleForTextarea(step.example);
-                }
+                fillStepExample(stepDiv, step);
                 fillAdditionalInfoEditor(stepDiv, step);
                 if (isMainAlgorithm && isCopyableCheckbox) {
                     isCopyableCheckbox.checked = step.isCopyable || false;
@@ -892,7 +890,7 @@ export async function editAlgorithm(algorithmId, section = 'main') {
         openAnimatedModal(editModal);
     }
     refreshAlgorithmHistoryToolbar().catch(() => {});
-    setTimeout(() => algorithmTitleInput.focus(), 50);
+    focusFieldSoon(algorithmTitleInput);
 }
 
 /**
@@ -973,6 +971,6 @@ export async function showAddModal(section) {
         openAnimatedModal(addModal);
     }
 
-    setTimeout(() => newAlgorithmTitle.focus(), 50);
+    focusFieldSoon(newAlgorithmTitle);
     console.log(`showAddModal (v2 - Collapse): Окно для секции '${section}' открыто.`);
 }

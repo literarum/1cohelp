@@ -95,6 +95,24 @@ export function activateModalFocus(modal) {
     }
 }
 
+/**
+ * Перевести курсор в поле, когда окно показалось. Если человек уже щёлкнул в окне сам,
+ * курсор не отбирается: иначе Delete или набор уходили бы не туда, куда он нажал.
+ * @param {HTMLElement | null | undefined} field
+ * @param {number} [delay]
+ */
+export function focusFieldSoon(field, delay = 50) {
+    if (!field) return;
+    const root = field.closest('[role="dialog"], .fixed') || document;
+    let chosen = false;
+    const onPointer = () => (chosen = true);
+    root.addEventListener('pointerdown', onPointer, true);
+    setTimeout(() => {
+        root.removeEventListener('pointerdown', onPointer, true);
+        if (!chosen && field.isConnected) field.focus();
+    }, delay);
+}
+
 export function deactivateModalFocus(modal) {
     if (!modal) return;
 
