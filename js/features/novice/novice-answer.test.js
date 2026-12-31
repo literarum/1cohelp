@@ -83,6 +83,21 @@ describe('ответ из базы', () => {
             expect((await ask(q)).level).toBe('none');
     });
 
+    it('общее слово без предмета вопроса — не ответ, но ближайший материал назван', async () => {
+        const a = await ask('открыть карточку товара на складском терминале при печати этикеток');
+        expect(a.level).toBe('none');
+        expect(a.near[0].key).toBe(a.source.key);
+        expect(new Set(a.near.map((x) => x.key)).size).toBe(a.near.length);
+    });
+
+    it('«клиент спрашивает» — не предмет вопроса', async () => {
+        const a = await ask('а что делать?', {
+            prev: 'Клиент спрашивает про перевыпуск сертификата',
+        });
+        expect(a.level).not.toBe('none');
+        expect(a.source.title).toBe('Перевыпуск сертификата');
+    });
+
     it('с моделью смысла вектор считается для вопроса и для фраз', async () => {
         const k = { ...(await knowledge) };
         const kinds = [];

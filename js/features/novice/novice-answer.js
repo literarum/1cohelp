@@ -124,6 +124,13 @@ const READ = Object.freeze({ docs: 8, perDoc: 5, total: 28 });
 export const ANSWER_CUT = Object.freeze({ show: 0.5, sure: 0.9 });
 /** Какая доля слов вопроса (по редкости) должна быть в ответе без оговорки. */
 const DIRECT_LEX = 0.5;
+/**
+ * «Похоже на ответ»: сколько веса слов самого вопроса должно быть в ответе и его источнике.
+ * Очень близкому по смыслу месту хватает меньшего. Без этого на обращения, ответа на которые в
+ * базе нет, предлагалось место с одним общим словом. Подобрано на 340 вопросах, у части которых
+ * верные материалы были спрятаны: ложных предложений стало меньше примерно в 2,5 раза.
+ */
+const COVER = Object.freeze({ enough: 0.4, close: 0.25, sem: 0.6 });
 /** Сколько значимых слов в коротком вопросе. */
 const SHORT = 4;
 const MAX_CHARS = 420;
@@ -151,11 +158,15 @@ function unitsOf(text) {
 /** Вопросительные слова: по ним понятно, что спрашивают, но это не предмет вопроса. */
 const ASK_WORDS =
     /(?<!\p{L})(?:как(?:ой|ая|ое|ие|ого|ому|им|их|ую)?|каким\s+образом|что|чем|чего|чему|когда|где|куда|откуда|кто|кому|кого|зачем|почему|сколько|(?:сколько|несколько)\s+(?:дней|времени|часов|раз)|делать|такое|значит|означает|можно|нужно|надо|нельзя|ли|если|подскажите|скажите|пожалуйста|найти|посмотреть|долго|скоро)(?!\p{L})/giu;
+/** Кто и как обратился — тоже не предмет: «Клиент спрашивает про перевыпуск» — о перевыпуске. */
+const TALK_WORDS =
+    /(?<!\p{L})(?:(?:клиент|абонент|пользовател)\p{L}{0,3}|(?:спрашива|спросил|интересу|говор|сообща|(?:по)?звонил|звонит(?!ь)|прос(?:ит|ят|ил)|обрати(?:л|в)|уточня)\p{L}*)(?!\p{L})/giu;
 /** Предмет вопроса; если кроме вопросительных слов ничего нет — весь вопрос. */
 const subjectOf = (q) => {
     const s = String(q)
         .replace(/сколько\s+(?:дней|времени|часов)/giu, 'срок')
-        .replace(ASK_WORDS, ' ');
+        .replace(ASK_WORDS, ' ')
+        .replace(TALK_WORDS, ' ');
     return contentStems(s).length ? s : String(q);
 };
 
@@ -417,10 +428,19 @@ export async function answerQuestion(k, question, o = {}) {
     const stray = own.size <= SHORT && [...own].some((s) => unknown.has(s));
     // «Когда» без срока и «что такое» без определения — не ответ, даже если слова те же.
     const beside = (kind === 'when' || kind === 'what' || kind === 'howmany') && !best.ok;
+    let covered = 0;
+    let ownWeight = 0;
+    for (const [st, w] of want) {
+        if (!own.has(st)) continue;
+        ownWeight += w;
+        covered += w * within(about, st);
+    }
+    const cover = ownWeight ? covered / ownWeight : 0;
+    const apart = cover < COVER.enough && !(best.sem >= COVER.sem && cover >= COVER.close);
     const level =
         best.score >= ANSWER_CUT.sure && direct
             ? 'sure'
-            : best.score >= ANSWER_CUT.show && !stray && !beside
+            : best.score >= ANSWER_CUT.show && !stray && !beside && !apart
               ? 'maybe'
               : 'none';
     return {
@@ -434,6 +454,7 @@ export async function answerQuestion(k, question, o = {}) {
         source,
         also,
         differs,
-        near,
+        // Место, которое не дотянуло до ответа, всё равно стоит открыть первым.
+        near: [source, ...near.filter((x) => docOf(x.key) !== docOf(source.key))].slice(0, 3),
     };
 }

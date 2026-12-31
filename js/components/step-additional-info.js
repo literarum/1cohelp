@@ -9,9 +9,11 @@
  * Старый формат (одно поле + две галки «вверху/внизу») читается без потерь: текст показывается
  * там же, где и раньше. При сохранении пишутся новые поля и «зеркало» старых — чтобы прежние
  * версии приложения и старые бэкапы не теряли текст.
+ * Оформление (если задано): additionalInfoTopHtml, additionalInfoBottomHtml.
  */
 
 import { escapeHtml } from '../utils/text.js';
+import { ensureRichField, fillRichField, hasStepFormatting, readRichField, safeStepHtml } from './step-rich-field.js';
 
 export const ADDITIONAL_INFO_LEVELS = Object.freeze(['subtle', 'normal', 'strong']);
 
@@ -42,16 +44,20 @@ function hasNewFormat(step) {
 /**
  * Что показывать сверху и снизу.
  * @param {any} step
- * @returns {{ top: { text: string, level: string }, bottom: { text: string, level: string } }}
+ * @returns {{ top: { text: string, level: string, html?: string }, bottom: { text: string, level: string, html?: string } }}
  */
 export function resolveAdditionalInfo(step) {
     const s = step && typeof step === 'object' ? step : {};
     const topLevel = normalizeAdditionalInfoLevel(s.additionalInfoTopLevel);
     const bottomLevel = normalizeAdditionalInfoLevel(s.additionalInfoBottomLevel);
     if (hasNewFormat(s)) {
+        const part = (text, level, html) => {
+            const value = String(text || '').trim();
+            return { text: value, level, ...(value && html && typeof html === 'string' ? { html } : {}) };
+        };
         return {
-            top: { text: String(s.additionalInfoTopText || '').trim(), level: topLevel },
-            bottom: { text: String(s.additionalInfoBottomText || '').trim(), level: bottomLevel },
+            top: part(s.additionalInfoTopText, topLevel, s.additionalInfoTopHtml),
+            bottom: part(s.additionalInfoBottomText, bottomLevel, s.additionalInfoBottomHtml),
         };
     }
     const legacy = typeof s.additionalInfoText === 'string' ? s.additionalInfoText.trim() : '';
@@ -66,9 +72,9 @@ export function resolveAdditionalInfo(step) {
 
 /**
  * Поля для сохранения в шаге (новые + зеркало старых).
- * @param {{ topText?: string, bottomText?: string, topLevel?: string, bottomLevel?: string }} v
+ * @param {{ topText?: string, bottomText?: string, topLevel?: string, bottomLevel?: string, topHtml?: string, bottomHtml?: string }} v
  */
-export function buildAdditionalInfoFields({ topText = '', bottomText = '', topLevel, bottomLevel } = {}) {
+export function buildAdditionalInfoFields({ topText = '', bottomText = '', topLevel, bottomLevel, topHtml, bottomHtml } = {}) {
     const top = String(topText || '').trim();
     const bottom = String(bottomText || '').trim();
     return {
@@ -76,6 +82,8 @@ export function buildAdditionalInfoFields({ topText = '', bottomText = '', topLe
         additionalInfoTopLevel: normalizeAdditionalInfoLevel(topLevel),
         additionalInfoBottomText: bottom,
         additionalInfoBottomLevel: normalizeAdditionalInfoLevel(bottomLevel),
+        ...(top && topHtml ? { additionalInfoTopHtml: topHtml } : {}),
+        ...(bottom && bottomHtml ? { additionalInfoBottomHtml: bottomHtml } : {}),
         // зеркало для старых версий: одно поле; если заполнены оба — старая версия покажет верхнее
         additionalInfoText: top || bottom,
         additionalInfoShowTop: !!top,
@@ -86,7 +94,7 @@ export function buildAdditionalInfoFields({ topText = '', bottomText = '', topLe
 /** Привести поля шага к новому формату (для загрузки/нормализации данных). */
 export function normalizeAdditionalInfoFields(step) {
     const r = resolveAdditionalInfo(step);
-    return buildAdditionalInfoFields({ topText: r.top.text, bottomText: r.bottom.text, topLevel: r.top.level, bottomLevel: r.bottom.level });
+    return buildAdditionalInfoFields({ topText: r.top.text, bottomText: r.bottom.text, topLevel: r.top.level, bottomLevel: r.bottom.level, topHtml: r.top.html, bottomHtml: r.bottom.html });
 }
 
 /** Текст обоих полей — для поиска и экспорта. */
@@ -109,20 +117,23 @@ const LEVEL_ICON = { subtle: 'fa-info', normal: 'fa-circle-info', strong: 'fa-tr
  * @param {string} level
  * @param {'top' | 'bottom'} position
  * @param {(t: string) => string} [linkify]
+ * @param {string} [html] сохранённое оформление
  */
-export function additionalInfoHtml(text, level, position, linkify) {
+export function additionalInfoHtml(text, level, position, linkify, html) {
     const lvl = normalizeAdditionalInfoLevel(level);
-    const body = typeof linkify === 'function' ? linkify(text) : escapeHtml(text);
+    const rich = safeStepHtml(html);
+    const body = rich || (typeof linkify === 'function' ? linkify(text) : escapeHtml(text));
+    const richClass = rich ? ' step-rich-view bookmark-rich-content rich-text-view' : '';
     const icon = `<i class="fas ${LEVEL_ICON[lvl]} step-addinfo__icon" aria-hidden="true"></i>`;
     const sr = lvl === 'strong' ? '<span class="sr-only">Важно: </span>' : '';
     const role = lvl === 'strong' ? ' role="note" aria-label="Важная информация"' : '';
-    return `<div class="additional-info-${position} step-addinfo step-addinfo--${lvl} step-addinfo--${position}" data-addinfo-level="${lvl}"${role}>${icon}<div class="step-addinfo__text">${sr}${body}</div></div>`;
+    return `<div class="additional-info-${position} step-addinfo step-addinfo--${lvl} step-addinfo--${position}" data-addinfo-level="${lvl}"${role}>${icon}<div class="step-addinfo__text${richClass}">${sr}${body}</div></div>`;
 }
 
 /** DOM-вариант для мест, которые собирают шаг через createElement. */
-export function createAdditionalInfoElement(text, level, position, linkify) {
+export function createAdditionalInfoElement(text, level, position, linkify, html) {
     const tpl = document.createElement('template');
-    tpl.innerHTML = additionalInfoHtml(text, level, position, linkify);
+    tpl.innerHTML = additionalInfoHtml(text, level, position, linkify, html);
     return /** @type {HTMLElement} */ (tpl.content.firstElementChild);
 }
 
@@ -179,21 +190,34 @@ function getLevel(stepDiv, position) {
 export function fillAdditionalInfoEditor(stepDiv, step) {
     if (!stepDiv) return;
     const r = resolveAdditionalInfo(step);
-    const top = stepDiv.querySelector('.step-additional-info-top');
-    const bottom = stepDiv.querySelector('.step-additional-info-bottom');
-    if (top) top.value = r.top.text;
-    if (bottom) bottom.value = r.bottom.text;
+    fillRichField(stepDiv, '.step-additional-info-top', r.top);
+    fillRichField(stepDiv, '.step-additional-info-bottom', r.bottom);
     setLevel(stepDiv, 'top', r.top.level);
     setLevel(stepDiv, 'bottom', r.bottom.level);
 }
 
+/** Подключить редакторы с оформлением к обоим полям раскрытого шага. */
+export function ensureAdditionalInfoEditors(stepDiv) {
+    for (const [position, title] of [['top', 'над шагом'], ['bottom', 'под шагом']])
+        ensureRichField(stepDiv, `.step-additional-info-${position}`, {
+            ariaLabel: `Дополнительная информация ${title}`,
+            toolbarLabel: `Форматирование: дополнительная информация ${title}`,
+            placeholder: position === 'top' ? 'Покажется над текстом шага…' : 'Покажется под текстом шага…',
+            className: 'step-rich-editor--compact',
+            tools: ['inline', 'colors', 'lists', 'insert', 'clean'],
+        });
+}
+
 /** Прочитать поля формы → поля шага для сохранения. */
 export function readAdditionalInfoEditor(stepDiv) {
-    const top = stepDiv ? stepDiv.querySelector('.step-additional-info-top') : null;
-    const bottom = stepDiv ? stepDiv.querySelector('.step-additional-info-bottom') : null;
+    const top = readRichField(stepDiv, '.step-additional-info-top');
+    const bottom = readRichField(stepDiv, '.step-additional-info-bottom');
+    const rich = ({ html }) => (hasStepFormatting(html) ? html : '');
     return buildAdditionalInfoFields({
-        topText: top ? top.value : '',
-        bottomText: bottom ? bottom.value : '',
+        topText: top.text,
+        bottomText: bottom.text,
+        topHtml: rich(top),
+        bottomHtml: rich(bottom),
         topLevel: stepDiv ? getLevel(stepDiv, 'top') : DEFAULT_LEVEL,
         bottomLevel: stepDiv ? getLevel(stepDiv, 'bottom') : DEFAULT_LEVEL,
     });

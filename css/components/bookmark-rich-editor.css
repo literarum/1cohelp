@@ -66,7 +66,9 @@
     display: none;
 }
 /* Волосяной разделитель между группами — одинаковый отступ с обеих сторон. */
-.bookmark-format-toolbar > .bookmark-format-group:not(.bookmark-format-group--more) + .bookmark-format-group:not(.bookmark-format-group--more)::before {
+.bookmark-format-toolbar
+    > .bookmark-format-group:not(.bookmark-format-group--more)
+    + .bookmark-format-group:not(.bookmark-format-group--more)::before {
     content: '';
     align-self: center;
     width: 1px;
@@ -89,7 +91,9 @@
     background: color-mix(in srgb, var(--color-surface-1) 70%, transparent);
     border-color: color-mix(in srgb, var(--color-border) 80%, transparent);
 }
-.bookmark-format-toolbar .bookmark-format-group--capsule > .bookmark-format-button:is(:hover, [aria-pressed='true']) {
+.bookmark-format-toolbar
+    .bookmark-format-group--capsule
+    > .bookmark-format-button:is(:hover, [aria-pressed='true']) {
     background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-1));
     color: var(--color-primary-ink, var(--color-primary));
 }
@@ -160,7 +164,9 @@
     border-top-right-radius: 0.5rem;
     border-bottom-right-radius: 0.5rem;
 }
-.bookmark-format-popover > .bookmark-format-group > .bookmark-format-button:is(:hover, [aria-pressed='true'], [aria-expanded='true']) {
+.bookmark-format-popover
+    > .bookmark-format-group
+    > .bookmark-format-button:is(:hover, [aria-pressed='true'], [aria-expanded='true']) {
     background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface-1));
     color: var(--color-primary-ink, var(--color-primary));
 }
@@ -455,8 +461,10 @@
     cursor: text;
     outline: none;
 }
-.bookmark-rich-editable:empty::before {
+.bookmark-rich-editable:is(:empty, .is-blank)::before {
     content: attr(data-placeholder);
+    float: left;
+    height: 0;
     color: var(--color-text-secondary);
     pointer-events: none;
 }
@@ -741,6 +749,15 @@ form textarea[hidden] {
     border: 0;
     border-radius: inherit;
     background: transparent;
+}
+/* Пример и дополнительная информация шага: короткие поля — компактнее и без строки подсказок. */
+.step-rich-editor--compact .bookmark-rich-editable {
+    min-height: 3.5rem;
+    padding-block: 0.6rem;
+    border-radius: 0 0 0.75rem 0.75rem;
+}
+.step-rich-editor--compact .bookmark-editor-status {
+    display: none;
 }
 /* Описание шага: шагов в форме много, поле растёт вместе с текстом. */
 .step-rich-editor .bookmark-rich-editable {

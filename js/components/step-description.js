@@ -1,45 +1,34 @@
 'use strict';
 
 /**
- * Описание шага алгоритма с оформлением.
+ * Описание и пример шага алгоритма с оформлением.
  *
- * step.description — обычный текст, как и раньше: по нему работают поиск, помощник, копирование
- * и слияние баз. step.descriptionHtml — оформление, есть только если оно действительно задано.
- * Редактор — единый движок (rich-text-engine.js); подключается, когда шаг раскрывают.
+ * step.description и step.example хранятся, как и раньше: текст либо список { type: 'list',
+ * intro, items }. Оформление — рядом, в descriptionHtml и exampleHtml, и только если оно задано.
  */
 
-import { mountRichTextEditor } from '../features/rich-text-engine.js';
-import { bookmarkHtmlToText, sanitizeBookmarkHtml } from '../features/bookmark-rich-text.js';
+import { bookmarkHtmlToText } from '../features/bookmark-rich-text.js';
+import { escapeHtml } from '../utils/text.js';
 import { linkify } from '../utils/html.js';
 import { formatExampleForTextarea } from '../utils/helpers.js';
+import {
+    ensureRichField,
+    fillRichField,
+    hasStepFormatting,
+    readRichField,
+    safeStepHtml,
+} from './step-rich-field.js';
+import { ensureAdditionalInfoEditors } from './step-additional-info.js';
 
-const TOOLS = ['history', 'block', 'inline', 'inlineExtra', 'colors', 'lists', 'insert', 'clean'];
-const mounted = new Set();
-let seq = 0;
+export { hasStepFormatting };
 
-/** Есть ли в разметке оформление (а не просто абзацы и автоматические ссылки). */
-export function hasStepFormatting(html) {
-    if (!html) return false;
-    const t = document.createElement('template');
-    t.innerHTML = html;
-    return [...t.content.querySelectorAll('*')].some((el) => {
-        if (el.getAttribute('style')) return true;
-        if (el.matches('p, div, br')) return false;
-        if (!el.matches('a')) return true;
-        const same = (s) =>
-            String(s || '')
-                .replace(/^https?:\/\//i, '')
-                .replace(/\/$/, '');
-        return same(el.getAttribute('href')) !== same(el.textContent);
-    });
-}
+const DESC = '.step-desc';
+const EXAMPLE = '.step-example';
 
 /** Оформление шага, готовое к показу; пусто — показывать обычный текст. */
-export function stepRichHtml(step) {
-    if (typeof step?.descriptionHtml !== 'string' || !step.descriptionHtml.trim()) return '';
-    const html = sanitizeBookmarkHtml(step.descriptionHtml);
-    return bookmarkHtmlToText(html) ? html : '';
-}
+export const stepRichHtml = (step) => safeStepHtml(step?.descriptionHtml);
+/** Оформление примера; пусто — показывать обычный текст или список. */
+export const exampleRichHtml = (step) => (step?.example ? safeStepHtml(step.exampleHtml) : '');
 
 /** HTML описания шага для просмотра (оформленный или обычный текст с ссылками). */
 export function stepDescriptionViewHtml(step, className = '', empty = '') {
@@ -49,67 +38,119 @@ export function stepDescriptionViewHtml(step, className = '', empty = '') {
     return `<p class="${className}">${linkify(step?.description ?? empty)}</p>`;
 }
 
-/** Заполнить поле описания в форме шага. */
-export function fillStepDescription(stepDiv, step) {
-    const plain = stepDiv.querySelector('.step-desc');
-    if (!plain) return;
-    const text = step?.description ?? '';
-    plain.value = typeof text === 'string' ? text : formatExampleForTextarea(text);
-    stepDiv._descText = plain.value;
-    stepDiv._descHtml = typeof step?.descriptionHtml === 'string' ? step.descriptionHtml : '';
+/** Список { type: 'list' } как разметка редактора. */
+function listHtml(value) {
+    if (value?.type !== 'list' || !Array.isArray(value.items)) return '';
+    const items = value.items.map((item) => {
+        const text = typeof item === 'string' ? item : JSON.stringify(item);
+        return `<li>${escapeHtml(text)}</li>`;
+    });
+    const intro = value.intro ? `<p>${escapeHtml(String(value.intro))}</p>` : '';
+    return items.length ? `${intro}<ul>${items.join('')}</ul>` : intro;
 }
 
-/** Подключить редактор к раскрытому шагу (повторный вызов ничего не делает). */
+/** Заполнить поле описания в форме шага. */
+export function fillStepDescription(stepDiv, step) {
+    fillRichField(stepDiv, DESC, {
+        text: formatExampleForTextarea(step?.description),
+        html: step?.descriptionHtml,
+        editorHtml: listHtml(step?.description),
+    });
+    stepDiv._descriptionSource = step?.description;
+}
+
+/** Заполнить поле «Пример / Список». */
+export function fillStepExample(stepDiv, step) {
+    fillRichField(stepDiv, EXAMPLE, {
+        text: formatExampleForTextarea(step?.example),
+        html: step?.exampleHtml,
+        editorHtml: listHtml(step?.example),
+    });
+    stepDiv._exampleSource = step?.example;
+}
+
+/** Подключить редакторы к раскрытому шагу (повторный вызов ничего не делает). */
 export function ensureStepDescriptionEditor(stepDiv) {
-    const plain = stepDiv?.querySelector?.('.step-desc');
-    if (!plain || stepDiv._descEditor) return;
-    // Прежняя форма перерисована: её редакторы снимают свои обработчики с документа.
-    for (const old of mounted) {
-        // Шаг, ещё не вставленный в форму, — новый, а не убранный.
-        if (old.fresh || old.div.isConnected) continue;
-        old.api.destroy();
-        mounted.delete(old);
-    }
-    const n = ++seq;
-    try {
-        const api = mountRichTextEditor(plain, {
-            htmlName: `stepDescriptionHtml${n}`,
-            editorId: `stepDescriptionEditor${n}`,
-            ariaLabel: 'Описание шага',
-            toolbarLabel: 'Форматирование описания шага',
-            placeholder: 'Введите описание шага...',
-            storeKey: `_stepDescriptionEditor${n}`,
-            className: 'step-rich-editor',
-            tools: TOOLS,
-        });
-        if (!api) return;
-        stepDiv._descEditor = api;
-        stepDiv._descInput = stepDiv.querySelector(`#stepDescriptionHtml${n}`);
-        stepDiv._descText ??= plain.value;
-        api.setContent({ text: stepDiv._descText, html: stepDiv._descHtml || '' });
-        stepDiv._descOpened = stepDiv._descInput.value;
-        const entry = { div: stepDiv, api, fresh: true };
-        setTimeout(() => (entry.fresh = false));
-        mounted.add(entry);
-    } catch (error) {
-        console.warn('[step-description] редактор не подключён:', error);
-    }
+    ensureRichField(stepDiv, DESC, {
+        ariaLabel: 'Описание шага',
+        toolbarLabel: 'Форматирование описания шага',
+        placeholder: 'Введите описание шага...',
+        className: 'step-rich-editor',
+        tools: ['history', 'block', 'inline', 'inlineExtra', 'colors', 'lists', 'insert', 'clean'],
+    });
+    ensureRichField(stepDiv, EXAMPLE, {
+        ariaLabel: 'Пример или список',
+        toolbarLabel: 'Форматирование примера',
+        placeholder: 'Текст примера или список',
+        className: 'step-rich-editor--compact',
+        tools: ['inline', 'inlineExtra', 'colors', 'lists', 'insert', 'clean'],
+    });
+    ensureAdditionalInfoEditors(stepDiv);
+}
+
+/** Описание из формы: { description, descriptionHtml? }. */
+export function readStepDescription(stepDiv) {
+    const { text, html } = readRichField(stepDiv, DESC);
+    return {
+        description: text,
+        ...(html && hasStepFormatting(html) ? { descriptionHtml: html } : {}),
+    };
 }
 
 /**
- * Описание из формы: { description, descriptionHtml? }. Пока текст не меняли, возвращается ровно
- * то, что было в записи, — форма не считается изменённой от одного открытия шага.
+ * Описание для сохранения. Описание-список, которого не касались, остаётся списком:
+ * форма показывает его текстом, но запись от одного сохранения вид не меняет.
  */
-export function readStepDescription(stepDiv) {
-    const plain = stepDiv.querySelector('.step-desc');
-    let text = plain ? plain.value : '';
-    let html = stepDiv._descHtml || '';
-    if (stepDiv._descInput) {
-        if (stepDiv._descInput.value === stepDiv._descOpened) text = stepDiv._descText ?? text;
-        else {
-            const clean = sanitizeBookmarkHtml(stepDiv._descInput.value);
-            html = hasStepFormatting(clean) ? clean : '';
-        }
-    }
-    return { description: text.trim(), ...(html ? { descriptionHtml: html } : {}) };
+export function readStepDescriptionForSave(stepDiv) {
+    const fields = readStepDescription(stepDiv);
+    const source = stepDiv._descriptionSource;
+    if (source && typeof source === 'object' && !readRichField(stepDiv, DESC).touched)
+        fields.description = source;
+    return fields;
+}
+
+/** Текст разметки, где пункты списков начинаются с дефиса, как в обычном поле. */
+function htmlToMarkedText(html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    t.content.querySelectorAll('li').forEach((li) => li.prepend('- '));
+    return bookmarkHtmlToText(t.innerHTML);
+}
+
+/** Вступление и простой список — это и есть { type: 'list' }: хранить разметку незачем. */
+function isPlainList(html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const parts = [...t.content.children];
+    const list = parts.pop();
+    if (!list?.matches('ul') || parts.length > 1 || parts.some((el) => !el.matches('p, div')))
+        return false;
+    if (hasStepFormatting(parts.map((el) => el.outerHTML).join(''))) return false;
+    if (parts.some((el) => el.querySelector('br')) || list.getAttribute('style')) return false;
+    return [...list.children].every(
+        (li) =>
+            !li.getAttribute('style') &&
+            !li.querySelector('br, ul, ol') &&
+            !hasStepFormatting(li.innerHTML),
+    );
+}
+
+/** Пример из формы текстом: { example, exampleHtml? } (example — вид обычного поля). */
+export function readStepExample(stepDiv) {
+    const { text, html, touched } = readRichField(stepDiv, EXAMPLE);
+    if (!touched) return { example: text, ...(html ? { exampleHtml: html } : {}) };
+    if (!html) return { example: text };
+    return {
+        example: htmlToMarkedText(html),
+        ...(hasStepFormatting(html) && !isPlainList(html) ? { exampleHtml: html } : {}),
+    };
+}
+
+/** Пример для сохранения; parse превращает текст с дефисами в список. */
+export function readStepExampleForSave(stepDiv, parse) {
+    const { example, exampleHtml } = readStepExample(stepDiv);
+    const source = stepDiv._exampleSource;
+    const kept = source && !readRichField(stepDiv, EXAMPLE).touched;
+    const value = kept ? source : parse(example);
+    return value === undefined ? {} : { example: value, ...(exampleHtml ? { exampleHtml } : {}) };
 }

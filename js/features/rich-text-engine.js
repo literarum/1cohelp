@@ -433,6 +433,11 @@ export function mountRichTextEditor(plain, options = {}) {
         rich.value = trimEmptyEdges(serialize());
         plain.value = bookmarkHtmlToText(rich.value);
         editable.removeAttribute('aria-invalid');
+        // Пустое поле — это «<p><br></p>», а не :empty: подсказку показывает класс.
+        editable.classList.toggle(
+            'is-blank',
+            !plain.value && !/<(?:img|figure|table|hr|li)\b/i.test(rich.value),
+        );
         if (kind && !restoring) history.record(kind);
         if (emit) {
             syncing = true;

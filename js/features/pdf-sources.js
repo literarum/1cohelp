@@ -12,7 +12,8 @@ import {
 } from '../db/indexeddb.js';
 import { resolveAdditionalInfo } from '../components/step-additional-info.js';
 import { getMainStepDisplayTitle, isNumbersOnlyStep } from '../components/main-algorithm.js';
-import { stepRichHtml } from '../components/step-description.js';
+import { exampleRichHtml, stepRichHtml } from '../components/step-description.js';
+import { safeStepHtml } from '../components/step-rich-field.js';
 import { ARCHIVE_FOLDER_ID, ARCHIVE_FOLDER_NAME, SEDO_CONFIG_KEY } from '../constants.js';
 import { formatDateLong, formatDateTime } from '../utils/datetime.js';
 import { formatExampleForTextarea, getSectionName } from '../utils/helpers.js';
@@ -133,8 +134,11 @@ function exampleBlocks(example) {
     return value ? plainBlocks(value) : [];
 }
 
-function infoBlocks({ text: value, level }) {
-    const blocks = value ? plainBlocks(value) : [];
+function infoBlocks({ text: value, level, html }) {
+    const rich = value && safeStepHtml(html);
+    let blocks = [];
+    if (rich) blocks = bookmarkContentBlocks({ descriptionHtml: rich });
+    else if (value) blocks = plainBlocks(value);
     if (!blocks.length) return [];
     if (level === 'subtle') return blocks.map((b) => ({ ...b, tone: 'muted' }));
     const strong = level === 'strong';
@@ -209,7 +213,10 @@ export function algorithmEntry(algorithm, section, { pdfFiles } = {}) {
                     if (html) inner.push(...bookmarkContentBlocks({ descriptionHtml: html }));
                     else if (step.description)
                         inner.push(...plainBlocks(formatExampleForTextarea(step.description)));
-                    const example = exampleBlocks(step.example);
+                    const richExample = exampleRichHtml(step);
+                    const example = richExample
+                        ? bookmarkContentBlocks({ descriptionHtml: richExample })
+                        : exampleBlocks(step.example);
                     if (example.length)
                         inner.push({
                             type: 'callout',
