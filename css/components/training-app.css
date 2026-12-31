@@ -1,0 +1,348 @@
+/* =========================================================================
+   «Обучение» в оформлении приложения: панель раздела, карточки, цвета и кегль — как в остальных
+   разделах. Устройство строк — rows.css, поведение экранов — training.css и training-mentor.css.
+   ========================================================================= */
+
+/* Цвета темы приложения вместо собственных синеватых */
+.training-root,
+.training-modal-overlay {
+    --nv-text: var(--color-text-primary);
+    --nv-text-2: var(--color-text-secondary);
+    --nv-text-3: var(--color-text-secondary);
+    --nv-surface: var(--color-surface-1);
+    --nv-surface-2: var(--color-surface-2);
+    /* Рамка темы почти сливается с карточкой: таблицы и поля должны читаться. */
+    --nv-border: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+    --training-radius: calc(var(--border-radius, 8px) * 1.75);
+}
+body .tq-modal.tq-modal {
+    --tq-card: var(--color-surface-1);
+    --tq-surface: var(--color-surface-2);
+    --tq-border: var(--color-border);
+    --tq-text: var(--color-text-primary);
+    --tq-text-2: var(--color-text-secondary);
+}
+
+/* Панель раздела — во всю ширину колонки */
+.nvl.training-shell,
+.nvl.training-shell--wide {
+    max-width: none;
+    gap: 1.25rem;
+    margin: 0;
+    color: var(--nv-text);
+}
+.training-hero h2 {
+    font-size: 1.5rem;
+    line-height: 2rem;
+}
+.training-shell > .nvl-seg {
+    width: min(100%, 42rem);
+}
+.training-body {
+    gap: 1.75rem;
+}
+
+/* Кегль: основной текст строки — как заголовок карточки, пояснение — читаемое */
+.training-root .nvl-h {
+    margin: 0 0 0.625rem !important;
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--nv-text);
+}
+.training-root .nvl-h-row {
+    flex-wrap: wrap;
+    margin-bottom: 0.625rem;
+}
+.training-root .nvl-h-row .nvl-h {
+    margin: 0 !important;
+}
+.training-root .nvl-note {
+    margin: 0.625rem 0 0 !important;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+}
+.training-root :is(.nvl-seg-btn, .nvl-btn),
+.training-modal-overlay :is(.nvl-seg-btn, .nvl-btn) {
+    font-size: 1rem;
+}
+.training-root .nvl-seg-btn {
+    min-height: 2.5rem;
+}
+.training-root .nvl-seg-btn[aria-selected='true'],
+html.dark .training-root .nvl-seg-btn[aria-selected='true'] {
+    color: var(--color-text-on-primary, #fff) !important;
+    background: var(--color-primary);
+}
+.training-root .nvl-btn,
+.training-modal-overlay .nvl-btn {
+    min-height: 2.5rem;
+    padding-inline: 1rem;
+    border-radius: 0.5rem;
+}
+.training-root .nvl-row-text,
+.training-modal-overlay .nvl-row-text {
+    gap: 0.1875rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+}
+.training-root .nvl-row-text b,
+.training-modal-overlay .nvl-row-text b {
+    font-size: 1.0625rem;
+    font-weight: 600;
+}
+.training-root .nvl-row-head {
+    gap: 0.875rem;
+    min-height: 4rem;
+    padding: 0.75rem 1rem;
+}
+.training-root .nvl-row-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 1rem;
+}
+.training-root .nvl-value {
+    font-size: 1rem;
+}
+.training-root .nvl-chevron {
+    font-size: 0.8125rem;
+}
+.training-root :is(.nvl-text, .nvl-facts, .nvl-bullets, .nvl-chips li),
+.training-modal-overlay :is(.nvl-text, .nvl-facts, .nvl-bullets, .nvl-chips li) {
+    font-size: 1rem;
+    line-height: 1.55;
+}
+.training-root .nvl-bullets {
+    color: var(--nv-text);
+}
+.training-root .nvl-back {
+    font-size: 1rem;
+    color: var(--color-primary-ink, var(--color-primary));
+}
+.training-root :is(.nvl-hero, .nvl-empty) b {
+    font-size: 1.1875rem;
+}
+.training-root :is(.nvl-hero, .nvl-empty) p,
+.training-root .training-progress,
+.training-root .training-title p {
+    font-size: 1rem;
+    line-height: 1.55;
+}
+.training-root .training-title h3 {
+    font-size: 1.625rem;
+}
+.training-root .training-answers li > span {
+    font-size: 0.9375rem;
+}
+.training-root .tst-pick,
+:is(.training-root, .training-modal-overlay)
+    :is(
+        .tqe-field,
+        .tqe-item summary,
+        .training-select,
+        .training-number,
+        .training-switch-row,
+        .tmd-total,
+        .tmv-note
+    ) {
+    font-size: 1rem;
+}
+:is(.training-root, .training-modal-overlay)
+    :is(
+        .training-label,
+        .tqe-hint,
+        .tst-type,
+        .tst-undo,
+        .tst-text small,
+        .tmd-setup summary,
+        .training-switch-row > span > span
+    ) {
+    font-size: 0.9375rem;
+}
+.training-root :is(.tst-list, .tst-editor) {
+    border-radius: var(--training-radius);
+}
+
+/* Группы — карточки приложения */
+.training-root .nvl-list {
+    border-radius: var(--training-radius);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.nvl-cards > .nvl-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+    gap: 0.75rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+}
+.nvl-cards > .nvl-list > .nvl-row {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+    border: 1px solid var(--nv-border);
+    border-radius: var(--training-radius);
+    background: var(--nv-surface-2);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+    overflow: hidden;
+    transition:
+        border-color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard);
+}
+.nvl-cards > .nvl-list > .nvl-row:has(> .nvl-row-open:not(:disabled)):hover {
+    border-color: color-mix(in srgb, var(--color-primary) 55%, var(--nv-border));
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.16);
+}
+.nvl-cards > .nvl-list > .nvl-row > .nvl-row-head {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.nvl-cards > .nvl-list > .nvl-row--split {
+    align-items: center;
+}
+
+/* Чтение: материал слева, шаги модуля справа */
+.training-columns {
+    display: grid;
+    gap: 1.5rem;
+    align-items: start;
+}
+.training-main,
+.training-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-width: 0;
+}
+@media (min-width: 1100px) {
+    .training-columns {
+        grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    }
+}
+.training-aside .nvl-row-head {
+    min-height: 3.25rem;
+    padding: 0.5rem 0.75rem;
+}
+.training-aside .nvl-row[aria-current] {
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+.training-root .training-text {
+    padding: 1.5rem clamp(1rem, 3vw, 2rem);
+}
+.training-step-body.bookmark-rich-content {
+    max-width: 46rem;
+    margin-inline: auto;
+    font-size: 1.1875rem;
+    line-height: 1.7;
+    color: var(--nv-text);
+}
+.training-step-body.bookmark-rich-content > :first-child {
+    margin-top: 0;
+}
+.training-step-body.bookmark-rich-content :is(h1, h2, h3, h4) {
+    margin-top: 1.4em;
+}
+.training-step-body.bookmark-rich-content > :first-child:is(h1, h2, h3, h4) {
+    margin-top: 0;
+}
+/* Общие .nvl :is(p, ul, ol) обнуляли отступы абзацев и списков */
+.nvl .training-step-body.bookmark-rich-content p {
+    margin-bottom: 0.8em;
+}
+.nvl .training-step-body.bookmark-rich-content :is(ul, ol) {
+    margin-block: 0.6em 0.9em;
+}
+.nvl .training-step-body.bookmark-rich-content li :is(ul, ol) {
+    margin-block: 0.2em;
+}
+.training-step-body.bookmark-rich-content li {
+    margin-block: 0.4em;
+}
+.training-step-body.bookmark-rich-content :is(blockquote, th, pre, code) {
+    background: var(--nv-surface);
+}
+.training-step-body.bookmark-rich-content :is(table, td, th, blockquote, hr) {
+    border-color: color-mix(in srgb, var(--color-text-primary) 24%, transparent);
+}
+.training-step-body.bookmark-rich-content blockquote {
+    border-left: 4px solid var(--color-primary);
+}
+.nvl .training-step-body.bookmark-rich-content blockquote > :last-child {
+    margin-bottom: 0;
+}
+
+/* Карточки повторения */
+.training-review {
+    width: 100%;
+    max-width: 46rem;
+    margin-inline: auto;
+}
+.training-root .training-srs-flip__face {
+    padding: 1.5rem;
+    border-color: var(--nv-border);
+    background: var(--nv-surface-2);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.training-root .training-srs-flip__label {
+    font-size: 0.875rem;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--nv-text-2);
+}
+.training-root .training-srs-flip__label--answer {
+    color: var(--color-primary-ink, var(--color-primary));
+}
+.training-root .training-srs-flip__text {
+    font-size: 1.375rem;
+    color: var(--nv-text) !important;
+}
+.training-root .training-grade {
+    min-height: 3.5rem;
+    border-radius: 0.5rem;
+}
+.training-root .training-grade b {
+    font-size: 1rem;
+}
+.training-root .training-grade span {
+    font-size: 0.9375rem;
+}
+
+/* Проверка */
+.tq-modal .tq-question {
+    font-size: 1.375rem;
+}
+.tq-modal :is(.tq-opt, .tq-feedback, .tq-btn, .tq-review-q, .tq-review-a, .tq-summary-sub) {
+    font-size: 1.0625rem;
+}
+.tq-modal
+    :is(
+        .tq-sub,
+        .tq-chip,
+        .tq-confidence-label,
+        .tq-note,
+        .tq-review-e,
+        .tq-stat span,
+        .tq-review h4 span
+    ) {
+    font-size: 0.9375rem;
+}
+
+/* Редактор: панель инструментов закрепляется, если предки не обрезают содержимое */
+.training-rich-editor-host,
+.dark .training-rich-editor-host {
+    border-color: var(--color-border);
+    background: var(--color-surface-1);
+    overflow: visible;
+}
+
+@media (max-width: 480px) {
+    .training-root .nvl-seg-btn {
+        padding-inline: 0.25rem;
+        font-size: 0.9375rem;
+    }
+    .training-root .nvl-row--split {
+        flex-wrap: wrap;
+        padding-bottom: 0.75rem;
+    }
+}

@@ -450,6 +450,32 @@ export async function exportSingleBookmarkToPdf(bookmarkId) {
     }
 }
 
+/**
+ * Регламент в PDF — той же вёрсткой, что закладки: заголовки, списки, цитаты, таблицы, начертания.
+ * @param {object} reglament запись регламента
+ * @param {string} [category] название категории
+ * @returns {Promise<boolean>} false — оформленная вёрстка недоступна, нужен запасной экспорт
+ */
+export function exportReglamentToPdf(reglament, category = '') {
+    const title = reglament.title || 'Регламент';
+    return runPremiumExport(`Регламент_${sanitizeFilenameBase(title)}`, (engine) =>
+        renderBookmarkPdf({
+            ...engine,
+            bookmark: {
+                kind: 'Регламент',
+                title,
+                description: reglament.content,
+                descriptionHtml: reglament.contentHtml,
+                dateAdded: reglament.dateAdded,
+                dateUpdated: reglament.dateUpdated,
+            },
+            folderName: category,
+            screenshots: [],
+            pdfFiles: [],
+        }),
+    );
+}
+
 async function buildAllBookmarksExportElement(
     bookmarks,
     pdfsByBookmarkId,

@@ -10,6 +10,7 @@ import { openBeside } from '../ui/modal-windows.js';
 import { escapeHtml, linkify } from '../utils/html.js';
 import { stripAppLinkTokens } from '../features/app-links.js';
 import { mountRichTextEditor } from '../features/rich-text-engine.js';
+import { exportReglamentToPdf } from '../features/bookmarks-pdf-export.js';
 import { renderRichTextInto, sanitizeBookmarkHtml } from '../features/bookmark-rich-text.js';
 import { recordStoreEntityHistoryAfterSave } from '../history/store-record-history.js';
 import { refreshModalEntityHistoryToolbar } from '../history/modal-entity-history.js';
@@ -654,9 +655,13 @@ export async function showReglamentDetail(reglamentId) {
 
         const exportBtn = modalElement.querySelector('#exportReglamentToPdfBtn');
         if (exportBtn) {
-            exportBtn.addEventListener('click', () => {
-                const content = document.getElementById('reglamentDetailContent');
-                const title = document.getElementById('reglamentDetailTitle').textContent;
+            exportBtn.addEventListener('click', async () => {
+                const id = Number(modalElement.dataset.currentReglamentId);
+                const reglament = id ? await getFromIndexedDB('reglaments', id) : null;
+                const category = categoryDisplayInfo?.[reglament?.category]?.title || '';
+                if (reglament && (await exportReglamentToPdf(reglament, category))) return;
+                const content = modalElement.querySelector('#reglamentDetailContent');
+                const title = modalElement.querySelector('#reglamentDetailTitle').textContent;
                 ExportService.exportElementToPdf(content, title);
             });
         }

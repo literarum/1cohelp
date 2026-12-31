@@ -88,17 +88,17 @@ function richPdfLines(html) {
                 for (const it of b.items)
                     push(it.runs, indent + it.depth, it.ordered ? `${it.index}.` : '•');
             else if (b.type === 'quote') walk(b.blocks, indent + 1);
-            else if (b.type === 'code')
-                for (const text of b.text.split('\n'))
-                    if (text.trim()) push([{ text }], indent);
-                    else if (b.type === 'table')
-                        for (const row of b.rows)
-                            push(
-                                row.cells.flatMap((c, i) => (i ? [{ text: ' | ' }, ...c] : c)),
-                                indent,
-                                '',
-                                row.header ? { bold: true } : {},
-                            );
+            else if (b.type === 'code') {
+                for (const text of b.text.split('\n')) if (text.trim()) push([{ text }], indent);
+            } else if (b.type === 'table') {
+                for (const row of b.rows)
+                    push(
+                        row.cells.flatMap((c, i) => (i ? [{ text: ' | ' }, ...c] : c)),
+                        indent,
+                        '',
+                        row.header ? { bold: true } : {},
+                    );
+            }
         }
     };
     walk(bookmarkContentBlocks({ descriptionHtml: html }), 0);
@@ -128,6 +128,16 @@ function blockLines(node) {
     }
     return LINE_TAGS.has(node.tagName) ? `\n${inner}\n` : inner;
 }
+
+/** Строки элемента: <br> и вложенные блоки не склеиваются; пустые строки `<pre>` остаются. */
+const linesOf = (el) =>
+    [...el.childNodes]
+        .map(blockLines)
+        .join('')
+        .replace(/[^\S\n]+/g, ' ')
+        .replace(/ ?\n ?/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
 
 /** Содержимое шага без заголовка: обычный текст и оформленные части по порядку. */
 function stepContentBlocks(el, heading) {
@@ -197,6 +207,13 @@ export function extractPdfContent(root) {
             return;
         }
 
+        // Оформленный текст вне шага: теми же строками, что и в шаге.
+        if (el.matches('.rich-text-view, .bookmark-rich-content, .reglament-rich-view')) {
+            const lines = richPdfLines(el.innerHTML);
+            if (lines.length) blocks.push({ type: 'rich', text: '', lines });
+            return;
+        }
+
         if (el.classList?.contains('pdf-caption')) {
             const text = (el.textContent || '').trim();
             if (text) blocks.push({ type: 'caption', text });
@@ -229,7 +246,7 @@ export function extractPdfContent(root) {
         }
 
         if ((tag === 'p' || tag === 'pre') && !el.closest('.algorithm-step, .reglament-item')) {
-            const text = (el.textContent || '').trim();
+            const text = linesOf(el);
             if (!text) return;
             if (tag === 'pre' && (text.includes('\n\n') || /Шаг\s*\d+[\s:]/i.test(text))) {
                 const segments = text
@@ -283,6 +300,8 @@ export function extractPdfContent(root) {
                         blocks.push({ type: 'paragraph', text: seg });
                     }
                 }
+            } else if (text.includes('\n')) {
+                blocks.push({ type: 'block', text, plain: true });
             } else {
                 blocks.push({ type: 'paragraph', text });
             }
@@ -290,7 +309,7 @@ export function extractPdfContent(root) {
         }
 
         if (tag === 'li') {
-            const text = (el.textContent || '').trim();
+            const text = linesOf(el);
             if (text) blocks.push({ type: 'list', text });
             return;
         }

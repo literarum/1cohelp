@@ -4,6 +4,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import {
+    keepLineBreaks,
     mountRichTextEditor,
     renderRichTextInto,
     STRUCTURE_TOOLS,
@@ -110,5 +111,28 @@ describe('rich-text-engine', () => {
         expect(el.querySelector('a')?.getAttribute('href')).toBe('https://example.com');
         renderRichTextInto(el, { empty: 'Пусто' });
         expect(el.textContent).toBe('Пусто');
+    });
+
+    it('инструменты и их панели лежат в закреплённом блоке над текстом', () => {
+        const form = makeForm();
+        mountRichTextEditor(form.elements.content, { htmlName: 'contentHtml' });
+        const dock = form.querySelector('.bookmark-format-dock');
+        expect(dock.querySelector('.bookmark-format-toolbar')).toBeTruthy();
+        expect(dock.querySelector('.bookmark-format-popover')).toBeTruthy();
+        expect(dock.parentElement.querySelector('.bookmark-rich-editable')).toBeTruthy();
+        expect(dock.querySelector('.bookmark-rich-editable')).toBeNull();
+    });
+
+    it('вставка с white-space: pre-wrap сохраняет строки, перенос в исходнике — нет', () => {
+        expect(keepLineBreaks('<p style="white-space: pre-wrap">Раз\nдва\r\n<b>три\nчетыре</b></p>')).toMatch(
+            /Раз<br>два<br><b>три<br>четыре<\/b>/,
+        );
+        expect(
+            keepLineBreaks(
+                '<div style="white-space:pre"><span style="white-space: normal">а\nб</span><pre>в\nг</pre></div>',
+            ),
+        ).not.toContain('<br>');
+        const word = '<p>Обычный\nперенос</p>';
+        expect(keepLineBreaks(word)).toBe(word);
     });
 });

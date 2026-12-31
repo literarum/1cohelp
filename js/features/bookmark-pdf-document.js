@@ -103,10 +103,13 @@ class Doc {
     width(font, size, text) {
         return font.widthOfTextAtSize(this.clean(font, text), size);
     }
-    text(str, { x, y, font, size, color }) {
+    text(str, { x, y, font, size, color, slant = false }) {
         const s = this.clean(font, str);
         if (!s) return;
-        this.page.drawText(s, { x, y, size, font, color: this.rgb(color || C.body) });
+        const opts = { x, y, size, font, color: this.rgb(color || C.body) };
+        // Своего курсива у начертания нет (жирный курсив, шрифт без засечек) — наклон.
+        if (slant && this.L.degrees) opts.ySkew = this.L.degrees(12);
+        this.page.drawText(s, opts);
     }
     rect(x, y, w, h, color, extra = {}) {
         this.page.drawRectangle({ x, y, width: w, height: h, color: this.rgb(color), ...extra });
@@ -175,7 +178,10 @@ function tokenize(d, runs, family, size) {
             continue;
         }
         const font = fontFor(d, run, family);
-        const sz = run.code ? size * 0.92 : size;
+        const own = run.scale ? T.body.size * run.scale : size;
+        const sz = run.code ? own * 0.92 : own;
+        if (run.pad)
+            tokens.push({ text: '', run: {}, font, size: sz, w: run.pad * d.width(font, sz, ' ') });
         for (const part of run.text.split(/( +)/)) {
             if (!part) continue;
             const space = /^ +$/.test(part);
@@ -254,7 +260,8 @@ function drawLine(d, line, x, y, { color, size }) {
     cx = x;
     for (const t of line.tokens) {
         const c = t.run.href || t.run.appLink ? C.link : t.run.color || color;
-        if (!t.space) d.text(t.text, { x: cx, y, font: t.font, size: t.size, color: c });
+        const slant = !!t.run.italic && t.font !== d.f.serifItalic;
+        if (!t.space) d.text(t.text, { x: cx, y, font: t.font, size: t.size, color: c, slant });
         if (t.run.underline || t.run.href)
             d.line(cx, y - 1.6, cx + t.w, y - 1.6, 0.6, t.run.href ? C.accentLine : c);
         if (t.run.strike) d.line(cx, y + t.size * 0.3, cx + t.w, y + t.size * 0.3, 0.7, c);
@@ -281,19 +288,22 @@ function flowText(d, runs, opts = {}) {
     } = opts;
     const lines = breakLines(d, tokenize(d, runs, family, size), width);
     if (!lines.length) return 0;
-    const minFirst = Math.min(lines.length, 2) * leading;
+    // Строка с крупным текстом выше обычной.
+    const ratio = lines.map((l) => Math.max(1, ...l.tokens.map((t) => t.size / size)));
+    const minFirst = ratio.slice(0, 2).reduce((sum, k) => sum + k * leading, 0);
     d.ensure(minFirst);
     before?.();
     lines.forEach((line, i) => {
         const keepLastTwo = lines.length - i === 2 && lines.length > 3;
-        d.ensure(keepLastTwo ? leading * 2 : leading);
-        const base = d.y - size;
+        const height = leading * ratio[i];
+        d.ensure(keepLastTwo ? height + leading * ratio[i + 1] : height);
+        const base = d.y - size * ratio[i];
         let x = M.left + indent;
         if (align === 'center') x += (width - line.w) / 2;
         else if (align === 'right') x += width - line.w;
-        decorate?.(d.y, leading, i);
+        decorate?.(d.y, height, i);
         drawLine(d, line, x, base, { color, size });
-        d.y -= leading;
+        d.y -= height;
     });
     return lines.length;
 }
@@ -645,7 +655,7 @@ function drawBookmarkHeader(d, bookmark, { variant = 'single', folderName = '' }
     const title = String(bookmark.title || 'Без названия').trim();
     d.ensure(single ? 120 : 110);
     if (single) {
-        drawEyebrow(d, bookmark.url ? 'Закладка' : 'Заметка', M.left, d.y - 8);
+        drawEyebrow(d, bookmark.kind || (bookmark.url ? 'Закладка' : 'Заметка'), M.left, d.y - 8);
         d.y -= 22;
     }
     flowText(d, [{ text: title, bold: true }], {
@@ -657,11 +667,12 @@ function drawBookmarkHeader(d, bookmark, { variant = 'single', folderName = '' }
     d.y -= 4;
     // Мета-строка
     const meta = [];
-    if (folderName) meta.push(`Папка: ${folderName}`);
+    const regl = bookmark.kind === 'Регламент';
+    if (folderName) meta.push(`${regl ? 'Категория' : 'Папка'}: ${folderName}`);
     const date = formatDateLong(bookmark.dateAdded || bookmark.createdAt, '');
-    if (date) meta.push(`Добавлена ${date}`);
+    if (date) meta.push(`${regl ? 'Добавлен' : 'Добавлена'} ${date}`);
     const updated = formatDateLong(bookmark.dateUpdated || bookmark.updatedAt, '');
-    if (updated && updated !== date) meta.push(`изменена ${updated}`);
+    if (updated && updated !== date) meta.push(`${regl ? 'изменён' : 'изменена'} ${updated}`);
     if (meta.length) {
         d.ensure(16);
         d.text(meta.join('  ·  '), {
@@ -831,7 +842,11 @@ async function drawBookmarkBody(d, bookmark, { screenshots = [], pdfFiles = [] }
             d,
             [
                 {
-                    text: bookmark.url ? 'Описание не заполнено.' : 'Текст заметки пуст.',
+                    text: bookmark.kind
+                        ? 'Текст не заполнен.'
+                        : bookmark.url
+                          ? 'Описание не заполнено.'
+                          : 'Текст заметки пуст.',
                     italic: true,
                 },
             ],

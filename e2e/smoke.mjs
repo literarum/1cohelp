@@ -91,6 +91,48 @@ await check('все разделы открываются без ошибок', 
     assert(app.errors.length === 0, app.errors.join(' | '));
 });
 
+await check('Избранное: список появляется один раз — без «Загрузка…» и повторного проявления', async () => {
+    const p = app.page;
+    await p.evaluate(async () => {
+        const db = await import('/js/db/indexeddb.js');
+        const { State } = await import('/js/app/state.js');
+        const { loadInitialFavoritesCache } = await import('/js/features/favorites.js');
+        window.__fav = [];
+        for (let i = 0; i < 4; i++) {
+            const id = await db.saveToIndexedDB('links', { title: `Ссылка ${i}`, link: `https://example.com/${i}` });
+            window.__fav.push(id);
+            await db.saveToIndexedDB('favorites', {
+                itemType: 'link', originalItemId: String(id), title: `Ссылка ${i}`,
+                originalItemSection: 'links', dateAdded: new Date().toISOString(),
+            });
+        }
+        await loadInitialFavoritesCache?.();
+        void State;
+        window.setActiveTab('main');
+    });
+    await p.waitForTimeout(500);
+    const seen = await p.evaluate(async () => {
+        const panel = document.getElementById('favoritesContent');
+        const out = { loading: 0, faded: 0, cards: 0, frames: 0 };
+        window.setActiveTab('favorites');
+        const until = performance.now() + 1200;
+        while (performance.now() < until) {
+            await new Promise(requestAnimationFrame);
+            if (panel.classList.contains('hidden')) continue;
+            out.frames++;
+            if (/Загрузка избранного/.test(panel.textContent)) out.loading++;
+            const cards = [...panel.querySelectorAll('#favoritesContainer > *')];
+            out.cards = Math.max(out.cards, cards.length);
+            // Прозрачность бывает только у панели целиком — карточки сами не гаснут.
+            if (cards.some((c) => Number(getComputedStyle(c).opacity) < 0.95)) out.faded++;
+        }
+        return out;
+    });
+    assert(seen.cards >= 4, `карточек: ${JSON.stringify(seen)}`);
+    assert(!seen.loading && !seen.faded, `мелькание: ${JSON.stringify(seen)}`);
+    assert(app.errors.length === 0, app.errors.join(' | '));
+});
+
 await check('заметки сохраняются и переживают перезагрузку', async () => {
     await app.page.evaluate(() => window.setActiveTab('main'));
     await app.page.fill('#clientNotes', 'E2E: ИНН 7707083893');
@@ -141,7 +183,7 @@ await check('режим новичка: выключен по умолчанию
     await p.waitForSelector('#noviceAssistantPanel .nv-topic', { timeout: 30000 });
     const topic = await p.textContent('#noviceAssistantPanel .nv-topic-title');
     assert(/подпись/i.test(topic || ''), `тема не распознана: ${topic}`);
-    // Ctrl+Enter — новое обращение: подсказки по прошлому уходят и не возвращаются по щелчку в него.
+    // Ctrl+Enter — новое обращение: подсказки по прошлому уходят и возвращаются, когда курсор снова в нём.
     const aboutOld = () => /подпис|рутокен/i.test(document.querySelector('#noviceAssistantPanel .nv-topic')?.textContent || '');
     await p.locator('#clientNotes').press('Control+End');
     await p.keyboard.press('Control+Enter');
@@ -151,8 +193,13 @@ await check('режим новичка: выключен по умолчанию
         { timeout: 5000 },
     );
     await p.click('#clientNotes', { position: { x: 60, y: 12 } });
-    await p.waitForTimeout(700);
-    assert(!(await p.evaluate(aboutOld)), 'щелчок в прошлое обращение вернул подсказки по нему');
+    await p.waitForFunction(aboutOld, null, { timeout: 5000 });
+    await p.keyboard.press('Control+End');
+    await p.waitForFunction(
+        () => !/подпис|рутокен/i.test(document.querySelector('#noviceAssistantPanel .nv-topic')?.textContent || ''),
+        null,
+        { timeout: 5000 },
+    );
     await p.keyboard.press('Control+Alt+H');
     await p.waitForTimeout(200);
     assert(await p.evaluate(() => document.getElementById('noviceAssistantPanel').hidden), 'Ctrl+Alt+H не закрыл панель');

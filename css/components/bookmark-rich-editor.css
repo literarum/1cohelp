@@ -17,6 +17,18 @@
 .bookmark-editor-status {
     border-radius: 0 0 0.75rem 0.75rem;
 }
+/* Инструменты закреплены: окно или страница прокручивает текст под ними. */
+.bookmark-format-dock {
+    position: sticky;
+    top: var(--format-dock-top, 0px);
+    z-index: 12;
+    border-radius: 0.75rem 0.75rem 0 0;
+    background: var(--color-surface-1);
+}
+/* На странице (не в окне) — под закреплённой шапкой приложения. */
+#appContent.has-static-header .bookmark-format-dock {
+    --format-dock-top: var(--static-header-scroll-inset, 0px);
+}
 .bookmark-format-toolbar {
     /* По образцу панелей macOS (Pages, Notes, Mail): одна строка, всё от левого края,
        ровный шаг между группами, тонкие разделители; что не влезло — в меню «»» справа. */

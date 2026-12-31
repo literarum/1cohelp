@@ -3,11 +3,7 @@
 import { MAX_UPDATE_VISIBLE_TABS_RETRIES, SHABLONY_DOC_ID } from '../constants.js';
 import { State } from '../app/state.js';
 import { tabsConfig } from '../config.js';
-import {
-    animateSectionEntrance,
-    cancelSectionEntrance,
-    animateFreshItems,
-} from '../ui/motion.js';
+import { openSection } from '../ui/section-engine.js';
 import {
     onBeforeProgrammaticSectionChange,
     applyReglamentsSnapshotIfNeeded,
@@ -37,31 +33,34 @@ let deps = {
 
 let navigationGeneration = 0;
 
-function hardHideTabPanel(panel) {
-    if (!panel) return;
-    cancelSectionEntrance(panel);
-    panel.classList.add('hidden');
-    panel.classList.remove('is-hiding');
-    panel.style.removeProperty('opacity');
-    panel.style.removeProperty('visibility');
-    panel.style.removeProperty('pointer-events');
-}
-
 /**
- * Инвариант: не более одной видимой панели `.tab-content` (резервный контур после анимации и при сбоях).
+ * Как разделы строят своё содержимое при входе. prepare — собрать до показа (прежний раздел
+ * остаётся на экране); без него — раздел меряет себя (виртуальные списки) и собирается видимым.
  */
-function enforceExclusiveTabContent(targetContent) {
-    if (!targetContent) return;
-    document.querySelectorAll('.tab-content').forEach((panel) => {
-        if (panel !== targetContent) {
-            hardHideTabPanel(panel);
-        }
-    });
-    targetContent.classList.remove('hidden');
-    targetContent.classList.remove('is-hiding');
-    targetContent.style.opacity = '1';
-    targetContent.style.visibility = 'visible';
-    targetContent.style.pointerEvents = 'auto';
+const SECTION_RENDER = {
+    favorites: { dep: 'renderFavoritesPage', prepare: true },
+    reminders: { dep: 'renderRemindersPage', prepare: true },
+    training: { dep: 'renderTrainingPage', prepare: true },
+    clientAnalytics: { dep: 'renderClientAnalyticsPage' },
+    bookmarks: {
+        dep: 'loadBookmarks',
+        needed: () => {
+            const box = document.getElementById('bookmarksContainer');
+            return !!box && !box.querySelector('.bookmark-item');
+        },
+    },
+};
+
+/** Сборка раздела для движка переходов. */
+function sectionRender(tabId) {
+    const how = SECTION_RENDER[tabId];
+    if (!how || (how.needed && !how.needed())) return {};
+    const render = deps[how.dep] || window[how.dep];
+    if (typeof render !== 'function') {
+        if (!how.needed) console.error(`setActiveTab: Функция ${how.dep} не найдена!`);
+        return {};
+    }
+    return { render: () => render(), prepare: how.prepare };
 }
 
 /**
@@ -76,18 +75,18 @@ export function setTabsDependencies(dependencies) {
  * Прокручивает страницу вверх. Использует тот же контейнер, что и кнопки навигации (main или window).
  * Вызывать только при включённой статичной панели (staticHeader).
  */
-function scrollPageToTop() {
+function scrollPageToTop(behavior = 'smooth') {
     const appContent = document.getElementById('appContent');
     const main = appContent?.querySelector('main');
     if (main) {
         const style = window.getComputedStyle(main);
         const overflowY = style.overflowY || style.overflow;
         if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
-            main.scrollTo({ top: 0, behavior: 'smooth' });
+            main.scrollTo({ top: 0, behavior });
             return;
         }
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior });
 }
 
 // ============================================================================
@@ -580,11 +579,8 @@ async function setActiveTabCore(tabId, warningJustAccepted = false, navOptions =
     const targetContentId = tabId + 'Content';
 
     const allTabButtons = document.querySelectorAll('.tab-btn');
-    const allTabContents = document.querySelectorAll('.tab-content');
     const showFavoritesHeaderButton = document.getElementById('showFavoritesHeaderBtn');
     const showRemindersHeaderButton = document.getElementById('showRemindersHeaderBtn');
-
-    const FADE_DURATION = 0;
 
     console.log(`[setActiveTab v.Corrected] Активация вкладки: ${tabId}`);
 
@@ -662,78 +658,19 @@ async function setActiveTabCore(tabId, warningJustAccepted = false, navOptions =
     State.currentSection = tabId;
     writeSetting('lastActiveTabCopilot1CO', tabId);
 
-    const visiblePanels = Array.from(allTabContents).filter((c) => !c.classList.contains('hidden'));
-    const nonTargetVisible = visiblePanels.filter((c) => c !== targetContent);
-    if (nonTargetVisible.length > 1) {
-        for (let i = 1; i < nonTargetVisible.length; i++) {
-            hardHideTabPanel(nonTargetVisible[i]);
-        }
-    }
-    enforceExclusiveTabContent(targetContent);
-    const entrance = animateSectionEntrance(targetContent);
-
-    if (targetContent && tabId === 'shablony') {
-        setTimeout(() => {
-            if (State.currentSection !== 'shablony') return;
-            targetContent.classList.remove('hidden');
-            targetContent.classList.remove('is-hiding');
-            targetContent.style.opacity = '1';
-            targetContent.style.visibility = 'visible';
-            targetContent.style.pointerEvents = 'auto';
-        }, FADE_DURATION + 40);
-    }
-
-    if (targetContent && tabId === 'favorites') {
-        if (deps.renderFavoritesPage && typeof deps.renderFavoritesPage === 'function') {
-            await deps.renderFavoritesPage();
-        } else {
-            console.error('setActiveTab: Функция renderFavoritesPage не найдена!');
-        }
-    }
-
-    if (targetContent && tabId === 'reminders') {
-        if (deps.renderRemindersPage && typeof deps.renderRemindersPage === 'function') {
-            await deps.renderRemindersPage();
-        } else {
-            console.error('setActiveTab: Функция renderRemindersPage не найдена!');
-        }
-    }
-
-    if (targetContent && tabId === 'training') {
-        if (deps.renderTrainingPage && typeof deps.renderTrainingPage === 'function') {
-            await deps.renderTrainingPage();
-        } else {
-            console.error('setActiveTab: Функция renderTrainingPage не найдена!');
-        }
-    }
-
-    if (targetContent && tabId === 'clientAnalytics') {
-        if (
-            deps.renderClientAnalyticsPage &&
-            typeof deps.renderClientAnalyticsPage === 'function'
-        ) {
-            await deps.renderClientAnalyticsPage();
-        } else if (typeof window.renderClientAnalyticsPage === 'function') {
-            await window.renderClientAnalyticsPage();
-        } else {
-            console.error('setActiveTab: Функция renderClientAnalyticsPage не найдена!');
-        }
-    }
-
-    if (targetContent && tabId === 'bookmarks') {
-        const bookmarksContainer = document.getElementById('bookmarksContainer');
-        const hasNoItems =
-            bookmarksContainer && !bookmarksContainer.querySelector('.bookmark-item');
-        if (hasNoItems && deps.loadBookmarks && typeof deps.loadBookmarks === 'function') {
-            await deps.loadBookmarks();
-        }
-    }
-
-    await entrance;
-    if (generation !== navigationGeneration) return;
-    // Карточки, дорисованные асинхронно (закладки, избранное, напоминания), тоже проявляются.
-    if (targetContent) animateFreshItems(targetContent);
+    const backwards = navOptions?.navigationSource === NavigationSource.CONTEXTUAL_BACK;
+    // Показ, скрытие и анимации — только движок переходов (js/ui/section-engine.js).
     if (targetContent) {
+        const shown = await openSection({
+            panel: targetContent,
+            ...sectionRender(tabId),
+            isCurrent: () => generation === navigationGeneration,
+            // Прокрутка — в кадре смены раздела: после анимации страница дёргалась бы.
+            onSwap: () => {
+                if (!backwards && State.userPreferences.staticHeader) scrollPageToTop('auto');
+            },
+        });
+        if (!shown) return;
         document.dispatchEvent(new CustomEvent('copilot1co:tabShown', { detail: { tabId } }));
     }
 
@@ -782,13 +719,11 @@ async function setActiveTabCore(tabId, warningJustAccepted = false, navOptions =
         requestAnimationFrame(updateVisibleTabs);
     }
 
-    if (navOptions?.navigationSource === NavigationSource.CONTEXTUAL_BACK) {
+    if (backwards) {
         await applyReglamentsSnapshotIfNeeded(navOptions.reglamentsSnapshot);
         if (navOptions.scrollRestore) {
-            scheduleScrollRestore(navOptions.scrollRestore, FADE_DURATION + 50);
+            scheduleScrollRestore(navOptions.scrollRestore, 50);
         }
-    } else if (State.userPreferences.staticHeader) {
-        scrollPageToTop();
     }
 
     console.log(`[setActiveTab v.Corrected] Вкладка ${tabId} успешно активирована с анимацией.`);

@@ -95,6 +95,11 @@ export function animateSectionEntrance(panel) {
     });
 }
 
+/** Карточки уже на экране (появились вместе с панелью) — отдельно их не проявлять. */
+export function markItemsShown(root) {
+    root?.querySelectorAll(SECTION_CARD_SELECTOR).forEach((el) => animatedItems.add(el));
+}
+
 /**
  * Карточки, отрисованные уже после входа в раздел (асинхронная загрузка закладок,
  * избранного, напоминаний, пересортировка): мягкое проявление только новых элементов.
