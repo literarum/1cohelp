@@ -39,6 +39,7 @@ export const SEGMENTS = {
         ['mentor', 'Тесты'],
         ['srs', 'Карточки'],
         ['stats', 'Прогресс'],
+        ['library', 'Библиотека'],
     ],
     mentor: [
         ['tests', 'Тесты'],
@@ -75,12 +76,49 @@ export function shell({ role, segment, wide }, body, act) {
     );
 }
 
-const title = (name, subtitle) =>
+/** Заголовок экрана; действия — в той же строке справа, на узком экране под ним. */
+export const title = (name, subtitle, actions = []) =>
     h(
         'div',
-        { class: 'training-title' },
-        h('h3', null, name),
-        subtitle ? h('p', null, subtitle) : null,
+        { class: 'training-head' },
+        h(
+            'div',
+            { class: 'training-title' },
+            h('h3', null, name),
+            subtitle ? h('p', null, subtitle) : null,
+        ),
+        actions.some(Boolean) ? h('div', { class: 'nvl-buttons training-tools' }, actions) : null,
+    );
+
+/** В архив — обратимо, поэтому без вопроса; удаление спрашивает. */
+export const archiveButton = (on, toggle) =>
+    button(on ? 'Вернуть из архива' : 'В архив', () => toggle(!on), {
+        ic: on ? 'fa-box-open' : 'fa-box-archive',
+    });
+export const deleteButton = (onClick) =>
+    button('Удалить', onClick, { kind: 'danger', ic: 'fa-trash-alt' });
+
+/** «Начать заново» для всего раздела. */
+export const resetGroup = (act) =>
+    group(
+        'Начать заново',
+        [
+            row({
+                ic: 'fa-rotate-left',
+                tone: 'plain',
+                title: 'Сбросить весь прогресс',
+                text: 'Модули, тесты и карточки останутся, но станут непройденными.',
+                action: button('Сбросить', () => act.resetAll()),
+            }),
+            row({
+                ic: 'fa-trash-alt',
+                tone: 'danger',
+                title: 'Очистить раздел',
+                text: 'Удалить тесты, модули, файлы, карточки и журнал — всё или на выбор.',
+                action: button('Выбрать…', () => act.eraseAll(), { kind: 'danger' }),
+            }),
+        ],
+        'Оба действия сначала спрашивают подтверждение.',
     );
 
 const html = (source) => {
@@ -207,11 +245,11 @@ function stepList({ track, stepStates = [], mentor, current }, act) {
 }
 
 /** Экран модуля: шаги по порядку, управление модулем рядом. */
-export function trackPage({ track, stats, stepStates, own, role }, act) {
+export function trackPage({ track, stats, stepStates, own, role, touched }, act) {
     const mentor = role === 'mentor';
     return [
         backLink(mentor ? 'Модули' : 'Учебник', act.back),
-        title(track.title, track.subtitle),
+        title(track.title, track.subtitle, trackActions({ track, own, mentor, touched }, act)),
         stats.total && !mentor
             ? h(
                   'div',
@@ -220,40 +258,27 @@ export function trackPage({ track, stats, stepStates, own, role }, act) {
                   bar(stats.done / stats.total, 'Пройдено шагов'),
               )
             : null,
-        columns(stepList({ track, stepStates, mentor }, act), manageTrack(track, own, mentor, act)),
+        stepList({ track, stepStates, mentor }, act),
     ];
 }
 
-const manageTrack = (track, own, mentor, act) =>
-    group('Модуль', [
-        mentor
-            ? row({ ic: 'fa-pen', tone: 'plain', title: 'Изменить', onOpen: () => act.editTrack(track.id) })
-            : null,
-        mentor && own
-            ? row({
-                  ic: 'fa-paper-plane',
-                  tone: 'plain',
-                  title: 'Отправить ученику',
-                  text: 'Файлом, можно вместе с тестами и материалами',
-                  onOpen: () => act.openKit({ tracks: [track.id] }),
-              })
-            : null,
-        own
-            ? row({
-                  ic: 'fa-trash-alt',
-                  tone: 'danger',
-                  title: 'Удалить',
-                  onOpen: () => act.deleteTrack(track.id),
-              })
-            : mentor
-              ? null
-              : row({
-                  ic: 'fa-eye-slash',
-                  tone: 'plain',
-                  title: 'Убрать из списка',
-                  onOpen: () => act.hideTrack(track.id),
-              }),
-    ]);
+/** Что можно сделать с модулем целиком. */
+const trackActions = ({ track, own, mentor, touched }, act) => [
+    mentor
+        ? button('Изменить', () => act.editTrack(track.id), { kind: 'primary', ic: 'fa-pen' })
+        : null,
+    mentor && own
+        ? button('Отправить ученику', () => act.openKit({ tracks: [track.id] }), {
+              ic: 'fa-paper-plane',
+          })
+        : null,
+    !mentor && touched
+        ? button('Начать заново', () => act.resetTrack(track), { ic: 'fa-rotate-left' })
+        : null,
+    own ? archiveButton(!!track.archivedAt, (on) => act.archiveTrack(track.id, on)) : null,
+    own ? deleteButton(() => act.deleteTrack(track.id)) : null,
+    !own && !mentor ? button('Убрать из списка', () => act.hideTrack(track.id)) : null,
+];
 
 /** Список вопросов с верными ответами — для повторения после первой попытки. */
 const answerKey = (list, key, wrong = []) =>
@@ -358,6 +383,7 @@ export function stepPage(m, act) {
         title(
             single ? track.title : step.title,
             single ? track.subtitle : `Шаг ${index + 1} из ${track.steps.length}`,
+            single ? trackActions({ track, own, mentor: false, touched: tried || read }, act) : [],
         ),
         ...page([
             html(step.bodyHtml),
@@ -372,7 +398,6 @@ export function stepPage(m, act) {
                     : null,
                 done ? next : null,
             ),
-            single ? manageTrack(track, own, false, act) : null,
         ]),
     ];
 }
@@ -449,7 +474,13 @@ export function packPage({ pack, result, answered, started, materials = [], name
     });
     return [
         backLink('Тесты', act.back),
-        title(pack.title, pack.subtitle),
+        title(pack.title, pack.subtitle, [
+            result || started
+                ? button('Начать заново', () => act.resetPack(pack), { ic: 'fa-rotate-left' })
+                : null,
+            archiveButton(!!pack.archivedAt, (on) => act.archivePack(pack.id, on)),
+            deleteButton(() => act.deletePack(pack.id)),
+        ]),
         h(
             'section',
             { class: `nvl-list training-quiz${result?.best >= passMark(pack) ? ' is-passed' : ''}` },
@@ -506,14 +537,6 @@ export function packPage({ pack, result, answered, started, materials = [], name
             : null,
         // В зачёте ключ виден, только если его разрешил наставник.
         result && (!exam || rules.showAnswers) ? answerKey(pack.questions, `qa-${pack.id}`) : null,
-        group(null, [
-            row({
-                ic: 'fa-trash-alt',
-                tone: 'danger',
-                title: 'Удалить тест',
-                onOpen: () => act.deletePack(pack.id),
-            }),
-        ]),
     ];
 }
 
@@ -561,11 +584,26 @@ function reviewCard({ card, left, previews }, act) {
     );
 }
 
-const addCard = (act) => [
-    row({ ic: 'fa-pen', title: 'Своя карточка', onOpen: () => act.addCard() }),
-    row({ ic: 'fa-clipboard-list', title: 'Из регламента', onOpen: () => act.cardFromReglament() }),
-    row({ ic: 'fa-bookmark', title: 'Из закладки', onOpen: () => act.cardFromBookmark() }),
-];
+/** Шесть источников: плитки ложатся ровно в три, две или одну колонку. */
+function addCard(act) {
+    const tile = (ic, name, note, onOpen) => row({ ic, title: name, text: note, onOpen });
+    const section = asCards(
+        group('Добавить карточки', [
+            tile('fa-pen', 'Своя карточка', 'Вопрос и ответ', () => act.addCard()),
+            tile('fa-list-ul', 'Списком', 'Строки «вопрос — ответ»', () => act.cardsFromList()),
+            tile('fa-clipboard-question', 'Из теста', 'Все вопросы сразу', () => act.cardsFromPack()),
+            tile('fa-diagram-project', 'Из алгоритма', 'Порядок и шаги', () =>
+                act.cardsFromAlgorithm(),
+            ),
+            tile('fa-clipboard-list', 'Из регламента', 'Название и начало текста', () =>
+                act.cardFromReglament(),
+            ),
+            tile('fa-bookmark', 'Из закладки', 'Название и описание', () => act.cardFromBookmark()),
+        ]),
+    );
+    section.classList.add('nvl-cards--tiles');
+    return section;
+}
 
 const DAY_NAMES = ['сегодня', 'завтра'];
 const LIST_LIMIT = 100;
@@ -583,7 +621,7 @@ export function srs(view, act) {
                 title: 'Карточки помогают не забывать',
                 text: 'На одной стороне вопрос, на другой ответ. Приложение само показывает карточку незадолго до того, как она забудется. Ошибки из тестов тоже можно превратить в карточки.',
             }),
-            asCards(group('Добавить карточку', addCard(act))),
+            addCard(act),
         ];
     }
     const later = [
@@ -677,7 +715,7 @@ export function srs(view, act) {
                   })
                 : null,
         ]),
-        asCards(group('Добавить карточку', addCard(act))),
+        addCard(act),
         group('Настройки', [
             row({
                 title: 'Как часто повторять',
@@ -751,5 +789,6 @@ export function progress({ quiz, tracks, weak }, act) {
                 }),
             ),
         ),
+        resetGroup(act),
     ];
 }

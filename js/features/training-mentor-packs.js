@@ -13,7 +13,8 @@ import {
     newUserStepId,
 } from './training-user-curriculum.js';
 import { isDefaultRules, normalizeQuestion, normalizeRules, typeOf } from './training-quiz-core.js';
-import { readJsonSetting, writeJsonSetting } from '../services/settings-store.js';
+import { readJsonSetting } from '../services/settings-store.js';
+import { createMirror } from './training-mirror.js';
 
 export const MENTOR_QUIZ_EXPORT_KIND = 'mentorQuizPack';
 export const MENTOR_QUIZ_SCHEMA_VERSION = 2;
@@ -58,6 +59,7 @@ export function duplicateMentorPack(pack) {
         ...n,
         id: newMentorPackId(),
         received: undefined,
+        archivedAt: undefined,
         sourceId: undefined,
         title: `${base} (копия)`.slice(0, 500),
         questions: n.questions.map((q) => JSON.parse(JSON.stringify(q))),
@@ -103,6 +105,7 @@ export function normalizeMentorQuizPack(raw) {
         ...(materials.length ? { materials } : {}),
         ...(draft ? { draft } : {}),
         ...(o.received ? { received: true } : {}),
+        ...(o.archivedAt ? { archivedAt: String(o.archivedAt).slice(0, 40) } : {}),
         ...(String(o.sourceId || '').startsWith('mentor-') ? { sourceId: String(o.sourceId) } : {}),
         createdAt,
         updatedAt,
@@ -112,17 +115,29 @@ export function normalizeMentorQuizPack(raw) {
 /** Зеркало — запасная копия текста: картинки в localStorage не поместятся. */
 const withoutImages = (list) => list.map((q) => (q?.image ? { ...q, image: undefined } : q));
 
-function writeMirror(full) {
-    const packs = full.map((p) => ({
+const mirror = createMirror(TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY, (full) => ({
+    schemaVersion: 1,
+    packs: full.map((p) => ({
         ...p,
         questions: withoutImages(p.questions),
         ...(p.draft ? { draft: withoutImages(p.draft) } : {}),
-    }));
-    writeJsonSetting(TRAINING_MENTOR_QUIZ_PACKS_BACKUP_KEY, {
-        schemaVersion: 1,
-        packs,
-        updatedAt: new Date().toISOString(),
-    });
+    })),
+    updatedAt: new Date().toISOString(),
+}));
+
+/** Проверка сотен вопросов при каждой перерисовке заметна: запись той же версии берётся готовой. */
+const checked = new Map();
+function readRecord(raw) {
+    const version = [raw?.updatedAt, raw?.archivedAt, raw?.questions?.length, raw?.draft?.length].join('|');
+    const known = checked.get(raw?.id);
+    if (known?.version === version) return known.pack;
+    const pack = normalizeMentorQuizPack(raw);
+    if (pack && raw.updatedAt) checked.set(raw.id, { version, pack });
+    return pack;
+}
+async function readAll() {
+    const all = await getAllFromIndexedDB('mentorQuizPackages');
+    return (Array.isArray(all) ? all : []).map(readRecord).filter(Boolean);
 }
 
 function readMirrorPacks() {
@@ -166,17 +181,13 @@ export function reconcileMentorPackLists(a, b) {
 export async function loadMentorQuizPacks(State) {
     let fromDb = [];
     try {
-        if (State?.db) {
-            const all = await getAllFromIndexedDB('mentorQuizPackages');
-            fromDb = Array.isArray(all) ? all : [];
-        }
+        if (State?.db) fromDb = await readAll();
     } catch (e) {
         console.warn('[training-mentor-packs] IndexedDB read failed', e);
     }
-    const normalizedDb = fromDb.map(normalizeMentorQuizPack).filter(Boolean);
-    if (normalizedDb.length) {
-        writeMirror(normalizedDb);
-        return normalizedDb;
+    if (fromDb.length) {
+        if (!mirror.isKnown(fromDb)) mirror.later(readAll);
+        return fromDb;
     }
     const fromMirror = readMirrorPacks();
     if (fromMirror.length && State?.db) {
@@ -202,9 +213,20 @@ export async function saveMentorQuizPack(State, pack, { keepDate = false } = {})
     if (!State?.db) throw new Error('База данных недоступна');
     const payload = keepDate ? n : { ...n, updatedAt: new Date().toISOString() };
     await saveToIndexedDB('mentorQuizPackages', payload);
-    const all = await getAllFromIndexedDB('mentorQuizPackages');
-    const list = (Array.isArray(all) ? all : []).map(normalizeMentorQuizPack).filter(Boolean);
-    writeMirror(list);
+    checked.delete(payload.id);
+    mirror.later(readAll);
+}
+
+/** В архив и обратно. Дата правки не меняется: содержание теста то же. */
+export async function setPackArchived(State, id, on) {
+    const pack = (await loadMentorQuizPacks(State)).find((p) => p.id === id);
+    if (!pack) throw new Error('Тест не найден');
+    const { archivedAt: _was, ...rest } = pack;
+    await saveMentorQuizPack(
+        State,
+        on ? { ...rest, archivedAt: new Date().toISOString() } : rest,
+        { keepDate: true },
+    );
 }
 
 /**
@@ -216,9 +238,8 @@ export async function deleteMentorQuizPack(State, id) {
     const sid = String(id || '').trim();
     if (!sid.startsWith('mentor-')) throw new Error('Некорректный идентификатор');
     await deleteFromIndexedDB('mentorQuizPackages', sid);
-    const all = await getAllFromIndexedDB('mentorQuizPackages');
-    const list = (Array.isArray(all) ? all : []).map(normalizeMentorQuizPack).filter(Boolean);
-    writeMirror(list);
+    checked.delete(sid);
+    mirror.now(await readAll());
 }
 
 /**
@@ -228,7 +249,7 @@ export async function deleteMentorQuizPack(State, id) {
 export function buildMentorPackExportJson(pack, files = []) {
     const n = normalizeMentorQuizPack(pack);
     if (!n) throw new Error('Некорректный пакет для экспорта');
-    const { draft: _draft, received: _received, ...clean } = n;
+    const { draft: _draft, received: _received, archivedAt: _archived, ...clean } = n;
     if (!clean.questions.length) throw new Error('В тесте нет готовых вопросов');
     // Обычный тест остаётся в прежнем формате — его прочитает и старая версия приложения.
     const plain =

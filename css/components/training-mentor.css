@@ -148,11 +148,6 @@
 }
 .tst-text small {
     display: block;
-    font-size: 0.75rem;
-    color: #b45309;
-}
-html.dark .tst-text small {
-    color: #fbbf24;
 }
 .tst-type {
     flex: 0 0 auto;

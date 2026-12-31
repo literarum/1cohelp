@@ -54,18 +54,18 @@ function trapFocus(overlay) {
     };
 }
 
+const confirmLoss = (title, confirmText = 'Не сохранять') =>
+    showAppConfirm({
+        title,
+        message: 'Сделанные изменения пропадут.',
+        confirmText,
+        cancelText: 'Вернуться',
+        tone: 'danger',
+    });
+
 /** Закрыть по просьбе пользователя: если есть несохранённое — сначала спросить. */
 async function requestClose() {
-    if (isDirty?.()) {
-        const ok = await showAppConfirm({
-            title: 'Закрыть без сохранения?',
-            message: 'Сделанные изменения пропадут.',
-            confirmText: 'Закрыть',
-            cancelText: 'Вернуться',
-            tone: 'danger',
-        });
-        if (!ok) return false;
-    }
+    if (isDirty?.() && !(await confirmLoss('Закрыть без сохранения?', 'Закрыть'))) return false;
     closeTrainingModal();
     return true;
 }
@@ -248,13 +248,18 @@ export function openTrainingManualCardModal(p) {
             <button type="button" id="tcSave" class="${ui('btn smooth', 'text-sm font-medium')}">Сохранить</button>
         </div>`;
 
-    mountTrainingModal({ title: p.initial ? 'Карточка' : 'Новая карточка', bodyEl: wrap });
+    const was = [p.initial?.front || '', p.initial?.back || ''];
+    mountTrainingModal({
+        title: p.initial ? 'Карточка' : 'Новая карточка',
+        bodyEl: wrap,
+        dirty: () => front.value !== was[0] || back.value !== was[1],
+    });
 
     const front = /** @type {HTMLTextAreaElement} */ (wrap.querySelector('#tcFront'));
     const back = /** @type {HTMLTextAreaElement} */ (wrap.querySelector('#tcBack'));
     front.value = p.initial?.front || '';
     back.value = p.initial?.back || '';
-    wrap.querySelector('#tcCancel')?.addEventListener('click', () => closeTrainingModal());
+    wrap.querySelector('#tcCancel')?.addEventListener('click', () => void requestClose());
     wrap.querySelector('#tcSave')?.addEventListener('click', () => {
         const f = front?.value?.trim() || '';
         const b = back?.value?.trim() || '';
@@ -285,10 +290,14 @@ export function openTrainingWeakNoteModal(p) {
             <button type="button" id="twSave" class="${ui('btn smooth', 'text-sm font-medium')}">Сохранить</button>
         </div>`;
 
-    mountTrainingModal({ title: 'Отметить как сложное', bodyEl: wrap });
+    mountTrainingModal({
+        title: 'Отметить как сложное',
+        bodyEl: wrap,
+        dirty: () => !!ta.value.trim(),
+    });
 
     const ta = /** @type {HTMLTextAreaElement} */ (wrap.querySelector('#twNote'));
-    wrap.querySelector('#twCancel')?.addEventListener('click', () => closeTrainingModal());
+    wrap.querySelector('#twCancel')?.addEventListener('click', () => void requestClose());
     wrap.querySelector('#twSave')?.addEventListener('click', () => {
         const n = ta?.value?.trim() || '';
         if (!n) {
@@ -403,6 +412,13 @@ export function openUserCurriculumEditorModal(p) {
     const hasQuizEl = /** @type {HTMLInputElement} */ (wrap.querySelector('#uctHasQuiz'));
     const quizBox = /** @type {HTMLElement} */ (wrap.querySelector('#uctQuizBox'));
     let quizEditor = createQuizEditor([]);
+    /** Открытый шаг в том виде, в каком его показали: правкой считается только отличие от него. */
+    let stepWas = '';
+    const stepNow = () =>
+        JSON.stringify([stepTitleEl.value.trim(), stepBodyRich?.getHtml() ?? '', hasQuizEl.checked]);
+    const stepDirty = () =>
+        !editorEl.classList.contains('hidden') &&
+        (stepNow() !== stepWas || (hasQuizEl.checked && quizEditor.changed()));
     const setQuiz = (quiz) => {
         quizEditor = createQuizEditor(quiz?.length ? quiz : [{ question: '', options: ['', '', ''], correctIndex: 0 }]);
         quizBox.replaceChildren(quizEditor.el);
@@ -527,6 +543,7 @@ export function openUserCurriculumEditorModal(p) {
             setQuiz(hasQ ? s.quiz : []);
         }
         setStepFocusMode(true);
+        stepWas = stepNow();
         stepTitleEl.focus();
     }
 
@@ -580,9 +597,16 @@ export function openUserCurriculumEditorModal(p) {
 
     wrap.querySelector('#uctAddStep')?.addEventListener('click', () => openStepEditor(null));
 
-    wrap.querySelector('#uctStepCancel')?.addEventListener('click', () => clearStepEditor());
+    wrap.querySelector('#uctStepCancel')?.addEventListener('click', async () => {
+        if (!stepDirty() || (await confirmLoss('Отменить правки шага?'))) clearStepEditor();
+    });
 
     wrap.querySelector('#uctStepSave')?.addEventListener('click', () => {
+        // Шаг открыли и не меняли: сохранять нечего, и вопроса при закрытии не будет.
+        if (editingStepIndex !== null && !stepDirty()) {
+            clearStepEditor();
+            return;
+        }
         const st = stepTitleEl.value.trim();
         const body = stepBodyRich?.getHtml() ?? '';
         const shake = (/** @type {HTMLElement | null} */ el) =>
@@ -675,7 +699,7 @@ export function openUserCurriculumEditorModal(p) {
         const now = { ...JSON.parse(snap()), title: titleEl.value.trim(), subtitle: subEl.value.trim() };
         const was = JSON.parse(saved);
         const same = { ...was, title: String(was.title || '').trim(), subtitle: String(was.subtitle || '').trim() };
-        return !editorEl.classList.contains('hidden') || JSON.stringify(now) !== JSON.stringify(same);
+        return stepDirty() || JSON.stringify(now) !== JSON.stringify(same);
     };
 
     mountTrainingModal({

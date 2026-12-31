@@ -31,7 +31,15 @@ import {
     deleteUserCurriculumTrack,
     newUserTrackId,
     getUserStepById,
+    setTrackArchived,
 } from './training-user-curriculum.js';
+import {
+    freshCard,
+    resetAllProgress,
+    resetPackProgress,
+    resetTrackProgress,
+} from './training-reset.js';
+import { fromAlgorithm } from './training-quiz-generate.js';
 import {
     loadMentorQuizPacks,
     saveMentorQuizPack,
@@ -39,6 +47,7 @@ import {
     validateMentorPackStrict,
     mentorPackToUserTrack,
     duplicateMentorPack,
+    setPackArchived,
 } from './training-mentor-packs.js';
 import {
     loadBuiltinTrackOverrides,
@@ -542,6 +551,12 @@ const studioActs = createMentorActions({
         trail[trail.length - 1] = p;
     },
     render: () => renderTrainingPage(),
+    /** После полной очистки: открытых экранов поверх списка больше нет. */
+    restart: async () => {
+        trail = [];
+        await show();
+    },
+    addCards: (list) => addCardsInBulk(list, 'manual', null),
     role: () => place.role,
     preview: (pack) =>
         openQuizSession({
@@ -601,6 +616,37 @@ const act = {
     deleteCard: (card) => void handleDeleteCard(card),
     cardFromReglament: () => void handleImportReglamentPrompt(),
     cardFromBookmark: () => void handleImportBookmarkPrompt(),
+    cardsFromPack: () => void pickCards('pack'),
+    cardsFromAlgorithm: () => void pickCards('algorithm'),
+    openArchive: () => {
+        libraryShow = 'archive';
+        act.openSegment('library');
+    },
+    showLibrary: (id) => {
+        libraryShow = id;
+        void renderTrainingPage();
+    },
+    archivePack: (id, on) => void archive(() => setPackArchived(State, id, on), 'Тест', on),
+    archiveTrack: (id, on) => void archive(() => setTrackArchived(State, id, on), 'Модуль', on),
+    resetPack: (pack) =>
+        void startOver({
+            title: 'Пройти тест заново?',
+            message: `«${pack.title}»: результаты, попытки и начатые ответы будут сброшены. Сам тест останется.`,
+            run: () => resetPackProgress(pack.id),
+        }),
+    resetTrack: (track) =>
+        void startOver({
+            title: 'Пройти модуль заново?',
+            message: `«${track.title}»: отметки о прочитанном и результаты проверок будут сброшены. Материал останется.`,
+            run: () => resetTrackProgress(track),
+        }),
+    resetAll: () =>
+        void startOver({
+            title: 'Сбросить весь прогресс?',
+            message:
+                'Все модули и тесты станут непройденными, статистика обнулится, карточки начнут повторение сначала. Сами материалы, карточки и журнал учеников останутся. Отменить сброс нельзя.',
+            run: resetAllProgress,
+        }),
     setPreset: (v) =>
         void saveCardSetting((p) => {
             p.srsPreset = v;
@@ -612,6 +658,42 @@ const act = {
         }),
     deleteWeak: (id) => void deleteWeakSpot(id),
 };
+
+/** Что показывает библиотека: текущее, архив или всё. */
+let libraryShow = 'active';
+
+async function archive(run, what, on) {
+    try {
+        await run();
+        deps.showNotification?.(
+            on ? `${what} в архиве. Найти его можно в «Библиотеке»` : `${what} снова в списке`,
+            'success',
+        );
+        await renderTrainingPage();
+    } catch (e) {
+        logTrainingEvent('error', 'ARCHIVE', String(e));
+        deps.showNotification?.('Не удалось переместить', 'error');
+    }
+}
+
+async function startOver({ title, message, run }) {
+    const ok = await deps.showAppConfirm?.({
+        title,
+        message,
+        confirmText: 'Сбросить',
+        cancelText: 'Отмена',
+        tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+        await run();
+        deps.showNotification?.('Прогресс сброшен — можно начинать заново', 'success');
+    } catch (e) {
+        logTrainingEvent('error', 'RESET', String(e));
+        deps.showNotification?.('Не удалось сбросить прогресс', 'error');
+    }
+    await renderTrainingPage();
+}
 
 /** Подпись ученика: нужна только в коде результата, хранится в его же браузере. */
 async function rememberName(name) {
@@ -664,7 +746,19 @@ async function handleAck(trackId, stepId) {
  * @param {string} sourceType
  * @param {string | null} sourceId
  */
-async function addQuizMistakesToSrs(missed, sourceType, sourceId) {
+function addQuizMistakesToSrs(missed, sourceType, sourceId) {
+    return addCardsInBulk(
+        missed.map((q) => ({
+            front: q.question,
+            back: `${answerText(q)}${q.explanation ? `\n\n${q.explanation}` : ''}`,
+        })),
+        sourceType,
+        sourceId,
+    );
+}
+
+/** Много карточек сразу: повторы пропускаются, сообщение одно. */
+async function addCardsInBulk(list, sourceType, sourceId) {
     let existing = [];
     try {
         existing = (await getAllFromIndexedDB('trainingSrsCards')) || [];
@@ -673,23 +767,11 @@ async function addQuizMistakesToSrs(missed, sourceType, sourceId) {
     }
     const now = Date.now();
     let added = 0;
-    for (const q of missed) {
-        const card = {
-            front: q.question,
-            back: `${answerText(q)}${q.explanation ? `\n\n${q.explanation}` : ''}`,
-            sourceType,
-            sourceId,
-        };
-        if (findDuplicateCard(existing, card)) continue;
-        const row = {
-            ...card,
-            repetitions: 0,
-            easeFactor: 2.5,
-            intervalDays: 1,
-            dueAt: now,
-            createdAt: new Date(now).toISOString(),
-            updatedAt: new Date(now).toISOString(),
-        };
+    for (const { front, back } of list) {
+        const card = { front, back, sourceType, sourceId };
+        // Повтор — тот же вопрос; общий источник (один тест на много карточек) повтором не считается.
+        if (findDuplicateCard(existing, { front })) continue;
+        const row = freshCard({ ...card, createdAt: new Date(now).toISOString() }, now);
         try {
             await saveToIndexedDB('trainingSrsCards', row);
             existing.push(row);
@@ -702,6 +784,37 @@ async function addQuizMistakesToSrs(missed, sourceType, sourceId) {
         added ? `Добавлено карточек: ${added}. Они появятся в разделе «Карточки».` : 'Эти вопросы уже есть в карточках повторения',
         added ? 'success' : 'info',
     );
+    if (place.segment === 'srs') await renderTrainingPage();
+}
+
+/** Выбор теста или алгоритма, все вопросы которого станут карточками. */
+async function pickCards(kind) {
+    let items = [];
+    if (kind === 'pack') {
+        items = (await loadMentorQuizPacks(State))
+            .filter((p) => p.questions.length)
+            .map((p) => ({ id: p.id, label: p.title, questions: () => p.questions, n: p.questions.length }));
+    } else {
+        const data = (await getFromIndexedDB('algorithms', 'all').catch(() => null))?.data || {};
+        items = Object.values(data)
+            .flat()
+            .filter((a) => Array.isArray(a?.steps))
+            .map((a) => ({ id: a.id, label: a.title, questions: () => fromAlgorithm(a), n: fromAlgorithm(a).length }))
+            .filter((x) => x.n);
+    }
+    if (!items.length) {
+        deps.showNotification?.(
+            kind === 'pack' ? 'Тестов с вопросами пока нет' : 'Нет алгоритмов, где хватает шагов для вопросов',
+            'info',
+        );
+        return;
+    }
+    openTrainingPickModal({
+        title: kind === 'pack' ? 'Выберите тест' : 'Выберите алгоритм',
+        items: items.map((x) => ({ ...x, subtitle: `Карточек: ${x.n}` })),
+        onPick: (x) =>
+            void addQuizMistakesToSrs(x.questions(), kind === 'pack' ? 'mentorQuiz' : 'algorithm', x.id),
+    });
 }
 
 /**
@@ -1216,7 +1329,10 @@ async function read(label, load, fallback) {
 const visibleTracks = (progress) => {
     const hidden = new Set(progress.hiddenBuiltinTrackIds || []);
     return [
-        ...sortUserTracksForDisplay(progress, cachedUserTracks),
+        ...sortUserTracksForDisplay(
+            progress,
+            cachedUserTracks.filter((t) => !t.archivedAt),
+        ),
         ...TRAINING_TRACKS.filter((t) => !hidden.has(t.id))
             .map((t) => getEffectiveBuiltinTrack(t.id, cachedBuiltinOverrides))
             .filter(Boolean),
@@ -1313,6 +1429,7 @@ function placeBody(at, { progress, packs, journal, files }) {
                 own,
                 role,
                 stepStates,
+                touched: Object.values(tp.acknowledged).some(Boolean) || Object.keys(tp.quizRuns).length > 0,
             },
             act,
         );
@@ -1367,11 +1484,12 @@ export async function renderTrainingPage() {
         mentor
             ? read('JOURNAL_LOAD', loadJournal, { results: [], reviews: [], students: [], criteria: [] })
             : null,
-        mentor || segment === 'mentor'
+        mentor || ['mentor', 'library'].includes(segment)
             ? read('LIBRARY_LOAD', () => listFiles({ received: !mentor }), [])
             : [],
     ]);
     const tracks = visibleTracks(progress);
+    const current = packs.filter((p) => !p.archivedAt);
 
     let body = null;
     while (trail.length && !body) {
@@ -1381,18 +1499,21 @@ export async function renderTrainingPage() {
     if (body) {
         // экран поверх списка уже готов
     } else if (segment === 'tests') {
-        body = MentorView.tests({ packs, journal }, act);
+        body = MentorView.tests({ packs: current, journal, archived: packs.length - current.length }, act);
     } else if (segment === 'modules') {
         body = MentorView.modules({ tracks }, act);
     } else if (segment === 'library') {
-        body = MentorView.library({ files, packs }, act);
+        body = MentorView.library(
+            { files, packs, tracks: cachedUserTracks, show: libraryShow, mentor },
+            act,
+        );
     } else if (segment === 'students') {
         body = MentorView.students({ journal }, act);
     } else if (segment === 'mentor') {
-        const own = new Set(packs.flatMap((p) => (p.materials || []).map((m) => m.id)));
+        const own = new Set(current.flatMap((p) => (p.materials || []).map((m) => m.id)));
         body = View.mentor(
             {
-                packs: packs.filter((p) => p.questions.length).map((p) => packState(progress, p)),
+                packs: current.filter((p) => p.questions.length).map((p) => packState(progress, p)),
                 files: files.filter((f) => !own.has(f.id)),
             },
             act,

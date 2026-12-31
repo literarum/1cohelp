@@ -21,6 +21,7 @@ import {
     loadMentorQuizPacks,
     newMentorPackId,
     saveMentorQuizPack,
+    setPackArchived,
 } from './training-mentor-packs.js';
 import { loadUserCurriculumTracks, saveUserCurriculumTrack } from './training-user-curriculum.js';
 import {
@@ -30,6 +31,7 @@ import {
     fileTitle,
     parseTrainingFile,
 } from './training-quiz-export.js';
+import { eraseTraining, trainingContents } from './training-reset.js';
 import { answerText, decodeResults, QUESTION_TYPES, typeOf } from './training-quiz-core.js';
 import { parseQuestions } from './training-quiz-parse.js';
 import { fromAlgorithm, fromCodes, fromText } from './training-quiz-generate.js';
@@ -42,8 +44,19 @@ import { loadSedoData } from './sedo.js';
 const many = (n, forms) => `${n} ${pluralRu(n, forms)}`;
 const countQuestions = (n) => many(n, ['вопрос', 'вопроса', 'вопросов']);
 
+/** Строки «вопрос — ответ» → карточки; строка без ответа пропускается. */
+export function parseCardLines(source) {
+    return String(source || '')
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*(?:\d{1,3}[.)]|[-•*])\s+/, ''))
+        .map((line) => line.match(/^(.+?)(?:\t+|\s+[—–-]\s+|\s*;\s*)(.+)$/))
+        .filter(Boolean)
+        .map(([, front, back]) => ({ front: front.trim(), back: back.trim() }))
+        .filter((c) => c.front && c.back);
+}
+
 /** Окно «заголовок — содержимое — кнопки». run возвращает false, если закрывать рано. */
-function dialog({ id, title, body, run, label, wide = false, dirty }) {
+function dialog({ id, title, body, run, label, wide = false, dirty, danger = false }) {
     const ok = run
         ? button(
               label,
@@ -55,7 +68,7 @@ function dialog({ id, title, body, run, label, wide = false, dirty }) {
                       ok.disabled = false;
                   }
               },
-              { kind: 'primary' },
+              { kind: danger ? 'danger' : 'primary' },
           )
         : null;
     const wrap = h(
@@ -613,9 +626,133 @@ export function createMentorActions(ctx) {
         update();
     });
 
+    const saveCopy = guard('Не удалось сохранить копию', async () => {
+        const [allPacks, tracks, files] = await Promise.all([
+            packs().then((l) => l.filter((p) => p.questions.length)),
+            loadUserCurriculumTracks(State),
+            Library.listFiles(),
+        ]);
+        downloadFile(
+            buildKit({
+                title: 'Копия раздела «Обучение»',
+                packs: allPacks,
+                tracks,
+                files: await Library.packFiles(files.map((f) => f.id)),
+            }),
+            `Обучение_копия_${localFileTimestamp()}.json`,
+            MIME.json,
+        );
+        notify('Копия сохранена. Загрузить её обратно можно кнопкой «Загрузить файл»', 'success');
+    });
+
+    /** Полная очистка: что именно удаляется, видно до нажатия, и спрашивается дважды. */
+    async function eraseAll() {
+        const has = await trainingContents();
+        const parts = [
+            ['packs', 'Тесты', many(has.packs, ['тест', 'теста', 'тестов']), has.packs],
+            [
+                'tracks',
+                'Модули учебника',
+                many(has.tracks, ['модуль', 'модуля', 'модулей']),
+                has.tracks,
+            ],
+            ['files', 'Файлы библиотеки', many(has.files, ['файл', 'файла', 'файлов']), has.files],
+            ['cards', 'Карточки', many(has.cards, ['карточка', 'карточки', 'карточек']), has.cards],
+            [
+                'journal',
+                'Журнал учеников',
+                `${many(has.journal, ['запись', 'записи', 'записей'])}: работы, оценки, заметки`,
+                has.journal,
+            ],
+            ['progress', 'Прогресс', 'пройденное, результаты, отметки', has.progress],
+        ].filter(([, , , n]) => n);
+        if (!parts.length) {
+            notify('В разделе пока нечего удалять', 'info');
+            return;
+        }
+        const chosen = new Set(parts.map(([id]) => id));
+        const sum = () =>
+            parts
+                .filter(([id]) => chosen.has(id))
+                .map(([, name, text]) => `${name} — ${text}`)
+                .join('\n');
+        const ok = dialog({
+            id: 'trainingEraseModal',
+            title: 'Очистить раздел «Обучение»',
+            label: 'Удалить выбранное',
+            danger: true,
+            body: [
+                h(
+                    'div',
+                    { class: 'tmd-warning', role: 'note' },
+                    h('b', null, 'Это нельзя отменить'),
+                    h(
+                        'span',
+                        null,
+                        'Отмеченное исчезнет из приложения навсегда, включая архив. Если тесты, модули и файлы ещё пригодятся, сначала сохраните их копию.',
+                    ),
+                    button('Сохранить копию', saveCopy, { ic: 'fa-download' }),
+                ),
+                checklist(
+                    parts.map(([id, title, text]) => ({ id, title, text })),
+                    chosen,
+                    () => {
+                        ok.disabled = !chosen.size;
+                    },
+                ),
+            ],
+            run: guard('Не удалось очистить раздел', async () => {
+                const sure = await ctx.confirm({
+                    title: 'Удалить навсегда?',
+                    message: `${sum()}\n\nВосстановить это будет нельзя.`,
+                    confirmText: 'Удалить навсегда',
+                });
+                if (!sure) return false;
+                await eraseTraining(chosen);
+                notify('Раздел очищен', 'success');
+                await ctx.restart();
+                return true;
+            }),
+        });
+    }
+
+    /** Карточки строками «вопрос — ответ»: из переписки, документа или двух столбцов Excel. */
+    function cardsFromList() {
+        const area = textarea('', {
+            rows: '10',
+            'aria-label': 'Строки «вопрос — ответ»',
+            placeholder: 'Код первичного отчёта — 01\nКто подписывает отчёт — руководитель',
+        });
+        const status = h('p', { class: 'nvl-note', role: 'status' });
+        const show = () => {
+            const found = parseCardLines(area.value);
+            const lines = area.value.split('\n').filter((x) => x.trim()).length;
+            status.textContent = !lines
+                ? 'Одна строка — одна карточка. Вопрос и ответ разделяет тире, табуляция или точка с запятой.'
+                : `Карточек: ${found.length}.${lines > found.length ? ` Строк без ответа: ${lines - found.length} — они не попадут.` : ''}`;
+            ok.disabled = !found.length;
+        };
+        const ok = dialog({
+            id: 'trainingCardsListModal',
+            title: 'Карточки списком',
+            wide: true,
+            label: 'Добавить',
+            dirty: () => !!area.value.trim(),
+            body: [area, status],
+            run: guard('Не удалось добавить карточки', async () => {
+                await ctx.addCards(parseCardLines(area.value));
+            }),
+        });
+        area.addEventListener('input', show);
+        show();
+        area.focus();
+    }
+
     // ─── Загрузка файлов ────────────────────────────────────────────────────
     async function savePack(incoming, received) {
         const existing = (await packs()).find((p) => p.id === incoming.id);
+        // Присланный снова тест нужен сейчас: из архива он возвращается сам.
+        if (existing?.archivedAt) await setPackArchived(State, existing.id, false);
         const fresh = { ...incoming, ...(received ? { received: true } : { received: undefined }) };
         if (!existing) {
             await saveMentorQuizPack(State, fresh, { keepDate: true });
@@ -1047,6 +1184,22 @@ export function createMentorActions(ctx) {
             if (p) printPack(p);
         }),
         previewPack: ctx.preview,
+        /** Копия всех тестов, модулей и файлов одним файлом: его можно загрузить обратно. */
+        saveCopy,
+        eraseAll: guard('Не удалось очистить раздел', eraseAll),
+        cardsFromList,
+        resetResults: (pack, works) =>
+            void guard('Не удалось сбросить результаты', async () => {
+                const ok = await ctx.confirm({
+                    title: 'Сбросить результаты теста?',
+                    message: `Из журнала исчезнут присланные работы по тесту «${pack.title}»: ${works.length}. Сам тест и ученики останутся. Вернуть работы можно, только вставив коды учеников снова.`,
+                    confirmText: 'Сбросить',
+                });
+                if (!ok) return;
+                for (const r of works) await Journal.deleteEntry(r.id);
+                notify('Результаты сброшены', 'success');
+                await ctx.render();
+            })(),
         openKit: (chosen) => void openKit(chosen),
         importFiles: (list) => void importFiles(list),
         addFiles: (list) => void addFiles(list),
