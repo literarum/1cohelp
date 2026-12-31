@@ -70,6 +70,32 @@ function noImages() {
 
 export { renderRichTextInto } from './bookmark-rich-text.js';
 
+/**
+ * Вставка из мессенджеров и редакторов кода: переводы строк держатся на white-space: pre-wrap,
+ * а стиль при очистке пропадает — и строки сливались в один абзац. Заменяем их на <br>.
+ */
+export function keepLineBreaks(html) {
+    if (!/white-space\s*:\s*(pre|break-spaces)/i.test(html)) return html;
+    const box = document.createElement('template');
+    box.innerHTML = html;
+    const walk = (node, keep) => {
+        for (const child of [...node.childNodes]) {
+            if (child.nodeType === Node.TEXT_NODE) {
+                if (!keep || !child.data.includes('\n')) continue;
+                const parts = child.data.replace(/\r\n?/g, '\n').split('\n');
+                child.replaceWith(
+                    ...parts.flatMap((t, i) => (i ? [document.createElement('br'), t] : [t])),
+                );
+            } else if (child.nodeType === Node.ELEMENT_NODE && child.tagName !== 'PRE') {
+                const own = child.style?.whiteSpace;
+                walk(child, own ? /^(pre|break-spaces)/.test(own) : keep);
+            }
+        }
+    };
+    walk(box.content, false);
+    return box.innerHTML;
+}
+
 /** Пустые строки по краям документа (служебные строки возле изображений) не сохраняются. */
 export function trimEmptyEdges(html) {
     if (!html) return '';
@@ -284,7 +310,10 @@ export function mountRichTextEditor(plain, options = {}) {
     const status = make('div', 'bookmark-editor-status', DEFAULT_STATUS);
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    host.append(toolbar, moreRow, panel, editable, status);
+    // Инструменты с их панелями закреплены: при прокрутке длинного текста остаются на виду.
+    const dock = make('div', 'bookmark-format-dock');
+    dock.append(toolbar, moreRow, panel);
+    host.append(dock, editable, status);
     plain.after(rich, host);
     plain.hidden = true;
     if (plain.id) root.querySelector(`label[for="${plain.id}"]`)?.setAttribute('for', editable.id);
@@ -1012,7 +1041,7 @@ export function mountRichTextEditor(plain, options = {}) {
         moreRow.hidden = false;
         moreButton.setAttribute('aria-expanded', 'true');
         // Стрелка панели — точно под кнопкой.
-        const hostRect = host.getBoundingClientRect();
+        const hostRect = dock.getBoundingClientRect();
         const btnRect = moreButton.getBoundingClientRect();
         moreRow.style.top = `${Math.round(btnRect.bottom - hostRect.top + 8)}px`;
         moreRow.style.setProperty(
@@ -1221,7 +1250,7 @@ export function mountRichTextEditor(plain, options = {}) {
         const html = event.clipboardData?.getData('text/html');
         const text = event.clipboardData?.getData('text/plain') || '';
         const clean = html
-            ? images.filterPastedHtml(sanitizeBookmarkHtml(html))
+            ? images.filterPastedHtml(sanitizeBookmarkHtml(keepLineBreaks(html)))
             : bookmarkDescriptionHtml({ description: text });
         if (clean) {
             command('insertHTML', clean);

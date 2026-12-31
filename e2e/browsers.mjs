@@ -227,6 +227,12 @@ await check(
         };
         const tmp = mkdtempSync(join(tmpdir(), 'mentor-'));
         await page.evaluate(() => window.setActiveTab('training'));
+        // «Нет связи» (тестовая сеть) закрепляется справа вверху, над переключателем режима.
+        await page.evaluate(() => window.NotificationService?.clearAll?.(false));
+        await page.evaluate(() =>
+            document.querySelectorAll('.app-toast .app-toast__close').forEach((b) => b.click()),
+        );
+        await page.waitForTimeout(400);
         await tab('Наставник');
         await press('Новый тест');
         await root.locator('.tst-title').fill('Проверка наставника');

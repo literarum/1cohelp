@@ -72,4 +72,19 @@ describe('оформленное описание шага в PDF', () => {
         expect(heading.text).toBe('Шаг');
         expect(body.text).toBe('Уточните ИНН.\nПример:\n• один\n• два <Модуль>');
     });
+
+    it('не склеивает строки: <br>, <div>, <pre>; оформленный текст и таблицы — построчно', () => {
+        const root = document.createElement('div');
+        root.innerHTML =
+            '<p>Раз<br>два</p><pre>три<br>четыре</pre><ul><li>пункт<br>дальше</li></ul>' +
+            '<div class="rich-text-view"><div>Строка <b>жирная</b></div><div>вторая</div>' +
+            '<table><tr><th>А</th><th>Б</th></tr><tr><td>1</td><td>2</td></tr></table></div>';
+        const blocks = extractPdfContent(root);
+        const plain = blocks.filter((b) => b.type !== 'rich').map((b) => b.text);
+        expect(plain.join('|')).toMatch(/Раз\nдва.*три\nчетыре.*пункт\nдальше/s);
+        const lines = blocks
+            .find((b) => b.type === 'rich')
+            .lines.map((l) => l.runs.map((r) => r.text).join(''));
+        expect(lines).toEqual(['Строка жирная', 'вторая', 'А | Б', '1 | 2']);
+    });
 });

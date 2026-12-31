@@ -73,6 +73,12 @@ export function group(title, rows, note = null, action = null) {
     );
 }
 
+/** Группа карточками в несколько колонок (.nvl-cards) вместо одного столбца строк. */
+export function asCards(section) {
+    section?.classList.add('nvl-cards');
+    return section;
+}
+
 /**
  * Строка. value — короткое значение справа; action — кнопка справа; details — раскрываемое
  * содержимое (key запоминает, что оно открыто); onOpen — строка целиком ведёт на другой экран.

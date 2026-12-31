@@ -1301,6 +1301,10 @@ function placeBody(at, { progress, packs, journal, files }) {
     if (!track) return null;
     const tp = ensureTrackProgress(progress, track.id);
     const own = String(track.id).startsWith('user-');
+    const stepStates = track.steps.map((step, i) => ({
+        done: isStepComplete(tp, step),
+        locked: !canOpenStep(track, tp, i),
+    }));
     if (at.kind === 'track') {
         return View.trackPage(
             {
@@ -1308,10 +1312,7 @@ function placeBody(at, { progress, packs, journal, files }) {
                 stats: computeTrackStats(progress, track),
                 own,
                 role,
-                stepStates: track.steps.map((step, i) => ({
-                    done: isStepComplete(tp, step),
-                    locked: !canOpenStep(track, tp, i),
-                })),
+                stepStates,
             },
             act,
         );
@@ -1323,6 +1324,7 @@ function placeBody(at, { progress, packs, journal, files }) {
     return View.stepPage(
         {
             track,
+            stepStates,
             step,
             index,
             own,

@@ -7,7 +7,8 @@
  *
  * Блок:
  *   { type: 'paragraph', runs, align }      runs — [{ text, bold, italic, underline, strike,
- *   { type: 'heading', level, runs }                   color, highlight, href, appLink, code } | { br: true }]
+ *   { type: 'heading', level, runs }                   color, highlight, href, appLink, code,
+ *                                                      scale (кегль к обычному), pad (отступ строки) } | { br: true }]
  *   { type: 'list', ordered, items: [{ runs, depth, marker }] }
  *   { type: 'quote', blocks }
  *   { type: 'code', text }
@@ -16,7 +17,7 @@
  *   { type: 'figures', items: [figureModel] }  — одна строка («Рядом») или одно изображение
  */
 
-import { readFigureModel } from './bookmark-rich-text.js';
+import { BOOKMARK_SIZES, readFigureModel } from './bookmark-rich-text.js';
 import { splitAppLinkTokens } from './app-links.js';
 
 const BLOCK_TAGS = new Set([
@@ -75,6 +76,25 @@ export function safeExternalHref(href) {
     return /^(https?:\/\/|mailto:)/i.test(h) ? h : null;
 }
 
+const BASE_PX = BOOKMARK_SIZES[3];
+const NAMED_PX = { 'x-small': 1, small: 2, medium: 3, large: 4, 'x-large': 5, 'xx-large': 6 };
+/** Кегль из CSS → множитель к обычному тексту; null — размер не задан или непонятен. */
+function fontScale(value, parent = 1) {
+    const v = String(value || '')
+        .trim()
+        .toLowerCase();
+    const n = parseFloat(v);
+    let k = null;
+    if (v in NAMED_PX) k = BOOKMARK_SIZES[NAMED_PX[v]] / BASE_PX;
+    else if (!(n > 0)) return null;
+    else if (v.endsWith('px')) k = n / BASE_PX;
+    else if (v.endsWith('pt')) k = (n * 4) / 3 / BASE_PX;
+    else if (v.endsWith('rem')) k = n;
+    else if (v.endsWith('em')) k = n * parent;
+    else if (v.endsWith('%')) k = (n / 100) * parent;
+    return k && Math.round(Math.max(0.7, Math.min(2.6, k)) * 100) / 100;
+}
+
 function styleOf(el, parent) {
     const s = { ...parent };
     const tag = el.tagName;
@@ -103,6 +123,8 @@ function styleOf(el, parent) {
         const deco = `${st.textDecoration || ''} ${st.textDecorationLine || ''}`;
         if (deco.includes('underline')) s.underline = true;
         if (deco.includes('line-through')) s.strike = true;
+        const k = fontScale(st.fontSize, parent.scale);
+        if (k) s.scale = Math.abs(k - 1) < 0.04 ? undefined : k;
         const c = parseCssColor(st.color);
         // Светлый цвет текста (тёмная тема редактора) на белой бумаге не читается.
         if (c) s.color = luminance(c) > 0.82 ? null : c;
@@ -122,6 +144,7 @@ function cleanStyle(s) {
     const o = {};
     for (const k of ['bold', 'italic', 'underline', 'strike', 'code', 'href', 'appLink'])
         if (s[k]) o[k] = s[k];
+    if (s.scale) o.scale = s.scale;
     if (s.color) o.color = s.color;
     if (s.highlight) o.highlight = s.highlight;
     return o;
@@ -189,6 +212,15 @@ function plainTextRuns(text, style = {}) {
             pushText(runs, line.slice(last), style);
         });
     }
+    return runs;
+}
+
+/** Отступ в начале строки обычного текста (пробелы, табуляция) — в PDF он сохраняется. */
+function indentedLineRuns(line) {
+    const lead = /^[ \t\u00a0]*/.exec(line)[0];
+    const runs = plainTextRuns(line.slice(lead.length));
+    const pad = Math.min(24, lead.replace(/\t/g, '    ').length);
+    if (pad && runs.length) runs[0] = { ...runs[0], pad };
     return runs;
 }
 
@@ -386,7 +418,16 @@ export function bookmarkContentBlocks(bookmark) {
     return text
         .replace(/\r\n/g, '\n')
         .split(/\n{2,}/)
-        .map((chunk) => normalizeRuns(plainTextRuns(chunk.trim())))
+        .map((chunk) =>
+            normalizeRuns(
+                chunk
+                    .split('\n')
+                    .flatMap((line, i) => [
+                        ...(i ? [{ br: true }] : []),
+                        ...indentedLineRuns(line),
+                    ]),
+            ),
+        )
         .filter(hasText)
         .map((runs) => ({ type: 'paragraph', runs, align: 'left' }));
 }

@@ -199,9 +199,7 @@ export async function renderFavoritesPage() {
         return;
     }
 
-    container.innerHTML =
-        '<p class="text-center py-6 text-gray-500 dark:text-gray-400 col-span-full">Загрузка избранного...</p>';
-
+    // Прежний список остаётся до готовности нового: «Загрузка…» на его месте мелькала.
     let favoritesToRender;
     try {
         favoritesToRender = await getAllFavoritesDB();
@@ -276,7 +274,6 @@ export async function renderFavoritesPage() {
             container.innerHTML = `<p class="text-center py-6 text-gray-500 dark:text-gray-400 col-span-full">По запросу «${escapeHtml(favQuery)}» в избранном ничего не найдено.</p>`;
         else container.replaceChildren(sectionEmpty('favorites'));
     } else {
-        container.innerHTML = '';
         const fragment = document.createDocumentFragment();
 
         favoritesToRender.forEach((fav) => {
@@ -422,7 +419,7 @@ export async function renderFavoritesPage() {
             }
             fragment.appendChild(itemElement);
         });
-        container.appendChild(fragment);
+        container.replaceChildren(fragment);
     }
 
     if (typeof deps.applyCurrentView === 'function') {

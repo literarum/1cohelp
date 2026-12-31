@@ -5,6 +5,7 @@
 
 import { h } from '../ui/kit/dom.js';
 import {
+    asCards,
     backLink,
     bar,
     button,
@@ -56,7 +57,12 @@ const cards = (n) => count(n, ['карточка', 'карточки', 'карт
 export function shell({ role, segment, wide }, body, act) {
     return h(
         'div',
-        { class: ['nvl training-shell', wide && 'training-shell--wide'] },
+        {
+            class: [
+                'nvl training-shell bg-gray-100 dark:bg-gray-800 p-content rounded-lg shadow-md',
+                wide && 'training-shell--wide',
+            ],
+        },
         h(
             'header',
             { class: 'training-hero' },
@@ -78,7 +84,7 @@ const title = (name, subtitle) =>
     );
 
 const html = (source) => {
-    const el = h('div', { class: 'training-step-body prose-dark' });
+    const el = h('div', { class: 'training-step-body bookmark-rich-content' });
     el.innerHTML = source; // очищено при сохранении (sanitizeTrainingBodyHtml)
     return h('div', { class: 'nvl-list training-text' }, el);
 };
@@ -92,7 +98,7 @@ const trackSummary = (t) => {
 
 /** Что сделать сейчас: следующий шаг, карточки, ошибки. */
 function today({ next, due, weak }, act) {
-    return group('Сегодня', [
+    return asCards(group('Сегодня', [
         next
             ? row({
                   ic: 'fa-play',
@@ -122,7 +128,7 @@ function today({ next, due, weak }, act) {
                   action: button('Посмотреть', () => act.openSegment('stats')),
               })
             : null,
-    ]);
+    ]));
 }
 
 export function textbook({ tracks, today: todo }, act) {
@@ -158,12 +164,49 @@ export function textbook({ tracks, today: todo }, act) {
         idle
             ? hero({ title: 'На сегодня всё', text: 'Модули пройдены, карточек к повторению нет.' })
             : today(todo, act),
-        open.length ? group('Модули', open.map(line)) : null,
-        done.length ? group('Пройдены', done.map(line)) : null,
+        open.length ? asCards(group('Модули', open.map(line))) : null,
+        done.length ? asCards(group('Пройдены', done.map(line))) : null,
     ];
 }
 
-/** Экран модуля: шаги по порядку, управление модулем внизу. */
+/** Две колонки на широком экране: главное и то, что рядом (шаги, управление). */
+const columns = (main, aside) =>
+    h(
+        'div',
+        { class: 'training-columns' },
+        h('div', { class: 'training-main' }, main),
+        h('aside', { class: 'training-aside' }, aside),
+    );
+
+/** Шаги модуля. current — открытый шаг: список рядом с материалом, без пояснений. */
+function stepList({ track, stepStates = [], mentor, current }, act) {
+    return group(
+        'Шаги',
+        track.steps.map((step, i) => {
+            const { done, locked } = (!mentor && stepStates[i]) || {};
+            const here = current === i;
+            const r = row({
+                ic: done ? 'fa-check' : locked ? 'fa-lock' : mentor ? 'fa-file-lines' : 'fa-play',
+                tone: done ? 'done' : locked ? 'plain' : undefined,
+                title: `${i + 1}. ${step.title}`,
+                text:
+                    current !== undefined
+                        ? null
+                        : locked
+                          ? 'Откроется после предыдущего шага'
+                          : step.quiz?.length
+                            ? `Материал и проверка: ${questions(step.quiz.length)}`
+                            : 'Материал',
+                onOpen: () => here || act.openStep(track.id, step.id),
+            });
+            if (locked) r.querySelector('button').disabled = true;
+            if (here) r.setAttribute('aria-current', 'step');
+            return r;
+        }),
+    );
+}
+
+/** Экран модуля: шаги по порядку, управление модулем рядом. */
 export function trackPage({ track, stats, stepStates, own, role }, act) {
     const mentor = role === 'mentor';
     return [
@@ -177,26 +220,7 @@ export function trackPage({ track, stats, stepStates, own, role }, act) {
                   bar(stats.done / stats.total, 'Пройдено шагов'),
               )
             : null,
-        group(
-            'Шаги',
-            track.steps.map((step, i) => {
-                const { done, locked } = mentor ? {} : stepStates[i];
-                const r = row({
-                    ic: done ? 'fa-check' : locked ? 'fa-lock' : mentor ? 'fa-file-lines' : 'fa-play',
-                    tone: done ? 'done' : locked ? 'plain' : undefined,
-                    title: `${i + 1}. ${step.title}`,
-                    text: locked
-                        ? 'Откроется после предыдущего шага'
-                        : step.quiz?.length
-                          ? `Материал и проверка: ${questions(step.quiz.length)}`
-                          : 'Материал',
-                    onOpen: () => act.openStep(track.id, step.id),
-                });
-                if (locked) r.querySelector('button').disabled = true;
-                return r;
-            }),
-        ),
-        manageTrack(track, own, mentor, act),
+        columns(stepList({ track, stepStates, mentor }, act), manageTrack(track, own, mentor, act)),
     ];
 }
 
@@ -274,20 +298,31 @@ function quizActions({ total, answered, tried, exam = false, started = answered 
 
 export function stepPage(m, act) {
     const { track, step, index, done, read, passed, tried, wrong, last, answered, nextId, own, role } = m;
+    // Шаги рядом с материалом: видно, где находишься, и можно вернуться к пройденному.
+    const nav =
+        track.steps.length > 1
+            ? stepList(
+                  { track, stepStates: m.stepStates, mentor: role === 'mentor', current: index },
+                  act,
+              )
+            : null;
+    const page = (main) => (nav ? [columns(main, nav)] : main);
     if (role === 'mentor') {
         const go = (i, label) =>
             track.steps[i] ? button(label, () => act.openStep(track.id, track.steps[i].id)) : null;
         return [
             backLink(track.title, act.back),
             title(step.title, `Шаг ${index + 1} из ${track.steps.length}`),
-            html(step.bodyHtml),
-            step.quiz?.length ? answerKey(step.quiz, `qa-${track.id}-${step.id}`) : null,
-            h(
-                'div',
-                { class: 'nvl-buttons training-actions' },
-                go(index - 1, 'Предыдущий шаг'),
-                go(index + 1, 'Следующий шаг'),
-            ),
+            ...page([
+                html(step.bodyHtml),
+                step.quiz?.length ? answerKey(step.quiz, `qa-${track.id}-${step.id}`) : null,
+                h(
+                    'div',
+                    { class: 'nvl-buttons training-actions' },
+                    go(index - 1, 'Предыдущий шаг'),
+                    go(index + 1, 'Следующий шаг'),
+                ),
+            ]),
         ];
     }
     const single = track.steps.length === 1;
@@ -324,19 +359,21 @@ export function stepPage(m, act) {
             single ? track.title : step.title,
             single ? track.subtitle : `Шаг ${index + 1} из ${track.steps.length}`,
         ),
-        html(step.bodyHtml),
-        quiz,
-        tried && total ? answerKey(step.quiz, `qa-${track.id}-${step.id}`, wrong) : null,
-        h(
-            'div',
-            { class: 'nvl-buttons training-actions' },
-            button('Отметить как сложное', () => act.markWeak(track.id, step.id)),
-            !total && !read
-                ? button('Прочитано', () => act.markRead(track.id, step.id), { kind: 'primary' })
-                : null,
-            done ? next : null,
-        ),
-        single ? manageTrack(track, own, false, act) : null,
+        ...page([
+            html(step.bodyHtml),
+            quiz,
+            tried && total ? answerKey(step.quiz, `qa-${track.id}-${step.id}`, wrong) : null,
+            h(
+                'div',
+                { class: 'nvl-buttons training-actions' },
+                button('Отметить как сложное', () => act.markWeak(track.id, step.id)),
+                !total && !read
+                    ? button('Прочитано', () => act.markRead(track.id, step.id), { kind: 'primary' })
+                    : null,
+                done ? next : null,
+            ),
+            single ? manageTrack(track, own, false, act) : null,
+        ]),
     ];
 }
 
@@ -356,7 +393,7 @@ const importPack = (act, kind) =>
     });
 
 export function mentor({ packs, files = [] }, act) {
-    const loose = group('Файлы от наставника', files.map(act.fileRow));
+    const loose = asCards(group('Файлы от наставника', files.map(act.fileRow)));
     if (!packs.length) {
         return [
             emptyState({
@@ -369,7 +406,7 @@ export function mentor({ packs, files = [] }, act) {
         ];
     }
     return [
-        group(
+        asCards(group(
             'Тесты',
             packs.map(({ pack, result, answered, started }) => {
                 const n = pack.questions.length;
@@ -391,7 +428,7 @@ export function mentor({ packs, files = [] }, act) {
             }),
             null,
             importPack(act),
-        ),
+        )),
         loose,
     ];
 }
@@ -546,7 +583,7 @@ export function srs(view, act) {
                 title: 'Карточки помогают не забывать',
                 text: 'На одной стороне вопрос, на другой ответ. Приложение само показывает карточку незадолго до того, как она забудется. Ошибки из тестов тоже можно превратить в карточки.',
             }),
-            group('Добавить карточку', addCard(act)),
+            asCards(group('Добавить карточку', addCard(act))),
         ];
     }
     const later = [
@@ -640,7 +677,7 @@ export function srs(view, act) {
                   })
                 : null,
         ]),
-        group('Добавить карточку', addCard(act)),
+        asCards(group('Добавить карточку', addCard(act))),
         group('Настройки', [
             row({
                 title: 'Как часто повторять',

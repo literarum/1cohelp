@@ -68,4 +68,16 @@ describe('разбор описания закладки для PDF', () => {
         expect(parseCssColor('rgba(0, 0, 0, 0)')).toBeNull();
         expect(parseCssColor('rgb(255, 0, 0)')).toEqual([1, 0, 0]);
     });
+
+    it('размер шрифта и отступ в начале строки доходят до PDF', () => {
+        const [p] = bookmarkContentBlocks({
+            descriptionHtml: '<p><span style="font-size: 24px">Крупно</span> <span style="font-size:16px">обычно</span></p>',
+        });
+        expect(p.runs.filter((r) => r.text.trim()).map((r) => r.scale)).toEqual([1.5, undefined]);
+        const [plain] = bookmarkContentBlocks({ description: 'Раз\n    два' });
+        expect(plain.runs.filter((r) => r.text).map((r) => [r.text, r.pad])).toEqual([
+            ['Раз', undefined],
+            ['два', 4],
+        ]);
+    });
 });

@@ -5,6 +5,7 @@
 
 import { h } from '../ui/kit/dom.js';
 import {
+    asCards,
     backLink,
     bar,
     button,
@@ -123,6 +124,7 @@ export function tests({ packs, journal }, act) {
             button('Новый тест', () => act.newPack(), { kind: 'primary' }),
         ),
     );
+    asCards(list);
     return packs.length >= SEARCH_FROM ? searchable('Найти тест', [list]) : [list];
 }
 
@@ -210,26 +212,28 @@ export function pack({ pack: p, journal, files }, act) {
                       : null,
               )
             : null,
-        group('Действия', [
-            n
-                ? go(
-                      'fa-print',
-                      'Распечатать',
-                      'Бланк и ответы на отдельной странице',
-                      act.printPack,
-                  )
-                : null,
-            n
-                ? go(
-                      'fa-book-open',
-                      'Сделать модулем учебника',
-                      'Задание и проверка одним шагом',
-                      act.publishPack,
-                  )
-                : null,
-            go('fa-clone', 'Сделать копию', 'Для второго варианта', act.copyPack),
-            go('fa-trash-alt', 'Удалить', null, act.deletePack, 'danger'),
-        ]),
+        asCards(
+            group('Действия', [
+                n
+                    ? go(
+                          'fa-print',
+                          'Распечатать',
+                          'Бланк и ответы на отдельной странице',
+                          act.printPack,
+                      )
+                    : null,
+                n
+                    ? go(
+                          'fa-book-open',
+                          'Сделать модулем учебника',
+                          'Задание и проверка одним шагом',
+                          act.publishPack,
+                      )
+                    : null,
+                go('fa-clone', 'Сделать копию', 'Для второго варианта', act.copyPack),
+                go('fa-trash-alt', 'Удалить', null, act.deletePack, 'danger'),
+            ]),
+        ),
     ];
 }
 
@@ -250,20 +254,22 @@ export function modules({ tracks }, act) {
             }),
         ];
     return [
-        group(
-            'Модули',
-            tracks.map(({ track }) =>
-                row({
-                    ic: 'fa-book-open',
-                    title: track.title,
-                    text: [track.subtitle, count(track.steps.length, ['шаг', 'шага', 'шагов'])]
-                        .filter(Boolean)
-                        .join(' · '),
-                    onOpen: () => act.openTrack(track.id),
-                }),
+        asCards(
+            group(
+                'Модули',
+                tracks.map(({ track }) =>
+                    row({
+                        ic: 'fa-book-open',
+                        title: track.title,
+                        text: [track.subtitle, count(track.steps.length, ['шаг', 'шага', 'шагов'])]
+                            .filter(Boolean)
+                            .join(' · '),
+                        onOpen: () => act.openTrack(track.id),
+                    }),
+                ),
+                null,
+                add(),
             ),
-            null,
-            add(),
         ),
     ];
 }
@@ -321,9 +327,11 @@ export function library({ files, packs }, act) {
     );
     const total = files.reduce((n, f) => n + (f.size || 0), 0);
     const sections = folders.map((name) =>
-        group(
-            name || (folders.length > 1 ? 'Без папки' : 'Файлы'),
-            files.filter((f) => (f.folder || '') === name).map(line),
+        asCards(
+            group(
+                name || (folders.length > 1 ? 'Без папки' : 'Файлы'),
+                files.filter((f) => (f.folder || '') === name).map(line),
+            ),
         ),
     );
     return [
@@ -386,6 +394,7 @@ export function students({ journal }, act) {
         ),
         'Справа — средний результат по тестам.',
     );
+    asCards(rows);
     return [
         buttons(
             resultsFile(act),

@@ -127,7 +127,7 @@ import { currentCall } from '../client-notes-calls.js';
 import { formatPhone, routeCall, ROUTE_KIND_LABELS, ROUTES } from './novice-routing.js';
 import { feedbackSummary, rejectedItems, trustedItems } from './novice-feedback.js';
 import { readSetting, writeSetting } from '../../services/settings-store.js';
-import { pushEscape } from '../../services/hotkeys.js';
+import { listenKeys, pushEscape } from '../../services/hotkeys.js';
 import { escapeRegExp, fold } from '../../utils/text.js';
 
 const ROUTES_LABEL = new Map(ROUTES.map((r) => [r.id, r.label]));
@@ -272,21 +272,34 @@ const signature = () =>
 const outdated = () => !!state.knowledge && signature() !== state.signature;
 const notesField = () =>
     /** @type {HTMLTextAreaElement|null} */ (document.getElementById('clientNotes'));
+/** Ответы и отметки по обращениям (номер → отметки), пока открыта страница. */
+const callMarks = new Map();
 /**
- * Текст текущего обращения. Ctrl+Enter в заметках ставит линию — новый звонок: помощник
- * разбирает только обращение под последней линией, где бы ни стоял курсор.
- * Сменилось обращение — ответы диагностики и отметки начинаются заново.
+ * Текст обращения, в котором стоит курсор. Ctrl+Enter в заметках ставит линию — новый звонок;
+ * щелчок или стрелки в прежнее обращение возвращают подсказки по нему.
+ * Ответы диагностики и отметки у каждого обращения свои: при возврате они на месте.
  */
 function currentNotes() {
     const f = notesField();
     if (!f) return '';
-    const call = currentCall(f.value);
+    const call = currentCall(f.value, f.selectionStart);
     const key = `${call.index}:${call.start}`;
+    // Обращений стало меньше — заметки очистили или удалили линию: прежние отметки не подходят.
+    if (call.total < state.callTotal) callMarks.clear();
     if (state.callKey && state.callKey !== key && call.index !== state.callIndex) {
-        state.answers = {};
-        state.qdraft = null;
+        callMarks.set(state.callIndex, {
+            answers: state.answers,
+            qdraft: state.qdraft,
+            checked: [...state.checked],
+            hidden: [...state.hidden],
+        });
+        const saved = callMarks.get(call.index);
+        state.answers = saved?.answers || {};
+        state.qdraft = saved?.qdraft || null;
         state.checked.clear();
         state.hidden.clear();
+        saved?.checked.forEach((x) => state.checked.add(x));
+        saved?.hidden.forEach((x) => state.hidden.add(x));
     }
     state.callKey = key;
     state.callIndex = call.index;
@@ -5178,7 +5191,7 @@ function onNotesInput(e) {
     if (e.target?.id !== 'clientNotes' || !root || root.hidden) return;
     clearTimeout(notesTimer);
     // Новый звонок (Ctrl+Enter поставил линию) — подсказки по нему сразу, без паузы набора.
-    const call = currentCall(e.target.value);
+    const call = currentCall(e.target.value, e.target.selectionStart);
     const newCall = call.index !== state.callIndex || call.total !== state.callTotal;
     notesTimer = setTimeout(
         () => {
@@ -5196,6 +5209,21 @@ function onNotesInput(e) {
               ),
     );
 }
+
+/** Курсор перешёл в другое обращение заметок (щелчок, стрелки, касание) — подсказки по нему. */
+function onNotesCaret() {
+    const f = notesField();
+    if (!f || document.activeElement !== f || !root || root.hidden || !state.knowledge) return;
+    const call = currentCall(f.value, f.selectionStart);
+    if (call.index === state.callIndex && call.total === state.callTotal) return;
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(() => {
+        if (state.tab === 'hints') renderHints();
+        else if (state.tab === 'diag') renderDiag();
+    }, 120);
+}
+/** Отписка от перемещений курсора в заметках. */
+let offCaretKeys = null;
 
 function onRemoteWrite() {
     // Запись в соседнем окне не меняет местные версии хранилищ — знания помечаются устаревшими.
@@ -5245,6 +5273,10 @@ export function openNovicePanel(tab) {
     syncStatus();
     document.getElementById('noviceAssistantBtn')?.setAttribute('aria-expanded', 'true');
     document.addEventListener('input', onNotesInput, true);
+    offCaretKeys?.();
+    offCaretKeys = listenKeys(onNotesCaret, { phase: 'capture', type: 'keyup' });
+    document.addEventListener('mouseup', onNotesCaret, true);
+    document.addEventListener('selectionchange', onNotesCaret);
     switchTab(tab || state.tab);
     if (outdated()) scheduleRevalidate();
     dockWin?.sync();
@@ -5261,6 +5293,10 @@ export function closeNovicePanel() {
     const btn = document.getElementById('noviceAssistantBtn');
     btn?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('input', onNotesInput, true);
+    offCaretKeys?.();
+    offCaretKeys = null;
+    document.removeEventListener('mouseup', onNotesCaret, true);
+    document.removeEventListener('selectionchange', onNotesCaret);
     if (root.contains(document.activeElement)) btn?.focus();
     dockWin?.sync();
 }

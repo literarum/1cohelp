@@ -25,6 +25,14 @@ body {
         background-color var(--motion-slower) var(--ease-out),
         color var(--motion-slower) var(--ease-out);
 }
+/* Прокручивает страницу html; body с overflow был вторым контейнером прокрутки, и закреплённые
+   (sticky) блоки внутри страницы уезжали вместе с ней. */
+@supports (overflow: clip) {
+    body {
+        overflow-x: clip;
+        overflow-y: visible;
+    }
+}
 
 /* Во время переключения темы отключаем все transition. Анимации не трогаем: снятый запрет
    запускал бы их заново, и открытые окна гасли и проявлялись ещё раз. */
