@@ -10,6 +10,7 @@ import { initFontSettings } from './js/ui/font-settings.js';
 import { initAppearanceProfile } from './js/ui/appearance-profile.js';
 import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
+import { initRecordModes } from './js/ui/record-modes.js';
 import { initStyleFlags } from './js/ui/style-flags.js';
 import { initModalWindows, openBeside } from './js/ui/modal-windows.js';
 import { initOverlayScrollbar, initOverlayScrollAreas } from './js/ui/overlay-scrollbar.js';
@@ -4111,6 +4112,42 @@ function setupBackgroundImageControls() {
 // ИНИЦИАЛИЗАЦИЯ ЗАВИСИМОСТЕЙ МОДУЛЕЙ
 // ============================================================================
 // Устанавливаем зависимости для модулей, которые их требуют
+
+// Правка, начатая из просмотра, возвращает в просмотр.
+initRecordModes([
+    {
+        view: 'bookmarkDetailModal',
+        edit: 'bookmarkModal',
+        button: '#editBookmarkFromDetailBtn',
+        record: (el) => Number(el.dataset.currentBookmarkId),
+        open: (id) => showBookmarkDetailModal(id),
+    },
+    {
+        view: 'reglamentDetailModal',
+        edit: 'reglamentModal',
+        button: '#editReglamentFromDetailBtn',
+        record: (el) => Number(el.dataset.currentReglamentId),
+        open: (id) => showReglamentDetail(id),
+    },
+    {
+        view: 'blacklistDetailModal',
+        edit: 'blacklistEntryModal',
+        button: '#blacklistDetailEditBtn',
+        record: (el) => Number(el.dataset.currentId),
+        open: (id) => showBlacklistDetailModalModule(id),
+    },
+    {
+        view: 'algorithmModal',
+        edit: 'editModal',
+        button: '#editAlgorithmBtn',
+        record: (el) => ({ id: el.dataset.currentAlgorithmId, section: el.dataset.currentSection }),
+        open: ({ id, section }) => {
+            const all = window.algorithms?.[section];
+            const found = Array.isArray(all) ? all.find((a) => String(a.id) === id) : all;
+            return found && showAlgorithmDetail(found, section);
+        },
+    },
+]);
 
 // Алиас: в приложении используется showBookmarkDetailModal для просмотра закладки
 const showBookmarkDetail = showBookmarkDetailModal;

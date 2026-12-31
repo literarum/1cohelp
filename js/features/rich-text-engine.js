@@ -20,14 +20,40 @@
  */
 
 import {
-    BOOKMARK_FONTS,
-    BOOKMARK_SIZES,
     bookmarkDescriptionHtml,
     bookmarkHtmlToText,
     bookmarkLink,
     sanitizeBookmarkHtml,
 } from './bookmark-rich-text.js';
 import { attachBookmarkInlineImages } from './bookmark-image-editor.js';
+import {
+    applyCase,
+    blocksIn,
+    CASES,
+    dropCaretMark,
+    FONT_SIZES_PT,
+    fontItems,
+    fontStyle,
+    formatPt,
+    nextCase,
+    nextListSize,
+    painterStyles,
+    parsePt,
+    readFormat,
+    sizeStyle,
+    stepSize,
+    styleCaret,
+    styleRuns,
+    tidyRuns,
+    wordAt,
+} from './rich-text-format.js';
+import {
+    insertHtmlAt,
+    normalizePastedHtml,
+    PASTE_MODES,
+    selectionHtml,
+} from './rich-text-paste.js';
+import { readSetting, writeSetting } from '../services/settings-store.js';
 
 const make = (tag, cls, text) => {
     const el = document.createElement(tag);
@@ -199,18 +225,50 @@ function createHistory(editable, { serialize, restore, limit = 200 }) {
 }
 
 let moreRowSeq = 0;
+const PASTE_KEY = 'copilot1co:richTextPasteMode_v1';
+
+/** Место выделения числом знаков от начала: переживает замену разметки. */
+function offsetsOf(root, range) {
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    r.setEnd(range.startContainer, range.startOffset);
+    const from = r.toString().length;
+    return { from, to: from + range.toString().length };
+}
+function rangeAt(root, from, to) {
+    const out = document.createRange();
+    out.selectNodeContents(root);
+    out.collapse(false);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let seen = 0;
+    let started = false;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!started && from <= seen + node.length) {
+            out.setStart(node, from - seen);
+            started = true;
+        }
+        if (started && to <= seen + node.length) {
+            out.setEnd(node, to - seen);
+            return out;
+        }
+        seen += node.length;
+    }
+    return out;
+}
 
 /** Группы инструментов панели (ключи для options.tools), слева направо. */
 export const TOOL_GROUPS = Object.freeze([
     'history',
+    'painter',
     'block',
-    'size',
     'font',
+    'size',
     'inline',
     'inlineExtra',
     'colors',
     'lists',
     'align',
+    'spacing',
     'insert',
     'insertExtra',
     'tables',
@@ -307,13 +365,16 @@ export function mountRichTextEditor(plain, options = {}) {
     moreRow.hidden = true;
     moreRow.setAttribute('role', 'group');
     moreRow.setAttribute('aria-label', 'Остальные инструменты форматирования');
-    const status = make('div', 'bookmark-editor-status', DEFAULT_STATUS);
+    const status = make('div', 'bookmark-editor-status__text', DEFAULT_STATUS);
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
+    const counter = make('div', 'bookmark-editor-status__count');
+    const statusBar = make('div', 'bookmark-editor-status');
+    statusBar.append(status, counter);
     // Инструменты с их панелями закреплены: при прокрутке длинного текста остаются на виду.
     const dock = make('div', 'bookmark-format-dock');
     dock.append(toolbar, moreRow, panel);
-    host.append(dock, editable, status);
+    host.append(dock, editable, statusBar);
     plain.after(rich, host);
     plain.hidden = true;
     if (plain.id) root.querySelector(`label[for="${plain.id}"]`)?.setAttribute('for', editable.id);
@@ -322,6 +383,8 @@ export function mountRichTextEditor(plain, options = {}) {
         activePanelButton = null,
         refreshingControls = false;
     let paragraphControl, fontControl, sizeControl;
+    let currentFormat = null;
+    const colorBars = new Map();
     const toggles = new Map(),
         tableButtons = [];
     const remember = () => {
@@ -346,8 +409,9 @@ export function mountRichTextEditor(plain, options = {}) {
     };
     let restoring = false;
     let images = null;
+    const serialize = () => tidyRuns(clean(editable.innerHTML));
     const history = createHistory(editable, {
-        serialize: () => clean(editable.innerHTML),
+        serialize,
         restore: (snap) => {
             restoring = true;
             try {
@@ -366,7 +430,7 @@ export function mountRichTextEditor(plain, options = {}) {
     });
     /** kind: 'typing' | 'op' — шаг истории; null — без записи (восстановление, загрузка). */
     const sync = (emit = true, kind = 'op') => {
-        rich.value = trimEmptyEdges(clean(editable.innerHTML));
+        rich.value = trimEmptyEdges(serialize());
         plain.value = bookmarkHtmlToText(rich.value);
         editable.removeAttribute('aria-invalid');
         if (kind && !restoring) history.record(kind);
@@ -392,13 +456,23 @@ export function mountRichTextEditor(plain, options = {}) {
         const cell = selectedElement()?.closest('td,th');
         return cell && editable.contains(cell) ? cell : null;
     };
+    /** Панель показывает то, что под курсором: настоящий шрифт, кегль, цвет и выравнивание. */
     const refresh = () => {
         remember();
+        const inside = range && editable.contains(range.commonAncestorContainer);
+        const at = inside ? range : document.createRange();
+        if (!inside) at.setStart(editable, 0);
+        const format = editable.isConnected ? readFormat(at, editable) : null;
         for (const [command, button] of toggles) {
             let pressed = false;
-            try {
-                pressed = !!document.queryCommandState?.(command);
-            } catch {}
+            if (/^justify/.test(command)) {
+                const side = command.slice(7).toLowerCase().replace('full', 'justify');
+                pressed = format?.align === side;
+            } else if (format && format[command] === null) pressed = 'mixed';
+            else
+                try {
+                    pressed = !!document.queryCommandState?.(command);
+                } catch {}
             button.setAttribute('aria-pressed', String(pressed));
         }
         const inTable = !!selectedCell();
@@ -407,46 +481,100 @@ export function mountRichTextEditor(plain, options = {}) {
             tables.hidden = !inTable;
             layoutToolbar?.(true);
         }
-        const current = selectedElement();
-        if (current && editable.contains(current)) {
-            const update = (control, value) => {
-                if (!control || control.value === value) return;
-                control.value = value;
-                refreshingControls = true;
-                control.dispatchEvent(new Event('change'));
-                refreshingControls = false;
-            };
-            const block = current.closest('h2,h3,h4,pre,blockquote,p');
-            update(paragraphControl, block?.tagName.toLowerCase() || 'p');
-            let styled = current,
-                font = '',
-                size = '';
-            while (styled && styled !== editable) {
-                font ||= styled.style?.fontFamily;
-                size ||= styled.style?.fontSize;
-                styled = styled.parentElement;
-            }
-            font = String(font).replace(/["']/g, '');
-            update(fontControl, BOOKMARK_FONTS.includes(font) ? font : 'system-ui');
-            const named = {
-                'xx-small': '1',
-                'x-small': '2',
-                small: '2',
-                medium: '3',
-                large: '4',
-                'x-large': '5',
-                'xx-large': '6',
-                '-webkit-xxx-large': '7',
-            };
-            update(
-                sizeControl,
-                Object.hasOwn(named, size)
-                    ? named[size]
-                    : Object.entries(BOOKMARK_SIZES).find(
-                          ([, n]) => String(n) + 'px' === size,
-                      )?.[0] || '3',
-            );
+        countText();
+        const current = (inside && selectedElement()) || editable;
+        if (!format) return;
+        const update = (control, value) => {
+            if (!control || control.value === value) return;
+            control.value = value;
+            refreshingControls = true;
+            control.dispatchEvent(new Event('change'));
+            refreshingControls = false;
+        };
+        const block = current.closest('h2,h3,h4,pre,blockquote,p');
+        update(
+            paragraphControl,
+            block && editable.contains(block) ? block.tagName.toLowerCase() : 'p',
+        );
+        showFont(format.font);
+        if (document.activeElement !== sizeControl) {
+            sizeControl.value = formatPt(format.size);
+            sizeControl.placeholder = format.size === null ? 'разный' : '';
         }
+        for (const [property, bar] of colorBars) {
+            const value = property === 'foreColor' ? format.color : format.highlight;
+            bar.style.backgroundColor = value || '';
+            bar.classList.toggle('is-set', !!value);
+        }
+        currentFormat = format;
+    };
+    /** Шрифт вставленного текста может не входить в список — он добавляется в него. */
+    const showFont = (font) => {
+        const value = font || '';
+        if (value && ![...fontControl.options].some((o) => o.value === value)) {
+            const option = make('option', '', value);
+            option.value = value;
+            fontControl.append(option);
+        }
+        if (fontControl.value === value) return;
+        fontControl.value = value;
+        refreshingControls = true;
+        fontControl.dispatchEvent(new Event('change'));
+        refreshingControls = false;
+    };
+    const countText = () => {
+        const selected = range && !range.collapsed && range.toString();
+        const text = selected || plain.value;
+        const words = text.match(/[\p{L}\p{N}]+(?:[-’'.][\p{L}\p{N}]+)*/gu)?.length || 0;
+        const label = `${selected ? 'Выделено слов' : 'Слов'}: ${words} · знаков: ${text.replace(/\n/g, '').length}`;
+        if (counter.textContent !== label) counter.textContent = label;
+    };
+    /** Правка разметки напрямую: выделение остаётся на том же тексте, шаг попадает в историю. */
+    const applyRange = (next) => {
+        if (next) {
+            range = next;
+            const selection = document.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(next);
+        }
+        remember();
+        sync();
+        refresh();
+    };
+    /** Стили на выделенный текст, а без выделения — на то, что будет набрано дальше. */
+    const applyStyles = (stylesFor) => {
+        restore();
+        remember();
+        if (range.collapsed) {
+            const at = selectedElement() || editable;
+            applyRange(styleCaret(range, editable, stylesFor(at)));
+        } else applyRange(styleRuns(range, editable, stylesFor));
+    };
+    const setSize = (pt) => pt && applyStyles(() => sizeStyle(pt));
+    const growSize = (by) => applyStyles(stepSize(editable, by));
+    const listSize = (dir) =>
+        setSize(nextListSize(currentFormat?.size ?? parsePt(sizeControl.value) ?? 12, dir));
+    const setLineHeight = (value) => {
+        restore();
+        remember();
+        let blocks = blocksIn(range, editable);
+        if (!blocks.length) {
+            document.execCommand?.('formatBlock', false, 'p');
+            remember();
+            blocks = blocksIn(range, editable);
+        }
+        for (const b of blocks) b.style.lineHeight = value;
+        applyRange(null);
+    };
+    const setCase = (mode) => {
+        restore();
+        remember();
+        const target = range.collapsed ? wordAt(range) : range;
+        if (!target) {
+            status.textContent = 'Поставьте курсор на слово или выделите текст.';
+            return;
+        }
+        applyRange(applyCase(target, editable, mode || nextCase(target.toString())));
     };
     const command = (name, value = null) => {
         restore();
@@ -615,17 +743,74 @@ export function mountRichTextEditor(plain, options = {}) {
             g,
         );
         owner.setAttribute('aria-expanded', 'false');
+        const bar = make('span', 'bookmark-format-colorbar');
+        bar.setAttribute('aria-hidden', 'true');
+        owner.append(bar);
+        colorBars.set(property, bar);
+    };
+    /** Небольшое меню под кнопкой: кегли, регистр, интервалы. */
+    let openMenu = null;
+    const closeMenu = () => {
+        openMenu?.menu.remove();
+        openMenu?.owner.setAttribute('aria-expanded', 'false');
+        openMenu = null;
+    };
+    const menu = (owner, label, items, onPick) => {
+        const same = openMenu?.owner === owner;
+        closeMenu();
+        if (same) return;
+        closePanel();
+        const list = make('div', 'bookmark-format-menu');
+        list.setAttribute('role', 'menu');
+        list.setAttribute('aria-label', label);
+        for (const [value, title, on] of items) {
+            const item = make('button', 'bookmark-format-menu__item', title);
+            item.type = 'button';
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', String(!!on));
+            item.addEventListener('mousedown', (event) => event.preventDefault());
+            item.addEventListener('click', () => {
+                closeMenu();
+                onPick(value);
+            });
+            list.append(item);
+        }
+        list.addEventListener('keydown', (event) => {
+            const all = [...list.children];
+            const at = all.indexOf(document.activeElement);
+            const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[
+                event.key
+            ];
+            if (to !== undefined) all.at(to % all.length)?.focus();
+            else if (event.key === 'Escape' || event.key === 'Backspace') {
+                closeMenu();
+                restore();
+            } else return;
+            event.preventDefault();
+            event.stopPropagation();
+        });
+        dock.append(list);
+        const a = owner.getBoundingClientRect();
+        const d = dock.getBoundingClientRect();
+        const left = Math.min(a.left - d.left, d.width - list.offsetWidth - 4);
+        list.style.left = `${Math.max(4, Math.round(left))}px`;
+        list.style.top = `${Math.round(a.bottom - d.top + 4)}px`;
+        owner.setAttribute('aria-expanded', 'true');
+        openMenu = { owner, menu: list };
+        list.querySelector('[aria-checked="true"]')?.scrollIntoView?.({ block: 'nearest' });
     };
     // Порядок групп на панели (слева направо) и их важность при нехватке места.
     const historyGroup = group('history', 'Отмена и повтор', 9);
+    const painterGroup = group('painter', 'Формат по образцу', 4);
     const blockGroup = group('block', 'Стиль абзаца', 8);
-    const sizeGroup = group('size', 'Размер текста', 5);
-    const fontGroup = group('font', 'Шрифт', 3);
+    const fontGroup = group('font', 'Шрифт', 7);
+    const sizeGroup = group('size', 'Размер текста, пт', 9);
     const inline = group('inline', 'Оформление символов', 10);
     const inlineExtra = group('inlineExtra', 'Дополнительное оформление символов', 4);
     const colors = group('colors', 'Цвета', 7);
     const listsGroup = group('lists', 'Списки и отступы', 6);
     const alignGroup = group('align', 'Выравнивание', 2);
+    const spacingGroup = group('spacing', 'Интервал между строками', 1);
     const insert = group('insert', 'Вставка', 8);
     const insertExtra = group('insertExtra', 'Дополнительная вставка', 3);
     const tables = group('tables', 'Изменение таблицы', 8);
@@ -648,18 +833,145 @@ export function mountRichTextEditor(plain, options = {}) {
     );
     fontControl = select(
         'Шрифт',
-        BOOKMARK_FONTS.map((v) => [v, v === 'system-ui' ? 'Шрифт приложения' : v]),
-        (v) => command('fontName', v),
+        fontItems(),
+        (v) => v && applyStyles(() => fontStyle(v)),
         fontGroup,
     );
-    sizeControl = select(
-        'Размер текста',
-        Object.entries(BOOKMARK_SIZES).map(([value, size]) => [value, String(size)]),
-        (v) => command('fontSize', v),
+    // Кегль: поле с ручным вводом, список и шаг в 1 пт — как в Word.
+    button('Уменьшить размер на 1 пт (Ctrl+[)', 'fa-minus', () => growSize(-1), sizeGroup);
+    sizeControl = make('input', 'bookmark-size-input');
+    Object.assign(sizeControl, { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+    sizeControl.maxLength = 5;
+    sizeControl.title = 'Размер текста в пунктах, можно с десятыми: 10,5';
+    sizeControl.setAttribute('aria-label', 'Размер текста, пт');
+    sizeControl.setAttribute('data-form-ignore', 'true');
+    // Набор кегля — не правка текста: форма не должна считать его изменением.
+    for (const type of ['input', 'change'])
+        sizeControl.addEventListener(type, (event) => event.stopPropagation());
+    const commitSize = () => {
+        const pt = parsePt(sizeControl.value);
+        const was = currentFormat?.size ?? null;
+        if (pt === null || pt === was) {
+            sizeControl.value = formatPt(was);
+            return false;
+        }
+        sizeControl.blur();
+        setSize(pt);
+        return true;
+    };
+    sizeControl.addEventListener('focus', () => sizeControl.select());
+    sizeControl.addEventListener('change', commitSize);
+    sizeControl.addEventListener('keydown', (event) => {
+        const step = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+        if (step) {
+            const pt = parsePt(sizeControl.value);
+            if (pt) sizeControl.value = formatPt(parsePt(pt + step));
+        } else if (event.key === 'Enter') {
+            if (!commitSize()) restore();
+        } else if (event.key === 'Escape') {
+            sizeControl.value = formatPt(currentFormat?.size ?? null);
+            restore();
+        } else {
+            if (event.key === 'Backspace') event.stopPropagation();
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+    });
+    sizeGroup.append(sizeControl);
+    const sizeMenu = button(
+        'Выбрать размер',
+        'fa-chevron-down',
+        () =>
+            menu(
+                sizeMenu,
+                'Размер текста, пт',
+                FONT_SIZES_PT.map((n) => [n, String(n), currentFormat?.size === n]),
+                setSize,
+            ),
         sizeGroup,
     );
-    sizeControl.value = '3';
-    sizeControl.querySelector('option[value="3"]').defaultSelected = true;
+    sizeMenu.setAttribute('aria-expanded', 'false');
+    button('Увеличить размер на 1 пт (Ctrl+])', 'fa-plus', () => growSize(1), sizeGroup);
+    sizeGroup.classList.add('bookmark-format-group--size');
+
+    // «Формат по образцу»: щелчок — один раз, двойной щелчок — пока не нажать снова или Esc.
+    let painter = null;
+    const stopPainter = () => {
+        painter = null;
+        host.classList.remove('is-painting');
+        painterButton.setAttribute('aria-pressed', 'false');
+    };
+    const painterButton = button(
+        'Формат по образцу: щёлкните и проведите по тексту. Двойной щелчок — несколько раз подряд',
+        'fa-paint-roller',
+        (event) => {
+            if (event.detail === 2 && painter) {
+                painter.keep = true;
+                status.textContent = 'Кисть включена: проводите по тексту. Выключить — Esc.';
+                return;
+            }
+            if (painter) {
+                stopPainter();
+                return;
+            }
+            remember();
+            refresh();
+            if (!currentFormat) return;
+            const sample = range.collapsed
+                ? currentFormat
+                : readFormat(
+                      (() => {
+                          const r = range.cloneRange();
+                          r.collapse(true);
+                          return r;
+                      })(),
+                      editable,
+                  );
+            painter = { styles: painterStyles(sample), keep: false };
+            host.classList.add('is-painting');
+            painterButton.setAttribute('aria-pressed', 'true');
+            status.textContent = 'Проведите по тексту, который должен выглядеть так же.';
+        },
+        painterGroup,
+    );
+    painterButton.setAttribute('aria-pressed', 'false');
+    editable.addEventListener('mouseup', () => {
+        if (!painter) return;
+        remember();
+        const target = range?.collapsed ? wordAt(range) : range;
+        if (!target) return;
+        const { styles, keep } = painter;
+        document.getSelection().removeAllRanges();
+        document.getSelection().addRange(target);
+        range = target.cloneRange();
+        try {
+            document.execCommand?.('removeFormat');
+        } catch {}
+        remember();
+        applyRange(styleRuns(range, editable, () => styles));
+        if (!keep) stopPainter();
+    });
+    const SPACING = [
+        ['', 'По умолчанию'],
+        ['1.2', '1,0'],
+        ['1.4', '1,15'],
+        ['1.8', '1,5'],
+        ['2.4', '2,0'],
+    ];
+    const spacingButton = button(
+        'Интервал между строками',
+        'fa-arrows-up-down',
+        () =>
+            menu(
+                spacingButton,
+                'Интервал между строками',
+                SPACING.map(([v, t]) => [v, t, (currentFormat?.lineHeight ?? null) === v]),
+                setLineHeight,
+            ),
+        spacingGroup,
+    );
+    spacingButton.setAttribute('aria-expanded', 'false');
     for (const [label, icon, name] of [
         ['Жирный (Ctrl+B)', 'fa-bold', 'bold'],
         ['Курсив (Ctrl+I)', 'fa-italic', 'italic'],
@@ -678,6 +990,14 @@ export function mountRichTextEditor(plain, options = {}) {
             name === 'bold' || name === 'italic' || name === 'underline' ? inline : inlineExtra,
             name,
         );
+    const caseButton = button(
+        'Регистр (Shift+F3)',
+        'fa-text-height',
+        () => menu(caseButton, 'Регистр', CASES, setCase),
+        inlineExtra,
+    );
+    caseButton.replaceChildren(make('span', 'bookmark-format-case', 'Аа'));
+    caseButton.setAttribute('aria-expanded', 'false');
     colorPanel('Цвет текста', 'fa-font', 'foreColor', colors);
     colorPanel('Цвет выделения', 'fa-highlighter', 'hiliteColor', colors);
     for (const [label, icon, name] of [
@@ -706,6 +1026,7 @@ export function mountRichTextEditor(plain, options = {}) {
                 command(name);
             },
             name.startsWith('justify') ? alignGroup : listsGroup,
+            /dent$/.test(name) ? null : name,
         );
     if (withImages)
         button(
@@ -762,7 +1083,7 @@ export function mountRichTextEditor(plain, options = {}) {
                     a.target = '_blank';
                     a.rel = 'noopener noreferrer';
                     closePanel();
-                    command('insertHTML', sanitizeBookmarkHtml(a.outerHTML));
+                    insertPasted(sanitizeBookmarkHtml(a.outerHTML));
                 });
                 panelAction('Отмена', () => {
                     closePanel();
@@ -795,7 +1116,7 @@ export function mountRichTextEditor(plain, options = {}) {
                             }
                             const a = make('a', '', label);
                             a.setAttribute('href', href);
-                            command('insertHTML', sanitizeBookmarkHtml(a.outerHTML) + '&nbsp;');
+                            insertPasted(sanitizeBookmarkHtml(a.outerHTML) + '&nbsp;');
                         },
                         onClose: (reason) => {
                             if (reason !== 'picked') restore();
@@ -825,7 +1146,7 @@ export function mountRichTextEditor(plain, options = {}) {
         () => {
             closePanel();
             const code = make('code', '', range?.toString() || 'код');
-            command('insertHTML', code.outerHTML);
+            insertPasted(code.outerHTML);
         },
         insertExtra,
     );
@@ -877,7 +1198,7 @@ export function mountRichTextEditor(plain, options = {}) {
                         body.append(tr);
                     }
                     closePanel();
-                    command('insertHTML', table.outerHTML + '<p><br></p>');
+                    insertPasted(table.outerHTML + '<p><br></p>');
                 });
                 panelAction('Отмена', () => {
                     closePanel();
@@ -888,6 +1209,15 @@ export function mountRichTextEditor(plain, options = {}) {
         insertExtra,
     );
     tableButton.setAttribute('aria-expanded', 'false');
+    const replaceTable = (original, next, caretIn) => {
+        closePanel();
+        original.replaceWith(next);
+        const caret = document.createRange();
+        caret.selectNodeContents(caretIn);
+        caret.collapse(true);
+        editable.focus({ preventScroll: true });
+        applyRange(caret);
+    };
     const tableAction = (action) => {
         const cell = selectedCell();
         if (!cell) return;
@@ -896,10 +1226,9 @@ export function mountRichTextEditor(plain, options = {}) {
             row = cell.parentElement.rowIndex,
             column = cell.cellIndex;
         if (action === 'delete') {
-            range = document.createRange();
-            range.selectNode(original);
-            closePanel();
-            command('insertHTML', '<p><br></p>');
+            const empty = make('p');
+            empty.append(make('br'));
+            replaceTable(original, empty, empty);
             return;
         }
         if (
@@ -938,13 +1267,8 @@ export function mountRichTextEditor(plain, options = {}) {
                 td.append(make('br'));
                 tr.cells[column].after(td);
             }
-        range = document.createRange();
-        range.selectNode(original);
-        closePanel();
-        command(
-            'insertHTML',
-            action === 'delete' ? '<p><br></p>' : sanitizeBookmarkHtml(table.outerHTML),
-        );
+        // Курсор остаётся в той же ячейке: строки и столбцы можно добавлять подряд.
+        replaceTable(original, table, table.rows[row].cells[column]);
     };
     for (const [label, icon, action] of [
         ['Добавить строку таблицы', 'fa-plus', 'row'],
@@ -1058,7 +1382,14 @@ export function mountRichTextEditor(plain, options = {}) {
     // Закрытие как у системного поповера: щелчок вне панели, Esc,
     // а также кнопка, открывающая собственную панель настроек (цвет, ссылка, таблица).
     const onOutside = (event) => {
-        if (moreRow.hidden) return;
+        if (
+            openMenu &&
+            !openMenu.menu.contains(event.target) &&
+            !openMenu.owner.contains(event.target)
+        )
+            closeMenu();
+        if (pasteBox && !pasteBox.contains(event.target)) closePasteOptions();
+        if (moreRow.hidden || openMenu?.menu.contains(event.target)) return;
         if (moreRow.contains(event.target) || moreGroup.contains(event.target)) return;
         closeMore();
     };
@@ -1073,7 +1404,7 @@ export function mountRichTextEditor(plain, options = {}) {
     });
     moreRow.addEventListener('click', (event) => {
         const b = event.target.closest('button');
-        if (b && b.hasAttribute('aria-expanded')) closeMore();
+        if (b && b.hasAttribute('aria-expanded') && openMenu?.owner !== b) closeMore();
     });
     moreButton.setAttribute('aria-expanded', 'false');
     moreButton.setAttribute('aria-controls', moreRow.id);
@@ -1230,6 +1561,8 @@ export function mountRichTextEditor(plain, options = {}) {
         return true;
     };
     editable.addEventListener('input', (event) => {
+        closePasteOptions();
+        dropCaretMark(document.getSelection());
         if (event.inputType === 'insertText' && event.data === ' ' && tryAutoformat()) return;
         if (event.inputType === 'insertText' && event.data === '[' && tryAppLinkTrigger()) return;
         sync(true, TYPING.test(event.inputType || '') ? 'typing' : 'op');
@@ -1243,24 +1576,107 @@ export function mountRichTextEditor(plain, options = {}) {
             else redo();
         }
     });
+    const pasteMode = () =>
+        PASTE_MODES.some(([id]) => id === readSetting(PASTE_KEY))
+            ? readSetting(PASTE_KEY)
+            : 'source';
+    const pasteMarkup = ({ html, text }, mode) => {
+        if (!html || mode === 'text')
+            return bookmarkDescriptionHtml({ description: text || bookmarkHtmlToText(html) });
+        const ready = normalizePastedHtml(keepLineBreaks(html), styleWithCSS ? mode : 'merge');
+        return images.filterPastedHtml(ready);
+    };
+    const insertPasted = (markup) => {
+        if (!markup) return;
+        restore();
+        if (!range.collapsed) {
+            document.execCommand?.('delete');
+            remember();
+        }
+        // Пустое поле: от удалённого текста не остаётся заголовка или пункта списка.
+        if (!editable.textContent.trim() && !editable.querySelector('figure,table,hr')) {
+            editable.replaceChildren();
+            range = document.createRange();
+            range.selectNodeContents(editable);
+        }
+        const caret = insertHtmlAt(range.cloneRange(), editable, markup);
+        if (/<figure/i.test(markup)) images.decorateAll();
+        applyRange(caret);
+        if (/<figure/i.test(markup)) images.refreshGallery();
+        const at = selectedElement();
+        if (at !== editable) at?.scrollIntoView?.({ block: 'nearest' });
+    };
+    // «Параметры вставки», как в Word: выбор появляется рядом и меняет уже вставленное.
+    let pasteBox = null;
+    const closePasteOptions = () => {
+        pasteBox?.remove();
+        pasteBox = null;
+    };
+    const showPasteOptions = (clip, before) => {
+        closePasteOptions();
+        if (!styleWithCSS || !/<(?!\/?(meta|html|body|!--))[a-z]/i.test(clip.html)) return;
+        pasteBox = make('div', 'bookmark-paste-options');
+        pasteBox.setAttribute('role', 'group');
+        pasteBox.setAttribute('aria-label', 'Параметры вставки');
+        const mark = (mode) => {
+            for (const b of pasteBox.querySelectorAll('button'))
+                b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+        };
+        for (const [mode, title, note] of PASTE_MODES) {
+            const b = make('button', '', title);
+            b.type = 'button';
+            b.title = note;
+            b.dataset.mode = mode;
+            b.addEventListener('mousedown', (event) => event.preventDefault());
+            b.addEventListener('click', () => {
+                writeSetting(PASTE_KEY, mode);
+                editable.innerHTML = before.html;
+                images.decorateAll();
+                range = rangeAt(editable, before.from, before.to);
+                insertPasted(pasteMarkup(clip, mode));
+                mark(mode);
+            });
+            pasteBox.append(b);
+        }
+        mark(pasteMode());
+        host.append(pasteBox);
+        const caret = document.getSelection()?.rangeCount
+            ? document.getSelection().getRangeAt(0).getBoundingClientRect?.()
+            : null;
+        const box = host.getBoundingClientRect();
+        const area = editable.getBoundingClientRect();
+        const line = caret?.bottom ? caret.bottom : area.top + 24;
+        const top = Math.min(line, area.bottom - pasteBox.offsetHeight - 14) - box.top + 6;
+        pasteBox.style.top = `${Math.round(Math.max(top, area.top - box.top + 6))}px`;
+    };
     editable.addEventListener('paste', (event) => {
         if (images.handlePaste(event)) return;
         event.preventDefault();
         remember();
-        const html = event.clipboardData?.getData('text/html');
-        const text = event.clipboardData?.getData('text/plain') || '';
-        const clean = html
-            ? images.filterPastedHtml(sanitizeBookmarkHtml(keepLineBreaks(html)))
-            : bookmarkDescriptionHtml({ description: text });
-        if (clean) {
-            command('insertHTML', clean);
-            if (/<figure/i.test(clean)) {
-                images.decorateAll();
-                sync();
-                images.refreshGallery();
-            }
-        }
+        const clip = {
+            html: event.clipboardData?.getData('text/html') || '',
+            text: event.clipboardData?.getData('text/plain') || '',
+        };
+        // Ctrl+Shift+V браузер присылает уже без разметки.
+        restore();
+        remember();
+        const before = { html: serialize(), ...offsetsOf(editable, range) };
+        insertPasted(pasteMarkup(clip, pasteMode()));
+        if (clip.html) showPasteOptions(clip, before);
     });
+    // Копирование: в буфер уходит чистая разметка, а не цвета темы приложения.
+    const onCopy = (event) => {
+        remember();
+        if (!range || range.collapsed || !event.clipboardData) return;
+        if (!editable.contains(document.getSelection()?.anchorNode)) return;
+        const html = tidyRuns(selectionHtml(range, editable));
+        event.clipboardData.setData('text/html', html);
+        event.clipboardData.setData('text/plain', bookmarkHtmlToText(html));
+        event.preventDefault();
+        if (event.type === 'cut') command('delete');
+    };
+    editable.addEventListener('copy', onCopy);
+    editable.addEventListener('cut', onCopy);
     editable.addEventListener('drop', (event) => {
         if (images.onDrop(event)) return;
         event.preventDefault();
@@ -1276,7 +1692,20 @@ export function mountRichTextEditor(plain, options = {}) {
             restore();
             return;
         }
+        if (event.key === 'Escape' && (painter || pasteBox || openMenu)) {
+            event.preventDefault();
+            event.stopPropagation();
+            stopPainter();
+            closePasteOptions();
+            closeMenu();
+            return;
+        }
         if (images.handleKeydown(event)) return;
+        if (event.key === 'F3' && event.shiftKey) {
+            event.preventDefault();
+            setCase();
+            return;
+        }
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && exitEmptyQuote()) {
             event.preventDefault();
             return;
@@ -1295,6 +1724,20 @@ export function mountRichTextEditor(plain, options = {}) {
             return;
         }
         const key = event.key.toLowerCase();
+        // Кегль, как в Word: Ctrl+] и Ctrl+[ — на 1 пт, Ctrl+Shift+> и < — по списку.
+        const resize =
+            allowed.has('size') &&
+            {
+                BracketRight: () => !event.shiftKey && growSize(1),
+                BracketLeft: () => !event.shiftKey && growSize(-1),
+                Period: () => event.shiftKey && (listSize(1), true),
+                Comma: () => event.shiftKey && (listSize(-1), true),
+            }[event.code];
+        if (resize && event.shiftKey === /Period|Comma/.test(event.code)) {
+            event.preventDefault();
+            resize();
+            return;
+        }
         if (event.shiftKey) {
             const shifted = {
                 KeyX: 'strikeThrough',
@@ -1362,10 +1805,45 @@ export function mountRichTextEditor(plain, options = {}) {
             restore();
         }
     });
+    let refreshQueued = 0;
     const onSelectionChange = () => {
         images.onSelectionChange();
-        refresh();
+        const selection = document.getSelection();
+        // Чужое выделение панель не касается; за кадр состояние читается один раз.
+        if (!selection?.rangeCount || !editable.contains(selection.anchorNode)) return;
+        remember();
+        if (refreshQueued) return;
+        refreshQueued = requestAnimationFrame(() => {
+            refreshQueued = 0;
+            if (editable.isConnected) refresh();
+        });
     };
+    // Прижатая к верху панель без скруглений: сквозь углы был бы виден текст под ней.
+    let stuckQueued = 0;
+    let scroller;
+    /** Окно прокручивает текст с внутренним отступом: без поправки над панелью виден его кусок. */
+    const alignDock = () => {
+        if (scroller !== undefined) return;
+        scroller = null;
+        for (let el = host.parentElement; el && el !== document.body; el = el.parentElement) {
+            const css = getComputedStyle(el);
+            if (!/auto|scroll/.test(css.overflowY)) continue;
+            scroller = el;
+            dock.style.setProperty('--format-dock-top', `-${parseFloat(css.paddingTop) || 0}px`);
+            return;
+        }
+    };
+    const onScroll = () => {
+        if (stuckQueued) return;
+        stuckQueued = requestAnimationFrame(() => {
+            stuckQueued = 0;
+            if (!host.offsetParent) return;
+            alignDock();
+            const gap = dock.getBoundingClientRect().top - host.getBoundingClientRect().top;
+            host.classList.toggle('is-stuck', gap > 2);
+        });
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     document.addEventListener('selectionchange', onSelectionChange);
     const onPlainInput = () => {
         if (!syncing) api.setContent({ description: plain.value });
@@ -1393,6 +1871,9 @@ export function mountRichTextEditor(plain, options = {}) {
         /** Новое содержимое: { text, html } или { description, descriptionHtml }. */
         setContent(record = {}) {
             closePanel();
+            closeMenu();
+            closePasteOptions();
+            stopPainter();
             status.textContent = DEFAULT_STATUS;
             editable.innerHTML = render(contentOf(record)) || '<p><br></p>';
             range = null;
@@ -1412,6 +1893,9 @@ export function mountRichTextEditor(plain, options = {}) {
             toolbarObserver?.disconnect();
             document.removeEventListener('pointerdown', onOutside, true);
             document.removeEventListener('selectionchange', onSelectionChange);
+            document.removeEventListener('scroll', onScroll, { capture: true });
+            cancelAnimationFrame(refreshQueued);
+            cancelAnimationFrame(stuckQueued);
             form?.removeEventListener('reset', onReset);
             plain.removeEventListener('input', onPlainInput);
             images.destroy();

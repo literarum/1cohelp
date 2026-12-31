@@ -3,6 +3,7 @@
  * Одна и та же форма стоит в конструкторе тестов (training-studio.js) и в редакторе модуля.
  */
 
+import { yieldToMain } from '../utils/yield.js';
 import { h, icon } from '../ui/kit/dom.js';
 import { button, filePicker } from '../ui/kit/rows.js';
 import { readAsDataUrl } from '../services/files.js';
@@ -470,7 +471,7 @@ export function createQuizEditor(items = []) {
         const queue = cards().filter((li) => !li.hidden && !li.firstChild.open);
         while (queue.length && expanding === run) {
             for (const li of queue.splice(0, BATCH)) open(li, true);
-            if (queue.length) await new Promise((r) => setTimeout(r, 0));
+            if (queue.length) await yieldToMain();
         }
         if (expanding === run) expanding = 0;
         syncAll();

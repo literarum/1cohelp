@@ -124,9 +124,9 @@ describe('rich-text-engine', () => {
     });
 
     it('вставка с white-space: pre-wrap сохраняет строки, перенос в исходнике — нет', () => {
-        expect(keepLineBreaks('<p style="white-space: pre-wrap">Раз\nдва\r\n<b>три\nчетыре</b></p>')).toMatch(
-            /Раз<br>два<br><b>три<br>четыре<\/b>/,
-        );
+        expect(
+            keepLineBreaks('<p style="white-space: pre-wrap">Раз\nдва\r\n<b>три\nчетыре</b></p>'),
+        ).toMatch(/Раз<br>два<br><b>три<br>четыре<\/b>/);
         expect(
             keepLineBreaks(
                 '<div style="white-space:pre"><span style="white-space: normal">а\nб</span><pre>в\nг</pre></div>',

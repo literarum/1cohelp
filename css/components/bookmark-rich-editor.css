@@ -25,6 +25,15 @@
     border-radius: 0.75rem 0.75rem 0 0;
     background: var(--color-surface-1);
 }
+/* Прижатая панель: прямые углы и тень — над ней не видно ни рамки, ни текста. */
+.bookmark-rich-editor.is-stuck .bookmark-format-dock {
+    margin-inline: -1px;
+    border-inline: 1px solid var(--color-border);
+    box-shadow: 0 6px 14px -8px rgb(0 0 0 / 0.35);
+}
+.bookmark-rich-editor.is-stuck :is(.bookmark-format-dock, .bookmark-format-toolbar) {
+    border-radius: 0;
+}
 /* На странице (не в окне) — под закреплённой шапкой приложения. */
 #appContent.has-static-header .bookmark-format-dock {
     --format-dock-top: var(--static-header-scroll-inset, 0px);
@@ -43,6 +52,7 @@
     border-radius: 0.75rem 0.75rem 0 0;
     background: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    user-select: none;
 }
 .bookmark-format-group {
     display: flex;
@@ -224,6 +234,135 @@
     border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
     color: var(--color-primary-ink, var(--color-primary));
 }
+.bookmark-format-button[aria-pressed='mixed'] {
+    background: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface-1));
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+}
+/* Кегль: шаг − / поле / список / шаг + одной капсулой */
+.bookmark-format-toolbar .bookmark-format-group--size {
+    gap: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 0.45rem;
+    background: var(--color-surface-1);
+}
+.bookmark-format-toolbar > .bookmark-format-group--size:not(.bookmark-format-group--more)::before {
+    display: none;
+}
+.bookmark-format-group--size > .bookmark-format-button {
+    width: 1.65rem;
+    height: 2rem;
+    font-size: 0.75rem;
+}
+.bookmark-format-group--size > .bookmark-format-button[aria-expanded] {
+    width: 1.1rem;
+    font-size: 0.625rem;
+}
+.bookmark-size-input {
+    width: 2.6rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.3rem;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--color-text-primary);
+    background: transparent;
+    user-select: text;
+}
+.bookmark-size-input::placeholder {
+    font-size: 0.65rem;
+    color: var(--color-text-secondary);
+}
+.bookmark-format-popover > .bookmark-format-group--size {
+    grid-template-columns: 1fr 1.6fr 0.7fr 1fr;
+}
+.bookmark-format-popover > .bookmark-format-group--size > .bookmark-size-input {
+    grid-column: auto;
+    width: 100%;
+    background: var(--color-surface-1);
+}
+.bookmark-format-popover > .bookmark-format-group--size > .bookmark-format-button {
+    width: auto;
+}
+.bookmark-format-case {
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1;
+}
+/* Полоска под значком — цвет, который сейчас под курсором */
+.bookmark-format-colorbar {
+    position: absolute;
+    inset: auto 0.4rem 0.2rem;
+    height: 0.1875rem;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--color-text-secondary) 35%, transparent);
+}
+.bookmark-format-button:has(.bookmark-format-colorbar) > i {
+    transform: translateY(-0.1rem);
+}
+.bookmark-format-menu {
+    position: absolute;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    min-width: 4.5rem;
+    max-height: min(20rem, 50vh);
+    overflow-y: auto;
+    padding: 0.25rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.625rem;
+    background: var(--color-surface-1);
+    box-shadow: 0 12px 28px rgb(0 0 0 / 0.24);
+    animation: bookmark-popover-in var(--motion-fast) var(--ease-standard);
+}
+.bookmark-format-menu__item {
+    padding: 0.4rem 0.75rem;
+    border-radius: 0.4rem;
+    font-size: 0.85rem;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--color-text-primary);
+}
+.bookmark-format-menu__item:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+.bookmark-format-menu__item[aria-checked='true'] {
+    font-weight: 600;
+    color: var(--color-primary-ink, var(--color-primary));
+}
+/* Параметры вставки: рядом с тем, что вставлено */
+.bookmark-paste-options {
+    position: absolute;
+    right: 0.75rem;
+    z-index: 14;
+    display: flex;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.625rem;
+    background: var(--color-surface-1);
+    box-shadow: 0 8px 22px rgb(0 0 0 / 0.22);
+    animation: bookmark-popover-in var(--motion-fast) var(--ease-standard);
+}
+.bookmark-paste-options button {
+    padding: 0.3rem 0.6rem;
+    border-radius: 0.45rem;
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+}
+.bookmark-paste-options button:hover {
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+.bookmark-paste-options button[aria-pressed='true'] {
+    font-weight: 600;
+    color: var(--color-primary-ink, var(--color-primary));
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+.is-painting .bookmark-rich-editable {
+    cursor: copy;
+}
 .bookmark-format-button:disabled {
     opacity: var(--ui-disabled-opacity);
     cursor: default;
@@ -239,9 +378,6 @@
     background: var(--color-surface-1);
     color: var(--color-text-primary);
     font-size: 0.8rem;
-}
-.bookmark-format-select[aria-label='Размер текста'] {
-    max-width: 4.2rem;
 }
 .bookmark-format-group .cs-wrap {
     max-width: 11rem;
@@ -331,11 +467,20 @@
     pointer-events: none;
 }
 .bookmark-editor-status {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.125rem 1rem;
     padding: 0.5rem 0.8rem;
     border-top: 1px solid var(--color-border);
     color: var(--color-text-secondary);
     font-size: 0.75rem;
     line-height: 1.5;
+}
+.bookmark-editor-status__count {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 .bookmark-rich-content {
     min-width: 0;

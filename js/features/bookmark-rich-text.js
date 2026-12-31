@@ -14,11 +14,49 @@ const DROP = new Set(
 export const BOOKMARK_FONTS = [
     'system-ui',
     'Arial',
+    'Calibri',
+    'Cambria',
+    'Consolas',
+    'Courier New',
+    'Georgia',
+    'Segoe UI',
+    'Tahoma',
+    'Times New Roman',
+    'Trebuchet MS',
+    'Verdana',
+];
+/** Прежний набор хранится без запасного шрифта — записи не меняются от одного открытия. */
+const PLAIN_FONTS = new Set([
+    'system-ui',
+    'Arial',
     'Verdana',
     'Georgia',
     'Times New Roman',
     'Courier New',
-];
+]);
+const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|inherit|initial|unset|-apple-system|BlinkMacSystemFont|ui-[a-z-]+)$/i;
+/** Имя шрифта из CSS → чистое имя; общие и системные семейства — ''. */
+export function cleanFontName(value) {
+    const name = String(value || '')
+        .split(',')[0]
+        .replace(/["']/g, '')
+        .trim();
+    if (/^system-ui$/i.test(name)) return 'system-ui';
+    const known = BOOKMARK_FONTS.find((f) => f.toLowerCase() === name.toLowerCase());
+    if (known) return known;
+    return GENERIC.test(name) || !/^[\p{L}][\p{L}\d .-]{1,40}$/u.test(name) ? '' : name;
+}
+/** Имя → значение font-family с запасным шрифтом того же рода: на другом ПК шрифта может не быть. */
+export function fontStack(value) {
+    const name = cleanFontName(value);
+    if (!name || PLAIN_FONTS.has(name)) return name;
+    const spare = /mono|consol|courier|code/i.test(name)
+        ? 'monospace'
+        : /cambria|serif|roman|garamond|book|palatino|times/i.test(name) && !/sans/i.test(name)
+          ? 'serif'
+          : 'sans-serif';
+    return `"${name}", ${spare}`;
+}
 export const BOOKMARK_SIZES = { 1: 10, 2: 13, 3: 16, 4: 18, 5: 24, 6: 32, 7: 48 };
 
 /*
@@ -201,8 +239,8 @@ function cleanStyles(source, target) {
         const v = color(style.getPropertyValue(key).trim());
         if (v) target.style.setProperty(key, v);
     }
-    const font = style.fontFamily.replace(/["']/g, '').trim();
-    if (BOOKMARK_FONTS.includes(font)) target.style.fontFamily = font;
+    const font = fontStack(style.fontFamily);
+    if (font) target.style.fontFamily = font;
     const namedSizes = {
         'xx-small': '10px',
         'x-small': '13px',
@@ -216,8 +254,12 @@ function cleanStyles(source, target) {
     const size = Object.hasOwn(namedSizes, style.fontSize)
         ? namedSizes[style.fontSize]
         : style.fontSize;
-    if (/^\d+(\.\d+)?px$/.test(size) && parseFloat(size) >= 10 && parseFloat(size) <= 72)
-        target.style.fontSize = size;
+    if (/^\d*\.?\d+(px|pt)$/.test(size)) {
+        // Word хранит кегль в пунктах; 6–96 пт.
+        const px = parseFloat(size) * (size.endsWith('pt') ? 4 / 3 : 1);
+        if (px >= 8 && px <= 128) target.style.fontSize = `${Math.round(px * 100) / 100}px`;
+    }
+    if (/^[1-3](\.\d{1,2})?$/.test(style.lineHeight)) target.style.lineHeight = style.lineHeight;
     if (/^(left|center|right|justify)$/.test(style.textAlign))
         target.style.textAlign = style.textAlign;
     if (/^(normal|bold|[4-9]00)$/.test(style.fontWeight))
@@ -279,7 +321,7 @@ export function sanitizeBookmarkHtml(value) {
             const span = document.createElement('span');
             span.style.cssText = el.style.cssText;
             const face = el.getAttribute('face');
-            if (BOOKMARK_FONTS.includes(face)) span.style.fontFamily = face;
+            if (fontStack(face)) span.style.fontFamily = fontStack(face);
             const size = Object.hasOwn(BOOKMARK_SIZES, el.getAttribute('size'))
                 ? BOOKMARK_SIZES[el.getAttribute('size')]
                 : null;

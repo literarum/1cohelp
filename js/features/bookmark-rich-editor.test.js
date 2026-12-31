@@ -56,7 +56,7 @@ describe('bookmark visual editor integration', () => {
         expect(editor.editable.querySelector('strong').style.color).toBe('rgb(197, 48, 48)');
         delete document.execCommand;
     });
-    it('can delete a pasted table even when its cells are merged', () => {
+    it('can delete a pasted table even when its cells are merged', async () => {
         editor.setContent({
             descriptionHtml: '<table><tr><td colspan="2">Merged</td></tr></table>',
         });
@@ -67,13 +67,11 @@ describe('bookmark visual editor integration', () => {
         selection.removeAllRanges();
         selection.addRange(range);
         document.dispatchEvent(new Event('selectionchange'));
-        const exec = vi.fn(() => true);
-        Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
+        await new Promise(requestAnimationFrame);
         form.querySelector('[aria-label="Удалить таблицу"]').click();
-        expect(exec).toHaveBeenCalledWith('insertHTML', false, '<p><br></p>');
-        delete document.execCommand;
+        expect(editor.editable.innerHTML).toBe('<p><br></p>');
     });
-    it('adds a column to a rectangular projection of a ragged imported table without losing cells', () => {
+    it('adds a column to a rectangular projection of a ragged imported table without losing cells', async () => {
         editor.setContent({
             descriptionHtml: '<table><tr><td>A</td><td>B</td></tr><tr><td>C</td></tr></table>',
         });
@@ -84,16 +82,11 @@ describe('bookmark visual editor integration', () => {
         selection.removeAllRanges();
         selection.addRange(range);
         document.dispatchEvent(new Event('selectionchange'));
-        const exec = vi.fn(() => true);
-        Object.defineProperty(document, 'execCommand', { value: exec, configurable: true });
+        await new Promise(requestAnimationFrame);
         form.querySelector('[aria-label="Добавить столбец таблицы"]').click();
-        const html = exec.mock.calls.find((call) => call[0] === 'insertHTML')?.[2];
-        expect(html).toBeTruthy();
-        const host = document.createElement('div');
-        host.innerHTML = html;
+        const host = editor.editable;
         expect([...host.querySelectorAll('tr')].map((row) => row.cells.length)).toEqual([3, 3]);
         for (const value of ['A', 'B', 'C']) expect(host.textContent).toContain(value);
-        delete document.execCommand;
     });
     it('a native form reset clears the previous record (new card opens empty)', async () => {
         editor.setContent({ descriptionHtml: '<p><strong>Прошлый регламент</strong></p>' });
@@ -108,7 +101,8 @@ describe('bookmark visual editor integration', () => {
     it('keeps the normal font size after a native form reset', async () => {
         form.reset();
         await Promise.resolve();
-        expect(form.querySelector('select[aria-label="Размер текста"]').value).toBe('3');
+        // jsdom: обычный текст 16px = 12 пт
+        expect(form.querySelector('.bookmark-size-input').value).toBe('12');
     });
     it('mounts once and exposes all groups with accessible controls', () => {
         expect(mountBookmarkRichEditor(form)).toBe(editor);
