@@ -3,7 +3,7 @@
 /** Чёрный список книгой Excel: лист со сводкой и лист со списком (js/services/xlsx.js). */
 
 import { colName, excelDate } from '../services/xlsx.js';
-import { formatDate } from '../utils/datetime.js';
+import { formatDate, formatMonth } from '../utils/datetime.js';
 import { pluralRu } from '../utils/plural.js';
 
 const INK = '1F2937';
@@ -183,12 +183,9 @@ function summarySheet(entries, now) {
         section('Добавлено по месяцам');
         from = rows.length + 1;
         for (const [key, n] of recent) {
-            const label = new Date(Math.floor(key / 12), key % 12, 1).toLocaleDateString('ru-RU', {
-                month: 'long',
-                year: 'numeric',
-            });
+            const label = formatMonth(new Date(Math.floor(key / 12), key % 12, 1));
             line(
-                text(label.replace(' г.', ''), {}, { indent: 1 }),
+                text(label, {}, { indent: 1 }),
                 text(n, { b: true }, right),
                 text(n, { color: 'FFFFFF' }),
                 text(''),

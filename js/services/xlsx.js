@@ -11,6 +11,7 @@
  */
 
 import { buildZipStored } from '../features/xml-analyzer-zip.js';
+import { escapeHtml } from '../utils/text.js';
 
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -18,14 +19,12 @@ const PKG = 'http://schemas.openxmlformats.org/package/2006';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 const esc = (s) =>
-    String(s)
-        // Управляющие знаки, запрещённые в XML: Excel отказывается открывать такой файл.
-        // eslint-disable-next-line no-control-regex
-        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    escapeHtml(
+        String(s)
+            // Управляющие знаки, запрещённые в XML: Excel отказывается открывать такой файл.
+            // eslint-disable-next-line no-control-regex
+            .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, ''),
+    );
 
 /** 0 → A, 27 → AB. */
 export function colName(i) {

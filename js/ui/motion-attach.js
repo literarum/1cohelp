@@ -14,6 +14,7 @@
  * Выключить для элемента: data-motion-static на нём или на предке.
  */
 
+import { listenKeys } from '../services/hotkeys.js';
 import { duration, easing, enter, motionLevel } from './motion-engine.js';
 
 const LISTS = '[data-section-id], .set-list, [role="list"], [data-motion-list], ul, ol, tbody';
@@ -226,10 +227,10 @@ export function attachMotion() {
         rememberChoice(e.target);
     };
     document.addEventListener('pointerdown', start, { capture: true, passive: true });
-    document.addEventListener('keydown', start, { capture: true, passive: true });
+    listenKeys(start, { phase: 'capture' });
     const follow = () => choice && requestAnimationFrame(slideChoice);
     document.addEventListener('click', follow);
-    document.addEventListener('keyup', follow);
+    listenKeys(follow, { type: 'keyup' });
 }
 
 const isTyping = (el) =>
