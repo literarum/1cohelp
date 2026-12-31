@@ -349,6 +349,143 @@ html.novice-docked .nv-panel.is-docked {
 }
 
 .nv-section + .nv-section,
+/* ---------- «Спросите базу»: строка вопроса и ответ ---------- */
+.nv-askbar {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0.375rem 0.75rem 0.5rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+    border: 1px solid var(--nv-border);
+    border-radius: 999px;
+    background: var(--nv-surface-2);
+    transition:
+        border-color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard);
+}
+.nv-askbar[hidden],
+.nv-askbar [hidden] {
+    display: none;
+}
+.nv-askbar:focus-within {
+    border-color: var(--nv-accent);
+    box-shadow: 0 0 0 3px var(--nv-accent-soft);
+}
+.nv-askbar > i {
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-askbar .nv-askbar-input {
+    flex: 1;
+    min-width: 0;
+    height: 1.875rem;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    box-shadow: none;
+    background: none;
+    color: var(--nv-text);
+    font-size: 0.8125rem;
+    text-overflow: ellipsis;
+}
+.nv-askbar-input::placeholder {
+    color: var(--nv-text-3);
+}
+.nv-askbar-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-askbar-go {
+    background: var(--nv-accent);
+    color: var(--color-text-on-primary, #fff);
+    transition: opacity var(--motion-fast) var(--ease-standard);
+}
+.nv-askbar-go:disabled {
+    background: transparent;
+    color: var(--nv-text-3);
+    opacity: 0.6;
+}
+.nv-answer {
+    margin-bottom: 1rem;
+    padding: 0.75rem;
+    border: 1px solid var(--nv-border);
+    border-radius: 0.875rem;
+    background: var(--nv-surface-2);
+}
+.nv-answer--sure {
+    border-color: color-mix(in srgb, var(--nv-accent) 45%, transparent);
+}
+.nv-answer-q {
+    margin: 0 0 0.375rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.nv-answer-head {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--nv-text-3);
+}
+.nv-answer--sure > .nv-answer-head > i {
+    color: var(--color-primary-ink, var(--nv-accent));
+}
+.nv-answer-text,
+.nv-answer-steps {
+    margin: 0.5rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.nv-answer-steps {
+    display: grid;
+    gap: 0.375rem;
+    padding-left: 1.375rem;
+    list-style: decimal;
+}
+.nv-answer-steps li::marker {
+    color: var(--nv-text-3);
+    font-variant-numeric: tabular-nums;
+}
+.nv-answer-src {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: 0.625rem;
+    background: var(--nv-surface);
+    text-align: left;
+    transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.nv-answer-src:not(:disabled):hover {
+    background: var(--nv-accent-soft);
+}
+.nv-answer-differs {
+    margin-top: 0.75rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.625rem;
+    background: color-mix(in srgb, #f59e0b 12%, transparent);
+}
+.nv-answer-also {
+    margin-top: 0.625rem;
+}
+.nv-answer-also > summary {
+    font-size: 0.75rem;
+    color: var(--nv-text-2);
+    cursor: pointer;
+}
+
 .nv-callout + .nv-section,
 .nv-section + .nv-callout {
     margin-top: 1rem;

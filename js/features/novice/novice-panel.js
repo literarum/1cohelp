@@ -120,6 +120,8 @@ import {
     readProfile,
     serializeProfile,
 } from './novice-profile.js';
+import { answerQuestion } from './novice-answer.js';
+import { answerCard, answerPlain, askField } from './novice-ask-view.js';
 import { runSliced, runSync } from './novice-slice.js';
 import { jsonBytes } from '../../utils/json-chunks.js';
 import { APP_VERSION } from '../../app/app-version.js';
@@ -212,6 +214,8 @@ const state = {
     signature: '',
     stage: '',
     tab: 'hints',
+    /** «Спросите базу»: { q, busy, answer } — последний вопрос и ответ на него. */
+    ask: null,
     answers: {},
     /** Начатый дословный ответ в диагностике: {id, text}. */
     qdraft: null,
@@ -793,6 +797,8 @@ let dockWin = null;
 let win = null;
 /** Полоса состояния под шапкой: что помощник делает сейчас (на любой вкладке). */
 let statusEl = null;
+/** Строка «Спросите базу» над подсказками. */
+let askBar = null;
 let offEscape = null;
 
 /** Окном сейчас управляет движок: свободное окно на широком экране (не телефон, не справа). */
@@ -910,6 +916,13 @@ function buildShell() {
         'data-mw-scroll': '',
         'data-overlay-scroll': '',
     });
+    askBar = askField({
+        onAsk: askBase,
+        onClear: () => {
+            state.ask = null;
+            if (state.tab === 'hints' && state.knowledge) renderHints();
+        },
+    });
     statusEl = h(
         'div',
         { class: 'nv-status', role: 'status', 'aria-live': 'polite', hidden: true },
@@ -943,6 +956,7 @@ function buildShell() {
             { class: 'nv-tabs', role: 'tablist', 'aria-label': 'Разделы помощника' },
             tabButtons,
         ),
+        askBar.el,
         body,
     );
     offEscape = pushEscape(closeNovicePanel, { element: () => win, isOpen: isNovicePanelOpen });
@@ -1095,6 +1109,7 @@ function switchTab(id) {
         b.tabIndex = on ? 0 : -1;
     }
     body.setAttribute('aria-labelledby', `nvTab-${id}`);
+    askBar.el.hidden = id !== 'hints';
     render();
 }
 
@@ -1751,11 +1766,69 @@ function moreMaterials(list, afterSure) {
     return box;
 }
 
+/**
+ * Вопрос к базе: ответ собирается дословно из материалов (novice-answer.js). Модель смысла —
+ * та, что уже загружена в приложение; без неё ответ ищется по словам. Ничего не отправляется.
+ */
+async function askBase(q) {
+    // «А что делать?» понимается вместе с прошлым вопросом или с заметками обращения.
+    const same = state.ask?.call === state.callKey;
+    const prev = (same && state.ask.answer?.asked) || currentNotes();
+    const ask = { q, busy: true, call: state.callKey };
+    state.ask = ask;
+    const show = () => {
+        if (state.ask === ask && state.tab === 'hints' && state.knowledge && body) renderHints();
+    };
+    if (body) body.scrollTop = 0;
+    show();
+    try {
+        const k = await ensureKnowledge();
+        const eng = neural();
+        ask.answer = await answerQuestion(k, q, {
+            prev,
+            learning: state.learning,
+            info: eng.info,
+            embed: k.neural?.mat
+                ? (texts, kind) => eng.embed(texts, { kind, cache: false })
+                : undefined,
+        });
+    } catch (e) {
+        console.error('[novice] вопрос к базе:', e);
+        ask.error = true;
+    }
+    ask.busy = false;
+    show();
+}
+
+function askSection() {
+    return answerCard(state.ask, {
+        open: (s) => {
+            if (s.href) return void openMaterial(s);
+            signal('material', s.key, 'open');
+            window.open(s.url, '_blank', 'noopener,noreferrer');
+        },
+        actions: (a) => [
+            textButton('В ответ', 'fa-reply', () => {
+                signal('material', a.source.key, 'insert');
+                insertIntoReply(answerPlain(a));
+            }),
+            textButton('Копировать', 'fa-copy', () => {
+                signal('material', a.source.key, 'copy');
+                copyText(answerPlain(a));
+            }),
+            rateButtons('material', a.source.key, null),
+        ],
+    });
+}
+
 function renderHints() {
     const a = refreshAdvice();
     if (!a) return;
     const parts = [];
-    if (a.empty) {
+    if (state.ask) parts.push(askSection());
+    if (a.empty && state.ask) {
+        // Ответ на вопрос важнее подсказки, как начать.
+    } else if (a.empty) {
         parts.push(
             h(
                 'div',
