@@ -32,6 +32,17 @@ export const CHANGE_TYPES = Object.freeze({
 /** @type {ReadonlyArray<{version:string,date:string,title:string,summary:string,ref?:string,changes:Array<[string,string,string]>}>} */
 export const CHANGELOG = Object.freeze([
     {
+        version: '4.36.1',
+        date: '2026-12-31',
+        title: 'Понятная проверка обновлений',
+        summary: 'Если проверить обновление не удалось, приложение объясняет почему и что сделать.',
+        ref: 'Понятная проверка обновлений',
+        changes: [
+            ['improved', 'Обновления', 'Вместо общего «нет сети?» видна причина: нет интернета, сайт не отвечает, доступ закрыт или файл подменён сетевым фильтром.'],
+            ['fixed', 'Обновления', 'Если новая версия скачалась не целиком, приложение больше не пишет «Установлена последняя версия».'],
+        ],
+    },
+    {
         version: '4.36.0',
         date: '2026-12-31',
         title: 'Подсказки по курсору, PDF с оформлением и новое «Обучение»',

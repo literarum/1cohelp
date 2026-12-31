@@ -174,6 +174,14 @@ html.dark .set-list {
     gap: 0.25rem 1rem;
     font-size: 0.875rem;
 }
+.set-version-note {
+    flex: 1 0 100%;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+}
+.set-version-note:empty {
+    display: none;
+}
 
 /* Порядок вкладок */
 #panelSortContainer .panel-item {
