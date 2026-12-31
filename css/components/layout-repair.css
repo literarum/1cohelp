@@ -37,8 +37,7 @@
    icon. Keyboard focus, selected rows and tree guide lines are untouched. */
 .algorithm-step,
 .additional-info-top,
-.additional-info-bottom,
-.reglament-category.view-item {
+.additional-info-bottom {
     border-left-width: 0 !important;
 }
 

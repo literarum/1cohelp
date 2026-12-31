@@ -11,6 +11,7 @@ import { initAppearanceProfile } from './js/ui/appearance-profile.js';
 import { initCustomizationStudio } from './js/ui/customization-studio.js';
 import { initModalChoreographer } from './js/ui/modal-choreographer.js';
 import { initRecordModes } from './js/ui/record-modes.js';
+import { attachMotion } from './js/ui/motion-attach.js';
 import { initStyleFlags } from './js/ui/style-flags.js';
 import { initScrollNavPlacement } from './js/ui/scroll-nav-placement.js';
 import { initModalWindows, openBeside } from './js/ui/modal-windows.js';
@@ -4080,6 +4081,7 @@ function setupBackgroundImageControls() {
 // Устанавливаем зависимости для модулей, которые их требуют
 
 // Правка, начатая из просмотра, возвращает в просмотр.
+attachMotion();
 initRecordModes([
     {
         view: 'bookmarkDetailModal',

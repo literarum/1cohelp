@@ -5,7 +5,7 @@
 
 /* Модальные окна обучения */
 .training-modal-overlay {
-    animation: training-modal-in var(--motion-base) var(--ease-out);
+    animation: motion-fade-in var(--motion-base) var(--ease-out);
 }
 
 .training-modal-overlay.training-modal-overlay--fullscreen {
@@ -23,31 +23,9 @@
     border-left: none;
     border-right: none;
 }
-
-@keyframes training-modal-in {
-    from {
-        opacity: 0;
-    }
-    to {
-        opacity: 1;
-    }
-}
-
 .training-modal-panel {
-    animation: training-panel-in var(--motion-base) var(--ease-out);
+    animation: motion-pop-in var(--motion-base) var(--ease-out);
 }
-
-@keyframes training-panel-in {
-    from {
-        opacity: 0;
-        transform: translateY(12px) scale(0.98);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
-
 .training-pick-row:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--color-primary, #9933ff) 55%, transparent);
     outline-offset: 2px;

@@ -1700,6 +1700,7 @@
                     <div
                         id="programAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="programAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1752,6 +1753,7 @@
                     <div
                         id="skziAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="skziAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1804,6 +1806,7 @@
                     <div
                         id="lk1cAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="lk1cAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1856,6 +1859,7 @@
                     <div
                         id="webRegAlgorithms"
                         class="grid gap-content"
+                        data-records
                         data-section-id="webRegAlgorithms"
                         data-default-view="cards"
                     ></div>
@@ -1924,6 +1928,7 @@
                     <div
                         id="linksContainer"
                         class="flex flex-col"
+                        data-records
                         data-section-id="linksContainer"
                         data-default-view="cards"
                     >
@@ -1972,16 +1977,23 @@
                         </div>
                     </div>
 
+                    <div class="rec-search">
+                        <input data-ui="field soft"
+                            type="search"
+                            id="reglamentSearchInput"
+                            aria-label="Поиск по регламентам"
+                            placeholder="Поиск по названию и тексту…"
+                            autocomplete="off"
+                            class="ui-field ui-field--plain ui-field--regular ui-field--soft border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary bg-white dark:bg-gray-700 px-3 py-2 rounded-lg"
+                        />
+                    </div>
                     <div
                         id="reglamentCategoryGrid"
-                        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-content mb-content-lg"
+                        data-records
+                        data-records-groups
                         data-section-id="reglamentCategoryGrid"
-                        data-default-view="cards"
-                    >
-                        <div class="text-center py-6 text-gray-500 md:col-span-3">
-                            Загрузка категорий...
-                        </div>
-                    </div>
+                        data-default-view="list"
+                    ></div>
 
                     <div id="reglamentsList" class="hidden">
                         <div
@@ -2001,7 +2013,8 @@
                         <div
                             id="reglamentsContainer"
                             class="auto-rows-fr"
-                            data-section-id="reglamentsContainer"
+                            data-records
+                        data-section-id="reglamentsContainer"
                             data-default-view="list"
                         ></div>
                     </div>
@@ -2465,7 +2478,7 @@
                     </div>
                     <div
                         id="extLinksContainer"
-                        class="grid gap-content"
+                        data-records
                         data-section-id="extLinksContainer"
                         data-default-view="cards"
                     ></div>
@@ -4603,9 +4616,9 @@
                                     <i class="fas fa-list"></i>
                                 </button>
                             </div>
-                            <button data-ui="btn danger" 
+                            <button data-ui="btn danger-soft" 
                                 id="clearFavoritesBtn"
-                                class="ui-btn ui-btn--danger ui-btn--md bg-red-600 hover:bg-red-700 text-white px-4 py-2 transition rounded-md text-sm"
+                                class="ui-btn ui-btn--danger-soft ui-btn--md text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 px-4 py-2 transition rounded-md text-sm"
                                 title="Очистить все избранное"
                             >
                                 <i class="fas fa-trash-alt mr-1"></i> Очистить всё
@@ -4630,9 +4643,11 @@
                             <i class="fas fa-times"></i>
                         </button>
                     </div>
+                    <div id="favoritesTypes" class="rec-pills" data-motion-switch></div>
                     <div
                         id="favoritesContainer"
                         class="grid gap-content auto-rows-fr"
+                        data-records
                         data-section-id="favoritesContainer"
                         data-default-view="cards"
                     >
@@ -4651,8 +4666,7 @@
                                 Напоминания
                             </h2>
                             <p class="text-sm text-gray-600 dark:text-gray-400 mt-1 max-w-xl">
-                                «Вернуться к закладке через N дней», перезвон,
-                                уточнение по задаче — без сервера.
+                                Перезвонить, уточнить, вернуться к закладке: приложение напомнит в срок.
                             </p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">

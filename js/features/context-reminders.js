@@ -1,5 +1,6 @@
 'use strict';
 
+import { recordAction, recordHtml } from '../ui/kit/record.js';
 import { sectionEmpty } from '../ui/section-empty.js';
 import { currentCallText } from './client-notes-calls.js';
 import { every } from '../services/background.js';
@@ -173,9 +174,42 @@ export async function renderRemindersPage() {
     }
     if (emptyEl) emptyEl.classList.add('hidden');
 
-    // Архив больше не занимает место на странице: он открывается кнопкой «Архив».
-    listEl.innerHTML = `<h3 class="text-sm font-semibold text-gray-600 dark:text-gray-300 mb-2">Активные</h3>
-            <div class="space-y-3" role="list">${pending.map((r) => renderReminderCard(r)).join('')}</div>`;
+    listEl.innerHTML = groupByDue(pending)
+        .map(
+            ([title, items]) => `<section class="rec-group">
+                <div class="rec-group-head"><h3 class="rec-group-title">${title}<span class="rec-count">${items.length}</span></h3></div>
+                <div class="rec-box rec-box--list" role="list">${items.map(renderReminderCard).join('')}</div>
+            </section>`,
+        )
+        .join('');
+}
+
+/**
+ * Активные напоминания по срокам, как их ждут: сначала то, что уже пора сделать.
+ * @param {object[]} rows по возрастанию срока
+ * @returns {[string, object[]][]} только непустые группы
+ */
+export function groupByDue(rows, now = Date.now()) {
+    const day = (n) => {
+        const d = new Date(now);
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() + n);
+        return d.getTime();
+    };
+    const bounds = [
+        ['Пора сделать', now],
+        ['Сегодня', day(1)],
+        ['Завтра', day(2)],
+        ['Ближайшие 7 дней', day(8)],
+        ['Позже', Infinity],
+    ];
+    const groups = new Map(bounds.map(([title]) => [title, []]));
+    for (const row of rows) {
+        const due = Date.parse(row.dueAt || '');
+        const at = Number.isFinite(due) ? due : Number.MAX_VALUE;
+        groups.get(bounds.find(([, end]) => at < end)[0]).push(row);
+    }
+    return [...groups].filter(([, items]) => items.length);
 }
 
 function updateReminderArchiveBadge(count) {
@@ -342,9 +376,6 @@ function bindReminderArchive() {
     if (!m || m._archBound) return;
     m._archBound = true;
     document.getElementById('reminderArchiveCloseBtn')?.addEventListener('click', closeReminderArchive);
-    m.addEventListener('mousedown', (e) => {
-        if (e.target === m || e.target.parentElement === m) closeReminderArchive();
-    });
     pushEscape(closeReminderArchive, { element: m, isOpen: isArchiveModalOpen });
     document
         .getElementById('reminderArchiveClearBtn')
@@ -372,57 +403,56 @@ function bindReminderArchive() {
     });
 }
 
-/**
- * @param {object} row
- * @param {boolean} [archived]
- */
 /** Есть ли у напоминания контекст, который можно открыть (иначе кнопка «Открыть контекст» бесполезна). */
 function hasOpenableContext(row) {
     return !!(row && row.contextType && row.contextType !== 'free' && row.contextId);
 }
 
-function renderReminderCard(row, archived = false) {
-    const id = row.id;
-    const title = escapeHtml(row.title || 'Без названия');
-    const intent = intentLabel(row.intent || 'other', REMINDER_INTENT_LABELS);
+function renderReminderCard(row) {
+    const id = escapeHtml(String(row.id));
     const ctxType = CONTEXT_TYPE_LABELS[row.contextType] || row.contextType || '';
-    const ctxLine = row.contextLabel
-        ? `${escapeHtml(ctxType ? `${ctxType}: ` : '')}${escapeHtml(row.contextLabel)}`
-        : escapeHtml(ctxType || '');
-    const due = formatDue(row.dueAt);
-    const overdue = !archived && row.status === 'pending' && isOverdue(row.dueAt);
-    const cardCls = overdue
-        ? 'reminder-card reminder-card--overdue border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800/90 rounded-xl p-4 shadow-sm'
-        : 'reminder-card border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800/90 rounded-xl p-4 shadow-sm';
-
-    const actions =
-        archived || row.status !== 'pending'
-            ? `<button type="button" class="${ui('btn danger-soft none', 'reminder-delete-btn text-xs hover:underline')}" data-id="${id}">Удалить из архива</button>`
-            : `<div class="flex flex-wrap gap-2 justify-end">
-            <button type="button" class="${ui('btn success sm soft', 'reminder-done-btn text-xs font-medium')}" data-id="${id}">Выполнено</button>
-            <button type="button" class="${ui('btn neutral sm soft', 'reminder-snooze-btn text-xs font-medium')}" data-id="${id}" data-days="1">+1 день</button>
-            <button type="button" class="${ui('btn neutral sm soft', 'reminder-snooze-btn text-xs font-medium')}" data-id="${id}" data-days="7">+7 дней</button>
-            ${hasOpenableContext(row) ? `<button type="button" class="${ui('btn outline sm soft', 'reminder-open-btn text-xs font-medium')}" data-id="${id}">Открыть контекст</button>` : ''}
-            <button type="button" class="${ui('btn ghost-danger none', 'reminder-delete-btn text-xs')}" data-id="${id}">Удалить</button>
-        </div>`;
-
-    return `<article class="${cardCls}" role="listitem" data-reminder-id="${escapeHtml(String(id))}">
-        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-            <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2 mb-1">
-                    <span class="font-semibold text-gray-900 dark:text-gray-100 truncate">${title}</span>
-                    <span class="${ui('chip primary xs', 'uppercase tracking-wide')}">${escapeHtml(intent)}</span>
-                    ${normalizeRepeat(row.repeat) !== 'none' ? `<span class="${ui('chip xs', 'uppercase tracking-wide')}" title="Повторяющееся напоминание"><i class="fas fa-redo-alt mr-1" aria-hidden="true"></i>${escapeHtml(REMINDER_REPEAT_LABELS[normalizeRepeat(row.repeat)])}</span>` : ''}
-                </div>
-                ${ctxLine ? `<p class="text-xs text-gray-600 dark:text-gray-400 mb-1 truncate">${ctxLine}</p>` : ''}
-                <p class="text-sm ${overdue ? 'text-red-600 dark:text-red-400 font-medium' : 'text-gray-700 dark:text-gray-300'}">
-                    <i class="far fa-clock mr-1 opacity-70"></i>${due}${overdue ? ' · пора сделать' : ''}
-                </p>
-                ${row.note ? `<p class="text-sm text-gray-600 dark:text-gray-400 mt-2 whitespace-pre-wrap">${escapeHtml(row.note)}</p>` : ''}
-            </div>
-            <div class="flex-shrink-0 w-full sm:w-auto">${actions}</div>
-        </div>
-    </article>`;
+    const ctx = row.contextLabel
+        ? `${ctxType ? `${ctxType}: ` : ''}${row.contextLabel}`
+        : row.contextType === 'free'
+          ? ''
+          : ctxType;
+    const overdue = isOverdue(row.dueAt);
+    const repeat = normalizeRepeat(row.repeat);
+    const data = `data-id="${id}"`;
+    const snooze = (days, label, title) =>
+        `<button type="button" class="reminder-snooze-btn rec-btn--text" ${data} data-days="${days}" title="${title}">${label}</button>`;
+    return `<article class="rec reminder-card" role="listitem" data-reminder-id="${id}">${recordHtml({
+        lead: `<button type="button" class="rec-check reminder-done-btn" ${data} title="Выполнено" aria-label="Выполнено"><i class="fas fa-check" aria-hidden="true"></i></button>`,
+        title: row.title,
+        text: row.note,
+        meta: [
+            { icon: 'far fa-clock', text: formatDue(row.dueAt), tone: overdue ? 'red' : '' },
+            { text: intentLabel(row.intent || 'other', REMINDER_INTENT_LABELS) },
+            repeat !== 'none' && {
+                icon: 'fas fa-redo-alt',
+                text: REMINDER_REPEAT_LABELS[repeat],
+                title: 'Повторяющееся напоминание',
+            },
+            ctx && { icon: 'fas fa-paperclip', text: ctx },
+        ],
+        actions:
+            snooze(1, '+1 день', 'Отложить на день') +
+            snooze(7, '+7 дней', 'Отложить на неделю') +
+            (hasOpenableContext(row)
+                ? recordAction({
+                      icon: 'fas fa-arrow-right',
+                      label: 'Открыть, к чему относится',
+                      cls: 'reminder-open-btn',
+                      data,
+                  })
+                : '') +
+            recordAction({
+                icon: 'fas fa-trash',
+                label: 'Удалить',
+                cls: 'reminder-delete-btn rec-btn--danger',
+                data,
+            }),
+    })}</article>`;
 }
 
 /**

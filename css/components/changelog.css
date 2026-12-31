@@ -314,7 +314,7 @@ html.dark .wn-hero__eyebrow {
     color: var(--cl-text-2);
 }
 .wn-changes .cl-change {
-    animation: wn-rise var(--motion-slow) var(--ease-out) both;
+    animation: motion-rise-in var(--motion-slow) var(--ease-out) both;
 }
 .wn-changes .cl-group:nth-child(2) .cl-change {
     animation-delay: 60ms;
@@ -425,17 +425,6 @@ html.dark .wn-hero__eyebrow {
         transform: none;
     }
 }
-@keyframes wn-rise {
-    from {
-        opacity: 0;
-        transform: translateY(var(--motion-distance-sm));
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
 /* ---------- Полноэкранный журнал ---------- */
 
 #changelogModal.cl-overlay {

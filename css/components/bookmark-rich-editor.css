@@ -121,7 +121,7 @@
         0 12px 32px rgba(0, 0, 0, 0.22),
         0 2px 6px rgba(0, 0, 0, 0.12);
     transform-origin: calc(100% - var(--bf-arrow-right, 1rem)) 0;
-    animation: bookmark-popover-in var(--motion-fast) var(--ease-spring);
+    animation: motion-drop-in var(--motion-fast) var(--ease-spring);
 }
 .bookmark-format-popover[hidden] {
     display: none;
@@ -184,12 +184,6 @@
 .bookmark-format-popover .cs-wrap {
     flex: 1 1 auto;
     max-width: none !important;
-}
-@keyframes bookmark-popover-in {
-    from {
-        opacity: 0;
-        transform: scale(0.94) translateY(-4px);
-    }
 }
 @media (prefers-reduced-motion: reduce) {
     .bookmark-format-popover {
@@ -315,7 +309,7 @@
     border-radius: 0.625rem;
     background: var(--color-surface-1);
     box-shadow: 0 12px 28px rgb(0 0 0 / 0.24);
-    animation: bookmark-popover-in var(--motion-fast) var(--ease-standard);
+    animation: motion-drop-in var(--motion-fast) var(--ease-standard);
 }
 .bookmark-format-menu__item {
     padding: 0.4rem 0.75rem;
@@ -344,7 +338,7 @@
     border-radius: 0.625rem;
     background: var(--color-surface-1);
     box-shadow: 0 8px 22px rgb(0 0 0 / 0.22);
-    animation: bookmark-popover-in var(--motion-fast) var(--ease-standard);
+    animation: motion-drop-in var(--motion-fast) var(--ease-standard);
 }
 .bookmark-paste-options button {
     padding: 0.3rem 0.6rem;

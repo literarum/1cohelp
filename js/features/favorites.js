@@ -5,6 +5,7 @@
  * Содержит логику работы с избранным: добавление, удаление, отображение, навигация
  */
 
+import { pillsHtml, recordAction, recordHtml } from '../ui/kit/record.js';
 import { sectionEmpty } from '../ui/section-empty.js';
 import { formatDate } from '../utils/datetime.js';
 import { confirmCriticalDeletion } from '../ui/critical-confirm.js';
@@ -26,7 +27,6 @@ import {
 } from '../config.js';
 
 import { NavigationSource } from './contextual-back-navigation.js';
-import { ui } from '../ui/kit/recipes.js';
 
 const NAV_FROM_FAVORITES = { navigationSource: NavigationSource.PROGRAMMATIC };
 
@@ -192,6 +192,20 @@ export async function updateFavoriteStatusUI(originalItemId, itemType, isFavorit
 /**
  * Рендерит страницу избранного
  */
+const FAVORITE_TYPES = {
+    mainAlgorithm: { icon: 'fa-house', tone: 'violet', label: 'Главный алгоритм', group: 'Алгоритмы' },
+    algorithm: { icon: 'fa-list-check', tone: 'violet', label: 'Алгоритм', group: 'Алгоритмы' },
+    link: { icon: 'fa-link', tone: 'amber', label: 'Ссылка 1С', group: 'Ссылки 1С' },
+    bookmark: { icon: 'fa-bookmark', tone: 'blue', label: 'Закладка', group: 'Закладки' },
+    bookmark_note: { icon: 'fa-note-sticky', tone: 'orange', label: 'Заметка', group: 'Закладки' },
+    reglament: { icon: 'fa-file-lines', tone: 'green', label: 'Регламент', group: 'Регламенты' },
+    extLink: { icon: 'fa-globe', tone: 'cyan', label: 'Внешний ресурс', group: 'Внешние ресурсы' },
+    sedoTypeSection: { icon: 'fa-comments', tone: 'pink', label: 'Раздел СЭДО', group: 'СЭДО' },
+};
+/** Выбранный фильтр «Избранного»: пусто — все записи. */
+let favoriteGroup = '';
+let favoritePillsBound = false;
+
 export async function renderFavoritesPage() {
     const container = document.getElementById('favoritesContainer');
     if (!container) {
@@ -266,8 +280,30 @@ export async function renderFavoritesPage() {
         favQuery ? favInfo : null,
     );
 
-    const currentView =
-        State.viewPreferences['favoritesContainer'] || container.dataset.defaultView || 'cards';
+    const total = favoritesToRender.length;
+    const pills = document.getElementById('favoritesTypes');
+    if (pills) {
+        const counts = new Map();
+        for (const f of favoritesToRender) {
+            const label = FAVORITE_TYPES[f.itemType]?.group || 'Другое';
+            counts.set(label, (counts.get(label) || 0) + 1);
+        }
+        if (favoriteGroup && !counts.has(favoriteGroup)) favoriteGroup = '';
+        pills.innerHTML =
+            counts.size > 1
+                ? pillsHtml(
+                      [
+                          { id: '', label: 'Все', count: total },
+                          ...[...counts].map(([label, count]) => ({ id: label, label, count })),
+                      ],
+                      favoriteGroup,
+                  )
+                : '';
+        if (favoriteGroup)
+            favoritesToRender = favoritesToRender.filter(
+                (f) => (FAVORITE_TYPES[f.itemType]?.group || 'Другое') === favoriteGroup,
+            );
+    }
 
     if (favoritesToRender.length === 0) {
         if (totalFavorites > 0 && favQuery)
@@ -278,7 +314,7 @@ export async function renderFavoritesPage() {
 
         favoritesToRender.forEach((fav) => {
             const itemElement = document.createElement('div');
-            itemElement.className = 'favorite-item view-item group relative cursor-pointer';
+            itemElement.className = 'favorite-item view-item rec';
             itemElement.dataset.favoriteId = fav.id;
             itemElement.dataset.originalItemId = fav.originalItemId;
             itemElement.dataset.itemType = fav.itemType;
@@ -287,136 +323,38 @@ export async function renderFavoritesPage() {
                 itemElement.dataset.itemUrl = fav.itemUrl;
             }
 
-            let iconClass = 'fa-question-circle';
-            let typeText = fav.itemType;
-
-            switch (fav.itemType) {
-                case 'mainAlgorithm':
-                    iconClass = 'fa-home';
-                    typeText = 'Главная';
-                    break;
-                case 'algorithm':
-                    iconClass = 'fa-sitemap';
-                    typeText = 'Алгоритм';
-                    break;
-                case 'link':
-                    iconClass = 'fa-link';
-                    typeText = 'Ссылка 1С';
-                    break;
-                case 'bookmark':
-                    iconClass = 'fa-bookmark';
-                    typeText = 'Закладка';
-                    break;
-                case 'bookmark_note':
-                    iconClass = 'fa-sticky-note';
-                    typeText = 'Заметка';
-                    break;
-                case 'reglament':
-                    iconClass = 'fa-file-alt';
-                    typeText = 'Регламент';
-                    break;
-                case 'extLink':
-                    iconClass = 'fa-external-link-alt';
-                    typeText = 'Внешний ресурс';
-                    break;
-                case 'sedoTypeSection':
-                    iconClass = 'fa-comments';
-                    typeText = 'Раздел СЭДО';
-                    break;
-            }
-
-            const bookmarkUrlHtml =
-                (fav.itemType === 'bookmark' || fav.itemType === 'bookmark_note') && fav.itemUrl
-                    ? formatFavoriteBookmarkUrlMarkup(fav.itemUrl)
-                    : '';
-
-            const favButtonHTML = getFavoriteButtonHTML(
-                fav.originalItemId,
-                fav.itemType,
-                fav.originalItemSection,
-                fav.title,
-                fav.description,
-                true,
-                'default',
-                fav.itemUrl || '',
-            );
-            const goToOriginalBtnHTML = `
-                <button class="${ui('btn accent icon-sm round', 'go-to-original-btn')}" title="Перейти к оригиналу">
-                    <i class="fas fa-external-link-square-alt"></i>
-                </button>
-            `;
-
-            if (currentView === 'cards') {
-                itemElement.classList.add(
-                    'bg-white',
-                    'dark:bg-gray-700',
-                    'p-4',
-                    'rounded-lg',
-                    'shadow-md',
-                    'transition-shadow',
-                    'flex',
-                    'flex-col',
-                    'justify-between',
-                    'h-full',
-                );
-
-                itemElement.innerHTML = `
-                    <div class="flex-grow min-w-0 cursor-pointer pt-10 mb-3">
-                        <div class="flex items-center min-w-0 mb-2">
-                            <i class="fas ${iconClass} text-primary mr-2 text-lg flex-shrink-0"></i>
-                            <h3 class="font-semibold text-gray-900 dark:text-gray-100 truncate flex-1 min-w-0" title="${escapeHtml(
-                                fav.title,
-                            )}">${escapeHtml(fav.title)}</h3>
-                        </div>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Тип: ${typeText}</p>
-                        ${bookmarkUrlHtml}
-                        <p class="text-sm text-gray-600 dark:text-gray-400 line-clamp-3" title="${escapeHtml(
-                            fav.description || '',
-                        )}">${linkify(fav.description || 'Нет описания')}</p>
-                    </div>
-                    <div class="actions-container absolute top-2 right-2 z-10 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">${favButtonHTML}</div>
-                    <div class="mt-auto pt-2 border-t border-gray-200 dark:border-gray-600 flex justify-between items-center text-xs text-gray-500 dark:text-gray-400">
-                        <span>Добавлено: ${formatDate(fav.dateAdded)}</span>
-                        <button class="${ui('btn accent icon-sm round', 'go-to-original-btn inline-flex items-center')}" title="Перейти к оригиналу">
-                            <i class="fas fa-external-link-square-alt"></i> <span class="ml-1 hidden sm:inline">Перейти</span>
-                        </button>
-                    </div>
-                `;
-            } else {
-                itemElement.classList.add(
-                    'flex',
-                    'items-center',
-                    'justify-between',
-                    'p-content-sm',
-                    'rounded-lg',
-                    'border',
-                    'border-gray-200',
-                    'dark:border-gray-600',
-                    'hover:bg-gray-50',
-                    'dark:hover:bg-gray-700',
-                    'cursor-pointer',
-                );
-
-                itemElement.innerHTML = `
-                    <div class="cursor-pointer flex items-center min-w-0 flex-1 cursor-pointer" data-action="go-to-original">
-                         <i class="fas ${iconClass} text-primary mr-3 text-lg w-5 text-center"></i>
-                         <div class="min-w-0 flex-1">
-                             <h3 class="font-medium text-gray-900 dark:text-gray-100 truncate" title="${escapeHtml(
-                                 fav.title,
-                             )}">${escapeHtml(fav.title)}</h3>
-                             <p class="text-xs text-gray-500 dark:text-gray-400">${typeText}</p>
-                             ${bookmarkUrlHtml ? `<div class="mt-0.5 min-w-0">${bookmarkUrlHtml}</div>` : ''}
-                         </div>
-                    </div>
-                    <div class="flex-shrink-0 ml-4 flex items-center gap-2">
-                         ${favButtonHTML}
-                         ${goToOriginalBtnHTML.replace(
-                             '</button>',
-                             '<span class="hidden sm:inline ml-1">Перейти</span></button>',
-                         )}
-                    </div>
-                `;
-            }
+            const type = FAVORITE_TYPES[fav.itemType] || { icon: 'fa-star', label: fav.itemType };
+            const isBookmark = fav.itemType === 'bookmark' || fav.itemType === 'bookmark_note';
+            const urlHtml =
+                isBookmark && fav.itemUrl ? formatFavoriteBookmarkUrlMarkup(fav.itemUrl) : '';
+            itemElement.innerHTML = recordHtml({
+                icon: `fas ${type.icon}`,
+                tone: type.tone,
+                title: fav.title,
+                textHtml: fav.description ? linkify(fav.description) : '',
+                meta: [
+                    { text: type.label },
+                    urlHtml && { html: urlHtml },
+                    { text: `добавлено ${formatDate(fav.dateAdded)}` },
+                ],
+                actions:
+                    recordAction({
+                        icon: 'fas fa-arrow-right',
+                        label: 'Показать в разделе',
+                        cls: 'go-to-original-btn',
+                    }) +
+                    getFavoriteButtonHTML(
+                        fav.originalItemId,
+                        fav.itemType,
+                        fav.originalItemSection,
+                        fav.title,
+                        fav.description,
+                        true,
+                        'default',
+                        fav.itemUrl || '',
+                    ),
+                actionsClass: 'actions-container',
+            });
             fragment.appendChild(itemElement);
         });
         container.replaceChildren(fragment);
@@ -901,6 +839,15 @@ export async function refreshAllFavoritableSectionsUI() {
  */
 let favoritesControlsBound = false;
 export function bindFavoritesControlsOnce() {
+    if (!favoritePillsBound) {
+        favoritePillsBound = true;
+        document.addEventListener('click', (e) => {
+            const pill = e.target.closest?.('#favoritesTypes [data-pill]');
+            if (!pill) return;
+            favoriteGroup = pill.dataset.pill;
+            void renderFavoritesPage();
+        });
+    }
     if (favoritesControlsBound || typeof document === 'undefined') return;
     favoritesControlsBound = true;
     let favTimer = 0;

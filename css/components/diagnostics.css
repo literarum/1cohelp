@@ -165,7 +165,7 @@
     border-radius: 50%;
     border: 2px solid var(--dx-accent);
     border-right-color: transparent;
-    animation: dx-spin 0.8s linear infinite;
+    animation: motion-spin 0.8s linear infinite;
 }
 .dx-overlay__hint {
     margin: 1.0938rem 0 0.9375rem;
@@ -182,12 +182,6 @@
         opacity: 0;
     }
 }
-@keyframes dx-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
 /* ---------------- Кнопки ---------------- */
 .dx-btn {
     display: inline-flex;
@@ -238,7 +232,7 @@
     font-size: 0.9766rem;
 }
 .dx-btn.is-busy i {
-    animation: dx-spin 0.9s linear infinite;
+    animation: motion-spin 0.9s linear infinite;
 }
 
 /* ---------------- Отчёт ---------------- */
@@ -599,7 +593,7 @@
 .dx-card__body {
     padding: 0.3125rem 1.25rem 1.0938rem 1.25rem;
     border-top: 1px dashed var(--dx-border);
-    animation: dx-fade var(--motion-base) var(--ease-standard);
+    animation: motion-drop-in var(--motion-base) var(--ease-standard);
 }
 .dx-card__cause {
     margin: 0.7812rem 0 0.3125rem;
@@ -838,18 +832,6 @@
     margin: 2px 0 0;
     font-size: 1.0156rem;
 }
-
-@keyframes dx-fade {
-    from {
-        opacity: 0;
-        transform: translateY(-3px);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
 @media (max-width: 640px) {
     .dx-tiles {
         grid-template-columns: repeat(2, minmax(0, 1fr));

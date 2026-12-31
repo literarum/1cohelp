@@ -1,5 +1,9 @@
 'use strict';
 
+import { recordHtml } from '../ui/kit/record.js';
+import { pluralRu } from '../utils/plural.js';
+import { htmlToLine } from '../utils/text.js';
+import { stripAppLinkTokens } from '../features/app-links.js';
 import { escapeHtml } from '../utils/html.js';
 import { getSectionName, formatExampleForTextarea, deepEqual } from '../utils/helpers.js';
 import { renderMainAlgorithm } from './main-algorithm.js';
@@ -60,6 +64,8 @@ export function setAlgorithmsDependencies(deps) {
 /**
  * Рендерит карточки алгоритмов для секции
  */
+const SECTION_TONES = { program: 'violet', skzi: 'green', webReg: 'cyan', lk1c: 'blue' };
+
 export async function renderAlgorithmCards(section) {
     if (!algorithms) {
         console.error('[renderAlgorithmCards] algorithms не инициализирован');
@@ -99,7 +105,6 @@ export async function renderAlgorithmCards(section) {
     }
 
     const fragment = document.createDocumentFragment();
-    const safeEscapeHtml = typeof escapeHtml === 'function' ? escapeHtml : (text) => text;
 
     for (const algorithm of sectionAlgorithms) {
         if (!algorithm || typeof algorithm !== 'object' || !algorithm.id) {
@@ -111,8 +116,7 @@ export async function renderAlgorithmCards(section) {
         }
 
         const card = document.createElement('div');
-        card.className =
-            'algorithm-card js-algorithm-card-style-target view-item group relative transition cursor-pointer h-full flex flex-col bg-white dark:bg-gray-700 shadow-sm rounded-lg p-4';
+        card.className = 'algorithm-card js-algorithm-card-style-target view-item rec';
         card.dataset.id = algorithm.id;
 
         const titleText = algorithm.title || 'Без заголовка';
@@ -121,12 +125,6 @@ export async function renderAlgorithmCards(section) {
         if (!descriptionText && algorithm.steps && algorithm.steps.length > 0) {
             descriptionText = algorithm.steps[0].description || algorithm.steps[0].title || '';
         }
-
-        const descriptionHTML = descriptionText
-            ? `<p class="text-gray-600 dark:text-gray-400 text-sm mt-1 line-clamp-2 flex-grow">${safeEscapeHtml(
-                  descriptionText,
-              )}</p>`
-            : '';
 
         const isFav =
             isFavorite && typeof isFavorite === 'function'
@@ -144,15 +142,18 @@ export async function renderAlgorithmCards(section) {
                   )
                 : '';
 
-        card.innerHTML = `
-            <div class="pt-10">
-                <h3 class="font-bold text-gray-900 dark:text-gray-100 truncate mb-2 w-full" title="${safeEscapeHtml(
-                    titleText,
-                )}">${safeEscapeHtml(titleText)}</h3>
-                ${descriptionHTML}
-            </div>
-            <div class="algorithm-fav-actions absolute top-2 right-2 z-10 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">${favButtonHTML}</div>
-        `;
+        const steps = algorithm.steps?.length || 0;
+        card.innerHTML = recordHtml({
+            icon: 'fas fa-list-check',
+            tone: SECTION_TONES[section],
+            title: titleText,
+            text: htmlToLine(stripAppLinkTokens(descriptionText || '')),
+            meta: [
+                steps && { icon: 'fas fa-shoe-prints', text: `${steps} ${pluralRu(steps, 'шаг', 'шага', 'шагов')}` },
+            ],
+            actions: favButtonHTML,
+            actionsClass: 'algorithm-fav-actions',
+        });
 
         card.addEventListener('click', (event) => {
             if (event.target.closest('.toggle-favorite-btn')) {

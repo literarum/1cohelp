@@ -7,10 +7,12 @@ html.dark body {
     background-color: var(--color-background) !important;
     color: var(--color-text-primary) !important;
 }
-html.dark #appContent .dark\:bg-gray-800 {
+html.dark #appContent .dark\:bg-gray-800,
+html.dark body > [id$='Modal'] .dark\:bg-gray-800 {
     background-color: var(--color-surface-1) !important;
 }
-html.dark #appContent .dark\:bg-gray-700 {
+html.dark #appContent .dark\:bg-gray-700,
+html.dark body > [id$='Modal'] .dark\:bg-gray-700 {
     background-color: var(--color-surface-2) !important;
 }
 html.dark #dbMergeModal .db-merge-dialog {

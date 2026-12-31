@@ -431,20 +431,10 @@ html.dark #reminderModal #reminderFormIntent.reminder-form-control--intent {
         border-color: #f87171;
     }
 }
-@keyframes timer-return-to-client-pop {
-    from {
-        opacity: 0;
-        transform: scale(0.94) translateY(8px);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
 /* Появление + 6 мягких пульсов (не бесконечно — меньше нагрузка и раздражение) */
 .timer-return-to-client-modal-box {
     animation:
-        timer-return-to-client-pop var(--motion-slow) var(--ease-out) both,
+        motion-pop-in var(--motion-slow) var(--ease-out) both,
         timer-return-to-client-neon-pulse 2s var(--ease-standard) 0.28s 6;
 }
 @media (prefers-reduced-motion: reduce) {

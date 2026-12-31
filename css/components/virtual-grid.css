@@ -7,21 +7,9 @@
 
 .vg-container > .vg-enter {
     /* Тот же ритм, что у входа карточек разделов (js/ui/motion.js): 260 мс, --ease-out. */
-    animation: vg-enter-kf var(--motion-base) var(--ease-out) backwards;
+    animation: motion-rise-in var(--motion-base) var(--ease-out) backwards;
     animation-delay: var(--vg-delay, 0ms);
 }
-
-@keyframes vg-enter-kf {
-    from {
-        opacity: 0;
-        transform: translate3d(0, 8px, 0);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
 /* Строка статуса «Показано N из M» */
 .vg-status {
     display: flex;
@@ -242,7 +230,7 @@
     justify-content: center;
     padding: 1rem;
     background: rgba(15, 23, 42, 0.55);
-    animation: vg-fade var(--motion-fast) var(--ease-out);
+    animation: motion-fade-in var(--motion-fast) var(--ease-out);
 }
 .bm-modal {
     width: min(56.25rem, 100%);
@@ -253,7 +241,7 @@
     background: #fff;
     color: #111827;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
-    animation: vg-pop var(--motion-base) var(--ease-out);
+    animation: motion-pop-in var(--motion-base) var(--ease-out);
 }
 .dark .bm-modal {
     background: #1f2937;
@@ -324,17 +312,6 @@
     font-size: 0.75rem;
     color: #6b7280;
     word-break: break-all;
-}
-@keyframes vg-fade {
-    from {
-        opacity: 0;
-    }
-}
-@keyframes vg-pop {
-    from {
-        opacity: 0;
-        transform: translate3d(0, 10px, 0) scale(0.98);
-    }
 }
 @media (prefers-reduced-motion: reduce) {
     .bm-modal-backdrop,

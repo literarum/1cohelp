@@ -145,6 +145,12 @@ export function applyView(container, view) {
         });
     }
 
+    // Записи (js/ui/kit/record.js) сами подстраиваются под data-view: классы им не нужны.
+    if (container.dataset.records !== undefined) {
+        container.classList.add('ui-collection');
+        return;
+    }
+
     const gridColsClassesBase = SECTION_GRID_COLS[sectionId] || SECTION_GRID_COLS.default;
     const gridColsClassesForCategoryGrid = SECTION_GRID_COLS.reglamentCategoryGrid || [
         'grid-cols-1',

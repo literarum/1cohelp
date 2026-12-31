@@ -148,7 +148,7 @@ html.novice-docked .nv-panel.is-docked {
     border-radius: 50%;
     border: 2px solid color-mix(in srgb, var(--nv-accent) 25%, transparent);
     border-top-color: var(--nv-accent);
-    animation: nv-spin 0.9s linear infinite;
+    animation: motion-spin 0.9s linear infinite;
 }
 .nv-status-text {
     min-width: 0;
@@ -397,14 +397,8 @@ html.novice-docked .nv-panel.is-docked {
     border-radius: 50%;
     border: 2px solid var(--nv-accent-soft);
     border-top-color: var(--nv-accent);
-    animation: nv-spin 0.9s linear infinite;
+    animation: motion-spin 0.9s linear infinite;
 }
-@keyframes nv-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
 .nv-topic-title {
     font-size: 0.9375rem;
     font-weight: 600;

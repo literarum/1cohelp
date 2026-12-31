@@ -80,7 +80,7 @@ export async function initExternalLinksSystem() {
                             <button class="${ui('segment on', 'view-toggle')}" aria-pressed="true" data-view="cards" title="Вид карточек"> <i class="fas fa-th-large"></i> </button>
                             <button class="${ui('segment', 'view-toggle')}" aria-pressed="false" data-view="list" title="Вид списка"> <i class="fas fa-list"></i> </button>
                         </div>
-                    <button id="organizeExtLinkCategoriesBtn" class="${ui('btn none', 'text-sm font-medium flex items-center px-3 py-2')}">
+                    <button id="organizeExtLinkCategoriesBtn" class="${ui('btn neutral none', 'text-sm font-medium flex items-center px-3 py-2')}">
                         <i class="fas fa-folder-open mr-2"></i>Категории
                     </button>
                     <button
@@ -103,7 +103,7 @@ export async function initExternalLinksSystem() {
                     <option value="">Все категории</option>
                 </select>
             </div>
-            <div id="extLinksContainer" class="flex-grow min-h-0 view-section" data-section-id="extLinksContainer" data-default-view="cards">
+            <div id="extLinksContainer" class="flex-grow min-h-0 view-section" data-records data-section-id="extLinksContainer" data-default-view="cards">
             </div>
         </div>
     `;
