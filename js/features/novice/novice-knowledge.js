@@ -57,6 +57,8 @@ import { PhraseBank, BUILTIN_PHRASES } from './novice-rewrite.js';
 import {
     ANSWER,
     SURE,
+    LEAD,
+    leadChance,
     answerChance,
     queryStemShare,
     queryStemsOf,
@@ -2454,12 +2456,26 @@ export function advise(k, ctx) {
         });
         m.sure = m.chance >= SURE;
     }
+    const askedStems = new Set(stems(expanded));
+    // Порядок показанного: из близких по баллу первым — тот, чьё название целиком об обращении.
+    // «Чужие» слова в названии («…для ИП», «…до 5 февраля») выдают соседнюю статью той же темы.
+    if (hybrid && materials.length) {
+        const focus = new Map(materials.map((m) => [m, titleOverlap(k, m.title, askedStems)]));
+        const rank = (m) => m.score + TITLE_FOCUS * focus.get(m).share;
+        materials.sort((a, b) => rank(b) - rank(a));
+        const [first, second] = materials;
+        // Процитированной ошибки нет в базе или ответа, скорее всего, нет — метки не будет (ниже).
+        first.lead =
+            leadChance({
+                margin: rank(first) - (second ? rank(second) : 0),
+                ...focus.get(first),
+            }) >= LEAD;
+    }
     // Уверенные — первыми; лучший по рангу остаётся первым (иначе страдает поиск по симптому).
     if (materials.some((m) => m.sure)) materials[0].sure = true;
     materials.sort((a, b) => Number(b.sure) - Number(a.sure));
     // Есть ли ответ вообще: оценка по всей выдаче (шкала баллов известна только с глубокой
     // моделью) и проверяемый факт — встречается ли в базе процитированный текст ошибки.
-    const askedStems = new Set(stems(expanded));
     const chance = hybrid
         ? answerChance(materials, {
               neural: !!nv,
@@ -2479,6 +2495,7 @@ export function advise(k, ctx) {
                   ],
               })
             : '';
+    if (materials[0]?.lead && (chance < ANSWER.near || missingError)) materials[0].lead = false;
     for (const m of materials) {
         if (String(m.text || '').length <= 150) continue;
         const passage = bestPassage(m.text, adviceQuery, (st) => k.materials.idf(st), {
@@ -3329,6 +3346,8 @@ const HYBRID = Object.freeze({
     // Устойчивые выражения заметок в материале (доля их веса).
     term: 0.5,
 });
+/** Вес доли названия, которая есть в обращении, в порядке показанных материалов (advise). */
+const TITLE_FOCUS = 1.5;
 /** Масштаб гибридного балла относительно поиска по словам (для голосов и отзывов). */
 const HYBRID_SCALE = 3;
 /** Встроенная нейросеть весомее загруженной: шкала отрывков точнее (замер в novice-passages.js). */
@@ -3539,18 +3558,25 @@ function hybridHits(k, notes, expanded, opts, hits) {
     }
 }
 
-/** Доля слов названия материала (по весу редкости), которые есть в обращении. */
-function titleShare(k, title, noteStems) {
+/** Служебное в названии: пометка старой статьи и номер части — не слова темы. */
+const TITLE_SERVICE = /(?<![\p{L}\d])OLD(?![\p{L}\d])|\((?:ч\. ?)?\d+(?:\/\d+)?\)/gu;
+
+/** Слова названия, которые есть в обращении: их доля и сумма (по весу редкости). */
+function titleOverlap(k, rawTitle, noteStems) {
+    const title = String(rawTitle || '').replace(TITLE_SERVICE, ' ');
     let all = 0;
-    let hit = 0;
-    for (const st of new Set(stems(k.expand ? k.expand(title || '') : title || ''))) {
+    let mass = 0;
+    for (const st of new Set(stems(k.expand ? k.expand(title) : title))) {
         if (st.length <= 2) continue;
         const w = k.materials.idf(st) || 0;
         all += w;
-        if (noteStems.has(st)) hit += w;
+        if (noteStems.has(st)) mass += w;
     }
-    return all ? hit / all : 0;
+    return { share: all ? mass / all : 0, mass };
 }
+
+/** Доля слов названия материала (по весу редкости), которые есть в обращении. */
+const titleShare = (k, title, noteStems) => titleOverlap(k, title, noteStems).share;
 
 /** Документ материала: фрагменты одного PDF или одной статьи базы — один документ. */
 const materialDoc = (m) => {

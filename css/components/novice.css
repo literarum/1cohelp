@@ -348,7 +348,6 @@ html.novice-docked .nv-panel.is-docked {
     margin-top: 0.75rem;
 }
 
-.nv-section + .nv-section,
 /* ---------- «Спросите базу»: строка вопроса и ответ ---------- */
 .nv-askbar {
     display: flex;
@@ -486,6 +485,7 @@ html.novice-docked .nv-panel.is-docked {
     cursor: pointer;
 }
 
+.nv-section + .nv-section,
 .nv-callout + .nv-section,
 .nv-section + .nv-callout {
     margin-top: 1rem;
@@ -710,6 +710,18 @@ html.novice-docked .nv-panel.is-docked {
 .nv-kind--algorithm,
 .nv-kind--reglament {
     color: var(--color-primary-ink, var(--nv-accent));
+}
+/* Первая подсказка с большим отрывом от остальных (novice-suitability.js, leadChance). */
+.nv-lead {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #047857;
+}
+html.dark .nv-lead {
+    color: #34d399;
 }
 .nv-item-title {
     font-weight: 600;

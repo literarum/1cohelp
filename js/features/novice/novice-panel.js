@@ -1700,6 +1700,14 @@ function materialItem(m) {
                 },
             },
             h('span', { class: `nv-kind nv-kind--${m.kind}` }, materialDisplay(m).kind),
+            m.lead
+                ? h(
+                      'span',
+                      { class: 'nv-lead' },
+                      icon('fas fa-circle-check'),
+                      h('span', null, 'Скорее всего, это'),
+                  )
+                : null,
             h('span', { class: 'nv-item-title' }, materialDisplay(m).title),
             h(
                 'span',
